@@ -14,27 +14,36 @@
   <aside class="menu" id="menu" aria-label="Menu principal" hidden>
     <div class="logo"><span class="mk" aria-hidden="true">DH</span><span>Operações Dr. Hair</span></div>
     <nav>
-      <a class="mi on" href="#inicio" data-ir="inicio" data-grupo="lab" title="Laboratórios">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/></svg>
-        <span class="tx">Laboratórios</span>
-      </a>
-      <div class="sub">
-        <a href="#pedidos" data-ir="pedidos">Pedidos</a>
-        <a href="#pagamentos" data-ir="pagamentos">Pagamentos</a>
-        <a href="#notas" data-ir="notas">Notas e PV</a>
-        <a href="#receitas" data-ir="receitas" data-acesso="receitas" hidden>Receitas do mês</a>
-        <a href="#termos" data-ir="termos" data-acesso="receitas" hidden>Termos</a>
+      <div class="mod">
+        <a class="mi on" href="#inicio" data-ir="inicio" data-grupo="lab" title="Laboratórios" aria-label="Laboratórios">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/></svg>
+          <span class="tx">Laboratórios</span>
+        </a>
+        <div class="sub">
+          <span class="sub-t">Laboratórios</span>
+          <a href="#pedidos" data-ir="pedidos"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg><span>Pedidos</span></a>
+          <a href="#pagamentos" data-ir="pagamentos"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span>Pagamentos</span></a>
+          <a href="#notas" data-ir="notas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg><span>Notas e PV</span></a>
+          <a href="#receitas" data-ir="receitas" data-acesso="receitas" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/></svg><span>Receitas do mês</span></a>
+          <a href="#termos" data-ir="termos" data-acesso="receitas" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M9.5 16l2 2 3.5-4"/></svg><span>Termos</span></a>
+        </div>
       </div>
-      <a class="mi" href="#unidades" data-ir="unidades" data-grupo="cad" data-acesso="cadastros" title="Cadastros" hidden>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M7.5 18a4.5 4.5 0 0 1 9 0"/></svg>
-        <span class="tx">Cadastros</span>
-      </a>
-      <div class="sub" data-acesso="cadastros" hidden>
-        <a href="#unidades" data-ir="unidades">Unidades</a>
-        <a href="#pessoas" data-ir="pessoas">Pessoas</a>
-        <a href="#pendencias" data-ir="pendencias">Pendências de cadastro</a>
+      <div class="mod" data-acesso="cadastros" hidden>
+        <a class="mi" href="#unidades" data-ir="unidades" data-grupo="cad" title="Cadastros" aria-label="Cadastros">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M7.5 18a4.5 4.5 0 0 1 9 0"/></svg>
+          <span class="tx">Cadastros</span>
+        </a>
+        <div class="sub">
+          <span class="sub-t">Cadastros</span>
+          <a href="#unidades" data-ir="unidades"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16"/><path d="M15 9h4a1 1 0 0 1 1 1v11M3 21h18M8 8h3M8 12h3M8 16h3"/></svg><span>Unidades</span></a>
+          <a href="#pessoas" data-ir="pessoas"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.2A5 5 0 0 1 21 19"/></svg><span>Pessoas</span></a>
+          <a href="#pendencias" data-ir="pendencias"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16h.01"/></svg><span>Pendências de cadastro</span></a>
+        </div>
       </div>
     </nav>
+    <button type="button" class="recolher" id="menu-recolher" aria-pressed="false" aria-label="Recolher o menu" title="Recolher o menu">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 6l-6 6 6 6M19 6l-6 6 6 6"/></svg><span class="tx">Recolher menu</span>
+    </button>
     <div class="rod">Ambiente de teste</div>
   </aside>
   <div class="main">

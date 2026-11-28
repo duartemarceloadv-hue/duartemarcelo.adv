@@ -186,6 +186,11 @@ async function anexa(f: any, res: R) {
       res.anexados.push(`${ped.num_interno}: ${nome}`);
     }
     await t`insert into pedidos_novo.pedido_arquivo (pedido_id, arquivo_id) values (${ped.id}, ${arq.id}) on conflict do nothing`;
+    // boleto: liga à parcela pelo nome do arquivo ("NF 75344 - parcela 2-4"); a parcela guarda a chave "NF75344:2/4"
+    if (cat === "boleto") {
+      const m = nome.match(/NF\s*0*(\d+)\s*-\s*parcela\s*(\d+)\s*-\s*(\d+)/i);
+      if (m) await t`update pedidos_novo.parcela set boleto_arquivo_id = ${arq.id} where pedido_id = ${ped.id} and chave_omie = ${`NF${m[1]}:${m[2]}/${m[3]}`} and cancelada_motivo is null`;
+    }
     if (cat === "xml_nf") await t`update pedidos_novo.nota_fiscal set xml_id = ${arq.id} where id = ${notaId}`;
     if (cat === "nota_fiscal") await t`update pedidos_novo.nota_fiscal set danfe_id = ${arq.id} where id = ${notaId}`;
     if (xml?.itens.length) await gravaItens(t, notaId, xml.itens);

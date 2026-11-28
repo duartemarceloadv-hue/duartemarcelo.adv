@@ -55,8 +55,11 @@ button,input,select,textarea{font:inherit;color:inherit}
 .mi:hover{background:var(--menu-hover)}
 .mi svg,.barinf svg{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .mi.on{color:var(--gold);background:var(--menu-hover);font-weight:600}
-.sub{display:flex;flex-direction:column;padding:2px 0 4px 42px}
-.sub a{color:var(--menu-fg);text-decoration:none;font-size:var(--f4);line-height:28px;padding:0 8px;border-radius:4px}
+.mod{position:relative;display:flex;flex-direction:column}
+.sub{display:flex;flex-direction:column;padding:2px 0 6px 14px}
+.sub-t{display:none}
+.sub a{display:flex;align-items:center;gap:10px;color:var(--menu-fg);text-decoration:none;font-size:var(--f3);height:30px;padding:0 10px;border-radius:4px;white-space:nowrap}
+.sub a svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .sub a:hover{background:var(--menu-hover)}
 .sub a.on{color:var(--gold);font-weight:600}
 .menu .rod{margin-top:auto;padding:12px 18px;font-size:var(--f4);opacity:.8}
@@ -76,7 +79,7 @@ header.cab{position:sticky;top:0;z-index:9;height:56px;background:var(--surface)
 .usrpop button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:4px;cursor:pointer}
 .usrpop button:hover{background:var(--surface-2)}
 .faixa{background:var(--a-bg);color:var(--a);font-size:var(--f4);padding-block:6px;padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px));border-bottom:1px solid var(--line)}
-.pg{padding-block:20px 48px;padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px;min-width:0}
+.pg{padding-block:14px 40px;padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:10px;min-width:0}
 .tit{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap}
 .tit .ac{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .atual{color:var(--muted);font-size:var(--f4);margin-top:-10px}
@@ -194,10 +197,10 @@ tfoot td{font-weight:600;border-top:1px solid var(--line);border-bottom:0;backgr
 .lote .botao:not(.sec){background:var(--primary-ink);color:var(--primary);border-color:var(--primary-ink)}
 
 /* ---------- ficha do pedido (página própria) ---------- */
-.fcab{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:var(--shadow)}
+.fcab{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 14px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--shadow)}
 .fcab .l1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .fcab .l1 .ac{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;position:relative}
-.kv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 24px;margin:0}
+.kv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 20px;margin:0}
 .kv>div{display:flex;flex-direction:column;min-width:0}
 .kv dt{font-size:var(--f4);color:var(--muted)}
 .kv dd{margin:0;overflow-wrap:anywhere}
@@ -210,19 +213,19 @@ tfoot td{font-weight:600;border-top:1px solid var(--line);border-bottom:0;backgr
 .maispop button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:4px;cursor:pointer}
 .maispop button:hover{background:var(--surface-2)}
 .maispop .perigo{color:var(--d)}
-.falta{background:var(--a-bg);border:1px solid var(--a);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.falta{background:var(--a-bg);border:1px solid var(--a);border-radius:8px;padding:8px 12px;display:flex;flex-direction:column;gap:4px}
 .falta ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:2px}
 .falta a{color:var(--fg)}
 .ancoras{display:flex;gap:4px 16px;flex-wrap:wrap;font-size:var(--f4)}
 .sec{background:var(--surface);border:1px solid var(--line);border-radius:8px;scroll-margin-top:72px;box-shadow:var(--shadow)}
-.sec>.sh{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line)}
+.sec>.sh{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;padding:7px 12px;border-bottom:1px solid var(--line)}
 .sec>.sh h2{margin-right:auto}
 .sec>.sh .q{font-size:var(--f4);color:var(--muted)}
-.sec .cp{padding:12px 16px;display:flex;flex-direction:column;gap:10px}
+.sec .cp{padding:8px 12px;display:flex;flex-direction:column;gap:6px}
 .sec .tabela{border:0;box-shadow:none;border-radius:0}
 .sec .sub-t{padding:10px 16px 4px;font-weight:600;border-top:1px solid var(--line)}
 .arqs{list-style:none;margin:0;padding:0}
-.arqs li{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;min-height:40px;padding:6px 16px;border-bottom:1px solid var(--line)}
+.arqs li{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;min-height:28px;padding:3px 12px;border-bottom:1px solid var(--line)}
 .arqs li:last-child{border-bottom:0}
 .arqs .nm{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
 .arqs .mt{color:var(--muted);font-size:var(--f4)}
@@ -295,10 +298,6 @@ tfoot td{font-weight:600;border-top:1px solid var(--line);border-bottom:0;backgr
 
 /* ---------- larguras ---------- */
 @media (max-width:1279px){
-  .menu{width:64px}
-  .logo>span:not(.mk),.mi .tx,.sub,.menu .rod{display:none}
-  .logo{padding:0;justify-content:center}
-  .mi{justify-content:center;padding:0}
   .kv{grid-template-columns:repeat(2,minmax(0,1fr))}
   .etapas{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
@@ -431,3 +430,59 @@ html[data-tam="14"]{--f1:20px;--f2:16px;--f3:14px;--f4:12px;--h:36px}
 
 /* regra de destaque: cor ou fundo já destacam, então não leva negrito; negrito só no que não tem cor (nº DH, títulos, valores e totais) */
 b.vermelho,b.ok,b.nao,b.ambar,.vermelho b,.parc .f{font-weight:400}
+
+/* botão de recolher o menu */
+.recolher{display:flex;align-items:center;gap:12px;height:34px;margin:0 8px 6px;padding:0 10px;border:0;background:none;color:var(--menu-fg);border-radius:6px;cursor:pointer;white-space:nowrap;margin-top:auto}
+.recolher:hover{background:var(--menu-hover)}
+.recolher svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.menu .rod{margin-top:0}
+/* menu recolhido: só ícones; ao passar o mouse (ou focar pelo teclado) abre um painel com o nome do módulo e as páginas, cada uma com ícone */
+.app[data-menu="rec"] .menu{width:56px}
+.app[data-menu="rec"] .logo>span:not(.mk),.app[data-menu="rec"] .mi .tx,.app[data-menu="rec"] .recolher .tx,.app[data-menu="rec"] .menu .rod{display:none}
+.app[data-menu="rec"] .logo{padding:0;justify-content:center}
+.app[data-menu="rec"] .mi{justify-content:center;padding:0}
+.app[data-menu="rec"] .recolher{justify-content:center;padding:0}
+.app[data-menu="rec"] .recolher svg{transform:rotate(180deg)}
+.app[data-menu="rec"] .sub{display:none}
+.app[data-menu="rec"] .mod:hover>.sub,.app[data-menu="rec"] .mod:focus-within>.sub{display:flex;position:absolute;left:100%;top:0;z-index:30;min-width:210px;padding:6px;background:var(--menu);border-radius:0 8px 8px 0;box-shadow:6px 6px 18px rgba(0,0,0,.28)}
+.app[data-menu="rec"] .sub-t{display:block;padding:6px 10px 8px;color:var(--gold);font-weight:700;border-bottom:1px solid rgba(255,255,255,.1);margin-bottom:4px}
+.app[data-menu="rec"] .mod:hover>.mi,.app[data-menu="rec"] .mod:focus-within>.mi{background:var(--menu-hover)}
+
+/* ficha do pedido: decisão no topo, ordem receita, pedido, nota, pagamento */
+.kv6{grid-template-columns:repeat(6,minmax(0,1fr))}
+.kv4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.obs-p{display:flex;gap:8px;align-items:baseline}
+.resumo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.rc{background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--line);border-radius:8px;padding:7px 10px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:1px;min-width:0;box-shadow:var(--shadow)}
+.rc:hover{border-color:var(--field)}
+.rc.ok{border-top-color:var(--s)}.rc.at{border-top-color:var(--a)}.rc.ru{border-top-color:var(--d)}.rc.x{border-top-color:var(--n)}
+.rc .k{font-size:var(--f4);color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.rc .v{font-size:var(--f2);font-weight:600;overflow-wrap:anywhere}
+.rc .d{font-size:var(--f4);color:var(--muted);overflow-wrap:anywhere}
+.ancoras{position:sticky;top:56px;z-index:6;background:var(--bg);padding:5px 0;margin:0;border-bottom:1px solid var(--line)}
+.bl{border-top:1px solid var(--line)}
+.bl:first-child{border-top:0}
+.blh{display:flex;align-items:center;gap:4px 12px;padding:7px 12px 2px;flex-wrap:wrap}
+.blh h3{font-size:var(--f4);color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+.blh .q{font-size:var(--f4);color:var(--muted)}
+.blh .acs{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.sec .tabela td,.sec .tabela th{padding-top:4px;padding-bottom:4px}
+.tparc td{vertical-align:middle;line-height:1.3}
+.tparc .sub2{display:block}
+details.hist-d>summary{cursor:pointer;padding:8px 12px;color:var(--i);font-weight:600}
+details.hist-d[open]>summary{border-bottom:1px solid var(--line)}
+@media (max-width:1279px){.kv6,.kv4{grid-template-columns:repeat(3,minmax(0,1fr))}.resumo{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:860px){.kv6,.kv4{grid-template-columns:1fr 1fr}.resumo{grid-template-columns:1fr 1fr}.ancoras{top:56px}}
+@media (min-width:861px){
+  .tparc table{table-layout:fixed}
+  .tparc td.ac-p{display:table-cell}
+  .tparc td.ac-p .botao,.tparc td.ac-p .link{margin-right:6px}
+}
+
+.rc.ok,.rc.at,.rc.ru,.rc.x{color:var(--fg)}
+@media (min-width:861px){
+  .tparc th.p1{width:5%}.tparc th.p2{width:8%}.tparc th.p3{width:8%}.tparc th.p4{width:6%}.tparc th.p5{width:8%}.tparc th.p6{width:9%}
+  .tparc th.p7{width:18%}.tparc th.p8{width:17%}.tparc th.p9{width:8%}.tparc th.p10{width:13%}
+  .tparc td.ac-p .botao{height:calc(var(--h) - 6px)}
+}
+@media (max-width:860px){.tparc td.ac-p{display:flex;gap:6px;flex-wrap:wrap;align-items:center}}

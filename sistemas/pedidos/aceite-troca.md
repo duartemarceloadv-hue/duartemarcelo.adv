@@ -46,6 +46,9 @@ Legenda: **pronto** = feito e conferido no sistema novo · **falta** = trabalho 
 | B10 | Cópia de segurança diária (D2) | depende do dono / falta | condição do dono para a troca; conferir que está rodando |
 | B11 | Sincronização final | falta (parcial) | preparado: `troca_diferencas()` e o roteiro. Hoje: 183 pedidos, 3 NFs, 62 históricos e 6 arquivos mudaram no antigo depois da cópia. Falta: criar no novo, com o número do antigo, os pedidos que só existem lá (hoje DH-2026-0471 e 0472) |
 | B12 | Não desligar o projeto antigo inteiro (Nutra, Compras e membros moram nele) | pronto | regra no roteiro, passo 1 |
+| B15 | Boleto na própria parcela | pronto | 0021: 127 dos 131 boletos ligados à parcela pelo nome do arquivo (NF + parcela x-y); os 4 restantes são de um pedido antigo (DH-2026-0045) sem parcela correspondente. A integração da Omie passa a ligar o boleto à parcela ao anexar. Os arquivos em si ainda estão "no sistema antigo" (item B5) |
+| B16 | Ficha do pedido: ordem receita, pedido, nota, pagamento, com resumo no topo | pronto | 28/11: testada em 8 pedidos, no notebook e no celular |
+| B17 | Menu com ícones e opção de recolher | pronto | 28/11 |
 | B13 | Situação do pagamento do pedido (Pendente, Solicitado com data, Link enviado, Pago com data; forma da planilha) | pronto | achado em 28/11 na varredura campo a campo (não estava na lista). 0020: carga do antigo (350 pagos, 85 pendentes, 8 solicitados, 1 link enviado); planilha marca pago e a forma; parcela com baixa conta como paga; botões na ficha; filtro e coluna na lista; cartões no Início |
 | B14 | Observação do laboratório (planilha, "Observação Angélica") e evolução das etapas | pronto | achado em 28/11 pelo dono. 0019: 168 trazidas do antigo; robô grava; coluna na lista; etapa, observação e histórico na ficha; painel de etapas no Início |
 
