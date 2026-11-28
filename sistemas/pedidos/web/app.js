@@ -221,6 +221,7 @@ function defCartoes(d){
   var c=d.cartoes;
   return [
    {g:'Financeiro',itens:[
+    {acao:'Solicitar pagamento ao financeiro',det:'O laboratório marcou FINALIZAÇÃO e ainda não há pagamento nem baixa registrada.',c:'--blue',r:c.pedirPag||{n:0,v:0},ir:['pedidos','pedirPag']},
     {acao:'Pedir baixa na Omie ao laboratório',det:'Falta a baixa na Omie (o controle do laboratório). Sem ela o pagamento não finaliza.',c:'--amber',r:c.P,ir:['pagamentos','P']},
     {acao:'Dar baixa no sistema',det:'Omie e planilha já baixaram; falta a nossa baixa (comprovante, ou baixa sem comprovante conferida pela Omie).',c:'--amber',r:c.N,ir:['pagamentos','N']},
     {acao:'Pedir atualização da planilha',det:'A Omie já baixou, mas a planilha do laboratório não. Pendência de informação.',c:'--amber',r:c.B,ir:['pagamentos','B']},
@@ -238,7 +239,7 @@ function defCartoes(d){
     {acao:'Completar itens — pedidos sem itens',det:'Sem produtos cadastrados, o total aparece zerado.',c:'--gray',r:c.semitens,ir:['pedidos','semitens'],semValor:true},
     {acao:'Confirmar recebimento',det:'O laboratório marcou como enviado, mas não temos data de envio nem de entrega.',c:'--amber',r:c.labEnviou,ir:['pedidos','labEnviou']}]}];
 }
-var FILTRO_NOME={atraso:'Passou do prazo de 30 dias',caminho:'A caminho há mais de 7 dias',semitens:'Pedidos sem itens',labEnviou:'Confirmar recebimento'};
+var FILTRO_NOME={atraso:'Passou do prazo de 30 dias',caminho:'A caminho há mais de 7 dias',semitens:'Pedidos sem itens',labEnviou:'Confirmar recebimento',pedirPag:'Solicitar pagamento (laboratório em finalização)'};
 function titulo(t,ac,linha){return '<div class="tit"><h1>'+esc(t)+'</h1>'+(ac?'<div class="ac">'+ac+'</div>':'')+'</div>'+(linha?'<p class="atual">'+linha+'</p>':'')}
 function escopoTxt(){return estado.unidade?esc(nomeUnidade(estado.unidade)):(UNIDADES.length>1?'todas as unidades':'')}
 function telaInicio(d){
@@ -262,6 +263,13 @@ function telaInicio(d){
     h+='<button type="button" class="barra" data-sit="'+s+'" style="--c:var('+cor[s]+')"><span>'+esc(SIT_P[s][0])+'</span><span class="trilho"><span class="ench" style="width:'+(o[s]/max*100)+'%"></span></span><span class="n">'+o[s]+'</span></button>';
   });
   h+='</div><p class="nota-rodape">'+o.abertos+' pedidos em aberto, dos quais '+o.atrasados+' já passaram do prazo do laboratório. Recebidos: '+o.recebidos+' · Cancelados: '+o.cancelados+'.</p></div></section>';
+  var etp=o.etapas||[];
+  if(etp.length){
+    var mx=Math.max.apply(null,etp.map(function(x){return x.n}).concat([1]));
+    h+='<section class="grupo"><h2>Etapa no laboratório</h2><div class="painel"><div class="barras">'+etp.map(function(x){
+      return '<button type="button" class="barra" data-etapa-ir="'+esc(x.etapa||'sem')+'" style="--c:var(--blue)"><span>'+esc(x.etapa?etapaTxt(x.etapa):'Sem etapa informada')+'</span><span class="trilho"><span class="ench" style="width:'+(x.n/mx*100)+'%"></span></span><span class="n">'+x.n+'</span></button>'}).join('')+
+      '</div><p class="nota-rodape">Pedidos que ainda estão no laboratório, pela etapa da planilha. Clique para ver a lista já filtrada.</p></div></section>';
+  }
   return h;
 }
 
@@ -281,7 +289,7 @@ function telaPedidos(d){
     d?plural(d.qtd,'pedido','pedidos')+' · total '+R(d.total)+(escopoTxt()?' · '+escopoTxt():''):'');
   if(estado.especial) h+='<div class="filtros"><span class="fraco">Vindo do Início:</span><button type="button" class="botao sec mini" data-f="esp" data-v="">'+esc(FILTRO_NOME[estado.especial])+' — tirar filtro</button></div>';
   h+='<div class="filtros">'+
-   campo('Buscar','<input class="busca" id="busca" type="search" placeholder="Nº DH (atual ou anterior), nº do laboratório, unidade ou rastreio" value="'+esc(estado.busca)+'">','c-busca')+
+   campo('Buscar','<input class="busca" id="busca" type="search" placeholder="Nº DH (atual ou anterior), nº do laboratório, unidade, rastreio, etapa ou observação do lab." value="'+esc(estado.busca)+'">','c-busca')+
    campo('Laboratório','<select class="sel" data-pf="lab">'+opt('','Todos',estado.lab)+opt('CP','Centro Paulista',estado.lab)+opt('INJ','Injemed',estado.lab)+'</select>')+
    campo('Situação','<select class="sel" data-pf="sit">'+opt('','Todas',estado.sit)+opt('E','No laboratório',estado.sit)+opt('L','Confirmado pelo lab.',estado.sit)+opt('C','A caminho',estado.sit)+opt('R','Recebidos',estado.sit)+opt('X','Cancelados',estado.sit)+opt('D','Rascunhos',estado.sit)+'</select>')+
    campo('Etapa no laboratório','<select class="sel" data-pf="pEtapa">'+opt('','Todas',estado.pEtapa)+opt('sem','Sem etapa informada',estado.pEtapa)+((d&&d.etapas)||(estado.pEtapa&&estado.pEtapa!=='sem'?[estado.pEtapa]:[])).map(function(e){return opt(e,etapaTxt(e),estado.pEtapa)}).join('')+'</select>')+
@@ -991,6 +999,7 @@ document.addEventListener('click',function(e){
     else{estado.grupo=c[1];estado.abertos={};ir('pagamentos')}
     return}
   if(b.dataset.sit&&b.classList.contains('barra')){limpaFiltrosPed();estado.sit=b.dataset.sit;ir('pedidos');return}
+  if(b.dataset.etapaIr){limpaFiltrosPed();estado.pEtapa=b.dataset.etapaIr;ir('pedidos');return}
   if(b.dataset.f==='esp'){estado.especial='';cache.pedidos=null;render();carregarPedidos();return}
   if(b.id==='limpar-filtros'){limpaFiltrosPed();cache.pedidos=null;render();carregarPedidos();return}
   if(b.id==='limpar-g'){estado.gLab='';estado.gForma='';estado.gDe='';estado.gAte='';estado.gBusca='';estado.gOmie='';estado.gPlan='';estado.gSis='';render();return}

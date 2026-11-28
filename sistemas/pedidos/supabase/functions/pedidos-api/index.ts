@@ -223,6 +223,10 @@ async function carregar(c: Ctx, pedidoId?: string) {
     p.prazo = p.prev || (p.env ? addD(p.env, lab?.prazo ?? 30) : null);
     p.diasCaminho = p.sit === "C" && p.exp ? dias(p.exp, HOJE) : 0;
     p.labDizEnviou = !!(p.sit === "E" && p.etapa && /^(ENVIADO|RETIRA)/i.test(p.etapa));
+    // decisão do dono (28/11/2026): o pagamento é solicitado ao financeiro quando o laboratório marca FINALIZAÇÃO.
+    // Some quando há qualquer pagamento ou baixa (nossa, Omie ou planilha) ou quando o pedido sai do laboratório.
+    p.pedirPag = !!((p.sit === "E" || p.sit === "L") && p.etapa && /^FINALIZA/i.test(p.etapa)
+      && !p.parc.some((x: Parc) => x.sit !== "X" && (x.pago > 0 || x.bPlan || x.bOmie || x.nossa)));
     p.acoes = acoesDo(p);
     p.urg = p.acoes.length ? p.acoes[0].peso : 0;
   }
@@ -244,6 +248,7 @@ function acoesDo(p: Ped) {
   if (p.atraso > 0) a.push({ peso: 60 + Math.min(p.atraso, 39), cor: "--red", txt: "Cobrar laboratório — " + plural(p.atraso, "dia", "dias") + " além do prazo" });
   const a7 = p.parc.filter((x: Parc) => x.prox7);
   if (a7.length) a.push({ peso: 58, cor: "--blue", txt: "Pagar até " + dt(a7[0].venc) + " — " + R(a7.reduce((t: number, x: Parc) => t + x.valor, 0)) });
+  if (p.pedirPag) a.push({ peso: 56, cor: "--blue", txt: "Solicitar pagamento ao financeiro — laboratório em " + p.etapa.toLowerCase() });
   if (p.diasCaminho > 7) a.push({ peso: 50, cor: "--amber", txt: "Confirmar recebimento — a caminho há " + p.diasCaminho + " dias" });
   if (p.labDizEnviou) a.push({ peso: 45, cor: "--amber", txt: "Confirmar recebimento — o laboratório marcou “" + p.etapa.toLowerCase() + "”, mas não temos a data de envio" });
   const pb = cnt("P");
@@ -261,6 +266,7 @@ const FILTRO: Record<string, (p: Ped) => boolean> = {
   caminho: (p) => p.diasCaminho > 7,
   semitens: (p) => p.sub === 0 && p.sit !== "X" && p.sit !== "D",
   labEnviou: (p) => p.labDizEnviou,
+  pedirPag: (p) => p.pedirPag,
 };
 
 // ---------- ações de leitura ----------
@@ -281,12 +287,15 @@ async function aInicio(c: Ctx, b: any) {
     cartoes: {
       nfDiv: nt.nfDiv, pvDiv: nt.pvDiv, labDiv: nt.labDiv, rasc: pd((p) => p.sit === "D"),
       B: pc((x) => x.sit === "B"), P: pc((x) => x.sit === "P"), N: pc((x) => x.sit === "N"), V: pc((x) => x.sit === "V"), A7: pc((x) => x.prox7),
-      atraso: pd(FILTRO.atraso), caminho: pd(FILTRO.caminho), semitens: pd(FILTRO.semitens), labEnviou: pd(FILTRO.labEnviou),
+      atraso: pd(FILTRO.atraso), caminho: pd(FILTRO.caminho), semitens: pd(FILTRO.semitens), labEnviou: pd(FILTRO.labEnviou), pedirPag: pd(FILTRO.pedirPag),
     },
     onde: {
       E: ab.filter((p) => p.sit === "E").length, L: ab.filter((p) => p.sit === "L").length, C: ab.filter((p) => p.sit === "C").length,
       abertos: ab.length, atrasados: ab.filter((p) => p.atraso > 0).length,
       recebidos: PED.filter((p) => p.sit === "R").length, cancelados: PED.filter((p) => p.sit === "X").length,
+      // etapas informadas pelo laboratório dos pedidos que ainda estão lá (sem etapa = o laboratório não informou)
+      etapas: Object.entries(ab.filter((p) => p.sit === "E" || p.sit === "L").reduce((o: Record<string, number>, p) => { const k = p.etapa || ""; o[k] = (o[k] || 0) + 1; return o; }, {}))
+        .map(([etapa, n]) => ({ etapa, n })).sort((x, y) => y.n - x.n),
     },
   };
 }
@@ -375,7 +384,7 @@ async function aPedidos(c: Ctx, b: any) {
       if (pag === "sem" && p.parc.length) return false;
     }
     if (b.so_acao && !p.acoes.length) return false;
-    if (busca && (p.num + " " + (p.ant || "") + " " + (p.numLab || "") + " " + p.un + " " + (p.rast || "")).toLowerCase().indexOf(busca) < 0) return false;
+    if (busca && (p.num + " " + (p.ant || "") + " " + (p.numLab || "") + " " + p.un + " " + (p.rast || "") + " " + (p.obsLab || "") + " " + (p.etapa || "")).toLowerCase().indexOf(busca) < 0) return false;
     return true;
   }).sort(ordem);
   const ini = Math.max(0, Math.floor(+b.inicio || 0));
