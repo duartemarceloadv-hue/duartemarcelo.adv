@@ -110,7 +110,7 @@ async function planilha(c: Ctx) {
   }
   if (hi < 0) throw new Error("Não encontrei o cabeçalho da planilha (coluna do nº do pedido).");
   const peds = await sql`select p.id, regexp_replace(coalesce(p.num_lab,''),'\D','','g') num, p.num_interno, p.obs, p.expedido_em::text exp,
-      p.previsao_envio::text prev, p.cancelado_em, u.nome un,
+      p.previsao_envio::text prev, p.cancelado_em, p.obs_lab, u.nome un,
       (select e.etapa from pedidos_novo.etapa_lab e where e.pedido_id = p.id order by e.em desc, e.id desc limit 1) etapa,
       (select e.previsao::text from pedidos_novo.etapa_lab e where e.pedido_id = p.id order by e.em desc, e.id desc limit 1) etapa_prev
     from pedidos_novo.pedido p join pedidos_novo.unidade u on u.id = p.unidade_id where p.laboratorio_id = 'CP'`;
@@ -132,7 +132,16 @@ async function planilha(c: Ctx) {
         const novaPrev = etapa && prevLab && prevLab !== p.etapa_prev;
         if (novaEtapa || novaPrev) {
           mud.push(novaEtapa ? `etapa: ${p.etapa || "—"} → ${etapa}` : `previsão do laboratório: ${p.etapa_prev || "—"} → ${prevLab}`);
-          if (!c.simular) await tx`insert into pedidos_novo.etapa_lab (pedido_id, etapa, previsao, origem) values (${p.id}, ${etapa}, ${prevLab}, 'planilha')`;
+        }
+        // observação do laboratório (coluna "Observação Angélica"): fica no pedido e no histórico de etapas
+        const obsLab = limpa(g("obsLab")).slice(0, 500);
+        const novaObs = !!obsLab && obsLab !== String(p.obs_lab || "");
+        if (novaObs) mud.push(`observação do laboratório: ${obsLab}`);
+        if ((novaEtapa || novaPrev || novaObs) && !c.simular) {
+          const et = etapa || p.etapa || null;
+          if (et) await tx`insert into pedidos_novo.etapa_lab (pedido_id, etapa, previsao, origem, obs)
+            values (${p.id}, ${et}, ${(novaEtapa ? prevLab : prevLab || p.etapa_prev) || null}, 'planilha', ${obsLab || p.obs_lab || null})`;
+          if (novaObs) await tx`update pedidos_novo.pedido set obs_lab = ${obsLab}, obs_lab_em = now() where id = ${p.id}`;
         }
         const prev = data(g("previsao"));
         // previsão: vale só a informada pelo laboratório na planilha (nunca inventada); copia sempre que houver data

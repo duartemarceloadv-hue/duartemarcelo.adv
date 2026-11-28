@@ -175,6 +175,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
       p.subtotal::float8 sub, p.total::float8 total, p.situacao, p.dias_atraso::int atraso, p.cancelado_motivo canc_mot,
       p.obs, p.legado_ref leg, p.tipo, p.origem, e.etapa, e.previsao::text etapa_prev,
       (select x.teste from pedidos_novo.pedido x where x.id = p.id) teste,
+      (select x.obs_lab from pedidos_novo.pedido x where x.id = p.id) obs_lab,
       (select string_agg(x.anterior, ' ' order by x.em) from pedidos_novo.num_interno_anterior x where x.pedido_id = p.id) ant
     from pedidos_novo.v_pedido p
     join pedidos_novo.unidade u on u.id = p.unidade_id
@@ -198,7 +199,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
       id: a.id, num: a.num || "(rascunho)", numLab: a.num_lab, lab: a.lab, labNome: lab?.nome || a.lab, unidade_id: a.unidade_id, un: a.un,
       env: a.env, prev: a.prev, conf: a.conf, exp: a.exp, rast: a.rast, rec: a.rec, recPor: a.recebido_por, recObs: a.rec_obs,
       frete: a.frete, sub: a.sub, total: a.total, sit: SIT_P[a.situacao] || "E", atraso: a.atraso || 0, cancMot: a.canc_mot,
-      obs: a.obs, leg: a.leg, tipo: a.tipo === "normal" ? null : a.tipo, origem: a.origem, etapa: a.etapa, etapaPrev: a.etapa_prev, parc: [] as Parc[], teste: !!a.teste, ant: a.ant || null,
+      obs: a.obs, leg: a.leg, tipo: a.tipo === "normal" ? null : a.tipo, origem: a.origem, etapa: a.etapa, etapaPrev: a.etapa_prev, parc: [] as Parc[], teste: !!a.teste, ant: a.ant || null, obsLab: a.obs_lab || null,
     };
     porId[o.id] = o;
     return o;
@@ -294,7 +295,7 @@ const linhaPedido = (p: Ped, nfs: Record<string, string[]>) => {
   const abertas = ativas.filter((x: Parc) => x.livre > 0 && x.sit !== "B").sort((a: Parc, b: Parc) => (a.venc < b.venc ? -1 : 1));
   return {
     id: p.id, num: p.num, ant: p.ant, numLab: p.numLab, lab: p.lab, labNome: p.labNome, un: p.un, unidade_id: p.unidade_id,
-    env: p.env, prazo: p.prazo, exp: p.exp, rec: p.rec, rast: p.rast, etapa: p.etapa, sit: p.sit,
+    env: p.env, prazo: p.prazo, exp: p.exp, rec: p.rec, rast: p.rast, etapa: p.etapa, obsLab: p.obsLab, sit: p.sit,
     sub: p.sub, frete: p.frete, total: p.total, atraso: p.atraso, diasCaminho: p.diasCaminho, acoes: p.acoes, teste: p.teste,
     parc: {
       n: ativas.length,
@@ -420,6 +421,8 @@ async function aPedido(c: Ctx, b: any) {
     x.bolNum = y?.boleto_numero || null;
   }
   const [rq] = await sql`select rastreio_situacao, rastreio_em::text rastreio_em from pedidos_novo.pedido where id = ${id}`;
+  // evolução da produção no laboratório (planilha): etapa, previsão e observação, com a data em que o robô viu
+  p.etapas = await sql`select etapa, previsao::text previsao, obs, origem, em::text em from pedidos_novo.etapa_lab where pedido_id = ${id} order by em, id`;
   p.rastSit = rq?.rastreio_situacao || null;
   p.rastEm = rq?.rastreio_em || null;
   p.itens = itens; p.nf = nf;

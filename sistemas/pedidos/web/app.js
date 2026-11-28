@@ -296,13 +296,14 @@ function telaPedidos(d){
    '</div>';
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando os pedidos…</div></div>';
   // uma informação por coluna (para filtrar e ordenar): nada empilhado na mesma célula
-  var nc=comUn?13:12;
-  h+='<div class="tabela cartoes t12"><table><thead><tr><th>Nº DH</th>'+(comUn?'<th>Unidade</th>':'')+'<th>Lab.</th><th>Nº no lab.</th><th>NF</th><th>Enviado</th><th>Prazo</th><th class="r">Atraso</th><th>Situação</th><th>Etapa no lab.</th><th class="r">Total</th><th class="r">Falta pagar</th><th>Próxima ação</th></tr></thead><tbody>';
+  var nc=comUn?14:13;
+  h+='<div class="tabela cartoes t12"><table><thead><tr><th>Nº DH</th>'+(comUn?'<th>Unidade</th>':'')+'<th>Lab.</th><th>Nº no lab.</th><th>NF</th><th>Enviado</th><th>Prazo</th><th class="r">Atraso</th><th>Situação</th><th>Etapa no lab.</th><th>Obs. do lab.</th><th class="r">Total</th><th class="r">Falta pagar</th><th>Próxima ação</th></tr></thead><tbody>';
   if(!d.itens.length) h+='<tr><td colspan="'+nc+'" class="vazio">Nenhum pedido com esses filtros.</td></tr>';
   d.itens.forEach(function(p){
     var a=p.acoes[0], canc=p.sit==='X', aberto=!canc&&!p.rec;
     var nf=p.nf.length?esc(p.nf.slice(0,2).join(', '))+(p.nf.length>2?' +'+(p.nf.length-2):''):'';
     var et=p.etapa&&aberto?esc(etapaTxt(p.etapa)):'';
+    var ol=p.obsLab&&aberto?esc(p.obsLab):'';
     var falta=!canc&&p.parc.n&&p.parc.falta>0?R(p.parc.falta):'';
     h+='<tr class="lp'+(canc?' canc':'')+'" data-p="'+esc(p.id)+'"'+(p.sit==='D'?' data-rasc="1"':'')+' tabindex="0">'+
      '<td class="c1"><b class="dh">'+esc(p.num)+'</b></td>'+
@@ -315,6 +316,7 @@ function telaPedidos(d){
      '<td class="cl r num'+(aberto&&p.atraso>0?'':' vz')+'"><span class="rot-m">Dias de atraso </span>'+(aberto&&p.atraso>0?'<b class="vermelho">'+p.atraso+'</b>':'<span class="fraco">—</span>')+'</td>'+
      '<td class="cl"><span class="rot-m">Situação </span>'+tag([SIT_CURTA[p.sit]||'—',(SIT_P[p.sit]||SIT_P.E)[1]])+'</td>'+
      '<td class="cl'+(et?'':' vz')+'"><span class="rot-m">Etapa no laboratório </span>'+(et||'<span class="fraco">—</span>')+'</td>'+
+     '<td class="cl'+(ol?'':' vz')+'"><span class="rot-m">Observação do laboratório </span>'+(ol||'<span class="fraco">—</span>')+'</td>'+
      '<td class="c2 r num">'+(p.sub===0&&!canc?'<span class="fraco">sem itens</span>':R(p.total))+'</td>'+
      '<td class="cl r num'+(falta?'':' vz')+'"><span class="rot-m">Falta pagar </span>'+(falta||'<span class="fraco">—</span>')+'</td>'+
      '<td class="cl acao">'+(a?'<b style="--c:var('+a.cor+')">'+esc(a.txt)+'</b>'+(p.acoes.length>1?' <span class="fraco">+'+(p.acoes.length-1)+'</span>':''):'<span class="fraco">nada a fazer</span>')+'</td>'+
@@ -457,7 +459,7 @@ function ficha(d,hist){
   var h='<nav class="migalha" aria-label="Caminho"><button type="button" data-ir="'+esc(estado.voltar)+'">'+esc(({pagamentos:'Pagamentos',inicio:'Início',notas:'Notas e PV',receitas:'Receitas do mês'})[estado.voltar]||'Pedidos')+'</button><span aria-hidden="true">›</span><span>Ficha do pedido</span></nav>';
   var acs=(ed?'<button type="button" class="btn" id="ed-pedido">Editar dados</button><button type="button" class="btn perigo" id="canc-pedido">Cancelar pedido</button>':'')+(canc&&d.pode_admin?'<button type="button" class="btn" id="reabrir-pedido">Reabrir pedido</button>':'');
   h+='<section class="fcab"><div class="l1"><h1>'+esc(p.num)+'</h1>'+tag(SIT_P[p.sit]||SIT_P.E)+(p.teste?tag(['Teste — não enviado ao laboratório','a']):'')+(p.tipo?'<span class="selo n">'+(p.tipo==='mae'?'Pedido mãe':'Remessa de pedido mãe')+'</span>':'')+(acs?'<div class="ac">'+acs+'</div>':'')+'</div>'+
-    '<dl class="kv">'+kvi('Unidade',esc(p.un))+(p.ant?kvi('Nº anterior',esc(p.ant)):'')+kvi('Laboratório',esc(lab.nomeLongo||lab.nome))+kvi(lab.numNome||'Nº no laboratório',esc(p.numLab||'—'))+kvi('Valor total',p.sub===0&&!canc?'<span class="fraco">sem itens</span>':R(p.total),'valor')+
+    '<dl class="kv">'+kvi('Unidade',esc(p.un))+(p.ant?kvi('Nº anterior',esc(p.ant)):'')+kvi('Laboratório',esc(lab.nomeLongo||lab.nome))+kvi(lab.numNome||'Nº no laboratório',esc(p.numLab||'—'))+(p.etapa&&!p.rec&&!canc?kvi('Etapa no laboratório','<b>'+esc(etapaTxt(p.etapa))+'</b>'):'')+(p.obsLab&&!p.rec&&!canc?kvi('Observação do laboratório',esc(p.obsLab)):'')+kvi('Valor total',p.sub===0&&!canc?'<span class="fraco">sem itens</span>':R(p.total),'valor')+
       (p.receita?kvi('Receita do mês','<button type="button" class="link" data-rec="'+esc(p.receita.id)+'">'+esc(nomeMesR(p.receita.mes))+'</button>')+kvi('Quem assinou a receita',esc(p.receita.prescritor||'—')):'')+'</dl>'+
     (rasc&&pode?'<div class="alerta">Este pedido ainda é rascunho: não foi enviado ao laboratório. <button type="button" class="link" data-rasc-ab="'+esc(p.id)+'">Continuar o rascunho</button></div>':'')+
     (canc?'<div class="cancelado"><b>Cancelado:</b> '+esc(p.cancMot||'motivo não informado')+'</div>':'')+
@@ -490,6 +492,12 @@ function ficha(d,hist){
   var sEnt='<div class="cp"><ol class="etapas">'+et.map(function(x){return '<li class="'+x.c+'"><span class="k">'+esc(x.k)+'</span><span class="v">'+x.v+'</span>'+(x.e?'<span class="e">'+x.e+'</span>':'')+'</li>'}).join('')+'</ol>'+
     '<span class="nota">'+(p.origem==='migracao'?'Datas migradas do sistema antigo':'Datas lançadas no sistema')+(p.etapa||p.prev?'; etapa e previsão vêm da planilha do laboratório':'')+'; rastreio consultado na Quality pelo robô diário.</span></div>'+
     (podeReceber?'<div id="f-receber-box"></div>':'');
+  var evo=(p.etapas||[]).filter(function(x){return x.etapa||x.obs});
+  if(evo.length) sEnt+='<div class="sub-t">Produção no laboratório <span class="nota">(planilha do laboratório; data em que o sistema leu)</span></div>'+
+    '<div class="tabela cartoes"><table><thead><tr><th>Lido em</th><th>Etapa</th><th>Previsão do laboratório</th><th>Observação do laboratório</th></tr></thead><tbody>'+
+    evo.slice().reverse().map(function(x){return '<tr><td class="c1 num">'+(x.origem==='migracao'?'<span class="fraco">sistema antigo</span>':dtHora(x.em))+'</td><td class="cl"><span class="rot-m">Etapa </span>'+esc(etapaTxt(x.etapa||''))+'</td>'+
+      '<td class="cl num'+(x.previsao?'':' vz')+'"><span class="rot-m">Previsão </span>'+(x.previsao?ver(x.previsao):'<span class="fraco">—</span>')+'</td><td class="cl'+(x.obs?'':' vz')+'"><span class="rot-m">Observação </span>'+(x.obs?esc(x.obs):'<span class="fraco">—</span>')+'</td></tr>'}).join('')+
+    '</tbody></table></div>';
 
   // ----- pagamento (boleto e comprovante ficam na própria parcela)
   var livres=p.parc.filter(function(x){return x.livre>0});
@@ -577,7 +585,7 @@ function ficha(d,hist){
     if(v(ant.dataReceita)&&!datas[String(ant.dataReceita).slice(0,10)]) campos.push(['Data da receita',ver(ant.dataReceita)]);
     if(v(ant.pedidoVenda)&&!nomes[ant.pedidoVenda]&&!temPV) campos.push(['Pedido de venda',esc(ant.pedidoVenda)]);
     if(v(ant.pendPV)&&!p.pvNaFila){var pv=ant.pendPV;campos.push(['Pendência no pedido de venda',typeof pv==='object'?esc((pv.itens||[]).join('; ')||'sim')+(pv.em&&!datas[String(pv.em).slice(0,10)]?' (em '+ver(pv.em)+')':''):esc(pv)])}
-    if(v(ant.obsLab)&&ant.obsLab!==p.obs) campos.push(['Observação do laboratório',esc(ant.obsLab)]);
+    if(v(ant.obsLab)&&ant.obsLab!==p.obs&&ant.obsLab!==p.obsLab) campos.push(['Observação do laboratório',esc(ant.obsLab)]);
     if(ant.foraPlanilha) campos.push(['Fora da planilha do laboratório','sim']);
     if(!p.parc.length){
       if(v(ant.sitPag)) campos.push(['Situação de pagamento',esc(ant.sitPag)]);
