@@ -398,7 +398,7 @@ async function aPedidos(c: Ctx, b: any) {
     return true;
   }).sort(ordem);
   const ini = Math.max(0, Math.floor(+b.inicio || 0));
-  const lim = Math.min(200, Math.max(1, Math.floor(+b.limite || 100)));
+  const lim = Math.min(2000, Math.max(1, Math.floor(+b.limite || 100)));
   const pagina = l.slice(ini, ini + lim);
   const nfs: Record<string, string[]> = {};
   if (pagina.length) {
