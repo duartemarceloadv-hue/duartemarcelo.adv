@@ -67,7 +67,7 @@ function linhaHtml(l,i){
   var ops='<option value="">— escolha —</option>'+d.produtos.map(function(p){return '<option value="'+esc(p.id)+'"'+(p.id===l.produto_id?' selected':'')+'>'+esc(p.descricao)+'</option>'}).join('');
   var passa=sal!=null&&!isNaN(q)&&q>sal+0.001;
   return '<tr data-np-l="'+i+'"><td class="c1"><select class="ent np-prod" aria-label="Produto da linha '+(i+1)+'">'+ops+'</select></td>'+
-    '<td class="cl"><span class="rot-m">Quantidade </span><input class="ent num np-qtd" inputmode="decimal" value="'+esc(l.qtd===''?'':String(l.qtd).replace('.',','))+'" aria-label="Quantidade da linha '+(i+1)+'"></td>'+
+    '<td class="cl nq"><span class="rot-m">Quantidade </span><input class="ent num np-qtd" inputmode="decimal" value="'+esc(l.qtd===''?'':String(l.qtd).replace('.',','))+'" aria-label="Quantidade da linha '+(i+1)+'"></td>'+
     (d.receita?'<td class="cl r num np-sal'+(passa?' vermelho':'')+'"><span class="rot-m">Saldo da receita </span>'+(sal==null?'—':qtd(sal))+'</td>':'')+
     '<td class="cl r num"><span class="rot-m">Preço </span>'+(pr==null?'<span class="nao">sem preço</span>':D.R(pr))+'</td>'+
     '<td class="c2 r num np-tot">'+(tot==null?'—':D.R(tot))+'</td>'+
@@ -78,7 +78,7 @@ function telaRascunho(){
   var d=est.d, p=d.pedido, pode=d.pode_gravar&&!p.cancelado;
   var h=migalha('Rascunho do pedido');
   var acs=pode?'<button type="button" class="btn pri" id="np-enviar">Confirmar envio</button><button type="button" class="btn perigo" id="np-cancelar">Cancelar rascunho</button>':'';
-  h+='<section class="fcab"><div class="l1"><h1>Rascunho do pedido</h1>'+D.tag(p.cancelado?['Cancelado','n']:['Rascunho','n'])+(d.teste?D.tag(['Teste','a']):'')+(acs?'<div class="ac">'+acs+'</div>':'')+'</div>'+
+  h+='<section class="fcab"><div class="l1"><h1>Rascunho do pedido</h1>'+(p.cancelado?D.tag(['Cancelado','n']):'')+(d.teste?D.tag(['Teste','a']):'')+(acs?'<div class="ac">'+acs+'</div>':'')+'</div>'+
     '<span class="nota">Criado por '+esc(p.criado_por||'—')+' em '+D.dtHora(p.criado_em)+'. Forma de pagamento e parcelas vêm depois, do laboratório (como no sistema antigo).</span></section>';
   if(d.teste) h+=aviso();
   if(d.falta.length) h+='<section class="falta" aria-label="O que falta"><h2>O que falta</h2><ul>'+d.falta.map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+'</ul></section>';
@@ -95,9 +95,9 @@ function telaRascunho(){
     '<div class="duas">'+recOp+(d.receita&&d.receita.prescritor?D.campoD('Quem assinou a receita','<input class="ent" value="'+esc(d.receita.prescritor)+'" disabled>'):'<span></span>')+'</div>'+
     '<div class="duas">'+D.campoD('Frete (R$)','<input class="ent num" id="npr-frete" inputmode="decimal" value="'+esc(valBR(p.frete||0))+'"'+dis+'>','opcional; o laboratório confirma')+'<span></span></div>'+
     D.campoD('Observação','<textarea class="ent" id="npr-obs" maxlength="1000"'+dis+'>'+esc(p.obs||'')+'</textarea>','opcional')+'</div></section>';
-  var cab='<th>Produto</th><th>Quantidade</th>'+(d.receita?'<th class="r">Saldo da receita</th>':'')+'<th class="r">Preço (tabela de hoje)</th><th class="r">Total</th><th></th>';
+  var cab='<th class="w-pr">Produto</th><th class="r w-q">Quantidade</th>'+(d.receita?'<th class="r w-q">Saldo da receita</th>':'')+'<th class="r w-v">Preço (tabela de hoje)</th><th class="r w-v">Total</th><th class="w-x"></th>';
   h+='<section class="sec" id="np-itens"><div class="sh"><h2>Itens</h2><span class="q" id="np-n">'+D.plural(est.linhas.filter(function(l){return l.produto_id}).length,'produto','produtos')+'</span>'+(pode?'<button type="button" class="botao mini sec" id="np-mais">Incluir produto</button>':'')+'</div>'+
-    '<div class="tabela cartoes"><table><thead><tr>'+cab+'</tr></thead><tbody id="np-corpo">'+(est.linhas.length?est.linhas.map(linhaHtml).join(''):'<tr><td colspan="6" class="vazio">Nenhum produto. Use “Incluir produto”.</td></tr>')+'</tbody>'+
+    '<div class="tabela cartoes"><table class="np-t"><thead><tr>'+cab+'</tr></thead><tbody id="np-corpo">'+(est.linhas.length?est.linhas.map(linhaHtml).join(''):'<tr><td colspan="6" class="vazio">Nenhum produto. Use “Incluir produto”.</td></tr>')+'</tbody>'+
     '<tfoot><tr><td class="c1" colspan="'+(d.receita?4:3)+'">Produtos</td><td class="c2 r num" id="np-sub">'+D.R(subtotal())+'</td><td></td></tr></tfoot></table></div>'+
     (d.receita&&d.receita.saldo.length?'<div class="cp"><span class="nota">Saldo = receita menos o que outros pedidos não cancelados desta receita já pediram. Passar do saldo só gera aviso; mudar o que veio da receita pede justificativa.</span></div>':'')+
     (pode?'<div class="cp">'+(d.receita?D.campoD('Justificativa','<textarea class="ent" id="npr-just" maxlength="500" placeholder="Obrigatória se os itens ficarem diferentes do saldo da receita"></textarea>'):'')+
@@ -142,7 +142,6 @@ async function salvar(depois){
 function abrirEnvio(exced){
   var d=est.d, p=d.pedido, hoje=d.hoje;
   D.abrirDlg('Confirmar envio do pedido','<form id="f-np-env" novalidate><div class="dlg-corpo">'+
-    (d.teste?'<div class="alerta"><b>Ambiente de teste — o pedido não é enviado ao laboratório.</b></div>':'')+
     '<p style="margin:0 0 10px">Ao confirmar, o sistema grava a data de envio ('+D.dt(hoje)+'), gera o número'+(d.teste?' de teste (TST)':' DH')+' e registra no histórico. A previsão de saída fica em branco até o laboratório informar.</p>'+
     (exced&&exced.length?'<div class="alerta"><b>Passa do saldo da receita:</b><ul class="lista-simples">'+exced.map(function(x){return '<li>'+esc(x.texto)+'</li>'}).join('')+'</ul></div><label class="campo chk"><input type="checkbox" id="np-ciente"><span>Estou ciente e quero enviar assim mesmo</span></label>':'')+
     D.rodapeDlg('Confirmar envio'));

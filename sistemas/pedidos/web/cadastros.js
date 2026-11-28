@@ -9,7 +9,7 @@ var fmtCnpj=function(s){return String(s||'').replace(/^(\d{2})(\d{3})(\d{3})(\d{
 var periodo=function(de,ate){return (de?D.dt(de):'início não informado')+(ate?' a '+D.dt(ate):' até hoje')};
 var nrm=function(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase()};
 function hist(ev){
-  return ev.length?'<ul class="hist">'+ev.map(function(x){return '<li><span class="q">'+D.dtHora(x.em)+'</span><span class="t">'+esc(x.texto)+(x.justificativa?'<span class="sub2">Justificativa: '+esc(x.justificativa)+'</span>':'')+'</span><span class="o">'+esc(x.por)+'</span></li>'}).join('')+'</ul>'
+  return ev.length?'<ul class="hist">'+ev.map(function(x){return '<li><span class="q">'+D.dtHora(x.em)+'</span><span class="t">'+esc(x.texto)+(x.justificativa?' · <span class="fraco">Justificativa: '+esc(x.justificativa)+'</span>':'')+'</span><span class="o">'+esc(x.por)+'</span></li>'}).join('')+'</ul>'
     :'<div class="cp"><span class="fraco">Nenhuma alteração registrada.</span></div>';
 }
 function erroTela(x,tela){if(D.estado.tela===tela&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
@@ -33,18 +33,18 @@ function telaUnidades(){
     if(est.uRt&&(est.uRt==='com')!==!!u.rt) return false;
     if(est.uTermo&&(est.uTermo==='com')!==!!u.termo) return false;
     return (!D.estado.unidade||u.id===D.estado.unidade)&&(!q||nrm(u.nome+' '+u.cidade+' '+u.uf).indexOf(q)>=0||(qd.length>3&&String(u.cnpj||'').indexOf(qd)>=0))});
-  h+='<div class="tabela cartoes"><table><thead><tr><th>Unidade</th><th>Cidade</th><th>UF</th><th>Situação</th><th>CNPJ vigente</th><th>RT titular</th><th class="r">Substitutas</th><th>Sócio</th><th>Termo desde</th><th class="r">Pendências</th></tr></thead><tbody>';
+  h+='<div class="tabela cartoes lcad"><table><thead><tr><th>Unidade</th><th>Cidade</th><th>UF</th><th>Situação</th><th>CNPJ vigente</th><th>RT titular</th><th class="r">Substitutas</th><th>Sócio</th><th>Termo desde</th><th class="r">Pendências</th></tr></thead><tbody>';
   if(!l.length) h+='<tr><td colspan="10" class="vazio">Nenhuma unidade com esses filtros.</td></tr>';
   l.forEach(function(u){
     var sub=Math.max(0,(u.n_rt||0)-(u.rt?1:0));
-    h+='<tr class="lp" data-uni="'+esc(u.id)+'" tabindex="0"><td class="c1"><b>'+esc(u.nome)+'</b></td>'+
-      '<td class="cl'+(u.cidade?'':' vz')+'"><span class="rot-m">Cidade </span>'+(u.cidade?esc(u.cidade):'<span class="fraco">—</span>')+'</td>'+
-      '<td class="cl'+(u.uf?'':' vz')+'"><span class="rot-m">UF </span>'+(u.uf?esc(u.uf):'<span class="fraco">—</span>')+'</td>'+
+    h+='<tr class="lp" data-uni="'+esc(u.id)+'" tabindex="0"><td class="c1 w"><b>'+esc(u.nome)+'</b></td>'+
+      '<td class="cl'+(u.cidade||u.uf?'':' vz')+'"><span class="rot-m">Cidade / UF </span><span class="dk">'+(u.cidade?esc(u.cidade):'<span class="fraco">—</span>')+'</span><span class="mb">'+esc([u.cidade,u.uf].filter(Boolean).join(' · '))+'</span></td>'+
+      '<td class="cl so-d'+(u.uf?'':' vz')+'">'+(u.uf?esc(u.uf):'<span class="fraco">—</span>')+'</td>'+
       '<td class="c2">'+D.tag(u.ativo?['Ativa','s']:['Inativa','n'])+'</td>'+
       '<td class="cl num"><span class="rot-m">CNPJ </span>'+(u.cnpj?fmtCnpj(u.cnpj):'<span class="nao">sem CNPJ</span>')+'</td>'+
       '<td class="cl"><span class="rot-m">RT titular </span>'+(u.rt?esc(u.rt):'<span class="nao">sem RT titular</span>')+'</td>'+
       '<td class="cl r num'+(sub?'':' vz')+'"><span class="rot-m">Substitutas </span>'+(sub||'<span class="fraco">—</span>')+'</td>'+
-      '<td class="cl'+(u.socios?'':' vz')+'"><span class="rot-m">Sócio </span>'+(u.socios?esc(u.socios):'<span class="fraco">—</span>')+'</td>'+
+      '<td class="cl w'+(u.socios?'':' vz')+'"><span class="rot-m">Sócio </span>'+(u.socios?esc(u.socios):'<span class="fraco">—</span>')+'</td>'+
       '<td class="cl num"><span class="rot-m">Termo desde </span>'+(u.termo?D.dt(u.termo):'<span class="nao">sem termo</span>')+'</td>'+
       '<td class="cl r'+(u.pend?'':' vz')+'"><span class="rot-m">Pendências </span>'+(u.pend?'<span class="selo a">'+u.pend+'</span>':'<span class="fraco">—</span>')+'</td></tr>';
   });
@@ -56,27 +56,33 @@ async function carregarUnidades(){
 }
 function fichaUnidade(d){
   var u=d.unidade, h='<nav class="migalha" aria-label="Caminho"><button type="button" data-ir="unidades">Unidades</button><span aria-hidden="true">›</span><span>Ficha da unidade</span></nav>';
+  var kv=[]; var cu=[u.cidade,u.uf].filter(Boolean).join(' / ');
+  if(cu) kv.push(D.kvi('Cidade / UF',esc(cu)));
+  if(u.abertura) kv.push(D.kvi('Abertura',D.dt(u.abertura)));
+  if(u.protocolo) kv.push(D.kvi('Protocolo clínico',esc(u.protocolo)));
+  kv.push(D.kvi('Sistema de Documentos',u.doc_unidade_id?'ligada':'<span class="nao">não ligada</span>'));
+  if(u.obs) kv.push(D.kvi('Observação',esc(u.obs)));
   h+='<section class="fcab"><div class="l1"><h1>'+esc(u.nome)+'</h1>'+D.tag(u.ativo?['Ativa','s']:['Inativa','n'])+'<div class="ac"><button type="button" class="btn" data-uop="dados">Editar dados</button></div></div>'+
-    '<dl class="kv">'+D.kvi('Cidade / UF',esc([u.cidade,u.uf].filter(Boolean).join(' / ')||'—'))+D.kvi('Abertura',u.abertura?D.dt(u.abertura):'—')+D.kvi('Protocolo clínico',esc(u.protocolo||'—'))+
-    D.kvi('Sistema de Documentos',u.doc_unidade_id?'ligada':'<span class="nao">não ligada</span>')+'</dl>'+(u.obs?'<div><span class="nota">Observação</span><div>'+esc(u.obs)+'</div></div>':'')+'</section>';
+    '<dl class="kvf">'+kv.join('')+'</dl></section>';
   if(d.pendencias.length) h+='<section class="falta"><h2>Pendências de cadastro</h2><ul>'+d.pendencias.map(function(p){return '<li><button type="button" class="link" data-ir="pendencias">'+esc(p.descricao)+'</button></li>'}).join('')+'</ul></section>';
+  var jn=function(l){return l.filter(function(x){return x}).join(' · ')};
   // CNPJ
   var vig=d.cnpjs.filter(function(c){return !c.ate}), ant=d.cnpjs.filter(function(c){return c.ate});
-  var sC='<ul class="arqs">'+(vig.length?vig.map(function(c){return '<li><span class="nm"><b>'+fmtCnpj(c.cnpj)+'</b> — '+esc(c.razao_social)+'</span><span class="mt">vigente · '+periodo(c.de,null)+'</span></li>'}).join(''):'<li><span class="nao">Sem CNPJ vigente</span></li>')+
-    ant.map(function(c){return '<li><span class="nm">'+fmtCnpj(c.cnpj)+' — '+esc(c.razao_social)+'</span><span class="mt">'+periodo(c.de,c.ate)+'</span></li>'}).join('')+'</ul>';
+  var sC='<ul class="arqs cad sa">'+(vig.length?vig.map(function(c){return '<li><span class="nm"><b>'+fmtCnpj(c.cnpj)+'</b> · '+esc(c.razao_social)+'</span><span class="mt">vigente · '+periodo(c.de,null)+'</span></li>'}).join(''):'<li><span class="nao">Sem CNPJ vigente</span></li>')+
+    ant.map(function(c){return '<li><span class="nm">'+fmtCnpj(c.cnpj)+' · '+esc(c.razao_social)+'</span><span class="mt">'+periodo(c.de,c.ate)+'</span></li>'}).join('')+'</ul>';
   // sócios
-  var sS='<ul class="arqs">'+(d.socios.length?d.socios.map(function(s){return '<li><span class="nm"><button type="button" class="link" data-pes="'+esc(s.pessoa_id)+'">'+esc(s.nome)+'</button></span><span class="mt">'+periodo(s.de,s.ate)+'</span>'+(s.ate?'':'<button type="button" class="link" data-uop="socio_encerrar" data-id="'+esc(s.id)+'">encerrar</button>')+'</li>'}).join(''):'<li><span class="fraco">Nenhum sócio cadastrado.</span></li>')+'</ul>'+
+  var sS='<ul class="arqs cad">'+(d.socios.length?d.socios.map(function(s){return '<li><span class="nm"><button type="button" class="link" data-pes="'+esc(s.pessoa_id)+'">'+esc(s.nome)+'</button></span><span class="mt">'+periodo(s.de,s.ate)+'</span><span class="ac">'+(s.ate?'':'<button type="button" class="link" data-uop="socio_encerrar" data-id="'+esc(s.id)+'">encerrar</button>')+'</span></li>'}).join(''):'<li><span class="fraco">Nenhum sócio cadastrado.</span></li>')+'</ul>'+
     '<div class="cp"><span class="nota">No sistema antigo o sócio era só o primeiro nome, sem documento.</span></div>';
   // RT
   var rv=d.rts.filter(function(r){return !r.ate}), re=d.rts.filter(function(r){return r.ate});
-  var linhaRt=function(r){return '<li><span class="nm"><button type="button" class="link" data-pes="'+esc(r.pessoa_id)+'">'+esc(r.nome)+'</button><span class="sub2">'+esc(r.registro||'registro não informado')+(r.cargo?' · '+esc(r.cargo):'')+(r.vinculo?' · '+esc(r.vinculo):'')+'</span></span>'+
-    '<span class="mt">'+(r.tipo?esc(r.tipo==='titular'?'Titular':'Substituta'):'tipo não informado')+' · '+periodo(r.de,r.ate)+'</span>'+
-    (r.ate?'':'<button type="button" class="link" data-uop="rt_tipo" data-id="'+esc(r.id)+'" data-tipo="'+(r.tipo==='titular'?'substituta':'titular')+'">tornar '+(r.tipo==='titular'?'substituta':'titular')+'</button><button type="button" class="link" data-uop="rt_encerrar" data-id="'+esc(r.id)+'">encerrar</button>')+'</li>'};
-  var sR='<ul class="arqs">'+(rv.length?rv.map(linhaRt).join(''):'<li><span class="nao">Sem RT vigente</span></li>')+'</ul>'+(re.length?'<div class="sub-t">Encerradas</div><ul class="arqs">'+re.map(linhaRt).join('')+'</ul>':'');
+  var linhaRt=function(r){return '<li><span class="nm"><button type="button" class="link" data-pes="'+esc(r.pessoa_id)+'">'+esc(r.nome)+'</button>'+(jn([r.registro?esc(r.registro):'',r.cargo?esc(r.cargo):'',r.vinculo?esc(r.vinculo):''])?' · '+jn([r.registro?esc(r.registro):'',r.cargo?esc(r.cargo):'',r.vinculo?esc(r.vinculo):'']):'')+'</span>'+
+    '<span class="mt">'+(r.tipo?esc(r.tipo==='titular'?'Titular':'Substituta'):'tipo não informado')+' · '+periodo(r.de,r.ate)+'</span><span class="ac">'+
+    (r.ate?'':'<button type="button" class="link" data-uop="rt_tipo" data-id="'+esc(r.id)+'" data-tipo="'+(r.tipo==='titular'?'substituta':'titular')+'">tornar '+(r.tipo==='titular'?'substituta':'titular')+'</button><button type="button" class="link" data-uop="rt_encerrar" data-id="'+esc(r.id)+'">encerrar</button>')+'</span></li>'};
+  var sR='<ul class="arqs cad">'+(rv.length?rv.map(linhaRt).join(''):'<li><span class="nao">Sem RT vigente</span></li>')+'</ul>'+(re.length?'<div class="sub-t">Encerradas</div><ul class="arqs cad">'+re.map(linhaRt).join('')+'</ul>':'');
   // termos (do Laboratórios, só leitura aqui)
-  var sT=d.termos.length?'<ul class="arqs">'+d.termos.map(function(t){return '<li><span class="nm">'+esc(t.lab==='CP'?'Centro Paulista':t.lab_nome)+' — RT <button type="button" class="link" data-pes="'+esc(t.rt_id)+'">'+esc(t.rt)+'</button>'+(t.arquivo_nome?'<span class="sub2">'+esc(t.arquivo_nome)+'</span>':'')+'</span><span class="mt">'+periodo(t.de,t.ate)+(t.arquivo_local==='sistema_antigo'?' · arquivo no sistema antigo':'')+'</span></li>'}).join('')+'</ul>'
+  var sT=d.termos.length?'<ul class="arqs cad sa">'+d.termos.map(function(t){return '<li><span class="nm">'+esc(t.lab==='CP'?'Centro Paulista':t.lab_nome)+' · RT <button type="button" class="link" data-pes="'+esc(t.rt_id)+'">'+esc(t.rt)+'</button>'+(t.arquivo_nome?' · '+esc(t.arquivo_nome):'')+'</span><span class="mt">'+periodo(t.de,t.ate)+(t.arquivo_local==='sistema_antigo'?' · arquivo no sistema antigo':'')+'</span></li>'}).join('')+'</ul>'
     :'<div class="cp"><span class="nao">Nenhum termo com laboratório.</span></div>';
-  var sA='<ul class="arqs">'+(d.apelidos.length?d.apelidos.map(function(a){return '<li><span class="nm">'+esc(a.nome)+'</span><span class="mt">'+esc(a.sistema)+'</span><button type="button" class="link perigo" data-uop="apelido_remover" data-id="'+esc(a.id)+'">remover</button></li>'}).join(''):'<li><span class="fraco">Nenhum.</span></li>')+'</ul>'+
+  var sA='<ul class="arqs cad">'+(d.apelidos.length?d.apelidos.map(function(a){return '<li><span class="nm">'+esc(a.nome)+'</span><span class="mt">'+esc(a.sistema)+'</span><span class="ac"><button type="button" class="link perigo" data-uop="apelido_remover" data-id="'+esc(a.id)+'">remover</button></span></li>'}).join(''):'<li><span class="fraco">Nenhum.</span></li>')+'</ul>'+
     '<div class="cp"><span class="nota">Nomes pelos quais a unidade aparece nos outros sistemas e planilhas; usados para reconhecer a unidade nas importações.</span></div>';
   h+=D.secao('u-cnpj','Empresa (CNPJ)',D.plural(d.cnpjs.length,'vínculo','vínculos'),'<button type="button" class="botao mini sec" data-uop="cnpj">Novo CNPJ</button>',sC);
   h+=D.secao('u-socios','Sócios','','<button type="button" class="botao mini sec" data-uop="socio_incluir">Incluir sócio</button>',sS);
@@ -132,7 +138,7 @@ function buscarPessoa(q){
     var box=$('#c-pres'); if(!box) return;
     if(q.trim().length<2){box.innerHTML='<label><span></span><span class="fraco">Digite para buscar.</span><span></span></label>';return}
     try{var r=await D.api('cad_buscar_pessoa',{busca:q});
-      box.innerHTML=r.pessoas.length?r.pessoas.map(function(p){return '<label><input type="radio" name="c-pessoa" value="'+esc(p.id)+'"><span>'+esc(p.nome)+'<small>'+esc(p.reg||'sem registro')+'</small></span><span></span></label>'}).join(''):'<label><span></span><span class="fraco">Ninguém encontrado. Cadastros de pessoa nascem das importações; peça a Operações se faltar alguém.</span><span></span></label>'}
+      box.innerHTML=r.pessoas.length?r.pessoas.map(function(p){return '<label><input type="radio" name="c-pessoa" value="'+esc(p.id)+'"><span>'+esc(p.nome)+' · <span class="fraco">'+esc(p.reg||'sem registro')+'</span></span><span></span></label>'}).join(''):'<label><span></span><span class="fraco">Ninguém encontrado. Cadastros de pessoa nascem das importações; peça a Operações se faltar alguém.</span><span></span></label>'}
     catch(x){box.innerHTML='<label><span></span><span class="vermelho">'+esc(x.message)+'</span><span></span></label>'}
   },250);
 }
@@ -155,14 +161,14 @@ function telaPessoas(){
     if(est.pReg&&(est.pReg==='com')!==!!p.registros.length) return false;
     if(un&&p.unidades.indexOf(un)<0) return false;
     return !q||nrm(p.nome+' '+p.registros.join(' ')).indexOf(q)>=0});
-  h+='<div class="tabela cartoes"><table><thead><tr><th>Nome</th><th>Situação</th><th>Função</th><th>Registro no conselho</th><th>Onde atua</th><th class="r">Pendências</th></tr></thead><tbody>';
+  h+='<div class="tabela cartoes lcad"><table><thead><tr><th>Nome</th><th>Situação</th><th>Função</th><th>Registro no conselho</th><th>Onde atua</th><th class="r">Pendências</th></tr></thead><tbody>';
   if(!l.length) h+='<tr><td colspan="6" class="vazio">Ninguém com esses filtros.</td></tr>';
   l.slice(0,300).forEach(function(p){
     h+='<tr class="lp" data-pes="'+esc(p.id)+'" tabindex="0"><td class="c1"><b>'+esc(p.nome)+'</b></td>'+
       '<td class="c2">'+D.tag(p.juntada?['Juntada','n']:(p.ativo?['Ativa','s']:['Inativa','n']))+'</td>'+
       '<td class="cl'+(p.papeis.length?'':' vz')+'"><span class="rot-m">Função </span>'+(esc(p.papeis.join(', '))||'<span class="fraco">—</span>')+'</td>'+
       '<td class="cl"><span class="rot-m">Registro </span>'+(p.registros.length?esc(p.registros.join(', ')):'<span class="fraco">não informado</span>')+'</td>'+
-      '<td class="cl'+(p.unidades.length?'':' vz')+'"><span class="rot-m">Onde atua </span>'+(p.unidades.length?esc(p.unidades.join(', ')):'<span class="fraco">—</span>')+'</td>'+
+      '<td class="cl w'+(p.unidades.length?'':' vz')+'"><span class="rot-m">Onde atua </span>'+(p.unidades.length?esc(p.unidades.join(', ')):'<span class="fraco">—</span>')+'</td>'+
       '<td class="cl r'+(p.pend?'':' vz')+'"><span class="rot-m">Pendências </span>'+(p.pend?'<span class="selo a">'+p.pend+'</span>':'<span class="fraco">—</span>')+'</td></tr>'});
   if(l.length>300) h+='<tr><td colspan="6" class="vazio">Mostrando 300 de '+l.length+'. Use a busca ou os filtros.</td></tr>';
   return h+'</tbody></table></div>';
@@ -173,22 +179,24 @@ async function carregarPessoas(){
 }
 function fichaPessoa(d){
   var p=d.pessoa, h='<nav class="migalha" aria-label="Caminho"><button type="button" data-ir="pessoas">Pessoas</button><span aria-hidden="true">›</span><span>Ficha da pessoa</span></nav>';
-  var vivo=!p.juntada_em;
+  var vivo=!p.juntada_em, kv=[];
+  if((p.outros_nomes||[]).length) kv.push(D.kvi('Outras grafias nas fontes',esc(p.outros_nomes.join(' · '))));
+  if(p.obs) kv.push(D.kvi('Observação',esc(p.obs)));
   h+='<section class="fcab"><div class="l1"><h1>'+esc(p.nome)+'</h1>'+D.tag(p.juntada_em?['Juntada a outra','n']:(p.ativo?['Ativa','s']:['Inativa','n']))+(vivo?'<div class="ac"><button type="button" class="btn" data-pop="dados">Editar dados</button></div>':'')+'</div>'+
     (p.juntada_em?'<div class="cancelado">Este cadastro foi juntado a <button type="button" class="link" data-pes="'+esc(p.juntada_em)+'">'+esc(p.juntada_nome)+'</button>.</div>':'')+
-    ((p.outros_nomes||[]).length?'<div><span class="nota">Outras grafias nas fontes</span><div>'+esc(p.outros_nomes.join(' · '))+'</div></div>':'')+(p.obs?'<div><span class="nota">Observação</span><div>'+esc(p.obs)+'</div></div>':'')+'</section>';
+    (kv.length?'<dl class="kvf">'+kv.join('')+'</dl>':'')+'</section>';
   if(d.pendencias.length) h+='<section class="falta"><h2>Pendências de cadastro</h2><ul>'+d.pendencias.map(function(x){return '<li><button type="button" class="link" data-ir="pendencias">'+esc(x.descricao)+'</button></li>'}).join('')+'</ul></section>';
-  var sD='<ul class="arqs">'+(d.documentos.length?d.documentos.map(function(x){return '<li><span class="nm">'+esc(x.tipo)+' '+esc(x.numero)+'</span><span class="mt">'+periodo(x.de,x.ate)+'</span></li>'}).join(''):'<li><span class="fraco">Nenhum documento. As fontes importadas não tinham CPF nem CNPJ.</span></li>')+'</ul>'+
+  var sD='<ul class="arqs cad sa">'+(d.documentos.length?d.documentos.map(function(x){return '<li><span class="nm">'+esc(x.tipo)+' '+esc(x.numero)+'</span><span class="mt">'+periodo(x.de,x.ate)+'</span></li>'}).join(''):'<li><span class="fraco">Nenhum documento. As fontes importadas não tinham CPF nem CNPJ.</span></li>')+'</ul>'+
     '<div class="cp"><span class="nota">CPF aparece mascarado.</span></div>';
-  var sR='<ul class="arqs">'+(d.profissional.length?d.profissional.map(function(x){return '<li><span class="nm">'+(x.registro?esc(x.conselho+' '+x.registro+(x.uf?'-'+x.uf:'')):'<span class="fraco">registro não informado</span>')+(x.registro_original&&x.registro?'<span class="sub2">escrito na fonte: '+esc(x.registro_original)+'</span>':'')+'</span><span class="mt">'+(x.habilitado_prescrever?'pode prescrever':'não prescreve')+'</span>'+(vivo?'<button type="button" class="link" data-pop="registro" data-id="'+esc(x.id)+'">editar</button>':'')+'</li>'}).join(''):'<li><span class="fraco">Nenhum.</span></li>')+'</ul>';
+  var sR='<ul class="arqs cad">'+(d.profissional.length?d.profissional.map(function(x){return '<li><span class="nm">'+(x.registro?esc(x.conselho+' '+x.registro+(x.uf?'-'+x.uf:''))+(x.registro_original?' · <span class="fraco">escrito na fonte: '+esc(x.registro_original)+'</span>':''):'<span class="fraco">registro não informado</span>')+'</span><span class="mt">'+(x.habilitado_prescrever?'pode prescrever':'não prescreve')+'</span><span class="ac">'+(vivo?'<button type="button" class="link" data-pop="registro" data-id="'+esc(x.id)+'">editar</button>':'')+'</span></li>'}).join(''):'<li><span class="fraco">Nenhum.</span></li>')+'</ul>';
   var at=[];
-  d.rts.forEach(function(r){at.push('<li><span class="nm">RT '+(r.tipo?esc(r.tipo):'')+' em <button type="button" class="link" data-uni="'+esc(r.unidade_id)+'">'+esc(r.unidade)+'</button>'+(r.cargo?'<span class="sub2">'+esc(r.cargo)+(r.vinculo?' · '+esc(r.vinculo):'')+'</span>':'')+'</span><span class="mt">'+periodo(r.de,r.ate)+'</span></li>')});
+  d.rts.forEach(function(r){at.push('<li><span class="nm">RT '+(r.tipo?esc(r.tipo):'')+' em <button type="button" class="link" data-uni="'+esc(r.unidade_id)+'">'+esc(r.unidade)+'</button>'+(r.cargo?' · '+esc(r.cargo):'')+(r.vinculo?' · '+esc(r.vinculo):'')+'</span><span class="mt">'+periodo(r.de,r.ate)+'</span></li>')});
   d.socios.forEach(function(s){at.push('<li><span class="nm">Sócio em <button type="button" class="link" data-uni="'+esc(s.unidade_id)+'">'+esc(s.unidade)+'</button></span><span class="mt">'+periodo(s.de,s.ate)+'</span></li>')});
   if(d.prescritor_em.length) at.push('<li><span class="nm">Prescritor em '+d.prescritor_em.map(function(x){return '<button type="button" class="link" data-uni="'+esc(x.unidade_id)+'">'+esc(x.unidade)+'</button>'}).join(', ')+'</span><span class="mt">lista do sistema antigo</span></li>');
-  d.termos.forEach(function(t){at.push('<li><span class="nm">RT do termo com '+esc(t.lab)+' — '+esc(t.unidade)+'</span><span class="mt">'+periodo(t.de,t.ate)+'</span></li>')});
+  d.termos.forEach(function(t){at.push('<li><span class="nm">RT do termo com '+esc(t.lab)+' · '+esc(t.unidade)+'</span><span class="mt">'+periodo(t.de,t.ate)+'</span></li>')});
   if(d.receitas) at.push('<li><span class="nm">Assina '+D.plural(d.receitas,'receita','receitas')+' do mês</span></li>');
-  var sA='<ul class="arqs">'+(at.join('')||'<li><span class="fraco">Nenhuma função registrada.</span></li>')+'</ul>';
-  var sO='<ul class="arqs">'+d.origens.map(function(o){return '<li><span class="nm">'+esc(o.nome_fonte||'')+'</span><span class="mt">'+esc(o.sistema)+' · '+esc(o.ref)+'</span></li>'}).join('')+'</ul>';
+  var sA='<ul class="arqs cad sa">'+(at.join('')||'<li><span class="fraco">Nenhuma função registrada.</span></li>')+'</ul>';
+  var sO='<ul class="arqs cad sa">'+d.origens.map(function(o){return '<li><span class="nm">'+(o.nome_fonte&&o.nome_fonte!==p.nome?esc(o.nome_fonte):'<span class="fraco">mesmo nome</span>')+'</span><span class="mt">'+esc(o.sistema)+' · '+esc(o.ref)+'</span></li>'}).join('')+'</ul>';
   h+=D.secao('p-docs','Documentos fiscais','',vivo?'<button type="button" class="botao mini sec" data-pop="documento_incluir">Incluir documento</button>':'',sD);
   h+=D.secao('p-reg','Registro profissional','',vivo?'<button type="button" class="botao mini sec" data-pop="registro">Incluir registro</button>':'',sR);
   h+=D.secao('p-onde','Onde atua','','',sA);
@@ -234,28 +242,31 @@ function lado(p,rot){
   if((p.presc||[]).length) at.push('Prescritor em '+p.presc.join(', '));
   if(p.termos) at.push('RT de '+D.plural(p.termos,'termo','termos'));
   if(p.receitas) at.push('assina '+D.plural(p.receitas,'receita','receitas'));
-  return '<div class="pd-lado"><span class="nota">'+esc(rot)+'</span><b><button type="button" class="link" data-pes="'+esc(p.id)+'">'+esc(p.nome)+'</button></b>'+
-    '<span>'+(p.registros.length?esc(p.registros.join(', ')):'<span class="fraco">sem registro no conselho</span>')+'</span>'+
-    '<span class="fraco">'+esc(at.join(' · ')||'sem função registrada')+'</span><span class="fraco">Veio de: '+esc([...new Set(p.origens||[])].join(', '))+'</span></div>';
+  var org=[...new Set(p.origens||[])].join(', ');
+  return '<span class="pd-lado">'+(rot?'<span class="fraco">'+esc(rot)+'</span> ':'')+'<button type="button" class="link" data-pes="'+esc(p.id)+'">'+esc(p.nome)+'</button> · '+
+    (p.registros.length?esc(p.registros.join(', ')):'<span class="fraco">sem registro no conselho</span>')+' · <span class="fraco">'+esc(at.join(' · ')||'sem função registrada')+(org?' · veio de: '+esc(org):'')+'</span></span>';
 }
 function telaPend(){
-  var d=est.pend, c=d&&d.contagem;
+  var d=est.pend, c=d&&d.contagem, dec=est.pst!=='abertas';
   var h=D.titulo('Pendências de cadastro','',c?D.plural(c.abertas,'aberta','abertas')+' · '+D.plural(c.decididas,'decidida','decididas')+' · juntar só quando for a mesma pessoa; cada decisão pede justificativa':'');
   h+='<div class="filtros">'+D.campo('Mostrar','<select class="sel" id="pd-st">'+D.opt('abertas','Abertas',est.pst)+D.opt('decididas','Decididas',est.pst)+'</select>')+'</div>';
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando as pendências…</div></div>';
   if(!d.pendencias.length) return h+'<div class="tabela"><div class="vazio">Nenhuma pendência '+(est.pst==='abertas'?'aberta':'decidida')+'.</div></div>';
+  h+='<div class="tabela cartoes lcad lpd"><table><thead><tr><th>Tipo</th>'+(dec?'<th>Situação</th>':'')+'<th>Detalhe</th><th'+(dec?'':' class="r"')+'>'+(dec?'Decisão':'Ação')+'</th></tr></thead><tbody>';
   d.pendencias.forEach(function(x){
+    var b=function(dc,fica,txt,sec){return '<button type="button" class="botao mini'+(sec?' sec':'')+'" data-pd="'+esc(x.id)+'" data-dec="'+dc+'"'+(fica?' data-fica="'+fica+'"':'')+'>'+txt+'</button>'};
     var ac='';
     if(x.status==='aberta'){
-      if(x.tipo==='possivel_duplicada') ac='<button type="button" class="botao mini" data-pd="'+esc(x.id)+'" data-dec="juntar" data-fica="a">Juntar (fica a 1ª)</button><button type="button" class="botao mini sec" data-pd="'+esc(x.id)+'" data-dec="juntar" data-fica="b">Juntar (fica a 2ª)</button><button type="button" class="botao mini sec" data-pd="'+esc(x.id)+'" data-dec="separadas">Manter separadas</button>';
-      else ac='<button type="button" class="botao mini sec" data-pd="'+esc(x.id)+'" data-dec="resolvida">Marcar resolvida</button><button type="button" class="botao mini sec" data-pd="'+esc(x.id)+'" data-dec="descartada">Descartar</button>';
+      if(x.tipo==='possivel_duplicada') ac=b('juntar','a','Juntar (fica a 1ª)')+b('juntar','b','Juntar (fica a 2ª)',1)+b('separadas','','Manter separadas',1);
+      else ac='<span class="pdv"></span>'+b('resolvida','','Marcar resolvida',1)+b('descartada','','Descartar',1);
     }
-    h+='<section class="sec pd"><div class="sh"><h2>'+esc(TIPO[x.tipo]||x.tipo)+'</h2>'+(x.status!=='aberta'?D.tag([DEC[x.status]||x.status,x.status==='juntadas'?'s':'n']):'')+'</div>'+
-      '<div class="cp">'+(x.tipo==='possivel_duplicada'?'<div class="pd-par">'+lado(x.a,'1ª')+lado(x.b,'2ª')+'</div>':'<span>'+esc(x.descricao)+'</span>'+(x.a?lado(x.a,'Pessoa'):'')+(x.unidade?'<span class="fraco">Unidade: '+esc(x.unidade)+'</span>':''))+
-      (x.status!=='aberta'?'<span class="nota">Decidido por '+esc(x.decidido_por||'')+' em '+D.dtHora(x.decidido_em)+': '+esc(x.justificativa||'')+'</span>':'')+
-      (ac?'<div class="acoes-f">'+ac+'</div>':'')+'</div></section>';
+    var det=x.tipo==='possivel_duplicada'?lado(x.a,'1ª')+lado(x.b,'2ª'):
+      '<span class="pd-lado">'+esc(x.descricao)+(x.unidade?' · <span class="fraco">Unidade: '+esc(x.unidade)+'</span>':'')+'</span>'+(x.a?lado(x.a,'Pessoa'):'');
+    h+='<tr class="pd"><td class="c1 nw">'+esc(TIPO[x.tipo]||x.tipo)+'</td>'+(dec?'<td class="c2">'+D.tag([DEC[x.status]||x.status,x.status==='juntadas'?'s':'n'])+'</td>':'')+
+      '<td class="cl w">'+det+'</td>'+
+      (dec?'<td class="cl w"><span class="fraco">'+esc(x.decidido_por||'')+' · '+D.dtHora(x.decidido_em)+'</span> · '+esc(x.justificativa||'')+'</td>':'<td class="cl r acs"><span class="pdb">'+ac+'</span></td>')+'</tr>';
   });
-  return h;
+  return h+'</tbody></table></div>';
 }
 async function carregarPend(){
   est.pend=null; if(D.estado.tela==='pendencias') $('#tela').innerHTML=telaPend();

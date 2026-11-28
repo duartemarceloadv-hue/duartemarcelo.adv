@@ -880,8 +880,8 @@ async function abrirItens(){
 }
 function linhaItem(it){
   var ops='<option value="">— escolha —</option>'+itensCat.produtos.map(function(pr){return '<option value="'+esc(pr.id)+'" data-preco="'+(pr.preco==null?'':pr.preco)+'"'+(pr.id===it.produto_id?' selected':'')+'>'+esc(pr.descricao)+'</option>'}).join('');
-  return '<tr class="it-l"><td><select class="ent it-prod">'+ops+'</select></td><td><input class="ent num it-qtd" inputmode="decimal" value="'+esc(it.qtd===''?'':String(it.qtd).replace('.',','))+'" style="width:80px"></td>'+
-    '<td><input class="ent num it-preco" inputmode="decimal" value="'+esc(it.preco===''||it.preco==null?'':valBR(it.preco))+'" style="width:100px"></td><td class="r it-total">—</td><td><button type="button" class="link perigo it-rem" aria-label="Remover linha">×</button></td></tr>';
+  return '<tr class="it-l"><td><select class="ent it-prod">'+ops+'</select></td><td class="r"><input class="ent num it-qtd" inputmode="decimal" value="'+esc(it.qtd===''?'':String(it.qtd).replace('.',','))+'"></td>'+
+    '<td class="r"><input class="ent num it-preco" inputmode="decimal" value="'+esc(it.preco===''||it.preco==null?'':valBR(it.preco))+'"></td><td class="r it-total">—</td><td><button type="button" class="link perigo it-rem" aria-label="Remover linha">×</button></td></tr>';
 }
 function totalItens(){
   var t=0;document.querySelectorAll('#it-corpo .it-l').forEach(function(tr){var q=numBR(tr.querySelector('.it-qtd').value),pr=numBR(tr.querySelector('.it-preco').value),v=(isNaN(q)||isNaN(pr))?0:r2(q*pr);tr.querySelector('.it-total').textContent=v?R(v):'—';t+=v});
@@ -913,7 +913,7 @@ function abrirAnexar(lista,marcadas,contexto){
   var h='<form id="f-anexo" novalidate><div class="dlg-corpo">'+
     '<p style="margin:0 0 10px;color:var(--muted)">'+esc(contexto)+' Cada comprovante vale para uma unidade (CNPJ). O valor é distribuído nas parcelas marcadas, da que vence primeiro para a última.</p>'+
     '<div class="campo"><span>Parcelas pagas com este comprovante</span></div><div class="escolha">'+
-    lista.map(function(x){return '<label><input type="checkbox" data-anx="'+esc(x.id)+'"'+(marcadas.indexOf(x.id)>=0?' checked':'')+'><span>'+esc(x.num)+' · parcela '+x.n+'/'+x.de+'<small>'+esc(x.un)+' · vence '+dt(x.venc)+(x.livre<x.valor?' · já pago '+R(x.valor-x.livre):'')+'</small></span><span class="v">'+R(x.livre)+'</span></label>'}).join('')+'</div>'+
+    lista.map(function(x){return '<label><input type="checkbox" data-anx="'+esc(x.id)+'"'+(marcadas.indexOf(x.id)>=0?' checked':'')+'><span>'+esc(x.num)+' · parcela '+x.n+'/'+x.de+' · <small>'+esc(x.un)+' · vence '+dt(x.venc)+(x.livre<x.valor?' · já pago '+R(x.valor-x.livre):'')+'</small></span><span class="v">'+R(x.livre)+'</span></label>'}).join('')+'</div>'+
     '<div class="duas"><label class="campo"><span>Valor pago (R$)</span><input class="ent num" id="a-valor" inputmode="decimal" autocomplete="off" required></label>'+
     '<label class="campo"><span>Data do pagamento</span><input class="ent" type="date" id="a-data" value="'+hoje+'" max="'+hoje+'" required></label></div>'+
     '<div class="duas"><label class="campo"><span>Forma</span><select class="ent" id="a-forma">'+FORMAS_OK.map(function(f){return '<option value="'+f+'"'+(f===forma?' selected':'')+'>'+FORMA[f]+'</option>'}).join('')+'</select></label>'+
