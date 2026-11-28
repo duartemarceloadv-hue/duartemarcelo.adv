@@ -8,8 +8,6 @@ var SUPA_URL='https://xqxjmeioodmdhxhivyqu.supabase.co';
 var SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhxeGptZWlvb2RtZGh4aGl2eXF1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEyOTYwODYsImV4cCI6MjEwNjg3MjA4Nn0.0-Qpbo1xBIeh5vrfBiOe3vcCybuRrTclfNEKJ2VCa6M';
 var API=SUPA_URL+'/functions/v1/pedidos-api';
 var MAX_ARQ=10*1024*1024;
-var TAMS=['10','11','12','14'], tam='';
-try{tam=localStorage.getItem('dh-tam')||''}catch(e){}
 
 var sb=window.supabase.createClient(SUPA_URL,SUPA_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'dh-pedidos-novo'}});
 
@@ -115,9 +113,7 @@ function topoUsuario(){
   u.innerHTML='<button type="button" class="usr" id="usr-btn" aria-haspopup="true" aria-expanded="false" aria-label="Menu do usuário: '+esc(EU.nome)+'">'+esc(iniciais(EU.nome))+'</button>'+
     '<div class="usrpop" id="usr-pop" hidden><div class="nm">'+esc(EU.nome)+'</div><div class="pf">'+esc(PAPEL[EU.papel]||EU.papel||'')+(EU.email?' · '+esc(EU.email):'')+'</div>'+
     '<button type="button" id="tema2">'+esc($('#tema').textContent)+'</button>'+
-    '<div class="tams" role="group" aria-label="Tamanho da letra"><span>Tamanho da letra</span><span class="bts">'+TAMS.map(function(t){return '<button type="button" data-tam-set="'+t+'" aria-pressed="false" title="Letra de '+t+' px">'+t+'</button>'}).join('')+'</span></div>'+
     '<button type="button" id="sair">Sair</button></div>';
-  aplicaTam();
 }
 function mostrarLogin(msg){
   EU=null; topoUsuario();
@@ -991,7 +987,6 @@ document.addEventListener('click',function(e){
   if(b.id==='sair'){sair();return}
   if(b.id==='recarregar'){iniciar();return}
   if(b.id==='tema'||b.id==='tema2'){trocaTema();return}
-  if(b.dataset.tamSet){tam=b.dataset.tamSet;try{localStorage.setItem('dh-tam',tam)}catch(e){}aplicaTam();return}
   if(b.id==='dlg-fechar'||b.id==='dlg-cancela'){fecharDlg();return}
   if(b.id==='a-mesmo'){anexo.repetidoOk=true;enviarAnexo();return}
   if(b.dataset.copiar){copiar(b.dataset.copiar,b);return}
@@ -1077,12 +1072,11 @@ try{tema=localStorage.getItem('dh-tema')||'auto'}catch(e){}
 function aplicaTema(){if(tema==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',tema);$('#tema').textContent='Tema: '+NOME_T[tema];var t2=$('#tema2');if(t2)t2.textContent='Tema: '+NOME_T[tema]}
 function trocaTema(){tema=TEMAS[(TEMAS.indexOf(tema)+1)%3];try{localStorage.setItem('dh-tema',tema)}catch(e){}aplicaTema()}
 aplicaTema();
-/* tamanho da letra: cada pessoa escolhe no menu do usuário (guardado no navegador dela).
-   Padrão: 10 px no computador e 14 px no celular (decisão do dono em 28/11/2026; qualquer um pode mudar). */
-function tamPadrao(){return window.matchMedia&&window.matchMedia('(max-width:860px)').matches?'14':'10'}
-function aplicaTam(){var t=TAMS.indexOf(tam)>=0?tam:tamPadrao();document.documentElement.setAttribute('data-tam',t);
-  document.querySelectorAll('[data-tam-set]').forEach(function(x){x.setAttribute('aria-pressed',String(x.getAttribute('data-tam-set')===t))})}
+/* tamanho da letra fixo (decisão do dono, 28/11/2026): 10 px no computador e 14 px no celular.
+   Quem precisar aumentar usa o zoom do navegador (Ctrl +), que o sistema acompanha. */
+function aplicaTam(){var cel=window.matchMedia&&window.matchMedia('(max-width:860px)').matches;document.documentElement.setAttribute('data-tam',cel?'14':'10')}
 aplicaTam();
+if(window.matchMedia){var mmTam=window.matchMedia('(max-width:860px)');if(mmTam.addEventListener)mmTam.addEventListener('change',aplicaTam)}
 
 sb.auth.onAuthStateChange(function(ev){if(ev==='SIGNED_OUT'){EU=null;topoUsuario()}});
 /* o que os módulos usam da casca */

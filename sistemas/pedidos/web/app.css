@@ -1,11 +1,13 @@
 /* Laboratórios (Pedidos novo) — casca do sistema único (kit r2-designer, seção B):
    menu lateral navy + cabeçalho fixo de 56 px + página que rola inteira (sem rolagem interna, sem gaveta).
-   Fonte do aparelho (Segoe UI no Windows; San Francisco no Mac e iPhone; Roboto no Android), sem baixar fonte da internet.
-   Escala no computador: 18 / 14 / 12 / 11 px (decisão do dono, 28/11/2026); no celular volta a 20 / 16 / 14 / 12.
+   Roboto guardada no próprio sistema (pasta fonts/, licença OFL): a mesma letra em qualquer aparelho, sem baixar nada da internet.
+   É a fonte padrão de todo o sistema (decisão do dono, 28/11/2026). Tamanho fixo: 10 px no computador, 14 px no celular.
    5 cores de situação, sempre com texto. */
+@font-face{font-family:"Roboto";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/roboto-latin-400-normal.woff2") format("woff2")}
+@font-face{font-family:"Roboto";font-style:normal;font-weight:600 700;font-display:swap;src:url("fonts/roboto-latin-700-normal.woff2") format("woff2")}
 :root{
   --f1:18px; --f2:14px; --f3:12px; --f4:11px; --h:30px;
-  --font:"Segoe UI",system-ui,-apple-system,BlinkMacSystemFont,Roboto,"Noto Sans","Helvetica Neue",Arial,sans-serif;
+  --font:"Roboto","Segoe UI",system-ui,-apple-system,"Noto Sans","Helvetica Neue",Arial,sans-serif;
   --bg:#F3F5F7; --surface:#FFFFFF; --surface-2:#F8FAFB;
   --fg:#1F2A33; --muted:#55636F; --line:#DCE2E8; --field:#8A96A3;
   --menu:#1B3A4B; --menu-fg:#D6E0E6; --menu-hover:#24495C; --gold:#C8A96E;
@@ -95,14 +97,14 @@ header.cab{position:sticky;top:0;z-index:9;height:56px;background:var(--surface)
 .btn.perigo{color:var(--d)}
 .link{background:none;border:0;color:var(--i);cursor:pointer;padding:0;font-size:inherit;text-decoration:underline;font-weight:600}
 .link.perigo{color:var(--d)}
-.selo,.tag{display:inline-flex;align-items:center;min-height:20px;padding:0 8px;border-radius:10px;font-size:var(--f4);font-weight:600;white-space:nowrap;background:var(--n-bg);color:var(--n)}
+.selo,.tag{display:inline-flex;align-items:center;min-height:20px;padding:0 8px;border-radius:10px;font-size:var(--f4);font-weight:400;white-space:nowrap;background:var(--n-bg);color:var(--n)}
 .selo.n{color:var(--n);background:var(--n-bg)} .selo.i{color:var(--i);background:var(--i-bg)}
 .selo.s{color:var(--s);background:var(--s-bg)} .selo.a{color:var(--a);background:var(--a-bg)}
 .selo.d{color:var(--d);background:var(--d-bg)}
 .fraco{color:var(--muted)}
 .vermelho{color:var(--d)}
-.ok{color:var(--s);font-weight:600}
-.nao{color:var(--d);font-weight:600}
+.ok{color:var(--s)}
+.nao{color:var(--d)}
 .num{font-variant-numeric:tabular-nums}
 .r{text-align:right}
 .nw{white-space:nowrap}
@@ -144,7 +146,7 @@ tr.lp:hover td{background:var(--surface-2)}
 tr.lp:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 tr.canc td{opacity:.6}
 td .dh{font-weight:600;white-space:nowrap}
-td.acao b{font-weight:600;color:var(--c,var(--fg))}
+td.acao b{font-weight:400;color:var(--c,var(--fg))}
 td.sel-c,th.sel-c{width:36px;padding-right:0}
 td.sel-c input{width:18px;height:18px;cursor:pointer}
 tfoot td{font-weight:600;border-top:1px solid var(--line);border-bottom:0;background:var(--surface-2)}
@@ -397,9 +399,9 @@ tfoot td{font-weight:600;border-top:1px solid var(--line);border-bottom:0;backgr
 /* computador estreito (notebook): Lab. e Prazo saem da lista para as demais colunas caberem; continuam na ficha */
 @media (min-width:861px) and (max-width:1899px){
   .tabela.lped .c-lab,.tabela.lped .c-pz{display:none}
-  .tabela.lped .w-dh{width:9.4%}.tabela.lped .w-un{width:7%}.tabela.lped .w-nl{width:5.6%}.tabela.lped .w-nf{width:6.6%}
-  .tabela.lped .w-dt{width:7%}.tabela.lped .w-at{width:3.6%}.tabela.lped .w-sit{width:8.8%}.tabela.lped .w-et{width:7.2%}
-  .tabela.lped .w-obs{width:7.4%}.tabela.lped .w-pag{width:5.8%}.tabela.lped .w-val{width:8%}.tabela.lped .w-ac{width:15.6%}
+  .tabela.lped .w-dh{width:8.6%}.tabela.lped .w-un{width:6.6%}.tabela.lped .w-nl{width:5.2%}.tabela.lped .w-nf{width:7.2%}
+  .tabela.lped .w-dt{width:6.4%}.tabela.lped .w-at{width:3.4%}.tabela.lped .w-sit{width:8.8%}.tabela.lped .w-et{width:6.6%}
+  .tabela.lped .w-obs{width:6.6%}.tabela.lped .w-pag{width:5.4%}.tabela.lped .w-val{width:7.4%}.tabela.lped .w-ac{width:20.4%}
 }
 /* tela larga: todas as colunas, larguras proporcionais à letra (acompanham o tamanho escolhido), texto em uma linha; "Próxima ação" fica com o que sobra */
 @media (min-width:1900px){
@@ -413,7 +415,7 @@ tfoot td{font-weight:600;border-top:1px solid var(--line);border-bottom:0;backgr
   .tabela.lped td.acao .corta{-webkit-line-clamp:2}
 }
 
-.ambar{color:var(--a);font-weight:600}
+.ambar{color:var(--a)}
 .quebra{flex-basis:100%;height:0}
 /* filtros: larguras próprias para caberem em 2 linhas (a lista de opções abre inteira) */
 .filtros .sel[data-pf=lab]{width:66px}.filtros .sel[data-pf=sit]{width:108px}.filtros .sel[data-pf=pEtapa]{width:118px}
@@ -421,40 +423,11 @@ tfoot td{font-weight:600;border-top:1px solid var(--line);border-bottom:0;backgr
 .filtros .sel[data-pf=pAtraso]{width:80px}.filtros .sel[data-pf=pOrdem]{width:152px}
 @media (min-width:861px){.tabela.lped td.nf{white-space:normal;overflow-wrap:anywhere}}
 
-/* tamanho da letra escolhido por cada pessoa (menu do usuário); vale também no celular */
+/* tamanho fixo: 10 px no computador e 14 px no celular (o zoom do navegador continua valendo) */
 html[data-tam="10"]{--f1:16px;--f2:12px;--f3:10px;--f4:10px;--h:26px}
-html[data-tam="11"]{--f1:17px;--f2:13px;--f3:11px;--f4:10px;--h:28px}
-html[data-tam="12"]{--f1:18px;--f2:14px;--f3:12px;--f4:11px;--h:30px}
 html[data-tam="14"]{--f1:20px;--f2:16px;--f3:14px;--f4:12px;--h:36px}
-.tams{padding:6px 10px 8px;display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--line);margin-top:4px}
-.tams>span:first-child{font-size:var(--f4);color:var(--muted)}
-.tams .bts{display:flex;gap:4px}
-.usrpop .tams button{display:inline-flex;justify-content:center;width:auto;flex:1;border:1px solid var(--field);padding:5px 0;text-align:center;font-weight:600}
-.usrpop .tams button[aria-pressed=true]{background:var(--primary);color:var(--primary-ink);border-color:var(--primary)}
-
 .tabela.lped td .tag,.tabela.lped td .selo{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;line-height:1.7;vertical-align:middle}
 
-/* tamanho grande (14) no computador: a lista de pedidos passa a cartões, como no celular, para o texto nunca se sobrepor */
-@media (min-width:861px){
-  html[data-tam="14"] .tabela.cartoes table,html[data-tam="14"] .tabela.cartoes tbody,html[data-tam="14"] .tabela.cartoes tr,html[data-tam="14"] .tabela.cartoes td,html[data-tam="14"] .tabela.cartoes tfoot{display:block}
-  html[data-tam="14"] .tabela.cartoes thead{display:none}
-  html[data-tam="14"] .tabela.cartoes tbody{display:flex;flex-direction:column}
-  html[data-tam="14"] .tabela.cartoes tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 14px;border-bottom:1px solid var(--line)}
-  html[data-tam="14"] .tabela.cartoes tr:last-child{border-bottom:0}
-  html[data-tam="14"] .tabela.cartoes td{padding:0;border:0}
-  html[data-tam="14"] .tabela.cartoes td.c1{grid-column:1}
-  html[data-tam="14"] .tabela.cartoes td.c2{grid-column:2;grid-row:1;text-align:right}
-  html[data-tam="14"] .tabela.cartoes td.cl{grid-column:1 / -1}
-  html[data-tam="14"] .tabela.cartoes td.so-d{display:none}
-  html[data-tam="14"] .tabela.cartoes td.vz{display:none}
-  html[data-tam="14"] .tabela.cartoes td.cl.r{text-align:left}
-  html[data-tam="14"] .tabela.cartoes td.vazio{grid-column:1 / -1;padding:20px 0}
-  html[data-tam="14"] .tabela.cartoes .rot-m{display:inline;color:var(--muted);font-size:var(--f4)}
-  html[data-tam="14"] .tabela.cartoes.com-sel tr{grid-template-columns:28px minmax(0,1fr) auto}
-  html[data-tam="14"] .tabela.cartoes.com-sel td.sel-c{grid-row:1 / span 6;grid-column:1;width:auto}
-  html[data-tam="14"] .tabela.cartoes.com-sel td.c1,html[data-tam="14"] .tabela.cartoes.com-sel td.cl{grid-column:2 / -1}
-  html[data-tam="14"] .tabela.cartoes.com-sel td.c1{grid-column:2}
-  html[data-tam="14"] .tabela.cartoes.com-sel td.c2{grid-column:3}
-  html[data-tam="14"] .tabela.lped td.c-lab,html[data-tam="14"] .tabela.lped td.c-pz{display:block}
-  html[data-tam="14"] .tabela.lped td.vz{display:none}
-}
+
+/* regra de destaque: cor ou fundo já destacam, então não leva negrito; negrito só no que não tem cor (nº DH, títulos, valores e totais) */
+b.vermelho,b.ok,b.nao,b.ambar,.vermelho b,.parc .f{font-weight:400}
