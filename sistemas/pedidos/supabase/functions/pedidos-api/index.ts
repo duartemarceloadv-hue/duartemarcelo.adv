@@ -238,6 +238,8 @@ async function carregar(c: Ctx, pedidoId?: string) {
   }
   return { HOJE, h7, LABS, PED, PARC };
 }
+// valor que ainda falta pagar de um conjunto de parcelas (desconta pagamento parcial): fonte única para ações, cartões do Início e lista
+const faltaPagar = (l: Parc[]) => r2(l.reduce((t: number, x: Parc) => t + (x.livre || 0), 0));
 function acoesDo(p: Ped) {
   const a: { peso: number; cor: string; txt: string }[] = [];
   if (p.sit === "X") return a;
@@ -247,13 +249,13 @@ function acoesDo(p: Ped) {
   }
   const cnt = (s: string) => {
     const l = p.parc.filter((x: Parc) => x.sit === s);
-    return { n: l.length, v: l.reduce((t: number, x: Parc) => t + x.valor, 0) };
+    return { n: l.length, v: faltaPagar(l) };
   };
   const v = cnt("V");
   if (v.n) a.push({ peso: 100, cor: "--red", txt: "Pagar " + plural(v.n, "parcela vencida", "parcelas vencidas") + " — " + R(v.v) });
   if (p.atraso > 0) a.push({ peso: 60 + Math.min(p.atraso, 39), cor: "--red", txt: "Cobrar laboratório — " + plural(p.atraso, "dia", "dias") + " além do prazo" });
   const a7 = p.parc.filter((x: Parc) => x.prox7);
-  if (a7.length) a.push({ peso: 58, cor: "--blue", txt: "Pagar até " + dt(a7[0].venc) + " — " + R(a7.reduce((t: number, x: Parc) => t + x.valor, 0)) });
+  if (a7.length) a.push({ peso: 58, cor: "--blue", txt: "Pagar até " + dt(a7[0].venc) + " — " + R(faltaPagar(a7)) });
   if (p.pagEspera) a.push({ peso: 22, cor: "--gray", txt: (p.pagEf === "solicitado" ? "Aguardando o financeiro pagar — solicitado" + (p.pagSol ? " em " + dt(p.pagSol) : "") : "Aguardando o pagamento pelo link enviado") });
   if (p.pedirPag) a.push({ peso: 56, cor: "--blue", txt: "Solicitar pagamento ao financeiro — laboratório em " + p.etapa.toLowerCase() });
   if (p.diasCaminho > 7) a.push({ peso: 50, cor: "--amber", txt: "Confirmar recebimento — a caminho há " + p.diasCaminho + " dias" });
@@ -286,7 +288,7 @@ async function aInicio(c: Ctx, b: any) {
   const PED = un ? ca.PED.filter((p) => p.unidade_id === un) : ca.PED;
   const PARC = un ? ca.PARC.filter((x) => PED.some((p) => p.id === x.pedido_id)) : ca.PARC;
   const soma = (l: any[], f: (x: any) => number) => r2(l.reduce((t, x) => t + f(x), 0));
-  const pc = (f: (x: Parc) => boolean) => { const l = PARC.filter(f); return { n: l.length, v: soma(l, (x) => x.valor) }; };
+  const pc = (f: (x: Parc) => boolean, restante = false) => { const l = PARC.filter(f); return { n: l.length, v: restante ? faltaPagar(l) : soma(l, (x) => x.valor) }; };
   const pd = (f: (x: Ped) => boolean) => { const l = PED.filter(f); return { n: l.length, v: soma(l, (x) => x.total) }; };
   const ab = PED.filter((p) => p.sit !== "R" && p.sit !== "X" && p.sit !== "D");
   const nt = await resumoNotas(sql, c, escopo(c), un);
@@ -294,7 +296,7 @@ async function aInicio(c: Ctx, b: any) {
     hoje: HOJE, h7,
     cartoes: {
       nfDiv: nt.nfDiv, pvDiv: nt.pvDiv, labDiv: nt.labDiv, rasc: pd((p) => p.sit === "D"),
-      B: pc((x) => x.sit === "B"), P: pc((x) => x.sit === "P"), N: pc((x) => x.sit === "N"), V: pc((x) => x.sit === "V"), A7: pc((x) => x.prox7),
+      B: pc((x) => x.sit === "B"), P: pc((x) => x.sit === "P"), N: pc((x) => x.sit === "N"), V: pc((x) => x.sit === "V", true), A7: pc((x) => x.prox7, true),
       atraso: pd(FILTRO.atraso), caminho: pd(FILTRO.caminho), semitens: pd(FILTRO.semitens), labEnviou: pd(FILTRO.labEnviou), pedirPag: pd(FILTRO.pedirPag), pagEspera: pd(FILTRO.pagEspera),
     },
     onde: {
