@@ -221,7 +221,8 @@ function defCartoes(d){
   var c=d.cartoes;
   return [
    {g:'Financeiro',itens:[
-    {acao:'Solicitar pagamento ao financeiro',det:'O laboratório marcou FINALIZAÇÃO e ainda não há pagamento nem baixa registrada.',c:'--blue',r:c.pedirPag||{n:0,v:0},ir:['pedidos','pedirPag']},
+    {acao:'Solicitar pagamento ao financeiro',det:'O laboratório marcou FINALIZAÇÃO e o pagamento do pedido ainda está pendente.',c:'--blue',r:c.pedirPag||{n:0,v:0},ir:['pedidos','pedirPag']},
+    {acao:'Aguardando o financeiro pagar',det:'Pagamento já solicitado (ou link enviado) e ainda não pago.',c:'--gray',r:c.pagEspera||{n:0,v:0},ir:['pedidos','pagEspera']},
     {acao:'Pedir baixa na Omie ao laboratório',det:'Falta a baixa na Omie (o controle do laboratório). Sem ela o pagamento não finaliza.',c:'--amber',r:c.P,ir:['pagamentos','P']},
     {acao:'Dar baixa no sistema',det:'Omie e planilha já baixaram; falta a nossa baixa (comprovante, ou baixa sem comprovante conferida pela Omie).',c:'--amber',r:c.N,ir:['pagamentos','N']},
     {acao:'Pedir atualização da planilha',det:'A Omie já baixou, mas a planilha do laboratório não. Pendência de informação.',c:'--amber',r:c.B,ir:['pagamentos','B']},
@@ -239,7 +240,7 @@ function defCartoes(d){
     {acao:'Completar itens — pedidos sem itens',det:'Sem produtos cadastrados, o total aparece zerado.',c:'--gray',r:c.semitens,ir:['pedidos','semitens'],semValor:true},
     {acao:'Confirmar recebimento',det:'O laboratório marcou como enviado, mas não temos data de envio nem de entrega.',c:'--amber',r:c.labEnviou,ir:['pedidos','labEnviou']}]}];
 }
-var FILTRO_NOME={atraso:'Passou do prazo de 30 dias',caminho:'A caminho há mais de 7 dias',semitens:'Pedidos sem itens',labEnviou:'Confirmar recebimento',pedirPag:'Solicitar pagamento (laboratório em finalização)'};
+var FILTRO_NOME={atraso:'Passou do prazo de 30 dias',caminho:'A caminho há mais de 7 dias',semitens:'Pedidos sem itens',labEnviou:'Confirmar recebimento',pedirPag:'Solicitar pagamento (laboratório em finalização)',pagEspera:'Aguardando o financeiro pagar'};
 function titulo(t,ac,linha){return '<div class="tit"><h1>'+esc(t)+'</h1>'+(ac?'<div class="ac">'+ac+'</div>':'')+'</div>'+(linha?'<p class="atual">'+linha+'</p>':'')}
 function escopoTxt(){return estado.unidade?esc(nomeUnidade(estado.unidade)):(UNIDADES.length>1?'todas as unidades':'')}
 function telaInicio(d){
@@ -274,14 +275,18 @@ function telaInicio(d){
 }
 
 /* ---------- Pedidos ---------- */
-function filtrosPedidos(){return {busca:estado.busca,sit:estado.sit,lab:estado.lab,so_acao:estado.acao,especial:estado.especial,unidade_id:estado.unidade,de:estado.pDe,ate:estado.pAte,pag:estado.pPag,ordem:estado.pOrdem,etapa:estado.pEtapa,nf:estado.pNf,atrasado:estado.pAtraso}}
+function filtrosPedidos(){return {busca:estado.busca,sit:estado.sit,lab:estado.lab,so_acao:estado.acao,especial:estado.especial,unidade_id:estado.unidade,de:estado.pDe,ate:estado.pAte,pag:estado.pPag,ordem:estado.pOrdem,etapa:estado.pEtapa,nf:estado.pNf,atrasado:estado.pAtraso,sit_pag:estado.pSitPag}}
 function opt(v,t,cur){return '<option value="'+esc(v)+'"'+(String(v)===String(cur||'')?' selected':'')+'>'+esc(t)+'</option>'}
 function campo(rot,html,cls){return '<label class="campo'+(cls?' '+cls:'')+'"><span>'+esc(rot)+'</span>'+html+'</label>'}
-function filtrosAtivos(){return !!(estado.sit||estado.lab||estado.acao||estado.pDe||estado.pAte||estado.pPag||estado.busca||estado.especial||estado.pEtapa||estado.pNf||estado.pAtraso)}
-function limpaFiltrosPed(){estado.sit='';estado.lab='';estado.acao=false;estado.pDe='';estado.pAte='';estado.pPag='';estado.busca='';estado.especial='';estado.pEtapa='';estado.pNf='';estado.pAtraso=''}
+function filtrosAtivos(){return !!(estado.sit||estado.lab||estado.acao||estado.pDe||estado.pAte||estado.pPag||estado.busca||estado.especial||estado.pEtapa||estado.pNf||estado.pAtraso||estado.pSitPag)}
+function limpaFiltrosPed(){estado.sit='';estado.lab='';estado.acao=false;estado.pDe='';estado.pAte='';estado.pPag='';estado.busca='';estado.especial='';estado.pEtapa='';estado.pNf='';estado.pAtraso='';estado.pSitPag=''}
 // etapa da planilha do laboratório vem em maiúsculas: mostra só a 1ª letra maiúscula
 function etapaTxt(e){e=String(e||'').toLowerCase();return e.charAt(0).toUpperCase()+e.slice(1)}
 
+var PAG_NOME={pendente:'Pendente',solicitado:'Solicitado',link_enviado:'Link enviado',pago:'Pago',cancelado:'Cancelado'};
+function pagTxt(p){var s=p.pagEf||'pendente',t=PAG_NOME[s]||s;
+  if(s==='solicitado'&&p.pagSol)t+=' em '+dt(p.pagSol); if(s==='pago'&&p.pagPago)t+=' em '+dt(p.pagPago);
+  return s==='pago'?'<span class="ok">'+esc(t)+'</span>':(s==='pendente'?'<span class="fraco">'+esc(t)+'</span>':esc(t))}
 var SIT_CURTA={E:'No laboratório',L:'Confirmado pelo lab.',C:'A caminho',R:'Recebido',X:'Cancelado',D:'Rascunho'};
 function telaPedidos(d){
   var comUn=!estado.unidade;
@@ -295,7 +300,8 @@ function telaPedidos(d){
    campo('Etapa no laboratório','<select class="sel" data-pf="pEtapa">'+opt('','Todas',estado.pEtapa)+opt('sem','Sem etapa informada',estado.pEtapa)+((d&&d.etapas)||(estado.pEtapa&&estado.pEtapa!=='sem'?[estado.pEtapa]:[])).map(function(e){return opt(e,etapaTxt(e),estado.pEtapa)}).join('')+'</select>')+
    campo('Nota fiscal','<select class="sel" data-pf="pNf">'+opt('','Todos',estado.pNf)+opt('com','Com NF',estado.pNf)+opt('sem','Sem NF',estado.pNf)+'</select>')+
    campo('Atraso','<select class="sel" data-pf="pAtraso">'+opt('','Todos',estado.pAtraso)+opt('sim','Atrasados',estado.pAtraso)+opt('nao','Sem atraso',estado.pAtraso)+'</select>')+
-   campo('Pagamento','<select class="sel" data-pf="pPag">'+opt('','Todos',estado.pPag)+opt('V','Com parcela vencida',estado.pPag)+opt('aberto','Com parcela a pagar',estado.pPag)+opt('P','Falta baixa na Omie',estado.pPag)+opt('B','Falta baixa na planilha',estado.pPag)+opt('N','Falta nossa baixa',estado.pPag)+opt('sem','Sem parcelas',estado.pPag)+'</select>')+
+   campo('Situação do pagamento','<select class="sel" data-pf="pSitPag">'+opt('','Todas',estado.pSitPag)+opt('pendente','Pendente',estado.pSitPag)+opt('solicitado','Solicitado ao financeiro',estado.pSitPag)+opt('link_enviado','Link enviado',estado.pSitPag)+opt('pago','Pago',estado.pSitPag)+'</select>')+
+   campo('Parcelas','<select class="sel" data-pf="pPag">'+opt('','Todos',estado.pPag)+opt('V','Com parcela vencida',estado.pPag)+opt('aberto','Com parcela a pagar',estado.pPag)+opt('P','Falta baixa na Omie',estado.pPag)+opt('B','Falta baixa na planilha',estado.pPag)+opt('N','Falta nossa baixa',estado.pPag)+opt('sem','Sem parcelas',estado.pPag)+'</select>')+
    campo('Enviado de','<input class="sel" type="date" data-pf="pDe" value="'+esc(estado.pDe||'')+'">')+
    campo('até','<input class="sel" type="date" data-pf="pAte" value="'+esc(estado.pAte||'')+'">')+
    campo('Ordenar por','<select class="sel" data-pf="pOrdem">'+opt('urgencia','Mais urgente primeiro',estado.pOrdem)+opt('recentes','Envio mais recente',estado.pOrdem)+opt('antigos','Envio mais antigo',estado.pOrdem)+opt('atraso','Mais dias de atraso',estado.pOrdem)+opt('valor','Maior valor',estado.pOrdem)+opt('unidade','Unidade (A–Z)',estado.pOrdem)+'</select>')+
@@ -304,8 +310,8 @@ function telaPedidos(d){
    '</div>';
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando os pedidos…</div></div>';
   // uma informação por coluna (para filtrar e ordenar): nada empilhado na mesma célula
-  var nc=comUn?14:13;
-  h+='<div class="tabela cartoes t12"><table><thead><tr><th>Nº DH</th>'+(comUn?'<th>Unidade</th>':'')+'<th>Lab.</th><th>Nº no lab.</th><th>NF</th><th>Enviado</th><th>Prazo</th><th class="r">Atraso</th><th>Situação</th><th>Etapa no lab.</th><th>Obs. do lab.</th><th class="r">Total</th><th class="r">Falta pagar</th><th>Próxima ação</th></tr></thead><tbody>';
+  var nc=comUn?15:14;
+  h+='<div class="tabela cartoes t12"><table><thead><tr><th>Nº DH</th>'+(comUn?'<th>Unidade</th>':'')+'<th>Lab.</th><th>Nº no lab.</th><th>NF</th><th>Enviado</th><th>Prazo</th><th class="r">Atraso</th><th>Situação</th><th>Etapa no lab.</th><th>Obs. do lab.</th><th>Pagamento</th><th class="r">Total</th><th class="r">Falta pagar</th><th>Próxima ação</th></tr></thead><tbody>';
   if(!d.itens.length) h+='<tr><td colspan="'+nc+'" class="vazio">Nenhum pedido com esses filtros.</td></tr>';
   d.itens.forEach(function(p){
     var a=p.acoes[0], canc=p.sit==='X', aberto=!canc&&!p.rec;
@@ -325,6 +331,7 @@ function telaPedidos(d){
      '<td class="cl"><span class="rot-m">Situação </span>'+tag([SIT_CURTA[p.sit]||'—',(SIT_P[p.sit]||SIT_P.E)[1]])+'</td>'+
      '<td class="cl'+(et?'':' vz')+'"><span class="rot-m">Etapa no laboratório </span>'+(et||'<span class="fraco">—</span>')+'</td>'+
      '<td class="cl'+(ol?'':' vz')+'"><span class="rot-m">Observação do laboratório </span>'+(ol||'<span class="fraco">—</span>')+'</td>'+
+     '<td class="cl'+(canc?' vz':'')+'"><span class="rot-m">Pagamento </span>'+(canc?'<span class="fraco">—</span>':pagTxt(p))+'</td>'+
      '<td class="c2 r num">'+(p.sub===0&&!canc?'<span class="fraco">sem itens</span>':R(p.total))+'</td>'+
      '<td class="cl r num'+(falta?'':' vz')+'"><span class="rot-m">Falta pagar </span>'+(falta||'<span class="fraco">—</span>')+'</td>'+
      '<td class="cl acao">'+(a?'<b style="--c:var('+a.cor+')">'+esc(a.txt)+'</b>'+(p.acoes.length>1?' <span class="fraco">+'+(p.acoes.length-1)+'</span>':''):'<span class="fraco">nada a fazer</span>')+'</td>'+
@@ -511,6 +518,8 @@ function ficha(d,hist){
   var livres=p.parc.filter(function(x){return x.livre>0});
   var temP=p.parc.some(function(x){return x.sit==='P'||x.sit==='B'});
   var compVisto={}, bolVisto={};
+  var bPag=ed?[['solicitado','Marcar solicitado ao financeiro'],['link_enviado','Marcar link enviado'],['pago','Marcar pago'],['pendente','Voltar para pendente']].filter(function(x){return x[0]!==p.pagEf&&!(x[0]==='pendente'&&p.pagEf==='pendente')}).map(function(x){return '<button type="button" class="link" data-sitpag="'+x[0]+'">'+esc(x[1])+'</button>'}).join(' · '):'';
+  var sPagSit='<div class="cp"><dl class="kv kv3">'+kvi('Situação do pagamento',pagTxt(p))+kvi('Forma (planilha do laboratório)',esc(p.pagForma||'—'))+(p.pagSol&&p.pagEf!=='solicitado'?kvi('Solicitado em',dt(p.pagSol)):'')+'</dl>'+(bPag?'<span>'+bPag+'</span>':'')+'</div>';
   var sPag='<div class="parcs">'+(p.parc.length?'':'<div class="cp"><span class="fraco">Nenhuma parcela cadastrada.</span></div>');
   p.parc.forEach(function(x){
     var s=SIT_PC[x.sit]||SIT_PC.A, rot=x.n+'/'+x.de;
@@ -616,7 +625,7 @@ function ficha(d,hist){
   h+='<nav class="ancoras" aria-label="Seções da ficha">'+secs.map(function(s){return '<button type="button" class="link" data-ancora="'+s[0]+'">'+s[1]+'</button>'}).join('')+'</nav>';
   h+=secao('sec-itens','Itens',plural(p.itens.length,'produto','produtos'),ed?'<button type="button" class="botao mini sec" id="ed-itens">'+(p.itens.length?'Editar itens':'Completar itens')+'</button>':'',sItens);
   h+=secao('sec-entrega','Entrega','',podeReceber?'<button type="button" class="botao mini" id="b-receber">Confirmar recebimento</button>':'',sEnt);
-  h+=secao('sec-pag','Pagamento',R(p.parc.filter(function(x){return x.sit!=='X'}).reduce(function(t,x){return t+x.valor},0))+' cobrados'+(lab.cond&&lab.cond!=='—'?' · condição padrão: '+esc(lab.cond):''),acPag,sPag);
+  h+=secao('sec-pag','Pagamento',R(p.parc.filter(function(x){return x.sit!=='X'}).reduce(function(t,x){return t+x.valor},0))+' cobrados'+(lab.cond&&lab.cond!=='—'?' · condição padrão: '+esc(lab.cond):''),acPag,sPagSit+sPag);
   h+=secao('sec-nf','Notas fiscais',plural(p.nf.length,'nota','notas'),ed?'<button type="button" class="botao mini sec" id="nf-ligar">Ligar NF</button>':'',sNf);
   h+=secao('sec-anexos','Outros anexos',plural(outros.length,'arquivo','arquivos'),'',sOut);
   if(sAnt) h+=secao('sec-antigo','Do sistema antigo','nº '+esc(H.id)+' · somente leitura','',sAnt);
@@ -676,6 +685,19 @@ function abrirDlg(titulo,corpo){
 function fecharDlg(){var d=$('#dlg');if(!d.classList.contains('on'))return;d.classList.remove('on');$('#dlg-fundo').classList.remove('on');d.innerHTML='';if(dlgFoco&&dlgFoco.focus&&document.contains(dlgFoco))dlgFoco.focus({preventScroll:true})}
 function ajustaTextos(){document.querySelectorAll('.txt-cob').forEach(function(t){t.style.height='auto';t.style.height=(t.scrollHeight+4)+'px'})}
 
+/* ---------- situação do pagamento do pedido ---------- */
+var sitPagAtual='';
+function abrirSitPag(sit){
+  var p=fichaAtual.pedido, just=sit==='pago'||sit==='pendente', nome={solicitado:'Pagamento solicitado ao financeiro',link_enviado:'Link de pagamento enviado',pago:'Pedido pago',pendente:'Voltar o pagamento para pendente'}[sit];
+  sitPagAtual=sit;
+  abrirDlg(nome+' — '+p.num,'<form id="f-sitpag"><div class="dlg-corpo">'+
+    (sit!=='pendente'&&sit!=='link_enviado'?campoD(sit==='pago'?'Data do pagamento':'Data da solicitação',inData('sp-data',fichaAtual.hoje||HOJE,fichaAtual.hoje||HOJE)):'')+
+    (sit==='pago'?'<p class="nota">A planilha do laboratório e a Omie marcam pago sozinhas; use quando o pagamento não aparecer por lá.</p>':'')+
+    campoD('Justificativa','<textarea class="ent txt-cob" id="sp-just" maxlength="500" rows="2"></textarea>',just?'obrigatória':'opcional')+
+    rodapeDlg('Confirmar'));
+}
+function enviarSitPag(e){e.preventDefault();var d=$('#sp-data');
+  gravarDlg('f-sitpag','situacao_pagamento',{pedido_id:fichaAtual.pedido.id,situacao:sitPagAtual,data:d?d.value:'',justificativa:$('#sp-just').value},'Situação do pagamento atualizada.')}
 /* ---------- NF do pedido (campo "NF" do antigo): ligar ou desligar pelo número ---------- */
 function abrirNfPedido(acao,num){
   var p=fichaAtual.pedido, lig=acao==='ligar';
@@ -989,6 +1011,7 @@ document.addEventListener('click',function(e){
   if(b.id==='novo'){if(window.DH.novoPedido)window.DH.novoPedido();return}
   if(b.id==='rastreio-rel'){abrirRastreio();return}
   if(b.id==='nf-ligar'){abrirNfPedido('ligar','');return}
+  if(b.dataset.sitpag){abrirSitPag(b.dataset.sitpag);return}
   if(b.dataset.nfDesligar){abrirNfPedido('desligar',b.dataset.nfDesligar);return}
   if(b.id==='rastreio-rodar'){rodarRastreioCompleto(b);return}
   if(b.dataset.rascAb){window.DH.abrirRascunho(b.dataset.rascAb);return}
@@ -1017,7 +1040,7 @@ document.addEventListener('submit',function(e){
   var id=e.target.id;
   if(id==='f-login')entrar(e); else if(id==='f-senha')salvarSenha(e); else if(id==='f-mfa')confirmarMfa(e);
   else if(MOD.envios.some(function(f){return f(e)})){}
-  else if(id==='f-receber')enviarReceber(e); else if(id==='f-baixa')enviarBaixa(e); else if(id==='f-edped')enviarEditarPedido(e); else if(id==='f-nfped')enviarNfPedido(e); else if(id==='f-canc')enviarCancelar(e); else if(id==='f-parc')enviarParcela(e); else if(id==='f-itens')enviarItens(e); else if(id==='f-anexo')enviarAnexo(e);
+  else if(id==='f-receber')enviarReceber(e); else if(id==='f-baixa')enviarBaixa(e); else if(id==='f-edped')enviarEditarPedido(e); else if(id==='f-nfped')enviarNfPedido(e); else if(id==='f-sitpag')enviarSitPag(e); else if(id==='f-canc')enviarCancelar(e); else if(id==='f-parc')enviarParcela(e); else if(id==='f-itens')enviarItens(e); else if(id==='f-anexo')enviarAnexo(e);
 });
 var tBuscaG;
 document.addEventListener('input',function(e){

@@ -46,6 +46,8 @@ Legenda: **pronto** = feito e conferido no sistema novo · **falta** = trabalho 
 | B10 | Cópia de segurança diária (D2) | depende do dono / falta | condição do dono para a troca; conferir que está rodando |
 | B11 | Sincronização final | falta (parcial) | preparado: `troca_diferencas()` e o roteiro. Hoje: 183 pedidos, 3 NFs, 62 históricos e 6 arquivos mudaram no antigo depois da cópia. Falta: criar no novo, com o número do antigo, os pedidos que só existem lá (hoje DH-2026-0471 e 0472) |
 | B12 | Não desligar o projeto antigo inteiro (Nutra, Compras e membros moram nele) | pronto | regra no roteiro, passo 1 |
+| B13 | Situação do pagamento do pedido (Pendente, Solicitado com data, Link enviado, Pago com data; forma da planilha) | pronto | achado em 28/11 na varredura campo a campo (não estava na lista). 0020: carga do antigo (350 pagos, 85 pendentes, 8 solicitados, 1 link enviado); planilha marca pago e a forma; parcela com baixa conta como paga; botões na ficha; filtro e coluna na lista; cartões no Início |
+| B14 | Observação do laboratório (planilha, "Observação Angélica") e evolução das etapas | pronto | achado em 28/11 pelo dono. 0019: 168 trazidas do antigo; robô grava; coluna na lista; etapa, observação e histórico na ficha; painel de etapas no Início |
 
 ## C. Preparação da troca
 
@@ -56,7 +58,7 @@ Legenda: **pronto** = feito e conferido no sistema novo · **falta** = trabalho 
 | C3 | Apagar pedidos TST e ligar a numeração oficial | pronto (simulado) | na mesma função; hoje há 0 pedidos de teste |
 | C4 | Retrato antes/depois (pedidos, parcelas, pagamentos, NF, receitas) | pronto | `troca_retrato()`; simulação com tudo igual; `nucleo/conferencia/retrato-antes/depois-0017-2026-11-28.json` |
 | C5 | Reconciliação em 3 níveis (linhas, R$ por situação, hash) | pronto | refazer no dia, depois da sincronização |
-| C6 | Funções publicadas com o CORS do Cloudflare (`operacoes-drhair`) | falta (parcial) | `pedidos-historico` v6 publicada e testada; `pedidos-api` v10 pronta no repositório, falta publicar |
+| C6 | Funções publicadas com o CORS do Cloudflare (`operacoes-drhair`) | pronto | `pedidos-historico` v6 e `pedidos-api` publicadas e testadas (28/11) |
 | C7 | Site no Cloudflare Pages | depende do dono | conta grátis com verificação em duas etapas (D4) |
 | C8 | Teste do dono no site de teste | depende do dono | condição do dono |
 | C9 | Restauração testada num projeto à parte | falta | portão da Fase 2 |

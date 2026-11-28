@@ -176,6 +176,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
       p.obs, p.legado_ref leg, p.tipo, p.origem, e.etapa, e.previsao::text etapa_prev,
       (select x.teste from pedidos_novo.pedido x where x.id = p.id) teste,
       (select x.obs_lab from pedidos_novo.pedido x where x.id = p.id) obs_lab,
+      (select json_build_object('sit', x.pag_situacao, 'sol', x.pag_solicitado_em, 'pago', x.pag_pago_em, 'forma', x.pag_forma) from pedidos_novo.pedido x where x.id = p.id) pag,
       (select string_agg(x.anterior, ' ' order by x.em) from pedidos_novo.num_interno_anterior x where x.pedido_id = p.id) ant
     from pedidos_novo.v_pedido p
     join pedidos_novo.unidade u on u.id = p.unidade_id
@@ -199,7 +200,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
       id: a.id, num: a.num || "(rascunho)", numLab: a.num_lab, lab: a.lab, labNome: lab?.nome || a.lab, unidade_id: a.unidade_id, un: a.un,
       env: a.env, prev: a.prev, conf: a.conf, exp: a.exp, rast: a.rast, rec: a.rec, recPor: a.recebido_por, recObs: a.rec_obs,
       frete: a.frete, sub: a.sub, total: a.total, sit: SIT_P[a.situacao] || "E", atraso: a.atraso || 0, cancMot: a.canc_mot,
-      obs: a.obs, leg: a.leg, tipo: a.tipo === "normal" ? null : a.tipo, origem: a.origem, etapa: a.etapa, etapaPrev: a.etapa_prev, parc: [] as Parc[], teste: !!a.teste, ant: a.ant || null, obsLab: a.obs_lab || null,
+      obs: a.obs, leg: a.leg, tipo: a.tipo === "normal" ? null : a.tipo, origem: a.origem, etapa: a.etapa, etapaPrev: a.etapa_prev, parc: [] as Parc[], teste: !!a.teste, ant: a.ant || null, obsLab: a.obs_lab || null, pagSit: a.pag?.sit || null, pagSol: a.pag?.sol || null, pagPago: a.pag?.pago || null, pagForma: a.pag?.forma || null,
     };
     porId[o.id] = o;
     return o;
@@ -225,8 +226,11 @@ async function carregar(c: Ctx, pedidoId?: string) {
     p.labDizEnviou = !!(p.sit === "E" && p.etapa && /^(ENVIADO|RETIRA)/i.test(p.etapa));
     // decisão do dono (28/11/2026): o pagamento é solicitado ao financeiro quando o laboratório marca FINALIZAÇÃO.
     // Some quando há qualquer pagamento ou baixa (nossa, Omie ou planilha) ou quando o pedido sai do laboratório.
-    p.pedirPag = !!((p.sit === "E" || p.sit === "L") && p.etapa && /^FINALIZA/i.test(p.etapa)
-      && !p.parc.some((x: Parc) => x.sit !== "X" && (x.pago > 0 || x.bPlan || x.bOmie || x.nossa)));
+    // situação do pagamento do pedido: a marcada (antigo, planilha, Operações) ou, se já há baixa/pagamento em parcela, paga
+    const parcPaga = p.parc.some((x: Parc) => x.sit !== "X" && (x.pago > 0 || x.bPlan || x.bOmie || x.nossa));
+    p.pagEf = p.sit === "X" ? "cancelado" : p.pagSit === "pago" || parcPaga ? "pago" : p.pagSit || "pendente";
+    p.pedirPag = !!((p.sit === "E" || p.sit === "L") && p.etapa && /^FINALIZA/i.test(p.etapa) && p.pagEf === "pendente");
+    p.pagEspera = (p.pagEf === "solicitado" || p.pagEf === "link_enviado") && p.sit !== "D";
     p.acoes = acoesDo(p);
     p.urg = p.acoes.length ? p.acoes[0].peso : 0;
   }
@@ -248,6 +252,7 @@ function acoesDo(p: Ped) {
   if (p.atraso > 0) a.push({ peso: 60 + Math.min(p.atraso, 39), cor: "--red", txt: "Cobrar laboratório — " + plural(p.atraso, "dia", "dias") + " além do prazo" });
   const a7 = p.parc.filter((x: Parc) => x.prox7);
   if (a7.length) a.push({ peso: 58, cor: "--blue", txt: "Pagar até " + dt(a7[0].venc) + " — " + R(a7.reduce((t: number, x: Parc) => t + x.valor, 0)) });
+  if (p.pagEspera) a.push({ peso: 22, cor: "--gray", txt: (p.pagEf === "solicitado" ? "Aguardando o financeiro pagar — solicitado" + (p.pagSol ? " em " + dt(p.pagSol) : "") : "Aguardando o pagamento pelo link enviado") });
   if (p.pedirPag) a.push({ peso: 56, cor: "--blue", txt: "Solicitar pagamento ao financeiro — laboratório em " + p.etapa.toLowerCase() });
   if (p.diasCaminho > 7) a.push({ peso: 50, cor: "--amber", txt: "Confirmar recebimento — a caminho há " + p.diasCaminho + " dias" });
   if (p.labDizEnviou) a.push({ peso: 45, cor: "--amber", txt: "Confirmar recebimento — o laboratório marcou “" + p.etapa.toLowerCase() + "”, mas não temos a data de envio" });
@@ -267,6 +272,7 @@ const FILTRO: Record<string, (p: Ped) => boolean> = {
   semitens: (p) => p.sub === 0 && p.sit !== "X" && p.sit !== "D",
   labEnviou: (p) => p.labDizEnviou,
   pedirPag: (p) => p.pedirPag,
+  pagEspera: (p) => p.pagEspera,
 };
 
 // ---------- ações de leitura ----------
@@ -287,7 +293,7 @@ async function aInicio(c: Ctx, b: any) {
     cartoes: {
       nfDiv: nt.nfDiv, pvDiv: nt.pvDiv, labDiv: nt.labDiv, rasc: pd((p) => p.sit === "D"),
       B: pc((x) => x.sit === "B"), P: pc((x) => x.sit === "P"), N: pc((x) => x.sit === "N"), V: pc((x) => x.sit === "V"), A7: pc((x) => x.prox7),
-      atraso: pd(FILTRO.atraso), caminho: pd(FILTRO.caminho), semitens: pd(FILTRO.semitens), labEnviou: pd(FILTRO.labEnviou), pedirPag: pd(FILTRO.pedirPag),
+      atraso: pd(FILTRO.atraso), caminho: pd(FILTRO.caminho), semitens: pd(FILTRO.semitens), labEnviou: pd(FILTRO.labEnviou), pedirPag: pd(FILTRO.pedirPag), pagEspera: pd(FILTRO.pagEspera),
     },
     onde: {
       E: ab.filter((p) => p.sit === "E").length, L: ab.filter((p) => p.sit === "L").length, C: ab.filter((p) => p.sit === "C").length,
@@ -304,7 +310,7 @@ const linhaPedido = (p: Ped, nfs: Record<string, string[]>) => {
   const abertas = ativas.filter((x: Parc) => x.livre > 0 && x.sit !== "B").sort((a: Parc, b: Parc) => (a.venc < b.venc ? -1 : 1));
   return {
     id: p.id, num: p.num, ant: p.ant, numLab: p.numLab, lab: p.lab, labNome: p.labNome, un: p.un, unidade_id: p.unidade_id,
-    env: p.env, prazo: p.prazo, exp: p.exp, rec: p.rec, rast: p.rast, etapa: p.etapa, obsLab: p.obsLab, sit: p.sit,
+    env: p.env, prazo: p.prazo, exp: p.exp, rec: p.rec, rast: p.rast, etapa: p.etapa, obsLab: p.obsLab, pagEf: p.pagEf, pagSol: p.pagSol, pagPago: p.pagPago, pagForma: p.pagForma, sit: p.sit,
     sub: p.sub, frete: p.frete, total: p.total, atraso: p.atraso, diasCaminho: p.diasCaminho, acoes: p.acoes, teste: p.teste,
     parc: {
       n: ativas.length,
@@ -353,6 +359,7 @@ async function aPedidos(c: Ctx, b: any) {
   const pag = String(b.pag || "");
   // filtros por coluna: etapa na planilha do laboratório ("sem" = sem etapa), com/sem NF, atrasado sim/não
   const etapa = String(b.etapa || "").slice(0, 80), comNf = String(b.nf || ""), atrasado = String(b.atrasado || "");
+  const sitPag = String(b.sit_pag || "");
   const ordem = ORDEM[String(b.ordem || "urgencia")] || ORDEM.urgencia;
   if (esp && !FILTRO[esp]) throw new Erro(400, "Filtro desconhecido.");
   const uns: Record<string, string> = {};
@@ -366,6 +373,7 @@ async function aPedidos(c: Ctx, b: any) {
   const l = PED.filter((p) => {
     if (etapa && (etapa === "sem" ? !!p.etapa : p.etapa !== etapa)) return false;
     if (temNf && (comNf === "com") !== temNf.has(p.id)) return false;
+    if (sitPag && p.pagEf !== sitPag) return false;
     if (atrasado === "sim" && !(p.atraso > 0)) return false;
     if (atrasado === "nao" && p.atraso > 0) return false;
     if (esp && !FILTRO[esp](p)) return false;
@@ -706,6 +714,30 @@ async function aNfPedido(c: Ctx, b: any) {
     return { ok: true, mensagem: `NF ${numero} desligada do pedido ${p.num_interno}.` };
   }, just);
 }
+// situação do pagamento do pedido (como no antigo). Solicitado e link enviado: um clique, com a data.
+// Pago à mão e voltar para pendente: exigem justificativa (a planilha e a Omie marcam pago sozinhas).
+const PAG_SIT: Record<string, string> = { pendente: "Pendente", solicitado: "Solicitado ao financeiro", link_enviado: "Link de pagamento enviado", pago: "Pago" };
+async function aSitPagamento(c: Ctx, b: any) {
+  exigeEscrita(c);
+  const id = uuid(b.pedido_id);
+  const sit = String(b.situacao || "");
+  if (!PAG_SIT[sit]) throw new Erro(400, "Situação de pagamento inválida.");
+  const HOJE = await hojeBanco();
+  const d = b.data ? dataValida(b.data, "data") : HOJE;
+  if (d > HOJE) throw new Erro(400, "A data não pode ser no futuro.");
+  const just = sit === "pago" || sit === "pendente" ? exigeJust(b.justificativa) : txt(b.justificativa, 500);
+  return await comAuditoria(c, async (tx) => {
+    const p = await travaPedido(tx, c, id);
+    if (p.cancelado_em) throw new Erro(409, "Pedido cancelado não pode ser alterado. Reabra o pedido antes.");
+    if (p.pag_situacao === sit) return { ok: true, mensagem: `O pedido já estava como “${PAG_SIT[sit]}”.` };
+    const so: Record<string, unknown> = { pag_situacao: sit };
+    if (sit === "solicitado") so.pag_solicitado_em = d;
+    if (sit === "pago") so.pag_pago_em = d;
+    if (sit === "pendente") { so.pag_solicitado_em = null; so.pag_pago_em = null; }
+    await tx`update pedidos_novo.pedido set ${tx(so)} where id = ${id}`;
+    return { ok: true, mensagem: `${p.num_interno}: pagamento “${PAG_SIT[sit]}”${sit === "solicitado" || sit === "pago" ? " em " + dt(d) : ""}.` };
+  }, just || undefined);
+}
 async function aEditarPedido(c: Ctx, b: any) {
   exigeEscrita(c);
   const id = uuid(b.pedido_id);
@@ -974,7 +1006,7 @@ Deno.serve(async (req) => {
       confirmar_recebimento: aConfirmarRecebimento, anexar_comprovante: aAnexarComprovante,
       cobranca_baixa: aCobrancaBaixa, abrir_arquivo: aAbrirArquivo, baixar_sem_comprovante: aBaixarSemComprovante,
       editar_pedido: aEditarPedido, cancelar_pedido: aCancelarPedido, reabrir_pedido: aReabrirPedido,
-      nf_pedido: aNfPedido, rastreio_relatorio: aRastreioRelatorio, rastreio_completo: aRastreioCompleto, salvar_parcela: aSalvarParcela, cancelar_parcela: aCancelarParcela, produtos: aProdutos, salvar_itens: aSalvarItens,
+      nf_pedido: aNfPedido, situacao_pagamento: aSitPagamento, rastreio_relatorio: aRastreioRelatorio, rastreio_completo: aRastreioCompleto, salvar_parcela: aSalvarParcela, cancelar_parcela: aCancelarParcela, produtos: aProdutos, salvar_itens: aSalvarItens,
       ...acoesCadastros(DEP), ...acoesReceitas(DEP), ...acoesNovoPedido(DEP), ...acoesNotas(DEP),
     };
     const f = acoes[acao];

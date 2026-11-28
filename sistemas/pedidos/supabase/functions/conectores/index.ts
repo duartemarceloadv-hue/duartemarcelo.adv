@@ -110,7 +110,7 @@ async function planilha(c: Ctx) {
   }
   if (hi < 0) throw new Error("Não encontrei o cabeçalho da planilha (coluna do nº do pedido).");
   const peds = await sql`select p.id, regexp_replace(coalesce(p.num_lab,''),'\D','','g') num, p.num_interno, p.obs, p.expedido_em::text exp,
-      p.previsao_envio::text prev, p.cancelado_em, p.obs_lab, u.nome un,
+      p.previsao_envio::text prev, p.cancelado_em, p.obs_lab, p.pag_situacao, p.pag_forma, u.nome un,
       (select e.etapa from pedidos_novo.etapa_lab e where e.pedido_id = p.id order by e.em desc, e.id desc limit 1) etapa,
       (select e.previsao::text from pedidos_novo.etapa_lab e where e.pedido_id = p.id order by e.em desc, e.id desc limit 1) etapa_prev
     from pedidos_novo.pedido p join pedidos_novo.unidade u on u.id = p.unidade_id where p.laboratorio_id = 'CP'`;
@@ -159,7 +159,14 @@ async function planilha(c: Ctx) {
           const id = ja?.id ?? (await tx`insert into pedidos_novo.nota_fiscal (laboratorio_id, numero, origem) values ('CP', ${n}, 'planilha') returning id`)[0].id;
           await tx`insert into pedidos_novo.nota_pedido (nota_id, pedido_id) values (${id}, ${p.id}) on conflict do nothing`;
         }
+        // situação do pagamento do pedido (como no antigo): forma informada na planilha; data de pagamento = pago
+        const forma = limpa(g("forma")).slice(0, 80);
+        if (forma && forma !== String(p.pag_forma || "")) { mud.push(`forma de pagamento: ${forma}`); if (!c.simular) await tx`update pedidos_novo.pedido set pag_forma = ${forma} where id = ${p.id}`; }
         const dp = data(g("dataPag"));
+        if (dp && dp <= HOJE && p.pag_situacao !== "pago") {
+          mud.push(`pagamento: pago em ${dp} (planilha)`);
+          if (!c.simular) await tx`update pedidos_novo.pedido set pag_situacao = 'pago', pag_pago_em = ${dp} where id = ${p.id}`;
+        }
         if (dp && dp <= HOJE) {
           const [pa] = await tx`select id, baixa_planilha_em::text b from pedidos_novo.parcela where pedido_id = ${p.id} and n = 1 and cancelada_motivo is null order by de limit 1`;
           if (pa && pa.b !== dp) { mud.push(`baixa na planilha (1ª parcela): ${pa.b || "—"} → ${dp}`); if (!c.simular) await tx`update pedidos_novo.parcela set baixa_planilha_em = ${dp} where id = ${pa.id}`; }

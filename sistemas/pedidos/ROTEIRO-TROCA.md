@@ -32,6 +32,9 @@ depois disso o antigo mudou **183 pedidos**, **3 NFs da Omie**, **62 registros d
   (`novo_no_antigo = true` = pedido que não existia na cópia). Os campos que o novo também guarda (etapa, previsão, NF, rastreio,
   recebimento, parcelas, baixas) são corrigidos na ficha do novo, com justificativa "sincronização final da troca".
   Os robôs do novo (planilha, rastreio) e a Omie já trazem a maior parte disso sozinhos; a lista mostra o que sobrou.
+  Conferir também, pedido a pedido, a **situação do pagamento** (`sitPag`, `dataSolic`, `dataPag`, `forma` → `pag_situacao`,
+  `pag_solicitado_em`, `pag_pago_em`, `pag_forma`; 0020) e a **observação do laboratório** (`obsLab` → `obs_lab`; 0019):
+  as marcações "Solicitado" e "Link enviado" são feitas à mão no antigo até o congelamento.
 - **Pedidos que só existem no antigo:** hoje 2 (DH-2026-0471 e DH-2026-0472, pedidos internos de 26/11). Precisam entrar no novo
   **com o número do antigo** (D13). Ainda falta a função que cria pedido com número dado (ver aceite).
 - **Arquivos:** depende da decisão do dono sobre onde os arquivos ficam (ver aceite, item "Arquivos").
