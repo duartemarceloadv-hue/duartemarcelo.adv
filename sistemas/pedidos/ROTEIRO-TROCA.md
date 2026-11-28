@@ -80,6 +80,7 @@ Guardar o resultado e os retratos em `sistemas/nucleo/conferencia/retrato-*-troc
 
 ## 8. Depois
 - Publicar a `pedidos-api` v10 (CORS do Cloudflare; já no repositório) e o site no Cloudflare Pages (`operacoes-drhair`).
+- Apagar o acesso de teste do Claude (`claude-leitura@teste.drhair.invalid`, papel `leitura`, criado em 28/11/2026 para conferir as telas): `nucleo.usuario_papel`, `nucleo.usuario` e `auth.users`.
 - Reapontar a tarefa "Sincronizar Portal Omie" para a função `omie` do novo e retirar a chave antiga das duas funções.
 - Conferir no Início: divergências, parcelas, e a busca pelo número anterior.
 - O antigo fica em somente leitura por 90 dias; só é desligado depois da Contagem (Nutra) e do Compras (desenho global).
