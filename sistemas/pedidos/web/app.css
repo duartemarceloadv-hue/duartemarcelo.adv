@@ -566,6 +566,7 @@ b.vermelho,b.ok,b.nao,b.ambar,.vermelho b,.parc .f{font-weight:400}
 .sec>.sh h2{margin-right:0}
 .sec>.sh .q{order:3;margin-left:auto}
 .sec>.sh .botao{order:2;width:11em}
+.sec>.sh .botao.rx{width:15em}
 /* listas das fichas: nome · período · ações em colunas alinhadas, linha de ~24 px */
 .arqs.cad li{display:grid;grid-template-columns:minmax(0,1fr) auto 14em;gap:0 16px;align-items:center;min-height:24px;padding:2px 12px}
 .arqs.cad.sa li{grid-template-columns:minmax(0,1fr) auto}

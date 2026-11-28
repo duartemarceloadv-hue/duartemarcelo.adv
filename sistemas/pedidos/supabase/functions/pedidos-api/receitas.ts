@@ -151,6 +151,20 @@ export function acoesReceitas(D: Dep) {
       return { ok: true, mensagem: `Quantidades ajustadas (${plural(n, "produto", "produtos")}).` };
     });
   }
+  // rascunho → gerada: quem assina = prescritor definido na receita, senão o RT do termo vigente com o laboratório
+  async function marcarGerada(tx: any, r: any, HOJE: string) {
+    const [n] = await tx`select count(*)::int n from pedidos_novo.receita_item where receita_id = ${r.id} and qtd > 0`;
+    if (!n.n) throw new Erro(409, "A receita não tem nenhum produto com quantidade.");
+    let presc = r.prescritor_id;
+    if (!presc) {
+      const [rt] = await rtTermo(tx, r.unidade_id, r.laboratorio_id, HOJE);
+      if (!rt) throw new Erro(409, "A unidade não tem termo vigente com o laboratório: não há RT para assinar. Cadastre o termo antes.", "sem_termo");
+      presc = rt.rt_id;
+    }
+    await tx`update pedidos_novo.receita set status = 'gerada', prescritor_id = ${presc}, emitida_em = coalesce(emitida_em, ${HOJE}::date),
+      status_em = status_em || jsonb_build_object('gerada', ${HOJE}::text) where id = ${r.id}`;
+    return presc as string;
+  }
   async function recStatus(c: Ctx, b: any) {
     grava(c);
     const id = uuid(b.receita_id, "receita");
@@ -163,21 +177,104 @@ export function acoesReceitas(D: Dep) {
       if (!r) throw new Erro(404, "Receita não encontrada.");
       if (para === "gerada") {
         if (r.status !== "rascunho") throw new Erro(409, "Só uma receita em rascunho pode ser marcada como gerada.");
-        const [n] = await tx`select count(*)::int n from pedidos_novo.receita_item where receita_id = ${id} and qtd > 0`;
-        if (!n.n) throw new Erro(409, "A receita não tem nenhum produto com quantidade.");
-        let presc = r.prescritor_id;
-        if (!presc) {
-          const [rt] = await rtTermo(tx, r.unidade_id, r.laboratorio_id, HOJE);
-          if (!rt) throw new Erro(409, "A unidade não tem termo vigente com o laboratório: não há RT para assinar. Cadastre o termo antes.", "sem_termo");
-          presc = rt.rt_id;
-        }
-        await tx`update pedidos_novo.receita set status = 'gerada', prescritor_id = ${presc}, emitida_em = coalesce(emitida_em, ${HOJE}::date),
-          status_em = status_em || jsonb_build_object('gerada', ${HOJE}::text) where id = ${id}`;
+        await marcarGerada(tx, r, HOJE);
         return { ok: true, mensagem: "Receita marcada como gerada." };
       }
       if (r.status !== "gerada") throw new Erro(409, "Só uma receita gerada pode ser marcada como enviada ao RT.");
       await tx`update pedidos_novo.receita set status = 'enviada_rt', status_em = status_em || jsonb_build_object('enviada_rt', ${HOJE}::text) where id = ${id}`;
       return { ok: true, mensagem: `Marcada como enviada ao RT em ${dt(HOJE)}. Nenhum e-mail foi enviado pelo sistema.` };
+    });
+  }
+
+  // ---------- Documento da receita para assinatura (Word/PDF montados no navegador) ----------
+  const cnpjFmt = (v: string | null) => {
+    const d = String(v || "").replace(/\D/g, "");
+    return d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5") : (v || null);
+  };
+  const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  // Reserva o próximo número interno (TST-… no ambiente de teste, como o "Criar pedido"), cria o pedido em RASCUNHO ligado
+  // à receita, marca a receita como Gerada e devolve os dados do documento. Idempotente: com pedido já ligado só devolve o mesmo número.
+  async function recDocumento(c: Ctx, b: any) {
+    grava(c);
+    if (!c.gravar) throw new Erro(403, "Seu acesso é só de consulta; não é possível gravar.", "so_leitura");
+    const id = uuid(b.receita_id, "receita");
+    const HOJE = await hojeBanco();
+    const [pm] = await sql`select valor from pedidos_novo.parametro where chave = 'criar_pedido_teste'`;
+    const teste = pm ? pm.valor !== false : true;
+    return await comAuditoria(c, async (tx) => {
+      const [r] = await tx`select id, status, unidade_id, laboratorio_id, prescritor_id, to_char(mes, 'YYYY-MM') mes from pedidos_novo.receita
+        where id = ${id} and tipo = 'mensal' and ${filtro(c, "unidade_id")} for update`;
+      if (!r) throw new Erro(404, "Receita não encontrada (ou fora das suas unidades).", "nao_encontrado");
+      if (r.status === "cancelada") throw new Erro(409, "Esta receita está cancelada.");
+      const itens = await tx`select pr.descricao nome, i.produto_id, i.qtd::float8 qtd from pedidos_novo.receita_item i
+        join pedidos_novo.produto pr on pr.id = i.produto_id where i.receita_id = ${id} and i.qtd > 0 order by pr.descricao`;
+      if (!itens.length) throw new Erro(409, "A receita não tem nenhum produto com quantidade.", "sem_itens");
+      // (2) quem assina; marca como gerada se ainda era rascunho
+      let presc: string | null = r.prescritor_id;
+      if (r.status === "rascunho") {
+        try { presc = await marcarGerada(tx, r, HOJE); }
+        catch (e) { if (e instanceof Erro && e.codigo === "sem_termo") throw new Erro(409, "Informe quem assina: a receita não tem prescritor definido e a unidade não tem termo vigente com o laboratório (RT).", "sem_assinante"); throw e; }
+      } else if (!presc) {
+        const [rt] = await rtTermo(tx, r.unidade_id, r.laboratorio_id, HOJE);
+        if (!rt) throw new Erro(409, "Informe quem assina: a receita não tem prescritor definido e a unidade não tem termo vigente com o laboratório (RT).", "sem_assinante");
+        presc = rt.rt_id;
+        await tx`update pedidos_novo.receita set prescritor_id = ${presc} where id = ${id}`;
+      }
+      // (1) pedido em rascunho ligado à receita, com o número interno já reservado
+      let [pe] = await tx`select p.id, p.num_interno, p.teste from pedidos_novo.pedido_receita x join pedidos_novo.pedido p on p.id = x.pedido_id
+        where x.receita_id = ${id} and p.cancelado_em is null order by p.criado_em, p.id limit 1 for update of p`;
+      let criado = false;
+      if (!pe) {
+        const [n] = await tx`select pedidos_novo.proximo_num_interno(${teste}) num`;
+        [pe] = await tx`insert into pedidos_novo.pedido (laboratorio_id, unidade_id, rascunho, teste, origem, criado_por, frete, num_interno)
+          values (${r.laboratorio_id}, ${r.unidade_id}, true, ${teste}, 'receita', ${c.email}, 0, ${n.num}) returning id, num_interno, teste`;
+        await tx`insert into pedidos_novo.pedido_receita (pedido_id, receita_id) values (${pe.id}, ${id})`;
+        for (const it of itens) {
+          const [pc] = await tx`select pc.valor::float8 v from pedidos_novo.preco pc where pc.produto_id = ${it.produto_id} and pc.de <= ${HOJE}::date order by pc.de desc limit 1`;
+          await tx`insert into pedidos_novo.pedido_item (pedido_id, produto_id, qtd, preco_unit) values (${pe.id}, ${it.produto_id}, ${it.qtd}, ${pc?.v ?? 0})`;
+        }
+        criado = true;
+      } else if (!pe.num_interno) {
+        // rascunho criado antes pelo "Criar pedido": só reserva o número
+        const [n] = await tx`select pedidos_novo.proximo_num_interno(${!!pe.teste}) num`;
+        [pe] = await tx`update pedidos_novo.pedido set num_interno = ${n.num} where id = ${pe.id} returning id, num_interno, teste`;
+        criado = true;
+      }
+      // (3) dados do documento — só o que existe no cadastro; o resto vai null e o documento omite
+      const [u] = await tx`select u.nome, u.cidade, u.uf, e.razao_social, e.cnpj
+        from nucleo.unidade u
+        left join lateral (select em.razao_social, em.cnpj from nucleo.unidade_empresa ue join nucleo.empresa em on em.id = ue.empresa_id
+          where ue.unidade_id = u.id and (ue.de is null or ue.de <= ${HOJE}::date) and (ue.ate is null or ue.ate >= ${HOJE}::date)
+          order by ue.de desc nulls last limit 1) e on true
+        where u.id = ${r.unidade_id}`;
+      const [a] = await tx`select p.nome,
+          (select x.conselho from nucleo.profissional x where x.pessoa_id = p.id and x.ativo and x.registro is not null order by x.habilitado_prescrever desc limit 1) conselho,
+          (select x.registro || coalesce('-' || nullif(x.uf, ''), '') from nucleo.profissional x where x.pessoa_id = p.id and x.ativo and x.registro is not null order by x.habilitado_prescrever desc limit 1) registro,
+          (select t.cargo from nucleo.unidade_rt t where t.pessoa_id = p.id and t.unidade_id = ${r.unidade_id} and (t.ate is null or t.ate >= ${HOJE}::date)
+             order by (t.tipo = 'titular') desc, t.de desc nulls last limit 1) cargo,
+          exists (select 1 from pedidos_novo.termo t where t.unidade_id = ${r.unidade_id} and t.laboratorio_id = ${r.laboratorio_id} and t.rt_id = p.id
+             and t.de <= ${HOJE}::date and (t.ate is null or t.ate >= ${HOJE}::date)) rt_termo
+        from nucleo.pessoa p where p.id = ${presc}`;
+      const [lab] = await tx`select nullif(trim(ficha->'receita'->>'posologia'), '') posologia from pedidos_novo.laboratorio where id = ${r.laboratorio_id}`;
+      const total = itens.reduce((t: number, x: any) => t + x.qtd, 0);
+      const cargo = a.cargo ? String(a.cargo).trim() : null;
+      const funcao = a.rt_termo ? "Responsável Técnico(a)" : null;
+      const [yy, mm, dd] = HOJE.split("-");
+      const tag = semAcento(String(u.nome || "").toUpperCase()).replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+      return {
+        ok: true, criado, pedido_id: pe.id,
+        mensagem: criado ? `Receita gerada. Pedido ${pe.num_interno} criado em rascunho.` : `Receita já gerada. Pedido ${pe.num_interno}.`,
+        numero: pe.num_interno, mes: r.mes, laboratorio: r.laboratorio_id, titulo: "PRESCRIÇÃO", data: HOJE,
+        posologia: lab?.posologia || null,
+        unidade: u.nome, razao_social: u.razao_social || null, cnpj: cnpjFmt(u.cnpj),
+        cidade: u.cidade || null, uf: u.uf || null,
+        endereco: null, cep: null, // não existem no cadastro (nucleo.unidade/empresa): o documento omite
+        // função só é afirmada quando a pessoa é o RT do termo vigente; nunca repete o cargo
+        assinante: { nome: a.nome, cargo, funcao: funcao && cargo && semAcento(cargo).toLowerCase().includes("responsavel tecnic") ? null : funcao,
+          conselho: a.conselho || null, registro: a.registro || null },
+        itens: itens.map((x: any, i: number) => ({ n: i + 1, nome: x.nome, qtd: x.qtd })), total,
+        nome_arquivo: `RECEITA_${pe.num_interno}_${dd}-${mm}-${yy}_${tag}_${total}UN`,
+      };
     });
   }
   async function labTermos(c: Ctx, b: any) {
@@ -191,6 +288,6 @@ export function acoesReceitas(D: Dep) {
       and not exists (select 1 from pedidos_novo.termo t where t.unidade_id = u.id and t.ate is null) order by u.nome`;
     return { termos: l, sem_termo: sem };
   }
-  return { receitas: recLista, receita: recReceita, gerar_receitas: recGerar, ajustar_receita: recAjustar, receita_status: recStatus, termos: labTermos } as
+  return { receitas: recLista, receita: recReceita, gerar_receitas: recGerar, ajustar_receita: recAjustar, receita_status: recStatus, receita_gerar: recDocumento, termos: labTermos } as
     Record<string, (c: Ctx, b: any) => Promise<unknown>>;
 }

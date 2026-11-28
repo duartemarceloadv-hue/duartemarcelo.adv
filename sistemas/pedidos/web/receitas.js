@@ -121,7 +121,9 @@ function ficha(d){
   var ev=d.historico||[];
   var sHist=ev.length?'<ul class="hist">'+ev.map(function(x){return '<li><span class="q">'+D.dtHora(x.em)+'</span><span class="t">'+esc(x.texto)+'</span><span class="o">'+esc(x.por)+'</span></li>'}).join('')+'</ul>':'<div class="cp"><span class="fraco">Nenhuma alteração registrada no sistema novo.</span></div>';
   if(r.legado_ref) sHist+='<div class="cp"><span class="nota">A carga vinda do sistema antigo não aparece como alteração.</span></div>';
-  h+=D.secao('rec-itens','Produtos',D.plural(it.filter(function(x){return x.qtd>0}).length,'produto','produtos'),'',sIt);
+  // documento para assinatura (Word e PDF): gerar reserva o nº do pedido, cria o rascunho e marca a receita como gerada
+  var bDoc=(pode&&r.status!=='cancelada'&&D.podeCriar&&D.podeCriar())?'<button type="button" class="botao sec rx" id="rec-doc-docx" data-fmt="docx">Gerar receita em Word</button><button type="button" class="botao sec rx" id="rec-doc-pdf" data-fmt="pdf">Gerar receita em PDF</button>':'';
+  h+=D.secao('rec-itens','Produtos',D.plural(it.filter(function(x){return x.qtd>0}).length,'produto','produtos'),bDoc,sIt);
   h+=D.secao('rec-calc','Cálculo','','',sCalc);
   var pds=d.pedidos||[];
   if(pds.length) h+=D.secao('rec-pedidos','Pedidos desta receita',D.plural(pds.length,'pedido','pedidos'),'','<ul class="arqs">'+pds.map(function(p){return '<li><span class="nm"><button type="button" class="link" data-p="'+esc(p.id)+'"'+(p.rascunho&&!p.cancelado?' data-rasc="1"':'')+'>'+esc(p.num||'Rascunho')+'</button></span><span class="mt">'+(p.cancelado?'cancelado':(p.rascunho?'rascunho, ainda não enviado':'enviado em '+D.dt(p.enviado_em)))+'</span></li>'}).join('')+'</ul>');
@@ -135,6 +137,36 @@ async function abrirFicha(id,semHist){
   $('#tela').innerHTML='<p class="vazio">Carregando a receita…</p>'; window.scrollTo(0,0);
   try{est.ficha=await D.api('receita',{receita_id:id});if(D.estado.tela==='receita')$('#tela').innerHTML=ficha(est.ficha)}
   catch(x){if(x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
+}
+
+/* ---------- documento da receita (Word/PDF): bibliotecas próprias em vendor/, carregadas só ao clicar ---------- */
+function carregaScript(src,pronto){
+  return new Promise(function(ok,no){
+    if(pronto()) return ok();
+    var s=document.createElement('script'); s.src=src; s.onload=function(){pronto()?ok():no(new Error('A biblioteca '+src+' não iniciou.'))};
+    s.onerror=function(){no(new Error('Não consegui carregar '+src+'. Recarregue a página (Ctrl+F5) e tente de novo.'))};
+    document.head.appendChild(s);
+  });
+}
+async function carregaDoc(fmt){
+  await carregaScript('receita-doc.js',function(){return !!D.receitaDoc});
+  if(fmt==='pdf') await carregaScript('vendor/jspdf-2.5.1.umd.min.js',function(){return !!(window.jspdf&&window.jspdf.jsPDF)});
+  else await carregaScript('vendor/docx-8.5.0.umd.js',function(){return !!window.docx});
+}
+async function gerarDocumento(b){
+  var fmt=b.dataset.fmt, id=est.ficha.receita.id, bs=[].slice.call(document.querySelectorAll('#rec-doc-docx,#rec-doc-pdf')), rot=bs.map(function(x){return x.textContent});
+  bs.forEach(function(x){x.disabled=true}); b.textContent='Gerando…';
+  var dados=null;
+  try{
+    dados=await D.api('receita_gerar',{receita_id:id});
+    await carregaDoc(fmt);
+    if(fmt==='pdf') D.receitaDoc.baixarPdf(dados); else await D.receitaDoc.baixarDocx(dados);
+    D.avisar(dados.mensagem+' Arquivo '+dados.nome_arquivo+'.'+fmt+' baixado.');
+  }catch(x){
+    D.avisar(dados?dados.mensagem+' Mas o arquivo não foi montado: '+x.message+' Clique de novo para baixar.':x.message);
+  }
+  if(D.estado.tela==='receita'&&est.ficha&&est.ficha.receita.id===id) abrirFicha(id,true);
+  else bs.forEach(function(x,i){x.disabled=false;x.textContent=rot[i]});
 }
 
 /* ---------- gerar (todas, várias ou uma unidade; sempre com prévia antes de gravar) ---------- */
@@ -260,6 +292,7 @@ M.cliques.push(function(b){
   if(b.id==='t-limpar'){est.tLab='';est.tReg='';$('#tela').innerHTML=telaTermos();return true}
   if(b.id==='rec-recalc'){var rc=est.ficha.receita;abrirGerar({mes:rc.mes,unidades:[rc.unidade_id],receitaId:rc.id});return true}
   if(b.id==='rec-ajustar'){abrirAjustar();return true}
+  if(b.id==='rec-doc-docx'||b.id==='rec-doc-pdf'){gerarDocumento(b);return true}
   if(b.id==='rec-pedido'){
     var rc=est.ficha.receita;
     if(b.getAttribute('aria-disabled')==='true'){D.avisar('A receita ainda está em rascunho: marque como gerada (assinada pelo RT do termo) antes de criar o pedido.');return true}
