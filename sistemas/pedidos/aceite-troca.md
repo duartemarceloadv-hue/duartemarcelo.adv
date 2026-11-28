@@ -69,3 +69,6 @@ Legenda: **pronto** = feito e conferido no sistema novo · **falta** = trabalho 
 | C11 | Pacote de treinamento por papel | falta | portão da Fase 2 |
 | C12 | Pendências de conferência: 2 datas de recebimento (DH-2026-0014 e 0211), PVs iguais (0352/0353), provável pedido duplicado (125076 e 125076-2) | depende do dono | ficam na fila; não travam a troca |
 | C13 | Janela da troca: entre os dias 05 e 20, longe de 14/12 e do recesso | depende do dono | |
+
+- B18 (28/11/2026): ficha do pedido refeita em 5 quadros (pedido e linha do tempo; situação e ações; receita, pedido de venda, itens e notas; pagamento por parcela; anexos, sistema antigo e histórico). Valor a pagar (vencidas e próximos 7 dias) passa a somar o que falta, não o valor cheio da parcela. Listas com altura de linha compacta. pedidos-api v16 e site publicados no ambiente de teste.
+- Pendente na ficha: envio de receita e de pedido de venda pelo botão Anexar (falta a ação no servidor; hoje o botão avisa que ainda não está liberado).
