@@ -229,6 +229,8 @@ async function carregar(c: Ctx, pedidoId?: string) {
     // situação do pagamento do pedido: a marcada (antigo, planilha, Operações) ou, se já há baixa/pagamento em parcela, paga
     const parcPaga = p.parc.some((x: Parc) => x.sit !== "X" && (x.pago > 0 || x.bPlan || x.bOmie || x.nossa));
     p.pagEf = p.sit === "X" ? "cancelado" : p.pagSit === "pago" || parcPaga ? "pago" : p.pagSit || "pendente";
+    // "pago" no antigo pode ser só a entrada (ex.: PIX sinal + 30/60/90): parcela sem nenhuma baixa = parcial
+    if (p.pagEf === "pago" && p.parc.some((x: Parc) => x.sit === "V" || x.sit === "A")) p.pagEf = "parcial";
     p.pedirPag = !!((p.sit === "E" || p.sit === "L") && p.etapa && /^FINALIZA/i.test(p.etapa) && p.pagEf === "pendente");
     p.pagEspera = (p.pagEf === "solicitado" || p.pagEf === "link_enviado") && p.sit !== "D";
     p.acoes = acoesDo(p);

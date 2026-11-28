@@ -283,8 +283,9 @@ function limpaFiltrosPed(){estado.sit='';estado.lab='';estado.acao=false;estado.
 // etapa da planilha do laboratório vem em maiúsculas: mostra só a 1ª letra maiúscula
 function etapaTxt(e){e=String(e||'').toLowerCase();return e.charAt(0).toUpperCase()+e.slice(1)}
 
-var PAG_NOME={pendente:'Pendente',solicitado:'Solicitado',link_enviado:'Link enviado',pago:'Pago',cancelado:'Cancelado'};
+var PAG_NOME={parcial:'Parcial',pendente:'Pendente',solicitado:'Solicitado',link_enviado:'Link enviado',pago:'Pago',cancelado:'Cancelado'};
 function pagTxt(p){var s=p.pagEf||'pendente',t=PAG_NOME[s]||s;
+  if(s==='parcial'){t='Parcial: pago'+(p.pagPago?' em '+dt(p.pagPago):'');return esc(t)}
   if(s==='solicitado'&&p.pagSol)t+=' em '+dt(p.pagSol); if(s==='pago'&&p.pagPago)t+=' em '+dt(p.pagPago);
   return s==='pago'?'<span class="ok">'+esc(t)+'</span>':(s==='pendente'?'<span class="fraco">'+esc(t)+'</span>':esc(t))}
 var SIT_CURTA={E:'No laboratório',L:'Confirmado pelo lab.',C:'A caminho',R:'Recebido',X:'Cancelado',D:'Rascunho'};
@@ -300,7 +301,7 @@ function telaPedidos(d){
    campo('Etapa no laboratório','<select class="sel" data-pf="pEtapa">'+opt('','Todas',estado.pEtapa)+opt('sem','Sem etapa informada',estado.pEtapa)+((d&&d.etapas)||(estado.pEtapa&&estado.pEtapa!=='sem'?[estado.pEtapa]:[])).map(function(e){return opt(e,etapaTxt(e),estado.pEtapa)}).join('')+'</select>')+
    campo('Nota fiscal','<select class="sel" data-pf="pNf">'+opt('','Todos',estado.pNf)+opt('com','Com NF',estado.pNf)+opt('sem','Sem NF',estado.pNf)+'</select>')+
    campo('Atraso','<select class="sel" data-pf="pAtraso">'+opt('','Todos',estado.pAtraso)+opt('sim','Atrasados',estado.pAtraso)+opt('nao','Sem atraso',estado.pAtraso)+'</select>')+
-   campo('Situação do pagamento','<select class="sel" data-pf="pSitPag">'+opt('','Todas',estado.pSitPag)+opt('pendente','Pendente',estado.pSitPag)+opt('solicitado','Solicitado ao financeiro',estado.pSitPag)+opt('link_enviado','Link enviado',estado.pSitPag)+opt('pago','Pago',estado.pSitPag)+'</select>')+
+   campo('Situação do pagamento','<select class="sel" data-pf="pSitPag">'+opt('','Todas',estado.pSitPag)+opt('pendente','Pendente',estado.pSitPag)+opt('solicitado','Solicitado ao financeiro',estado.pSitPag)+opt('link_enviado','Link enviado',estado.pSitPag)+opt('parcial','Parcial (entrada paga, parcelas a pagar)',estado.pSitPag)+opt('pago','Pago',estado.pSitPag)+'</select>')+
    campo('Parcelas','<select class="sel" data-pf="pPag">'+opt('','Todos',estado.pPag)+opt('V','Com parcela vencida',estado.pPag)+opt('aberto','Com parcela a pagar',estado.pPag)+opt('P','Falta baixa na Omie',estado.pPag)+opt('B','Falta baixa na planilha',estado.pPag)+opt('N','Falta nossa baixa',estado.pPag)+opt('sem','Sem parcelas',estado.pPag)+'</select>')+
    campo('Enviado de','<input class="sel" type="date" data-pf="pDe" value="'+esc(estado.pDe||'')+'">')+
    campo('até','<input class="sel" type="date" data-pf="pAte" value="'+esc(estado.pAte||'')+'">')+
@@ -311,7 +312,7 @@ function telaPedidos(d){
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando os pedidos…</div></div>';
   // uma informação por coluna (para filtrar e ordenar): nada empilhado na mesma célula
   var nc=comUn?15:14;
-  h+='<div class="tabela cartoes t12"><table><thead><tr><th>Nº DH</th>'+(comUn?'<th>Unidade</th>':'')+'<th>Lab.</th><th>Nº no lab.</th><th>NF</th><th>Enviado</th><th>Prazo</th><th class="r">Atraso</th><th>Situação</th><th>Etapa no lab.</th><th>Obs. do lab.</th><th>Pagamento</th><th class="r">Total</th><th class="r">Falta pagar</th><th>Próxima ação</th></tr></thead><tbody>';
+  h+='<div class="tabela cartoes t12 lped"><table><thead><tr><th class="w-dh">Nº DH</th>'+(comUn?'<th class="w-un">Unidade</th>':'')+'<th class="w-lab">Lab.</th><th class="w-nl">Nº no lab.</th><th class="w-nf">NF</th><th class="w-dt">Enviado</th><th class="w-dt">Prazo</th><th class="r w-at">Atraso</th><th class="w-sit">Situação</th><th class="w-et">Etapa no lab.</th><th class="w-obs">Obs. do lab.</th><th class="w-pag">Pagamento</th><th class="r w-val">Total</th><th class="r w-val">Falta pagar</th><th class="w-ac">Próxima ação</th></tr></thead><tbody>';
   if(!d.itens.length) h+='<tr><td colspan="'+nc+'" class="vazio">Nenhum pedido com esses filtros.</td></tr>';
   d.itens.forEach(function(p){
     var a=p.acoes[0], canc=p.sit==='X', aberto=!canc&&!p.rec;
@@ -330,7 +331,7 @@ function telaPedidos(d){
      '<td class="cl r num'+(aberto&&p.atraso>0?'':' vz')+'"><span class="rot-m">Dias de atraso </span>'+(aberto&&p.atraso>0?'<b class="vermelho">'+p.atraso+'</b>':'<span class="fraco">—</span>')+'</td>'+
      '<td class="cl"><span class="rot-m">Situação </span>'+tag([SIT_CURTA[p.sit]||'—',(SIT_P[p.sit]||SIT_P.E)[1]])+'</td>'+
      '<td class="cl'+(et?'':' vz')+'"><span class="rot-m">Etapa no laboratório </span>'+(et||'<span class="fraco">—</span>')+'</td>'+
-     '<td class="cl'+(ol?'':' vz')+'"><span class="rot-m">Observação do laboratório </span>'+(ol||'<span class="fraco">—</span>')+'</td>'+
+     '<td class="cl'+(ol?'':' vz')+'"><span class="rot-m">Observação do laboratório </span>'+(ol?'<span class="corta" title="'+ol+'">'+ol+'</span>':'<span class="fraco">—</span>')+'</td>'+
      '<td class="cl'+(canc?' vz':'')+'"><span class="rot-m">Pagamento </span>'+(canc?'<span class="fraco">—</span>':pagTxt(p))+'</td>'+
      '<td class="c2 r num">'+(p.sub===0&&!canc?'<span class="fraco">sem itens</span>':R(p.total))+'</td>'+
      '<td class="cl r num'+(falta?'':' vz')+'"><span class="rot-m">Falta pagar </span>'+(falta||'<span class="fraco">—</span>')+'</td>'+
