@@ -674,3 +674,7 @@ th.ord[aria-sort="descending"]::after{content:"\25BC";opacity:.9;font-size:.7em}
 
 .fx-topo{display:contents}
 @media (min-width:861px){.fx-topo{display:flex}}
+
+/* nada é cortado: o texto longo (observação, etapa, ação) quebra em quantas linhas precisar e a linha cresce */
+.tabela .corta,.tabela.lped td .corta,.tabela.lped td.acao .corta{display:block;-webkit-line-clamp:unset;line-clamp:unset;overflow:visible;overflow-wrap:anywhere}
+.tabela.lped td .tag,.tabela.lped td .selo{overflow:visible;text-overflow:clip;white-space:normal;max-width:100%}
