@@ -1,0 +1,12 @@
+# Publicar a função pedidos-api (projeto xqxjmeioodmdhxhivyqu)
+
+Os 5 arquivos de `functions/pedidos-api/` somam ~160 KB. O conector do Supabase exige o conteúdo dentro da chamada e esse tamanho
+não passa de forma confiável. Solução usada em 28/11/2026 (versão 17):
+
+1. Compactar cada arquivo com esbuild (tira tipos do TypeScript, comentários e espaços; o comportamento é o mesmo; mantém acentos):
+   `esbuild <arquivo>.ts --loader:.ts=ts --format=esm --target=esnext --minify-whitespace --minify-syntax --charset=utf8 --legal-comments=none --outfile=out/<arquivo>.ts`
+   (resultado: ~126 KB; conferir com `node --check` depois de copiar para .mjs).
+2. Publicar os 5 arquivos compactos numa única chamada (`deploy_edge_function`, verify_jwt true, entrypoint `index.ts`).
+3. Conferir com `get_edge_function` (versão, tamanho e conteúdo). Diferenças aceitáveis: escapes `\uXXXX` dentro de regex que viram o caractere real.
+
+O código-fonte legível é o do repositório; o que roda no servidor é a versão compacta dele. Versão 17: inclui a ação `receita_gerar`.
