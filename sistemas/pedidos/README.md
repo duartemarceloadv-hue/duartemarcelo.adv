@@ -98,6 +98,13 @@ telas em `web/` (**não publicadas**).
 - Fluxo Rascunho → Gerada (assina o RT do termo vigente; sem termo, não gera) → Enviada ao RT (só marca a data; **nenhum e-mail**).
   Ajuste de quantidade pede justificativa e fica no registro de alterações. "Criar pedido" a partir da receita: liberado desde 27/11/2026 para receita gerada ou enviada ao RT (ver "Criar pedido e Notas e PV").
 
+**Receitas por laboratório (migration `0024_receitas_por_laboratorio.sql`, ainda NÃO aplicada; web/API não publicadas):** "Gerar receitas" escolhe o laboratório
+(Centro Paulista ou Injemed), o mês e o preenchimento (média de 1, 2 ou 3 meses, ou do zero, por geração e por unidade). A receita abre com todos os produtos
+ativos do laboratório; quantidade 0 ou em branco = não sai na receita nem no pedido (só existem `receita_item` com quantidade > 0 vindos do cálculo).
+Média só de pedidos do mesmo laboratório, enviados e não cancelados; arredondamento sempre para cima no passo `laboratorio.ficha->>'receita_arredonda'`
+(CP = 50, Injemed = 1; sem a chave: 50 para CP e 1 para os demais). "Refazer pela média" (só rascunho) apaga os ajustes. Sem termo com o laboratório
+(ex.: Injemed), assina o RT titular vigente da unidade; sem nenhum, "Informe quem assina".
+
 **Termos** (menu Laboratórios › Termos): 36 termos de responsabilidade com o Centro Paulista do checklist das clínicas (status OK), com RT,
 data de emissão e nome do arquivo; o **arquivo continua no sistema antigo** até a cópia dos arquivos. Injemed: o antigo não tinha termo preenchido.
 Protocolo clínico (Antigo/Novo) das 53 unidades em `pedidos_novo.unidade_protocolo`, como estava no antigo.

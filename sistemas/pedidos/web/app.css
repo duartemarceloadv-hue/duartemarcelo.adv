@@ -627,3 +627,28 @@ b.vermelho,b.ok,b.nao,b.ambar,.vermelho b,.parc .f{font-weight:400}
 .tabela .pd-lado .link{text-align:left}
 @media (max-width:860px){.pdb{display:flex}.pdb .botao{flex:1 1 40%}}
 .arqs .link,.hist .link{text-align:left}
+
+/* ---------- Receitas por laboratório (Gerar receitas e ficha com todos os produtos) ---------- */
+.rg-campos{display:flex;flex-wrap:wrap;gap:0 16px;align-items:flex-end}
+.rg-campos .campo{flex:1 1 230px;min-width:0}
+.rg-campos .ent{width:100%}
+.rg-t .rg-modo{width:14em;max-width:100%}
+.dlg .rg-t td.sel-c{padding-left:10px}
+#rg-prev{margin-top:12px}
+#rg-prev .alerta{margin-bottom:0}
+.rq-cab{flex-direction:row!important;align-items:center;justify-content:space-between;gap:16px!important;flex-wrap:wrap}
+.rq-q{width:7em;text-align:right}
+td.r .rq-q{display:inline-block}
+.rq-ac{display:flex;flex-wrap:wrap;gap:8px 16px}
+.rq-ac .botao,.rq-cab .botao{width:15em;flex:none}
+@media (max-width:860px){
+  .rq-q{width:8em;text-align:left}
+  .rq-ac .botao,.rq-cab .botao{width:100%}
+  .rg-t .rg-modo{width:100%}
+  .tabela.cartoes tfoot tr{grid-template-columns:minmax(0,1fr) auto}
+  .tabela.cartoes tfoot td.so-d{display:none}
+}
+.campo.chk{max-width:100%}
+.campo.chk>span{white-space:normal;min-width:0}
+.campo.chk input{flex:none}
+td.sel-c,th.sel-c{width:40px}

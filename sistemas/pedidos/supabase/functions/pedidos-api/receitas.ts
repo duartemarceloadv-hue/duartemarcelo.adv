@@ -28,8 +28,24 @@ export function acoesReceitas(D: Dep) {
        where t.unidade_id = ${unidade} and t.laboratorio_id = ${lab} and t.de <= ${data}::date and (t.ate is null or t.ate >= ${data}::date)
        order by t.de desc limit 1`;
 
+  // Assinante: RT do termo vigente; sem termo (ex.: Injemed), o RT TITULAR vigente da unidade (nucleo.unidade_rt)
+  const rtAssina = async (tx: any, unidade: string, lab: string, data: string) => {
+    const [t] = await rtTermo(tx, unidade, lab, data);
+    if (t) return { rt_id: t.rt_id as string, nome: t.nome as string, de: t.de as string, origem: "termo" };
+    const [u] = await tx`select t.pessoa_id rt_id, p.nome, t.de::text de from nucleo.unidade_rt t join nucleo.pessoa p on p.id = t.pessoa_id
+      where t.unidade_id = ${unidade} and t.tipo = 'titular' and (t.de is null or t.de <= ${data}::date) and (t.ate is null or t.ate >= ${data}::date)
+      order by t.de desc nulls last limit 1`;
+    return u ? { rt_id: u.rt_id as string, nome: u.nome as string, de: u.de as string | null, origem: "titular" } : null;
+  };
+  const labAtivo = async (id: string) => {
+    const [l] = await sql`select id from pedidos_novo.laboratorio where id = ${id} and ativo`;
+    if (!l) throw new Erro(400, "Laboratório inválido ou inativo.");
+    return id;
+  };
+
   async function recLista(c: Ctx, b: any) {
     ve(c);
+    const lab = b.lab ? await labAtivo(txt(b.lab, 20)) : "CP";
     const HOJE = await hojeBanco();
     const mes = b.mes ? mesOk(b.mes) : HOJE.slice(0, 7) + "-01";
     const un = b.unidade_id ? uuid(b.unidade_id, "unidade") : null;
@@ -42,20 +58,21 @@ export function acoesReceitas(D: Dep) {
         (select count(*) from pedidos_novo.receita_item i where i.receita_id = r.id and i.ajustado)::int ajustados,
         coalesce((r.calculo->>'semPedidos')::boolean, false) sem_pedidos
       from pedidos_novo.receita r join nucleo.unidade u on u.id = r.unidade_id left join nucleo.pessoa p on p.id = r.prescritor_id
-      where r.tipo = 'mensal' and r.mes = ${mes}::date and ${filtro(c, "r.unidade_id")} and ${un ? sql`r.unidade_id = ${un}` : sql`true`}
+      where r.tipo = 'mensal' and r.laboratorio_id = ${lab} and r.mes = ${mes}::date and ${filtro(c, "r.unidade_id")} and ${un ? sql`r.unidade_id = ${un}` : sql`true`}
       order by u.nome`;
     // unidades ativas sem receita (não cancelada) no mês: aparecem na lista para gerar só elas
     const sem = await sql`
       select u.id unidade_id, u.nome unidade,
-        (select pt.nome from pedidos_novo.termo t join nucleo.pessoa pt on pt.id = t.rt_id where t.unidade_id = u.id and t.laboratorio_id = 'CP' and t.ate is null order by t.de desc limit 1) rt_termo
+        (select pt.nome from pedidos_novo.termo t join nucleo.pessoa pt on pt.id = t.rt_id where t.unidade_id = u.id and t.laboratorio_id = ${lab} and t.ate is null order by t.de desc limit 1) rt_termo
       from nucleo.unidade u
       where u.ativo and ${filtro(c, "u.id")} and ${un ? sql`u.id = ${un}` : sql`true`}
-        and not exists (select 1 from pedidos_novo.receita r where r.tipo = 'mensal' and r.unidade_id = u.id and r.laboratorio_id = 'CP' and r.mes = ${mes}::date and r.status <> 'cancelada')
+        and not exists (select 1 from pedidos_novo.receita r where r.tipo = 'mensal' and r.unidade_id = u.id and r.laboratorio_id = ${lab} and r.mes = ${mes}::date and r.status <> 'cancelada')
       order by u.nome`;
-    const meses = await sql`select distinct to_char(mes, 'YYYY-MM') m from pedidos_novo.receita where tipo = 'mensal' and ${filtro(c, "unidade_id")} order by 1 desc`;
+    const meses = await sql`select distinct to_char(mes, 'YYYY-MM') m from pedidos_novo.receita where tipo = 'mensal' and laboratorio_id = ${lab} and ${filtro(c, "unidade_id")} order by 1 desc`;
+    const labs = await sql`select id, nome from pedidos_novo.laboratorio where ativo order by (id = 'CP') desc, nome`;
     const cont: Record<string, number> = {};
     l.forEach((x) => (cont[x.status] = (cont[x.status] || 0) + 1));
-    return { hoje: HOJE, mes: mes.slice(0, 7), meses: meses.map((x) => x.m), receitas: l, sem_receita: sem, contagem: cont, pode_gravar: c.receitasGravar, pode_gerar: c.receitasGravar && c.todas };
+    return { hoje: HOJE, lab, labs, mes: mes.slice(0, 7), meses: meses.map((x) => x.m), receitas: l, sem_receita: sem, contagem: cont, pode_gravar: c.receitasGravar, pode_gerar: c.receitasGravar && c.todas };
   }
   async function recReceita(c: Ctx, b: any) {
     ve(c);
@@ -70,9 +87,12 @@ export function acoesReceitas(D: Dep) {
         i.ajustado, i.ajuste_justificativa, i.ajustado_por, i.ajustado_em::text ajustado_em
       from pedidos_novo.receita_item i join pedidos_novo.produto pr on pr.id = i.produto_id where i.receita_id = ${id}
       order by i.qtd = 0, pr.descricao`;
-    const produtos = await sql`select id, codigo, descricao from pedidos_novo.produto where laboratorio_id = ${r.lab} and ativo order by descricao`;
+    // todos os produtos ativos do laboratório (a receita abre com tudo); média/total do último cálculo vêm de calculo.itens (por código)
+    const prods = await sql`select id, codigo, descricao from pedidos_novo.produto where laboratorio_id = ${r.lab} and ativo order by descricao`;
+    const ci = (r.calculo && r.calculo.itens) || {};
+    const produtos = prods.map((p) => ({ ...p, media: ci[p.codigo] ? Number(ci[p.codigo].media) : null, calc: ci[p.codigo] ? Number(ci[p.codigo].qtd) : null, total: ci[p.codigo] ? Number(ci[p.codigo].total) : null }));
     const HOJE = await hojeBanco();
-    const [rt] = await rtTermo(sql, r.unidade_id, r.lab, HOJE);
+    const rt = await rtAssina(sql, r.unidade_id, r.lab, HOJE);
     const ev = await sql`select tabela, acao, antes, depois, por, em::text em from pedidos_novo.evento
       where (tabela = 'receita' and registro_id = ${id}) or (tabela = 'receita_item' and coalesce(depois, antes)->>'receita_id' = ${id})
       order by em desc, id desc limit 200`;
@@ -97,7 +117,7 @@ export function acoesReceitas(D: Dep) {
     // pedidos criados a partir desta receita (0015)
     const pedidos = await sql`select pe.id, pe.num_interno num, pe.rascunho, pe.cancelado_em is not null cancelado, pe.enviado_em::text enviado_em
       from pedidos_novo.pedido_receita x join pedidos_novo.pedido pe on pe.id = x.pedido_id where x.receita_id = ${id} order by pe.criado_em`;
-    return { hoje: HOJE, receita: r, itens, produtos, rt_termo: rt || null, historico: hist, pode_gravar: c.receitasGravar, pedidos };
+    return { hoje: HOJE, receita: r, itens, produtos, rt_termo: rt ? { nome: rt.nome, de: rt.de, origem: rt.origem } : null, historico: hist, pode_gravar: c.receitasGravar, pedidos };
   }
   async function recGerar(c: Ctx, b: any) {
     grava(c);
@@ -108,14 +128,27 @@ export function acoesReceitas(D: Dep) {
     const lista = Array.isArray(b.unidades) ? b.unidades : (b.unidade_id ? [b.unidade_id] : []);
     if (lista.length > 200) throw new Erro(400, "Unidades demais.");
     const uns: string[] | null = lista.length ? lista.map((x: any) => uuid(x, "unidade")) : null;
+    const lab = await labAtivo(b.lab ? txt(b.lab, 20) : "CP");
+    // janela: 1, 2 ou 3 meses; 0 = todas do zero; sem informar = o padrão do laboratório (ficha)
+    let meses: number | null = null;
+    if (b.meses !== undefined && b.meses !== null && b.meses !== "") {
+      meses = Number(b.meses);
+      if (!Number.isInteger(meses) || meses < 0 || meses > 3) throw new Erro(400, "Janela inválida: use 1, 2 ou 3 meses, ou 0 para começar do zero.");
+    }
+    const lz = Array.isArray(b.zero) ? b.zero : [];
+    if (lz.length > 200) throw new Erro(400, "Unidades demais.");
+    const zero: string[] | null = lz.length ? lz.map((x: any) => uuid(x, "unidade")) : null;
+    const refazer = b.refazer === true;
+    if (refazer && !uns) throw new Erro(400, "Refazer pela média exige escolher as unidades.");
     if (simular) {
-      const [x] = await sql`select pedidos_novo.gerar_receitas_mes(${mes}::date, true, ${uns}::uuid[]) r`;
+      const [x] = await sql`select pedidos_novo.gerar_receitas_mes(${mes}::date, true, ${uns}::uuid[], ${lab}, ${meses}::int, ${zero}::uuid[], ${refazer}) r`;
       return x.r;
     }
     return await comAuditoria(c, async (tx) => {
-      const [x] = await tx`select pedidos_novo.gerar_receitas_mes(${mes}::date, false, ${uns}::uuid[]) r`;
+      const [x] = await tx`select pedidos_novo.gerar_receitas_mes(${mes}::date, false, ${uns}::uuid[], ${lab}, ${meses}::int, ${zero}::uuid[], ${refazer}) r`;
       const r = x.r;
-      return { ...r, ok: true, mensagem: `Receitas de ${mes.slice(5, 7)}/${mes.slice(0, 4)}: ${plural(r.criadas, "criada", "criadas")} em rascunho, ${plural(r.atualizadas, "rascunho recalculado", "rascunhos recalculados")}, ${plural(r.ignoradas, "já gerada ou enviada (não mexida)", "já geradas ou enviadas (não mexidas)")}.` };
+      const z = r.doZero ? ` (${r.doZero} do zero)` : "";
+      return { ...r, ok: true, mensagem: `Receitas de ${mes.slice(5, 7)}/${mes.slice(0, 4)} (${lab === "CP" ? "Centro Paulista" : lab}): ${plural(r.criadas, "criada", "criadas")} em rascunho${z}, ${plural(r.atualizadas, "rascunho recalculado", "rascunhos recalculados")}, ${plural(r.ignoradas, "já gerada ou enviada (não mexida)", "já geradas ou enviadas (não mexidas)")}.` };
     });
   }
   async function recAjustar(c: Ctx, b: any) {
@@ -134,8 +167,10 @@ export function acoesReceitas(D: Dep) {
       const [r] = await tx`select id, status, laboratorio_id from pedidos_novo.receita where id = ${id} and tipo = 'mensal' and ${filtro(c, "unidade_id")} for update`;
       if (!r) throw new Erro(404, "Receita não encontrada.");
       if (!["rascunho", "gerada"].includes(r.status)) throw new Erro(409, "Receita já enviada ao RT (ou cancelada): não pode ser ajustada.");
-      const ok = await tx`select id from pedidos_novo.produto where id = any(${arr(itens.map((x: any) => x.produto_id))}::uuid[]) and laboratorio_id = ${r.laboratorio_id}`;
-      if (ok.length !== new Set(itens.map((x: any) => x.produto_id)).size) throw new Erro(400, "Algum produto não é deste laboratório.");
+      // quantidade 0 = o produto sai da receita; incluir exige produto ATIVO do laboratório (itens que já existem na receita podem ser zerados mesmo se inativos)
+      const ok = await tx`select p.id from pedidos_novo.produto p where p.id = any(${arr(itens.map((x: any) => x.produto_id))}::uuid[]) and p.laboratorio_id = ${r.laboratorio_id}
+        and (p.ativo or exists (select 1 from pedidos_novo.receita_item i where i.receita_id = ${id} and i.produto_id = p.id))`;
+      if (ok.length !== new Set(itens.map((x: any) => x.produto_id)).size) throw new Erro(400, "Algum produto não é deste laboratório (ou está inativo).");
       let n = 0;
       for (const x of itens) {
         const [a] = await tx`select qtd::float8 qtd from pedidos_novo.receita_item where receita_id = ${id} and produto_id = ${x.produto_id}`;
@@ -157,8 +192,8 @@ export function acoesReceitas(D: Dep) {
     if (!n.n) throw new Erro(409, "A receita não tem nenhum produto com quantidade.");
     let presc = r.prescritor_id;
     if (!presc) {
-      const [rt] = await rtTermo(tx, r.unidade_id, r.laboratorio_id, HOJE);
-      if (!rt) throw new Erro(409, "A unidade não tem termo vigente com o laboratório: não há RT para assinar. Cadastre o termo antes.", "sem_termo");
+      const rt = await rtAssina(tx, r.unidade_id, r.laboratorio_id, HOJE);
+      if (!rt) throw new Erro(409, "Informe quem assina: a unidade não tem termo vigente com o laboratório nem RT titular vigente. Cadastre o termo ou o RT antes.", "sem_termo");
       presc = rt.rt_id;
     }
     await tx`update pedidos_novo.receita set status = 'gerada', prescritor_id = ${presc}, emitida_em = coalesce(emitida_em, ${HOJE}::date),
@@ -220,10 +255,10 @@ export function acoesReceitas(D: Dep) {
       let presc: string | null = r.prescritor_id;
       if (r.status === "rascunho") {
         try { presc = await marcarGerada(tx, r, HOJE); }
-        catch (e) { if (e instanceof Erro && e.codigo === "sem_termo") throw new Erro(409, "Informe quem assina: a receita não tem prescritor definido e a unidade não tem termo vigente com o laboratório (RT).", "sem_assinante"); throw e; }
+        catch (e) { if (e instanceof Erro && e.codigo === "sem_termo") throw new Erro(409, "Informe quem assina: a receita não tem prescritor definido e a unidade não tem termo vigente com o laboratório nem RT titular vigente.", "sem_assinante"); throw e; }
       } else if (!presc) {
-        const [rt] = await rtTermo(tx, r.unidade_id, r.laboratorio_id, HOJE);
-        if (!rt) throw new Erro(409, "Informe quem assina: a receita não tem prescritor definido e a unidade não tem termo vigente com o laboratório (RT).", "sem_assinante");
+        const rt = await rtAssina(tx, r.unidade_id, r.laboratorio_id, HOJE);
+        if (!rt) throw new Erro(409, "Informe quem assina: a receita não tem prescritor definido e a unidade não tem termo vigente com o laboratório nem RT titular vigente.", "sem_assinante");
         presc = rt.rt_id;
         await tx`update pedidos_novo.receita set prescritor_id = ${presc} where id = ${id}`;
       }
