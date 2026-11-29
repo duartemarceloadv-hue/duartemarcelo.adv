@@ -238,7 +238,7 @@ function defCartoes(d){
     {acao:'Conferir diferenças com o pedido de venda',det:'O pedido de venda do laboratório veio diferente do que o sistema tinha (abertas no sistema antigo).',c:'--amber',r:c.pvDiv||{n:0,v:0},ir:['notas','pv'],semValor:'diferenças de itens, datas e valores',oculto:!c.pvDiv},
     {acao:'Cobrar o laboratório — diferenças',det:'Diferenças marcadas para o laboratório corrigir.',c:'--blue',r:c.labDiv||{n:0,v:0},ir:['notas','lab']}]},
    {g:'Cadastro',itens:[
-    {acao:'Completar itens — pedidos sem itens',det:'Sem produtos cadastrados, o total aparece zerado.',c:'--gray',r:c.semitens,ir:['pedidos','semitens'],semValor:true},
+    {acao:'Completar itens — pedidos sem itens',det:'Sem produtos cadastrados; o total mostrado é o valor informado no sistema antigo, a validar com o pedido recebido e a nota.',c:'--gray',r:c.semitens,ir:['pedidos','semitens'],semValor:true},
     {acao:'Confirmar recebimento',det:'O laboratório marcou como enviado, mas não temos data de envio nem de entrega.',c:'--amber',r:c.labEnviou,ir:['pedidos','labEnviou']}]}];
 }
 var FILTRO_NOME={atraso:'Passou do prazo de 30 dias',caminho:'A caminho há mais de 7 dias',semitens:'Pedidos sem itens',labEnviou:'Confirmar recebimento',pedirPag:'Solicitar pagamento (laboratório em finalização)',pagEspera:'Aguardando o financeiro pagar'};
@@ -282,6 +282,11 @@ function campo(rot,html,cls){return '<label class="campo'+(cls?' '+cls:'')+'"><s
 function filtrosAtivos(){return !!(estado.sit||estado.lab||estado.acao||estado.pDe||estado.pAte||estado.pPag||estado.busca||estado.especial||estado.pEtapa||estado.pNf||estado.pAtraso||estado.pSitPag)}
 function limpaFiltrosPed(){estado.sit='';estado.lab='';estado.acao=false;estado.pDe='';estado.pAte='';estado.pPag='';estado.busca='';estado.especial='';estado.pEtapa='';estado.pNf='';estado.pAtraso='';estado.pSitPag=''}
 // etapa da planilha do laboratório vem em maiúsculas: mostra só a 1ª letra maiúscula
+// pedido sem itens: com valor informado (vindo do antigo) mostra o valor e a etiqueta "informado"; sem nada, "sem itens"
+function semItens(p){
+  if(!p.inf) return '<span class="fraco">sem itens</span>';
+  return R(p.total)+' <span class="selo n" title="Valor'+(p.inf.qtd?' e quantidade ('+p.inf.qtd.toLocaleString('pt-BR')+' un.)':'')+' informados no sistema antigo. Serão validados quando o pedido e a nota chegarem.">informado</span>';
+}
 function etapaTxt(e){e=String(e||'').toLowerCase();return e.charAt(0).toUpperCase()+e.slice(1)}
 // texto vindo da planilha do laboratório ou da Quality: tira símbolos (✔, 🚚) e, se estiver todo em maiúsculas, escreve em português formal
 function limpaTxt(t){
@@ -344,7 +349,7 @@ function telaPedidos(d){
      '<td class="cl'+(et?'':' vz')+'"><span class="rot-m">Etapa no laboratório </span>'+(et||'<span class="fraco">—</span>')+'</td>'+
      '<td class="cl'+(ol?'':' vz')+'"><span class="rot-m">Observação do laboratório </span>'+(ol?'<span class="corta" title="'+ol+'">'+ol+'</span>':'<span class="fraco">—</span>')+'</td>'+
      '<td class="cl'+(canc?' vz':'')+'"><span class="rot-m">Pagamento </span>'+(canc?'<span class="fraco">—</span>':pagCurto(p))+'</td>'+
-     '<td class="c2 r num">'+(p.sub===0&&!canc?'<span class="fraco">sem itens</span>':R(p.total))+'</td>'+
+     '<td class="c2 r num">'+(p.sub===0&&!canc?semItens(p):R(p.total))+'</td>'+
      '<td class="cl r num'+(falta?'':' vz')+'"><span class="rot-m">Falta pagar </span>'+(falta||'<span class="fraco">—</span>')+'</td>'+
      '<td class="cl acao">'+(a?'<span class="corta" title="'+esc(p.acoes.map(function(z){return z.txt}).join(' | '))+'"><b style="--c:var('+a.cor+')">'+esc(a.txt).replace(/R\$ /g,'R$\u00a0')+'</b>'+(p.acoes.length>1?' <span class="fraco">+'+(p.acoes.length-1)+'</span>':'')+'</span>':'<span class="fraco">nada a fazer</span>')+'</td>'+
      '</tr>';
@@ -527,7 +532,7 @@ function ficha(d,hist){
   if(canc) et.forEach(function(x){if(x.c!=='ok')x.c='x'});
   var q1='<div class="l1"><h1>'+esc(p.num)+'</h1>'+tag(SIT_P[p.sit]||SIT_P.E)+(p.teste?tag(['Teste — não enviado ao laboratório','a']):'')+(p.tipo?'<span class="selo n">'+(p.tipo==='mae'?'Pedido mãe':'Remessa de pedido mãe')+'</span>':'')+(acs?'<div class="ac">'+acs+'</div>':'')+'</div>'+
     '<dl class="kvf">'+kvi('Unidade',esc(p.un))+kvi('Laboratório',esc(lab.nomeLongo||lab.nome))+(p.numLab?kvi(lab.numNome||'Nº no laboratório',esc(p.numLab)):'')+(p.ant?kvi('Nº anterior',esc(p.ant)):'')+
-      kvi('Valor total',p.sub===0&&!canc?'<span class="fraco">sem itens</span>':R(p.total),'valor')+'</dl>'+
+      kvi('Valor total',p.sub===0&&!canc?semItens(p):R(p.total),'valor')+'</dl>'+
     (rasc?'<div class="alerta">Este pedido ainda é rascunho: não foi enviado ao laboratório.</div>':'')+
     (canc?'<div class="cancelado">Cancelado: '+esc(p.cancMot||'motivo não informado')+'</div>':'')+
     (p.obs?'<div class="obs-p"><span class="nota">Observação</span> '+esc(p.obs)+'</div>':'')+

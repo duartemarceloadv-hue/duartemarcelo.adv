@@ -176,6 +176,8 @@ async function carregar(c: Ctx, pedidoId?: string) {
       p.obs, p.legado_ref leg, p.tipo, p.origem, e.etapa, e.previsao::text etapa_prev,
       (select x.teste from pedidos_novo.pedido x where x.id = p.id) teste,
       (select x.obs_lab from pedidos_novo.pedido x where x.id = p.id) obs_lab,
+      (select x.valor_informado::float8 from pedidos_novo.pedido x where x.id = p.id) vinf,
+      (select x.qtd_informada::float8 from pedidos_novo.pedido x where x.id = p.id) qinf,
       (select json_build_object('sit', x.pag_situacao, 'sol', x.pag_solicitado_em, 'pago', x.pag_pago_em, 'forma', x.pag_forma) from pedidos_novo.pedido x where x.id = p.id) pag,
       (select string_agg(x.anterior, ' ' order by x.em) from pedidos_novo.num_interno_anterior x where x.pedido_id = p.id) ant
     from pedidos_novo.v_pedido p
@@ -199,7 +201,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
     const o: Ped = {
       id: a.id, num: a.num || "(rascunho)", numLab: a.num_lab, lab: a.lab, labNome: lab?.nome || a.lab, unidade_id: a.unidade_id, un: a.un,
       env: a.env, prev: a.prev, conf: a.conf, exp: a.exp, rast: a.rast, rec: a.rec, recPor: a.recebido_por, recObs: a.rec_obs,
-      frete: a.frete, sub: a.sub, total: a.total, sit: SIT_P[a.situacao] || "E", atraso: a.atraso || 0, cancMot: a.canc_mot,
+      frete: a.frete, sub: a.sub, total: (a.sub === 0 && a.vinf) ? a.vinf : a.total, inf: (a.sub === 0 && a.vinf) ? { valor: a.vinf, qtd: a.qinf || null } : null, sit: SIT_P[a.situacao] || "E", atraso: a.atraso || 0, cancMot: a.canc_mot,
       obs: a.obs, leg: a.leg, tipo: a.tipo === "normal" ? null : a.tipo, origem: a.origem, etapa: a.etapa, etapaPrev: a.etapa_prev, parc: [] as Parc[], teste: !!a.teste, ant: a.ant || null, obsLab: a.obs_lab || null, pagSit: a.pag?.sit || null, pagSol: a.pag?.sol || null, pagPago: a.pag?.pago || null, pagForma: a.pag?.forma || null,
     };
     porId[o.id] = o;
@@ -315,7 +317,7 @@ const linhaPedido = (p: Ped, nfs: Record<string, string[]>) => {
   return {
     id: p.id, num: p.num, ant: p.ant, numLab: p.numLab, lab: p.lab, labNome: p.labNome, un: p.un, unidade_id: p.unidade_id,
     env: p.env, prazo: p.prazo, exp: p.exp, rec: p.rec, rast: p.rast, etapa: p.etapa, obsLab: p.obsLab, pagEf: p.pagEf, pagSol: p.pagSol, pagPago: p.pagPago, pagForma: p.pagForma, sit: p.sit,
-    sub: p.sub, frete: p.frete, total: p.total, atraso: p.atraso, diasCaminho: p.diasCaminho, acoes: p.acoes, teste: p.teste,
+    sub: p.sub, inf: p.inf, frete: p.frete, total: p.total, atraso: p.atraso, diasCaminho: p.diasCaminho, acoes: p.acoes, teste: p.teste,
     parc: {
       n: ativas.length,
       ok: ativas.filter((x: Parc) => x.sit === "Q").length,
