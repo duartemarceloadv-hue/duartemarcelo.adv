@@ -22,7 +22,11 @@ function modelo(D){
   var local=[limpo(D.cidade),dataTxt(D.data)].filter(Boolean).join(', ');
   var ident=[limpo(A.cargo),limpo(A.funcao),[limpo(A.conselho),limpo(A.registro)].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
   var l1=limpo(D.cnpj)?'CNPJ '+limpo(D.cnpj):'';
-  var l2=[limpo(D.endereco),limpo(D.cep)?'CEP '+limpo(D.cep):''].filter(Boolean).join(' · ');
+  // o cadastro guarda o endereço como no cartão CNPJ (TUDO EM MAIÚSCULAS, sem acento): no documento vai com iniciais maiúsculas
+  var titulo=function(t){t=limpo(t);if(!t||t!==t.toUpperCase())return t;
+    return t.toLowerCase().replace(/(^|[\s\-–(,])([a-zà-ú])/g,function(m,p,c){return p+c.toUpperCase()})
+      .replace(/\s(De|Da|Do|Das|Dos|E)(?=\s)/g,function(m){return m.toLowerCase()}).replace(/\/([a-z]{2})$/,function(m,u){return '/'+u.toUpperCase()})};
+  var l2=[titulo(D.endereco),limpo(D.cep)?'CEP '+limpo(D.cep):''].filter(Boolean).join(' · ');
   return {
     numero:'PEDIDO INTERNO '+limpo(D.numero), mes:'Receita de '+mesTxt(D.mes), titulo:limpo(D.titulo)||'PRESCRIÇÃO',
     solicitante:limpo(D.razao_social)||limpo(D.unidade),

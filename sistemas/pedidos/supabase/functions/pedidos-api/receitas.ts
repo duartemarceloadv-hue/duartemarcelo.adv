@@ -192,6 +192,12 @@ export function acoesReceitas(D: Dep) {
     return d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5") : (v || null);
   };
   const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  // "RUA, 123 (SALA 2) – BAIRRO, CIDADE/UF" só com o que existir
+  const endereco = (u: any) => {
+    const rua = [u.logradouro, [u.numero, u.complemento ? "(" + u.complemento + ")" : ""].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+    const cid = [u.municipio, u.uf_end].filter(Boolean).join("/");
+    return [[rua, u.bairro].filter(Boolean).join(" – "), cid].filter(Boolean).join(", ") || null;
+  };
   // Reserva o próximo número interno (TST-… no ambiente de teste, como o "Criar pedido"), cria o pedido em RASCUNHO ligado
   // à receita, marca a receita como Gerada e devolve os dados do documento. Idempotente: com pedido já ligado só devolve o mesmo número.
   async function recDocumento(c: Ctx, b: any) {
@@ -241,9 +247,9 @@ export function acoesReceitas(D: Dep) {
         criado = true;
       }
       // (3) dados do documento — só o que existe no cadastro; o resto vai null e o documento omite
-      const [u] = await tx`select u.nome, u.cidade, u.uf, e.razao_social, e.cnpj
+      const [u] = await tx`select u.nome, u.cidade, u.uf, e.razao_social, e.cnpj, e.logradouro, e.numero, e.complemento, e.bairro, e.cep, e.municipio, e.uf uf_end
         from nucleo.unidade u
-        left join lateral (select em.razao_social, em.cnpj from nucleo.unidade_empresa ue join nucleo.empresa em on em.id = ue.empresa_id
+        left join lateral (select em.razao_social, em.cnpj, em.logradouro, em.numero, em.complemento, em.bairro, em.cep, em.municipio, em.uf from nucleo.unidade_empresa ue join nucleo.empresa em on em.id = ue.empresa_id
           where ue.unidade_id = u.id and (ue.de is null or ue.de <= ${HOJE}::date) and (ue.ate is null or ue.ate >= ${HOJE}::date)
           order by ue.de desc nulls last limit 1) e on true
         where u.id = ${r.unidade_id}`;
@@ -268,7 +274,8 @@ export function acoesReceitas(D: Dep) {
         posologia: lab?.posologia || null,
         unidade: u.nome, razao_social: u.razao_social || null, cnpj: cnpjFmt(u.cnpj),
         cidade: u.cidade || null, uf: u.uf || null,
-        endereco: null, cep: null, // não existem no cadastro (nucleo.unidade/empresa): o documento omite
+        // endereço e CEP do cartão CNPJ (nucleo.empresa); o que faltar no cadastro o documento omite
+        endereco: endereco(u), cep: u.cep || null,
         // função só é afirmada quando a pessoa é o RT do termo vigente; nunca repete o cargo
         assinante: { nome: a.nome, cargo, funcao: funcao && cargo && semAcento(cargo).toLowerCase().includes("responsavel tecnic") ? null : funcao,
           conselho: a.conselho || null, registro: a.registro || null },
