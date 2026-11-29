@@ -51,7 +51,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .logo{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:14px 12px 12px;border-bottom:1px solid rgba(255,255,255,.08)}
 .logo .lg-t{color:var(--gold);font-size:var(--f3);font-weight:600;letter-spacing:.2px;white-space:nowrap}
 .logo .lg-g{height:70px;width:auto;display:block}
-.logo .lg-s{display:none;height:40px;width:auto}
+.logo .lg-s{display:none;width:52px;height:auto}
 .mk{width:28px;height:28px;border:1.5px solid var(--gold);color:var(--gold);border-radius:6px;display:grid;place-items:center;font-size:var(--f4);font-weight:600;flex:none}
 .menu nav{display:flex;flex-direction:column;padding:10px 8px;gap:2px}
 .mi{display:flex;align-items:center;gap:12px;height:40px;padding:0 10px;border-radius:6px;color:var(--menu-fg);text-decoration:none;white-space:nowrap}
@@ -437,7 +437,7 @@ b.vermelho,b.ok,b.nao,b.ambar,.vermelho b,.parc .f{font-weight:400}
 .recolher svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .menu .rod{margin-top:0}
 /* menu recolhido: só ícones; ao passar o mouse (ou focar pelo teclado) abre um painel com o nome do módulo e as páginas, cada uma com ícone */
-.app[data-menu="rec"] .menu{width:56px}
+.app[data-menu="rec"] .menu{width:76px}
 .app[data-menu="rec"] .logo .lg-g,.app[data-menu="rec"] .logo .lg-t{display:none}
 .app[data-menu="rec"] .logo .lg-s{display:block}
 .app[data-menu="rec"] .mi .tx,.app[data-menu="rec"] .recolher .tx,.app[data-menu="rec"] .menu .rod{display:none}
