@@ -234,7 +234,7 @@ async function simulaGerar(){
   var g=est.gz; if(!g) return; var tok=++g.tok;
   g.sim=null; desenhaGerar();
   try{
-    var r=await D.api('gerar_receitas',{simular:true,mes:g.mes,lab:g.lab,pedidos:g.jan});
+    var r=await D.api('gerar_receitas',{simular:true,mes:g.mes,lab:g.lab,pedidos:g.jan,meses:g.jan});
     if(!est.gz||est.gz.tok!==tok) return;
     g.sim=r; g.marc={};
     (r.unidades||[]).forEach(function(x){
@@ -277,7 +277,7 @@ async function enviarGerar(e){
   var bt=$('#rg-ok'), t=bt.textContent; g.gravando=true; bt.disabled=true; bt.textContent='Gerando…'; if($('#dlg-erro'))$('#dlg-erro').innerHTML='';
   try{
     var zero=g.jan===0?[]:mk.filter(function(x){return modoDe(g,x)==='zero'}).map(function(x){return x.unidade_id});
-    var res=await D.api('gerar_receitas',{simular:false,mes:g.mes,lab:g.lab,pedidos:g.jan,unidades:mk.map(function(x){return x.unidade_id}),zero:zero});
+    var res=await D.api('gerar_receitas',{simular:false,mes:g.mes,lab:g.lab,pedidos:g.jan,meses:g.jan,unidades:mk.map(function(x){return x.unidade_id}),zero:zero});
     var o=est.gOpc||{};
     D.fecharDlg(); D.avisar(res.mensagem||'Receitas geradas.'); est.marc={}; est.lab=g.lab; est.mes=g.mes; est.gz=null;
     if(o.receitaId&&D.estado.tela==='receita') abrirFicha(o.receitaId,true); else if(D.estado.tela==='receitas') carregarLista(); else D.ir('receitas');
@@ -315,7 +315,7 @@ function abrirRefazer(){
 function enviarRefazer(e){
   e.preventDefault();
   var r=est.ficha.receita, jan=+$('#rf-jan').value, bt=$('#f-rec-ref button[type=submit]'); bt.disabled=true; bt.textContent='Refazendo…';
-  D.api('gerar_receitas',{simular:false,mes:r.mes,lab:r.lab,pedidos:jan,unidades:[r.unidade_id],zero:jan===0?[r.unidade_id]:[],refazer:true})
+  D.api('gerar_receitas',{simular:false,mes:r.mes,lab:r.lab,pedidos:jan,meses:jan,unidades:[r.unidade_id],zero:jan===0?[r.unidade_id]:[],refazer:true})
    .then(function(x){D.fecharDlg();D.avisar(x.mensagem||'Receita refeita.');abrirFicha(r.id,true)}).catch(function(x){bt.disabled=false;bt.textContent='Refazer';D.erroDlg(x)});
 }
 
