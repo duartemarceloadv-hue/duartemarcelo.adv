@@ -16,7 +16,7 @@ function labNome(id){var ls=(est.dados&&est.dados.labs)||[],l=ls.filter(function
 function labsLista(){var ls=(est.dados&&est.dados.labs)||[];return ls.length?ls:[{id:'CP',nome:'Centro Paulista'},{id:'INJ',nome:'Injemed'}]}
 function optsLab(cur){return labsLista().map(function(l){return D.opt(l.id,labNome(l.id),cur)}).join('')}
 var ARRED='Arredondamento sempre para cima: Centro Paulista de 50 em 50; Injemed até o inteiro (não existe fração de ampola).';
-var est={lab:'CP',mes:'',sit:'',orig:'',ass:'',marc:{},dados:null,ficha:null,termos:null,jan:3,modo:{},sim:null,gerando:false,tLab:'',tReg:''};
+var est={lab:'CP',mes:'',sit:'',orig:'',ass:'',marc:{},dados:null,ficha:null,termos:null,jan:3,modo:{},sim:null,gerando:false,abre:'',tLab:'',tReg:''};
 // quem assina: definido na receita, RT do termo (definido ao gerar) ou sem termo
 var ASS={definido:'Definido na receita',rt:'RT do termo (ao gerar)',semtermo:'Sem termo com o laboratório'};
 function assDe(r){return r.prescritor?'definido':(r.rt_termo?'rt':'semtermo')}
@@ -64,7 +64,7 @@ function telaLista(){
   if(!l.length) h+='<tr><td colspan="'+(pg?10:9)+'" class="vazio">'+(linhas().length?'Nenhuma receita com esses filtros.':'Nenhuma receita de '+esc(nomeMes(mes))+' do '+esc(labNome(est.lab))+'. '+'')+'</td></tr>';
   l.forEach(function(r){
     var a=assDe(r), nome=r.prescritor||r.rt_termo, mk=marcavel(r), sem=r.sem;
-    h+='<tr'+(sem?'':' class="lp" data-rec="'+esc(r.id)+'" tabindex="0"')+'><td class="sel-c">'+(mk?'<input type="checkbox" data-rec-sel="'+esc(r.unidade_id)+'" aria-label="Marcar '+esc(r.unidade)+'"'+(est.marc[r.unidade_id]?' checked':'')+'>':'')+'</td>'+
+    h+='<tr'+(sem?'':' class="lp'+(est.abre===r.id?' ab':'')+'" data-rec-ab="'+esc(r.id)+'" tabindex="0"')+'><td class="sel-c">'+(mk?'<input type="checkbox" data-rec-sel="'+esc(r.unidade_id)+'" aria-label="Marcar '+esc(r.unidade)+'"'+(est.marc[r.unidade_id]?' checked':'')+'>':'')+'</td>'+
       '<td class="c1"><b>'+esc(r.unidade)+'</b></td>'+
       '<td class="c2">'+(sem?D.tag(['Sem receita no mês','a']):D.tag(ST[r.status]||[r.status,'n']))+'</td>'+
       '<td class="cl'+(sem?' vz':'')+'"><span class="rot-m">Origem </span>'+(sem?'<span class="fraco">—</span>':(r.legado?'Sistema antigo':'Sistema novo'))+'</td>'+
@@ -73,7 +73,8 @@ function telaLista(){
       '<td class="cl r num'+(sem?' vz':'')+'"><span class="rot-m">Produtos </span>'+(sem?(pedsDe(r.unidade_id)==null?'<span class="fraco">—</span>':'<span class="fraco">'+(est.jan===0||modoEf(r)==='zero'?'em branco':D.plural(pedsDe(r.unidade_id),'pedido na janela','pedidos na janela'))+'</span>'):(r.itens||(r.sem_pedidos?'<span class="fraco">sem pedidos no período</span>':'0')))+'</td>'+
       '<td class="cl r num'+(sem?' vz':'')+'"><span class="rot-m">Total </span>'+(sem?'<span class="fraco">—</span>':qtd(r.total))+'</td>'+
       '<td class="cl'+(sem?' vz':'')+'"><span class="rot-m">Ajustes </span>'+(sem?'<span class="fraco">—</span>':(r.ajustados?D.plural(r.ajustados,'produto ajustado','produtos ajustados'):'<span class="fraco">nenhum</span>'))+'</td>'+
-      (pg?'<td class="cl'+(mk?'':' vz')+'">'+(mk?(sem?'<span class="gera-un"><select class="sel mini" data-rec-modo="'+esc(r.unidade_id)+'"'+(est.jan===0?' disabled':'')+' aria-label="Preenchimento de '+esc(r.unidade)+'">'+D.opt('media','Pela média',modoEf(r))+D.opt('zero','Do zero',modoEf(r))+'</select><button type="button" class="botao sec mini" data-rec-un="'+esc(r.unidade_id)+'"'+(est.gerando?' disabled':'')+'>Gerar</button></span>':'<button type="button" class="botao sec mini" data-rec="'+esc(r.id)+'">Abrir ficha</button>'):'<span class="fraco">—</span>')+'</td>':'')+'</tr>';
+      (pg?'<td class="cl'+(mk||!sem?'':' vz')+'">'+(mk||!sem?(sem?'<span class="gera-un"><select class="sel mini" data-rec-modo="'+esc(r.unidade_id)+'"'+(est.jan===0?' disabled':'')+' aria-label="Preenchimento de '+esc(r.unidade)+'">'+D.opt('media','Pela média',modoEf(r))+D.opt('zero','Do zero',modoEf(r))+'</select><button type="button" class="botao sec mini" data-rec-un="'+esc(r.unidade_id)+'"'+(est.gerando?' disabled':'')+'>Gerar</button></span>':'<button type="button" class="botao sec mini" data-rec-ab="'+esc(r.id)+'">'+(est.abre===r.id?'Fechar':'Abrir')+'</button>'):'<span class="fraco">—</span>')+'</td>':'')+'</tr>';
+    if(!sem&&est.abre===r.id) h+='<tr class="painel-tr"><td colspan="'+(pg?10:9)+'">'+(est.ficha&&est.ficha.receita.id===r.id?ficha(est.ficha,true):'<p class="vazio">Carregando a receita…</p>')+'</td></tr>';
   });
   h+='</tbody></table></div>';
   var mc=marcadas();
@@ -117,7 +118,7 @@ function atualizaRq(){
   });
   var a=$('#rq-n'),b=$('#rq-tot'); if(a)a.textContent=D.plural(n,'produto','produtos'); if(b)b.textContent=qtd(t);
 }
-function ficha(d){
+function ficha(d,painel){
   var r=d.receita, pode=d.pode_gravar, edita=pode&&(r.status==='rascunho'||r.status==='gerada');
   var h='<nav class="migalha" aria-label="Caminho"><button type="button" data-ir="receitas">Receitas do mês</button><span aria-hidden="true">›</span><span>Ficha da receita</span></nav>';
   var acs='';
@@ -160,6 +161,8 @@ function ficha(d){
     (antigo?D.kvi('Pedidos no período',String(c.pedidos||0)+((c.pedidosSemItens||[]).length?' ('+c.pedidosSemItens.length+' sem itens)':'')):'')+'</dl>'+
     '<span class="nota">'+(zero?'Receita criada sem quantidades (unidade nova): digite o que a unidade vai pedir. ':(antigo?'Soma dos itens dos pedidos enviados e não cancelados do laboratório no período, dividida pelos meses em que houve pedido com itens. ':'Soma de todos os pedidos enviados e não cancelados da unidade neste laboratório nos últimos '+D.plural(jan,'mês','meses')+', dividida pelo número desses pedidos'+(usados?' ('+usados+')':'')+'. Produto que não está em um dos pedidos conta zero nele. '))+
     (c.arredonda>1||r.lab==='CP'?'Arredondada para cima em múltiplos de '+(c.arredonda||50)+'.':'Arredondada para cima até o inteiro.')+(r.lab==='CP'&&!zero?' Minoxidil 2% conta como 0,5% e Complexo como Pill food.':'')+' Ajustes feitos à mão não são sobrescritos ao recalcular.</span></div>';
+  if(painel) return '<div class="painel-rec"><div class="painel-ac">'+D.tag(ST[r.status]||[r.status,'n'])+(datas?'<span class="nota">'+esc(datas)+'</span>':'')+'<span class="nota"><b>Quem assina:</b> '+quem+'</span><span class="ac">'+acs+'</span></div>'+
+    (falta.length?'<div class="falta-l">'+falta.map(function(t){return '<span class="nota">'+t+'</span>'}).join(' ')+'</div>':'')+sIt+'<details class="painel-calc"><summary>Como foi calculada</summary>'+sCalc+'</details></div>';
   // do sistema antigo (só o que não aparece acima)
   var L=r.legado, sAnt='';
   if(L){var cam=[];var a=L.assinante;
@@ -179,6 +182,16 @@ function ficha(d){
   if(sAnt) h+=D.secao('rec-antigo','Do sistema antigo','somente leitura','',sAnt);
   h+=D.secao('rec-hist','Histórico',D.plural(ev.length,'registro','registros'),'',sHist);
   return h;
+}
+async function abrePainel(id){
+  est.abre=id; if(!est.ficha||est.ficha.receita.id!==id) est.ficha=null; redesenha();
+  try{est.ficha=await D.api('receita',{receita_id:id});if(est.abre===id&&D.estado.tela==='receitas'){redesenha();var e=document.querySelector('tr.painel-tr');if(e)e.scrollIntoView({block:'nearest',behavior:'smooth'})}}
+  catch(x){est.abre='';D.avisar(x.message);if(D.estado.tela==='receitas')redesenha()}
+}
+// depois de salvar, refazer ou mudar o status: atualiza a linha aberta na lista (ou a ficha, se estiver nela)
+async function aposAcao(id){
+  if(D.estado.tela==='receitas'&&est.abre===id){try{var l=await D.api('receitas',{mes:est.mes,lab:est.lab});est.dados=l}catch(x){}abrePainel(id)}
+  else abrirFicha(id,true);
 }
 async function abrirFicha(id,semHist){
   D.estado.tela='receita'; D.estado.menu='receitas'; D.marcaMenu();
@@ -223,7 +236,7 @@ async function gerarDocumento(b,just){
     }
     D.avisar(dados?dados.mensagem+' Mas o arquivo não foi montado: '+x.message+' Clique de novo para baixar.':x.message);
   }
-  if(D.estado.tela==='receita'&&est.ficha&&est.ficha.receita.id===id) abrirFicha(id,true);
+  if(est.ficha&&est.ficha.receita.id===id&&(D.estado.tela==='receita'||D.estado.tela==='receitas')) aposAcao(id);
   else bs.forEach(function(x,i){x.disabled=false;x.textContent=rot[i]});
 }
 
@@ -236,7 +249,7 @@ async function gerarUma(bt){
     var r=await D.api('gerar_receitas',{simular:false,mes:est.mes,lab:est.lab,pedidos:est.jan,meses:est.jan,unidades:[un],zero:zero?[un]:[]});
     var l=await D.api('receitas',{mes:est.mes,lab:est.lab,unidade_id:un});
     var rc=((l&&l.receitas)||[]).filter(function(x){return x.unidade_id===un})[0];
-    if(rc){D.avisar(r.mensagem||'Receita criada.');abrirFicha(rc.id)}
+    if(rc){D.avisar(r.mensagem||'Receita criada.');est.abre=rc.id;est.ficha=null;await carregarLista();abrePainel(rc.id)}
     else{bt.disabled=false;bt.textContent=rot;D.avisar(r.mensagem||'Receita criada.');carregarLista()}
   }catch(x){bt.disabled=false;bt.textContent=rot;D.avisar(x.message)}
 }
@@ -272,7 +285,7 @@ function enviarSalvar(e){
   e.preventDefault();
   var j=$('#sv-just').value.trim(); if(j.length<5) return D.erroDlg('Escreva a justificativa (pelo menos 5 letras).');
   var bt=$('#f-rec-sv button[type=submit]'); bt.disabled=true; bt.textContent='Gravando…';
-  D.api('ajustar_receita',{receita_id:est.ficha.receita.id,itens:est.sv,justificativa:j}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);abrirFicha(est.ficha.receita.id,true)})
+  D.api('ajustar_receita',{receita_id:est.ficha.receita.id,itens:est.sv,justificativa:j}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);aposAcao(est.ficha.receita.id)})
    .catch(function(x){bt.disabled=false;bt.textContent='Salvar quantidades';D.erroDlg(x)});
 }
 function abrirRefazer(){
@@ -284,7 +297,7 @@ function enviarRefazer(e){
   e.preventDefault();
   var r=est.ficha.receita, jan=+$('#rf-jan').value, bt=$('#f-rec-ref button[type=submit]'); bt.disabled=true; bt.textContent='Refazendo…';
   D.api('gerar_receitas',{simular:false,mes:r.mes,lab:r.lab,pedidos:jan,meses:jan,unidades:[r.unidade_id],zero:jan===0?[r.unidade_id]:[],refazer:true})
-   .then(function(x){D.fecharDlg();D.avisar(x.mensagem||'Receita refeita.');abrirFicha(r.id,true)}).catch(function(x){bt.disabled=false;bt.textContent='Refazer';D.erroDlg(x)});
+   .then(function(x){D.fecharDlg();D.avisar(x.mensagem||'Receita refeita.');aposAcao(r.id)}).catch(function(x){bt.disabled=false;bt.textContent='Refazer';D.erroDlg(x)});
 }
 
 /* ---------- termos ---------- */
@@ -324,6 +337,7 @@ M.telas.receitas={render:function(){$('#tela').innerHTML=telaLista()},abrir:func
 M.telas.termos={render:function(){$('#tela').innerHTML=telaTermos()},abrir:function(){carregarTermos()}};
 M.rotas.push([/^receita\/([0-9a-f-]{36})$/i,function(m,sem){abrirFicha(m[1],sem)}]);
 M.cliques.push(function(b){
+  if(b.dataset.recAb){var i=b.dataset.recAb;if(est.abre===i){est.abre='';redesenha()}else abrePainel(i);return true}
   if(b.dataset.rec){abrirFicha(b.dataset.rec);return true}
   if(b.dataset.recUn){gerarUma(b);return true}
   if(b.id==='rec-gerar-todas'){gerarLote(linhas().filter(function(r){return r.sem&&(!D.estado.unidade||r.unidade_id===D.estado.unidade)}),b);return true}
@@ -342,7 +356,7 @@ M.cliques.push(function(b){
     return true}
   if(b.id==='rec-st'){var para=b.dataset.para,txt=para==='gerada'?'Marcar a receita como gerada?':'Marcar como enviada ao RT? (o sistema não envia e-mail: só registra a data)';
     if(!confirm(txt))return true;
-    b.disabled=true;D.api('receita_status',{receita_id:est.ficha.receita.id,para:para}).then(function(r){D.avisar(r.mensagem);abrirFicha(est.ficha.receita.id,true)}).catch(function(x){b.disabled=false;D.avisar(x.message)});return true}
+    b.disabled=true;D.api('receita_status',{receita_id:est.ficha.receita.id,para:para}).then(function(r){D.avisar(r.mensagem);aposAcao(est.ficha.receita.id)}).catch(function(x){b.disabled=false;D.avisar(x.message)});return true}
   return false;
 });
 function enviarNovoNumero(e){
@@ -365,5 +379,5 @@ M.mudancas.push(function(t){
   else if(t.id==='t-reg'){est.tReg=t.value;$('#tela').innerHTML=telaTermos()}
 });
 document.addEventListener('input',function(e){if(e.target.classList&&e.target.classList.contains('rq-q'))atualizaRq()});
-document.addEventListener('keydown',function(e){if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('tr.lp[data-rec]')){e.preventDefault();abrirFicha(e.target.dataset.rec)}});
+document.addEventListener('keydown',function(e){if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('tr.lp[data-rec-ab]')){e.preventDefault();var i=e.target.dataset.recAb;if(est.abre===i){est.abre='';redesenha()}else abrePainel(i)}});
 })();
