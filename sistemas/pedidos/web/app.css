@@ -650,3 +650,10 @@ td.sel-c,th.sel-c{width:40px}
 
 .gera-un{display:inline-flex;gap:6px;align-items:center;flex-wrap:nowrap;white-space:nowrap}
 .gera-un .sel{width:auto;max-width:15em}
+tr.lp.ab td{background:var(--surface-2)}
+tr.painel-tr>td{padding:0;background:var(--surface);border-bottom:2px solid var(--primary)}
+.painel-rec{padding:10px 14px 14px;display:flex;flex-direction:column;gap:10px}
+.painel-ac{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.painel-ac .ac{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.painel-rec .tabela{box-shadow:none}
+.painel-calc summary{cursor:pointer;color:var(--muted);font-size:13px}
