@@ -445,9 +445,9 @@ b.vermelho,b.ok,b.nao,b.ambar,.vermelho b,.parc .f{font-weight:400}
 .app[data-menu="rec"] .mi{justify-content:center;padding:0}
 .app[data-menu="rec"] .recolher{justify-content:center;padding:0}
 .app[data-menu="rec"] .recolher svg{transform:rotate(180deg)}
-.app[data-menu="rec"] .sub{display:none}
-.app[data-menu="rec"] .mod:hover>.sub,.app[data-menu="rec"] .mod:focus-within>.sub{display:flex;position:absolute;left:100%;top:0;z-index:30;min-width:210px;padding:6px;background:var(--menu);border-radius:0 8px 8px 0;box-shadow:6px 6px 18px rgba(0,0,0,.28)}
-.app[data-menu="rec"] .sub-t{display:block;padding:6px 10px 8px;color:var(--gold);font-weight:700;border-bottom:1px solid rgba(255,255,255,.1);margin-bottom:4px}
+.app[data-menu="rec"] .sub{display:flex;flex-direction:column;align-items:center;gap:2px;padding:2px 0 8px}
+.app[data-menu="rec"] .sub a{width:40px;height:34px;justify-content:center;padding:0}
+.app[data-menu="rec"] .sub a>span,.app[data-menu="rec"] .sub-t{display:none}
 .app[data-menu="rec"] .mod:hover>.mi,.app[data-menu="rec"] .mod:focus-within>.mi{background:var(--menu-hover)}
 
 /* ficha do pedido: decisão no topo, ordem receita, pedido, nota, pagamento */
