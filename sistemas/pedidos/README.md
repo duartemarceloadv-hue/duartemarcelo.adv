@@ -99,7 +99,7 @@ telas em `web/` (**não publicadas**).
   Ajuste de quantidade pede justificativa e fica no registro de alterações. "Criar pedido" a partir da receita: liberado desde 27/11/2026 para receita gerada ou enviada ao RT (ver "Criar pedido e Notas e PV").
 
 **Receitas por laboratório (migration `0024_receitas_por_laboratorio.sql`, ainda NÃO aplicada; web/API não publicadas):** "Gerar receitas" escolhe o laboratório
-(Centro Paulista ou Injemed), o mês e o preenchimento (média dos últimos 1, 2 ou 3 pedidos, ou do zero, por geração e por unidade). A receita abre com todos os produtos
+(Centro Paulista ou Injemed), o mês e o preenchimento (média dos últimos 1, 2 ou 3 meses, ou do zero, por geração e por unidade; migration 0026: soma de TODOS os pedidos da janela ÷ nº de pedidos da janela, só pedidos com itens). Tudo na própria lista de receitas, sem janela intermediária: "Gerar" por linha (abre a ficha), marcadas ou "Gerar as N sem receita". A receita abre com todos os produtos
 ativos do laboratório; quantidade 0 ou em branco = não sai na receita nem no pedido (só existem `receita_item` com quantidade > 0 vindos do cálculo).
 Média só de pedidos do mesmo laboratório, enviados e não cancelados; arredondamento sempre para cima no passo `laboratorio.ficha->>'receita_arredonda'`
 (CP = 50, Injemed = 1; sem a chave: 50 para CP e 1 para os demais). "Refazer pela média" (só rascunho) apaga os ajustes. Sem termo com o laboratório

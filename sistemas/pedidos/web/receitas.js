@@ -1,5 +1,5 @@
 /* Laboratórios › Receitas do mês e Termos (módulo em arquivo próprio, carregado pela casca).
-   Receitas: média dos últimos 1, 2 ou 3 pedidos de cada unidade no laboratório (0025); só por botão "Gerar receitas do mês", sem rotina agendada.
+   Receitas: média = soma de todos os pedidos da janela (1, 2 ou 3 meses) ÷ nº de pedidos da janela (0026); tudo na própria lista (uma ou várias), sem janela no meio; só por botão, sem rotina agendada.
    Fluxo: Rascunho → Gerada → Enviada ao RT (só marca; o sistema não envia e-mail). */
 (function(){
 "use strict";
@@ -16,7 +16,7 @@ function labNome(id){var ls=(est.dados&&est.dados.labs)||[],l=ls.filter(function
 function labsLista(){var ls=(est.dados&&est.dados.labs)||[];return ls.length?ls:[{id:'CP',nome:'Centro Paulista'},{id:'INJ',nome:'Injemed'}]}
 function optsLab(cur){return labsLista().map(function(l){return D.opt(l.id,labNome(l.id),cur)}).join('')}
 var ARRED='Arredondamento sempre para cima: Centro Paulista de 50 em 50; Injemed até o inteiro (não existe fração de ampola).';
-var est={lab:'CP',mes:'',sit:'',orig:'',ass:'',marc:{},dados:null,ficha:null,termos:null,gerar:null,gOpc:null,tLab:'',tReg:''};
+var est={lab:'CP',mes:'',sit:'',orig:'',ass:'',marc:{},dados:null,ficha:null,termos:null,jan:3,modo:{},sim:null,gerando:false,tLab:'',tReg:''};
 // quem assina: definido na receita, RT do termo (definido ao gerar) ou sem termo
 var ASS={definido:'Definido na receita',rt:'RT do termo (ao gerar)',semtermo:'Sem termo com o laboratório'};
 function assDe(r){return r.prescritor?'definido':(r.rt_termo?'rt':'semtermo')}
@@ -29,12 +29,16 @@ function linhas(){
 // só rascunho ou unidade sem receita pode ser gerada de novo; gerada/enviada ao RT não muda
 function marcavel(r){return podeGerar()&&(r.sem||r.status==='rascunho')}
 function marcadas(){return linhas().filter(function(r){return marcavel(r)&&est.marc[r.unidade_id]})}
+// quantos pedidos entram na média de cada unidade sem receita (simulação, nada é gravado)
+function pedsDe(un){var x=est.sim&&est.sim[un];return x?x.considerados:null}
+function modoEf(r){return est.jan===0?'zero':(est.modo[r.unidade_id]||((pedsDe(r.unidade_id)||0)>0?'media':'zero'))}
 
 /* ---------- lista ---------- */
 function telaLista(){
   var d=est.dados, pg=podeGerar();
   var mes=est.mes||(d&&d.mes)||D.hoje().slice(0,7);
-  var ac=pg||(D.eu()||{}).receitas_gravar?'<button type="button" class="btn pri" id="rec-gerar">Gerar receitas do mês</button>':'';
+  var sr=linhas().filter(function(r){return r.sem&&(!D.estado.unidade||r.unidade_id===D.estado.unidade)}),
+    ac=pg&&sr.length?'<button type="button" class="btn pri" id="rec-gerar-todas"'+(est.gerando?' disabled':'')+'>Gerar as '+sr.length+' sem receita</button>':'';
   var linha='';
   if(d){var c=d.contagem||{},ns=(d.sem_receita||[]).filter(function(u){return !D.estado.unidade||u.unidade_id===D.estado.unidade}).length;
     linha=D.plural(d.receitas.length,'receita','receitas')+' de '+nomeMes(mes)+' · '+labNome(est.lab)+Object.keys(ST).filter(function(k){return c[k]}).map(function(k){return ' · '+ST[k][0]+': '+c[k]}).join('')+(ns?' · '+D.plural(ns,'unidade sem receita','unidades sem receita'):'')+(D.escopoTxt()?' · '+D.escopoTxt():'')}
@@ -49,6 +53,7 @@ function telaLista(){
     return true});
   var lm=l.filter(marcavel), todas=lm.length&&lm.every(function(r){return est.marc[r.unidade_id]});
   h+='<div class="filtros">'+D.campo('Laboratório','<select class="sel" id="rec-lab">'+optsLab(est.lab)+'</select>')+D.campo('Mês','<select class="sel" id="rec-mes">'+meses.map(function(m){return D.opt(m,nomeMes(m),mes)}).join('')+'</select>')+
+    (pg?D.campo('Preencher com','<select class="sel" id="rec-jan">'+[3,2,1,0].map(function(k){return D.opt(k,JAN[k],est.jan)}).join('')+'</select>'):'')+
     D.campo('Situação','<select class="sel" id="rec-sit">'+D.opt('','Todas',est.sit)+Object.keys(ST).map(function(k){return D.opt(k,ST[k][0],est.sit)}).join('')+D.opt('sem','Sem receita no mês',est.sit)+'</select>')+
     D.campo('Origem','<select class="sel" id="rec-orig">'+D.opt('','Todas',est.orig)+D.opt('antigo','Sistema antigo',est.orig)+D.opt('novo','Sistema novo',est.orig)+'</select>')+
     D.campo('Quem assina','<select class="sel" id="rec-ass">'+D.opt('','Todos',est.ass)+Object.keys(ASS).map(function(k){return D.opt(k,ASS[k],est.ass)}).join('')+'</select>')+
@@ -56,7 +61,7 @@ function telaLista(){
     (d&&lm.length?'<label class="campo chk"><input type="checkbox" id="rec-todas"'+(todas?' checked':'')+'><span>Marcar todas que podem ser geradas ('+lm.length+')</span></label>':'')+'</div>';
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando as receitas…</div></div>';
   h+='<div class="tabela cartoes com-sel"><table><thead><tr><th class="sel-c"></th><th>Unidade</th><th>Situação</th><th>Origem</th><th>Quem assina</th><th>Assinatura</th><th class="r">Produtos</th><th class="r">Total (unid.)</th><th>Ajustes</th>'+(pg?'<th>Gerar</th>':'')+'</tr></thead><tbody>';
-  if(!l.length) h+='<tr><td colspan="'+(pg?10:9)+'" class="vazio">'+(linhas().length?'Nenhuma receita com esses filtros.':'Nenhuma receita de '+esc(nomeMes(mes))+' do '+esc(labNome(est.lab))+'. '+(pg?'Use “Gerar receitas do mês”.':''))+'</td></tr>';
+  if(!l.length) h+='<tr><td colspan="'+(pg?10:9)+'" class="vazio">'+(linhas().length?'Nenhuma receita com esses filtros.':'Nenhuma receita de '+esc(nomeMes(mes))+' do '+esc(labNome(est.lab))+'. '+'')+'</td></tr>';
   l.forEach(function(r){
     var a=assDe(r), nome=r.prescritor||r.rt_termo, mk=marcavel(r), sem=r.sem;
     h+='<tr'+(sem?'':' class="lp" data-rec="'+esc(r.id)+'" tabindex="0"')+'><td class="sel-c">'+(mk?'<input type="checkbox" data-rec-sel="'+esc(r.unidade_id)+'" aria-label="Marcar '+esc(r.unidade)+'"'+(est.marc[r.unidade_id]?' checked':'')+'>':'')+'</td>'+
@@ -65,21 +70,31 @@ function telaLista(){
       '<td class="cl'+(sem?' vz':'')+'"><span class="rot-m">Origem </span>'+(sem?'<span class="fraco">—</span>':(r.legado?'Sistema antigo':'Sistema novo'))+'</td>'+
       '<td class="cl'+(nome?'':' vz')+'"><span class="rot-m">Quem assina </span>'+(nome?esc(nome):'<span class="fraco">—</span>')+'</td>'+
       '<td class="cl"><span class="rot-m">Assinatura </span>'+(a==='semtermo'?'<span class="nao">'+ASS[a]+'</span>':(a==='rt'?'<span class="fraco">'+ASS[a]+'</span>':ASS[a]))+'</td>'+
-      '<td class="cl r num'+(sem?' vz':'')+'"><span class="rot-m">Produtos </span>'+(sem?'<span class="fraco">—</span>':(r.itens||(r.sem_pedidos?'<span class="fraco">sem pedidos no período</span>':'0')))+'</td>'+
+      '<td class="cl r num'+(sem?' vz':'')+'"><span class="rot-m">Produtos </span>'+(sem?(pedsDe(r.unidade_id)==null?'<span class="fraco">—</span>':'<span class="fraco">'+(est.jan===0||modoEf(r)==='zero'?'em branco':D.plural(pedsDe(r.unidade_id),'pedido na janela','pedidos na janela'))+'</span>'):(r.itens||(r.sem_pedidos?'<span class="fraco">sem pedidos no período</span>':'0')))+'</td>'+
       '<td class="cl r num'+(sem?' vz':'')+'"><span class="rot-m">Total </span>'+(sem?'<span class="fraco">—</span>':qtd(r.total))+'</td>'+
       '<td class="cl'+(sem?' vz':'')+'"><span class="rot-m">Ajustes </span>'+(sem?'<span class="fraco">—</span>':(r.ajustados?D.plural(r.ajustados,'produto ajustado','produtos ajustados'):'<span class="fraco">nenhum</span>'))+'</td>'+
-      (pg?'<td class="cl'+(mk?'':' vz')+'">'+(mk?(sem?'<button type="button" class="botao sec mini" data-rec-un="'+esc(r.unidade_id)+'">Gerar só esta</button>':'<button type="button" class="botao sec mini" data-rec="'+esc(r.id)+'">Abrir ficha</button>'):'<span class="fraco">—</span>')+'</td>':'')+'</tr>';
+      (pg?'<td class="cl'+(mk?'':' vz')+'">'+(mk?(sem?'<span class="gera-un"><select class="sel mini" data-rec-modo="'+esc(r.unidade_id)+'"'+(est.jan===0?' disabled':'')+' aria-label="Preenchimento de '+esc(r.unidade)+'">'+D.opt('media','Pela média',modoEf(r))+D.opt('zero','Do zero',modoEf(r))+'</select><button type="button" class="botao sec mini" data-rec-un="'+esc(r.unidade_id)+'"'+(est.gerando?' disabled':'')+'>Gerar</button></span>':'<button type="button" class="botao sec mini" data-rec="'+esc(r.id)+'">Abrir ficha</button>'):'<span class="fraco">—</span>')+'</td>':'')+'</tr>';
   });
   h+='</tbody></table></div>';
   var mc=marcadas();
-  if(mc.length) h+='<div class="lote" id="rec-lote"><span>'+D.plural(mc.length,'unidade marcada','unidades marcadas')+' · '+esc(nomeMes(mes))+'</span><button type="button" class="botao sec mini" id="rec-desmarcar">Desmarcar</button><button type="button" class="botao mini" id="rec-gerar-marc">Gerar as marcadas</button></div>';
+  if(mc.length) h+='<div class="lote" id="rec-lote"><span>'+D.plural(mc.length,'unidade marcada','unidades marcadas')+' · '+esc(nomeMes(mes))+'</span><button type="button" class="botao sec mini" id="rec-desmarcar">Desmarcar</button><button type="button" class="botao mini" id="rec-gerar-marc"'+(est.gerando?' disabled':'')+'>Gerar as marcadas</button></div>';
   return h;
 }
 function redesenha(){var y=window.scrollY;$('#tela').innerHTML=telaLista();window.scrollTo(0,y)}
 async function carregarLista(){
   est.dados=null; if(D.estado.tela==='receitas') $('#tela').innerHTML=telaLista();
-  try{var d=await D.api('receitas',{mes:est.mes||undefined,lab:est.lab});est.dados=d;if(!est.mes)est.mes=d.mes;if(d.lab)est.lab=d.lab;if(D.estado.tela==='receitas')$('#tela').innerHTML=telaLista()}
+  try{var d=await D.api('receitas',{mes:est.mes||undefined,lab:est.lab});est.dados=d;if(!est.mes)est.mes=d.mes;if(d.lab)est.lab=d.lab;if(D.estado.tela==='receitas')$('#tela').innerHTML=telaLista();simulaLista()}
   catch(x){if(D.estado.tela==='receitas'&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
+}
+// simulação (nada é gravado): quantos pedidos cada unidade sem receita tem na janela; serve só para mostrar e para sugerir "do zero"
+async function simulaLista(){
+  if(!podeGerar()) return; var tok=est.tokSim=(est.tokSim||0)+1, lab=est.lab, mes=est.mes;
+  try{
+    var r=await D.api('gerar_receitas',{simular:true,mes:mes,lab:lab,pedidos:est.jan,meses:est.jan});
+    if(tok!==est.tokSim||D.estado.tela!=='receitas') return;
+    est.sim={};(r.unidades||[]).forEach(function(x){est.sim[x.unidade_id]={considerados:x.considerados!=null?x.considerados:x.pedidos}});
+    redesenha();
+  }catch(x){est.sim=null}
 }
 
 /* ---------- ficha ---------- */
@@ -123,14 +138,14 @@ function ficha(d){
   if(!r.prescritor&&!d.rt_termo) falta.push('Informe quem assina: a unidade não tem termo vigente com o laboratório nem RT titular vigente. Cadastre o termo ou o RT antes de gerar.');
   if(falta.length) h+='<section class="falta" aria-label="O que falta"><h2>O que falta</h2><ul>'+falta.map(function(t){return '<li>'+t+'</li>'}).join('')+'</ul></section>';
   // itens: TODOS os produtos ativos do laboratório; quantidade 0 ou em branco = não sai na receita
-  var c=r.calculo||{}, per=c.periodo||{}, zero=!!c.doZero, antigo=c.janelaPedidos==null&&c.janelaMeses!=null, // receita antiga: calculada por meses
-    jan=zero?0:(antigo?(c.janelaMeses||0):(c.janelaPedidos||0)), usados=antigo?0:(zero?0:(c.pedidosConsiderados||0)), nums=(c.pedidosNumeros||[]).filter(Boolean);
+  var c=r.calculo||{}, per=c.periodo||{}, zero=!!c.doZero, antigo=false,
+    jan=zero?0:(c.janelaMeses||0), usados=zero?0:(c.pedidosConsiderados||0), nums=(c.pedidosNumeros||[]).filter(Boolean);
   var lin=ItensFicha(d), saem=lin.filter(function(x){return x.qtd>0}), tot=saem.reduce(function(t,x){return t+x.qtd},0);
   var qh=zero?'do zero (em branco)':(antigo?'média de '+D.plural(jan,'mês','meses')+(perCurto(per)?' ('+perCurto(per)+')':''):
-    (usados?(usados===1?'último pedido':'média dos últimos '+usados+' pedidos')+(nums.length?' (nº '+nums.map(esc).join(', ')+')':''):'sem pedidos enviados para considerar'));
+    (usados?'média dos últimos '+D.plural(jan,'mês','meses')+': '+D.plural(usados,'pedido','pedidos')+(nums.length?' (nº '+nums.map(esc).join(', ')+')':''):'sem pedidos enviados na janela de '+D.plural(jan,'mês','meses')));
   var sIt='<div class="cp rq-cab"><span><span class="fraco">Quantidades</span> '+esc(qh)+'</span>'+
     (pode&&r.status==='rascunho'&&(D.eu()||{}).todas!==false?'<button type="button" class="botao sec rx" id="rec-refazer">Refazer pela média</button>':'')+'</div>'+
-    '<div class="tabela cartoes"><table><thead><tr><th>Produto</th><th class="r">'+(antigo?(jan?'Média dos '+jan+(jan===1?' mês':' meses'):'Média'):(usados===1?'Média do último pedido':(usados?'Média dos '+usados+' pedidos':'Média')))+'</th><th class="r">Quantidade</th><th>Na receita</th><th>Ajuste</th></tr></thead><tbody id="rq-corpo">'+
+    '<div class="tabela cartoes"><table><thead><tr><th>Produto</th><th class="r">'+(antigo?(jan?'Média dos '+jan+(jan===1?' mês':' meses'):'Média'):(usados?'Média dos '+D.plural(usados,'pedido','pedidos'):'Média'))+'</th><th class="r">Quantidade</th><th>Na receita</th><th>Ajuste</th></tr></thead><tbody id="rq-corpo">'+
     lin.map(function(x){
       var q=edita?'<input class="ent num rq-q" data-prod="'+esc(x.id)+'" data-orig="'+x.qtd+'" inputmode="numeric" placeholder="0" value="'+(x.qtd>0?x.qtd:'')+'" aria-label="Quantidade de '+esc(x.descricao)+'">':qtd(x.qtd);
       return '<tr data-prod="'+esc(x.id)+'"><td class="c1">'+esc(x.descricao)+'</td><td class="cl r num"><span class="rot-m">Média </span>'+(x.media==null?'<span class="fraco">—</span>':qtd(x.media))+'</td>'+
@@ -140,10 +155,10 @@ function ficha(d){
     '<div class="cp"><span class="nota">Quantidade 0 ou em branco: o produto não aparece na receita e não entra no pedido. Para incluir um produto, é só digitar a quantidade.</span>'+
     '<div class="rq-ac">'+(edita?'<button type="button" class="botao" id="rec-salvar">Salvar quantidades</button>':'')+bDocs(d)+'</div></div>';
   // cálculo
-  var sCalc='<div class="cp"><dl class="kv kv3">'+D.kvi('Preenchimento',zero?'Do zero (em branco)':(antigo?'Média de '+D.plural(jan,'mês','meses'):(jan===1?'Último pedido':'Média dos últimos '+jan+' pedidos')))+D.kvi('Período',per&&per.de?(per.ate&&per.ate!==per.de?D.dt(per.de)+' a '+D.dt(per.ate):D.dt(per.de)):'—')+
-    (zero?'':(antigo?D.kvi('Meses com pedido com itens',(c.mesesComDados||0)+' de '+(c.janelaMeses||'—')):D.kvi('Pedidos considerados',usados+' de '+jan)))+
+  var sCalc='<div class="cp"><dl class="kv kv3">'+D.kvi('Preenchimento',zero?'Do zero (em branco)':(antigo?'Média de '+D.plural(jan,'mês','meses'):(jan===1?'Média do último mês':'Média dos últimos '+jan+' meses')))+D.kvi('Período',per&&per.de?(per.ate&&per.ate!==per.de?D.dt(per.de)+' a '+D.dt(per.ate):D.dt(per.de)):'—')+
+    (zero?'':(antigo?D.kvi('Meses com pedido com itens',(c.mesesComDados||0)+' de '+(c.janelaMeses||'—')):D.kvi('Pedidos considerados',String(usados))))+
     (antigo?D.kvi('Pedidos no período',String(c.pedidos||0)+((c.pedidosSemItens||[]).length?' ('+c.pedidosSemItens.length+' sem itens)':'')):'')+'</dl>'+
-    '<span class="nota">'+(zero?'Receita criada sem quantidades (unidade nova): digite o que a unidade vai pedir. ':(antigo?'Soma dos itens dos pedidos enviados e não cancelados do laboratório no período, dividida pelos meses em que houve pedido com itens. ':'Soma dos itens dos últimos pedidos enviados e não cancelados da unidade neste laboratório (no máximo '+jan+'), dividida pelo número de pedidos considerados'+(usados?' ('+usados+')':'')+'. Produto que não está em um dos pedidos conta zero nele. '))+
+    '<span class="nota">'+(zero?'Receita criada sem quantidades (unidade nova): digite o que a unidade vai pedir. ':(antigo?'Soma dos itens dos pedidos enviados e não cancelados do laboratório no período, dividida pelos meses em que houve pedido com itens. ':'Soma de todos os pedidos enviados e não cancelados da unidade neste laboratório nos últimos '+D.plural(jan,'mês','meses')+', dividida pelo número desses pedidos'+(usados?' ('+usados+')':'')+'. Produto que não está em um dos pedidos conta zero nele. '))+
     (c.arredonda>1||r.lab==='CP'?'Arredondada para cima em múltiplos de '+(c.arredonda||50)+'.':'Arredondada para cima até o inteiro.')+(r.lab==='CP'&&!zero?' Minoxidil 2% conta como 0,5% e Complexo como Pill food.':'')+' Ajustes feitos à mão não são sobrescritos ao recalcular.</span></div>';
   // do sistema antigo (só o que não aparece acima)
   var L=r.legado, sAnt='';
@@ -212,87 +227,29 @@ async function gerarDocumento(b,just){
   else bs.forEach(function(x,i){x.disabled=false;x.textContent=rot[i]});
 }
 
-/* ---------- gerar (janela conforme o desenho: laboratório, mês, preenchimento; tabela de todas as unidades vinda da simulação) ---------- */
-// o: {mes, lab, unidades:[ids] (já marcadas), receitaId}
-var JAN={3:'Média dos últimos 3 pedidos',2:'Média dos últimos 2 pedidos',1:'Último pedido',0:'Do zero (em branco)'};
-// "Gerar só esta": cria a receita da unidade (média dos últimos pedidos, padrão 3) e já abre a ficha, sem janela no meio.
-// Para outro preenchimento (1 ou 2, ou do zero) o botão "Refazer pela média" da ficha; em lote, a janela de gerar.
+/* ---------- gerar: tudo na própria lista (uma, marcadas ou todas sem receita), sem janela no meio ---------- */
+var JAN={3:'Média dos últimos 3 meses',2:'Média dos últimos 2 meses',1:'Média do último mês',0:'Do zero (em branco)'};
+// uma unidade: cria e já abre a ficha
 async function gerarUma(bt){
-  var un=bt.dataset.recUn, rot=bt.textContent; bt.disabled=true; bt.textContent='Gerando…';
+  var un=bt.dataset.recUn, rot=bt.textContent, zero=modoEf({unidade_id:un})==='zero'; bt.disabled=true; bt.textContent='Gerando…';
   try{
-    var r=await D.api('gerar_receitas',{simular:false,mes:est.mes,lab:est.lab,pedidos:3,meses:3,unidades:[un]});
+    var r=await D.api('gerar_receitas',{simular:false,mes:est.mes,lab:est.lab,pedidos:est.jan,meses:est.jan,unidades:[un],zero:zero?[un]:[]});
     var l=await D.api('receitas',{mes:est.mes,lab:est.lab,unidade_id:un});
     var rc=((l&&l.receitas)||[]).filter(function(x){return x.unidade_id===un})[0];
     if(rc){D.avisar(r.mensagem||'Receita criada.');abrirFicha(rc.id)}
-    else{bt.disabled=false;bt.textContent=rot;D.avisar(r.mensagem||'Receita criada. Atualize a lista.');carregarLista()}
+    else{bt.disabled=false;bt.textContent=rot;D.avisar(r.mensagem||'Receita criada.');carregarLista()}
   }catch(x){bt.disabled=false;bt.textContent=rot;D.avisar(x.message)}
 }
-function abrirGerar(o){
-  o=o||{}; est.gOpc=o;
-  var mes=o.mes||est.mes||D.hoje().slice(0,7), lab=o.lab||est.lab, ms=[somaMes(D.hoje().slice(0,7),1),D.hoje().slice(0,7),somaMes(D.hoje().slice(0,7),-1)];
-  if(ms.indexOf(mes)<0) ms.push(mes);
-  est.gz={lab:lab,mes:mes,jan:3,sim:null,modo:{},marc:{},pre:(o.unidades&&o.unidades.length)?o.unidades.slice():null,tok:0,gravando:false};
-  D.abrirDlg('Gerar receitas do mês','<form id="f-rec-gerar" novalidate><div class="dlg-corpo"><p class="fraco" style="margin:0 0 12px">Escolha o laboratório e como preencher as quantidades. A receita abre com todos os produtos do laboratório; o que ficar em 0 ou em branco não sai na receita nem no pedido. Nada é gravado antes de clicar em “Gerar receitas”.</p>'+
-    '<div class="rg-campos">'+D.campoD('Laboratório','<select class="ent" id="rg-lab">'+optsLab(lab)+'</select>')+
-    D.campoD('Mês da receita','<select class="ent" id="rg-mes">'+ms.map(function(m){return D.opt(m,nomeMes(m),mes)}).join('')+'</select>')+
-    D.campoD('Preencher as quantidades com','<select class="ent" id="rg-jan">'+[3,2,1,0].map(function(k){return D.opt(k,JAN[k],3)}).join('')+'</select>')+'</div>'+
-    '<p class="nota" style="margin:0 0 12px">A média usa os últimos pedidos enviados e não cancelados de cada unidade no mesmo laboratório, não importa o mês. '+esc(ARRED)+'</p>'+
-    '<div id="rg-tab"></div><div id="rg-prev"></div><div id="dlg-erro"></div></div><div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Cancelar</button><button type="submit" class="botao" id="rg-ok" disabled>Gerar receitas</button></div></form>');
-  $('#dlg .dlg').classList.add('larga');
-  simulaGerar();
-}
-async function simulaGerar(){
-  var g=est.gz; if(!g) return; var tok=++g.tok;
-  g.sim=null; desenhaGerar();
+// várias (marcadas ou todas sem receita): confirma na própria tela e gera
+async function gerarLote(rs,bt){
+  if(!rs.length||est.gerando) return;
+  var zero=rs.filter(function(r){return modoEf(r)==='zero'}).length;
+  if(!confirm('Gerar '+D.plural(rs.length,'receita','receitas')+' de '+nomeMes(est.mes)+' ('+labNome(est.lab)+'; '+JAN[est.jan].toLowerCase()+(zero&&est.jan?'; '+zero+' do zero':'')+')? Ficam em rascunho, para você conferir uma a uma.')) return;
+  est.gerando=true; if(bt){bt.disabled=true;bt.textContent='Gerando…'}
   try{
-    var r=await D.api('gerar_receitas',{simular:true,mes:g.mes,lab:g.lab,pedidos:g.jan,meses:g.jan});
-    if(!est.gz||est.gz.tok!==tok) return;
-    g.sim=r; g.marc={};
-    (r.unidades||[]).forEach(function(x){
-      var nova=x.acao==='criada', rasc=x.acao==='atualizada';
-      g.marc[x.unidade_id]=g.pre?(g.pre.indexOf(x.unidade_id)>=0&&(nova||rasc)):nova;
-    });
-    desenhaGerar();
-  }catch(x){if(est.gz&&est.gz.tok===tok){var t=$('#rg-tab');if(t)t.innerHTML='';D.erroDlg(x)}}
-}
-function modoDe(g,x){return g.jan===0?'zero':(g.modo[x.unidade_id]||((x.considerados!=null?x.considerados:x.pedidos)>0?'media':'zero'))}
-function situacaoG(x){return x.acao==='criada'?['nova','s']:(x.acao==='atualizada'?['rascunho, recalcula','a']:['já existe, não é mexida','n'])}
-function desenhaGerar(){
-  var g=est.gz,t=$('#rg-tab'),p=$('#rg-prev'),ok=$('#rg-ok'); if(!g||!t) return;
-  if(!g.sim){t.innerHTML='<div class="tabela"><div class="vazio">Calculando…</div></div>';p.innerHTML='';ok.disabled=true;return}
-  var r=g.sim, l=r.unidades||[];
-  var h='<div class="tabela cartoes com-sel rg-t"><table><thead><tr><th class="sel-c"></th><th>Unidade</th><th class="r">Pedidos considerados</th><th class="r">Último pedido</th><th>Preenchimento</th><th>Situação</th></tr></thead><tbody>';
-  l.forEach(function(x){
-    var tocavel=x.acao==='criada'||x.acao==='atualizada', m=modoDe(g,x), st=situacaoG(x);
-    h+='<tr><td class="sel-c">'+(tocavel?'<input type="checkbox" data-rg-un="'+esc(x.unidade_id)+'"'+(g.marc[x.unidade_id]?' checked':'')+' aria-label="Marcar '+esc(x.unidade)+'">':'')+'</td>'+
-      '<td class="c1">'+esc(x.unidade)+'</td><td class="cl r num"><span class="rot-m">Pedidos considerados </span>'+(x.considerados!=null?x.considerados:x.pedidos)+'</td>'+
-      '<td class="cl r num"><span class="rot-m">Último pedido </span>'+(x.ultimoPedido?D.dt(x.ultimoPedido):'<span class="fraco">—</span>')+'</td>'+
-      '<td class="cl'+(tocavel?'':' vz')+'"><span class="rot-m">Preenchimento </span>'+(tocavel?'<select class="sel rg-modo" data-rg-modo="'+esc(x.unidade_id)+'"'+(g.jan===0?' disabled':'')+' aria-label="Preenchimento de '+esc(x.unidade)+'">'+D.opt('media',g.jan===1?'Último pedido':(g.jan?'Média dos últimos '+g.jan+' pedidos':'Média'),m)+D.opt('zero','Do zero',m)+'</select>':'<span class="fraco">—</span>')+'</td>'+
-      '<td class="c2">'+D.tag(st)+'</td></tr>';
-  });
-  t.innerHTML=h+'</tbody></table></div>';
-  contaGerar();
-}
-function marcadasG(){var g=est.gz,r=[];if(g&&g.sim)(g.sim.unidades||[]).forEach(function(x){if(g.marc[x.unidade_id]&&(x.acao==='criada'||x.acao==='atualizada'))r.push(x)});return r}
-function contaGerar(){
-  var g=est.gz,p=$('#rg-prev'),ok=$('#rg-ok'); if(!g||!g.sim||!p) return;
-  var l=g.sim.unidades||[], mk=marcadasG(), cri=mk.filter(function(x){return x.acao==='criada'}).length, rec=mk.length-cri,
-    zer=mk.filter(function(x){return modoDe(g,x)==='zero'}).length, ex=l.filter(function(x){return x.acao!=='criada'&&x.acao!=='atualizada'}).length;
-  p.innerHTML='<div class="alerta"><b>'+D.plural(cri,'receita será criada','receitas serão criadas')+'</b> em rascunho · '+zer+' do zero'+(rec?' · '+D.plural(rec,'rascunho será recalculado','rascunhos serão recalculados'):'')+' · '+ex+' já '+(ex===1?'existe e não é mexida':'existem e não são mexidas')+'</div>';
-  ok.disabled=!mk.length||g.gravando;
-}
-async function enviarGerar(e){
-  e.preventDefault();
-  var g=est.gz; if(!g||!g.sim||g.gravando) return;
-  var mk=marcadasG(); if(!mk.length) return D.erroDlg('Marque ao menos uma unidade.');
-  var bt=$('#rg-ok'), t=bt.textContent; g.gravando=true; bt.disabled=true; bt.textContent='Gerando…'; if($('#dlg-erro'))$('#dlg-erro').innerHTML='';
-  try{
-    var zero=g.jan===0?[]:mk.filter(function(x){return modoDe(g,x)==='zero'}).map(function(x){return x.unidade_id});
-    var res=await D.api('gerar_receitas',{simular:false,mes:g.mes,lab:g.lab,pedidos:g.jan,meses:g.jan,unidades:mk.map(function(x){return x.unidade_id}),zero:zero});
-    var o=est.gOpc||{};
-    D.fecharDlg(); D.avisar(res.mensagem||'Receitas geradas.'); est.marc={}; est.lab=g.lab; est.mes=g.mes; est.gz=null;
-    if(o.receitaId&&D.estado.tela==='receita') abrirFicha(o.receitaId,true); else if(D.estado.tela==='receitas') carregarLista(); else D.ir('receitas');
-  }catch(x){g.gravando=false;bt.disabled=false;bt.textContent=t;D.erroDlg(x)}
+    var res=await D.api('gerar_receitas',{simular:false,mes:est.mes,lab:est.lab,pedidos:est.jan,meses:est.jan,unidades:rs.map(function(r){return r.unidade_id}),zero:est.jan===0?[]:rs.filter(function(r){return modoEf(r)==='zero'}).map(function(r){return r.unidade_id})});
+    est.gerando=false; est.marc={}; D.avisar(res.mensagem||'Receitas geradas.'); carregarLista();
+  }catch(x){est.gerando=false;D.avisar(x.message);if(D.estado.tela==='receitas')redesenha()}
 }
 
 /* ---------- ficha: salvar quantidades (justificativa) e refazer pela média ---------- */
@@ -319,7 +276,7 @@ function enviarSalvar(e){
    .catch(function(x){bt.disabled=false;bt.textContent='Salvar quantidades';D.erroDlg(x)});
 }
 function abrirRefazer(){
-  var r=est.ficha.receita, c=r.calculo||{}, atual=c.doZero?0:(c.janelaPedidos||c.janelaMeses||3);
+  var r=est.ficha.receita, c=r.calculo||{}, atual=c.doZero?0:(c.janelaMeses||3);
   D.abrirDlg('Refazer pela média — '+r.unidade,'<form id="f-rec-ref" novalidate><div class="dlg-corpo"><p class="fraco" style="margin:0 0 10px">Recria as quantidades de '+esc(nomeMes(r.mes))+' ('+esc(labNome(r.lab))+') e <b>apaga os ajustes feitos à mão</b> nesta receita. Só vale para receita em rascunho.</p>'+
     D.campoD('Preencher as quantidades com','<select class="ent" id="rf-jan">'+[3,2,1,0].map(function(k){return D.opt(k,JAN[k],atual)}).join('')+'</select>')+'<div id="dlg-erro"></div></div><div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Cancelar</button><button type="submit" class="botao">Refazer</button></div></form>');
 }
@@ -369,12 +326,11 @@ M.rotas.push([/^receita\/([0-9a-f-]{36})$/i,function(m,sem){abrirFicha(m[1],sem)
 M.cliques.push(function(b){
   if(b.dataset.rec){abrirFicha(b.dataset.rec);return true}
   if(b.dataset.recUn){gerarUma(b);return true}
-  if(b.id==='rec-gerar'){abrirGerar({mes:est.mes,lab:est.lab});return true}
-  if(b.id==='rec-gerar-marc'){abrirGerar({mes:est.mes,lab:est.lab,unidades:marcadas().map(function(r){return r.unidade_id})});return true}
+  if(b.id==='rec-gerar-todas'){gerarLote(linhas().filter(function(r){return r.sem&&(!D.estado.unidade||r.unidade_id===D.estado.unidade)}),b);return true}
+  if(b.id==='rec-gerar-marc'){gerarLote(marcadas(),b);return true}
   if(b.id==='rec-desmarcar'){est.marc={};redesenha();return true}
   if(b.id==='rec-limpar'){est.sit='';est.orig='';est.ass='';redesenha();return true}
   if(b.id==='t-limpar'){est.tLab='';est.tReg='';$('#tela').innerHTML=telaTermos();return true}
-  if(b.id==='rec-recalc'){var rc=est.ficha.receita;abrirGerar({mes:rc.mes,lab:rc.lab,unidades:[rc.unidade_id],receitaId:rc.id});return true}
   if(b.id==='rec-salvar'){abrirSalvar();return true}
   if(b.id==='rec-refazer'){abrirRefazer();return true}
   if(b.id==='rec-doc-docx'||b.id==='rec-doc-pdf'){gerarDocumento(b);return true}
@@ -394,10 +350,12 @@ function enviarNovoNumero(e){
   var j=$('#rn-just').value.trim(); if(j.length<5) return D.erroDlg('Escreva a justificativa (pelo menos 5 letras).');
   var bt=gerarPend; D.fecharDlg(); if(bt) gerarDocumento(bt,j);
 }
-M.envios.push(function(e){if(e.target.id==='f-rec-novonum'){enviarNovoNumero(e);return true}if(e.target.id==='f-rec-gerar'){enviarGerar(e);return true}if(e.target.id==='f-rec-sv'){enviarSalvar(e);return true}if(e.target.id==='f-rec-ref'){enviarRefazer(e);return true}return false});
+M.envios.push(function(e){if(e.target.id==='f-rec-novonum'){enviarNovoNumero(e);return true}if(e.target.id==='f-rec-sv'){enviarSalvar(e);return true}if(e.target.id==='f-rec-ref'){enviarRefazer(e);return true}return false});
 M.mudancas.push(function(t){
-  if(t.id==='rec-lab'){est.lab=t.value;est.marc={};est.sit='';est.dados=null;carregarLista()}
-  else if(t.id==='rec-mes'){est.mes=t.value;est.marc={};carregarLista()}
+  if(t.id==='rec-lab'){est.lab=t.value;est.marc={};est.modo={};est.sim=null;est.sit='';est.dados=null;carregarLista()}
+  else if(t.id==='rec-mes'){est.mes=t.value;est.marc={};est.modo={};est.sim=null;carregarLista()}
+  else if(t.id==='rec-jan'){est.jan=+t.value;est.modo={};est.sim=null;redesenha();simulaLista()}
+  else if(t.dataset&&t.dataset.recModo){est.modo[t.dataset.recModo]=t.value;redesenha()}
   else if(t.id==='rec-sit'){est.sit=t.value;redesenha()}
   else if(t.id==='rec-orig'){est.orig=t.value;redesenha()}
   else if(t.id==='rec-ass'){est.ass=t.value;redesenha()}
@@ -405,10 +363,6 @@ M.mudancas.push(function(t){
   else if(t.id==='rec-todas'){var mk=t.checked;[].forEach.call(document.querySelectorAll('input[data-rec-sel]'),function(i){est.marc[i.dataset.recSel]=mk});redesenha()}
   else if(t.id==='t-lab'){est.tLab=t.value;$('#tela').innerHTML=telaTermos()}
   else if(t.id==='t-reg'){est.tReg=t.value;$('#tela').innerHTML=telaTermos()}
-  else if(t.id==='rg-lab'||t.id==='rg-mes'){if(est.gz){est.gz[t.id==='rg-lab'?'lab':'mes']=t.value;est.gz.modo={};est.gz.pre=null;simulaGerar()}}
-  else if(t.id==='rg-jan'){if(est.gz){est.gz.jan=+t.value;simulaGerar()}}
-  else if(t.dataset&&t.dataset.rgUn){if(est.gz){est.gz.marc[t.dataset.rgUn]=t.checked;contaGerar()}}
-  else if(t.dataset&&t.dataset.rgModo){if(est.gz){est.gz.modo[t.dataset.rgModo]=t.value;desenhaGerar()}}
 });
 document.addEventListener('input',function(e){if(e.target.classList&&e.target.classList.contains('rq-q'))atualizaRq()});
 document.addEventListener('keydown',function(e){if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('tr.lp[data-rec]')){e.preventDefault();abrirFicha(e.target.dataset.rec)}});

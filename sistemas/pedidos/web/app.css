@@ -629,11 +629,6 @@ b.vermelho,b.ok,b.nao,b.ambar,.vermelho b,.parc .f{font-weight:400}
 .arqs .link,.hist .link{text-align:left}
 
 /* ---------- Receitas por laboratório (Gerar receitas e ficha com todos os produtos) ---------- */
-.rg-campos{display:flex;flex-wrap:wrap;gap:0 16px;align-items:flex-end}
-.rg-campos .campo{flex:1 1 290px;min-width:0}
-.rg-campos .ent{width:100%}
-.rg-t .rg-modo{width:17em;max-width:100%}
-.dlg .rg-t td.sel-c{padding-left:10px}
 #rg-prev{margin-top:12px}
 #rg-prev .alerta{margin-bottom:0}
 .rq-cab{flex-direction:row!important;align-items:center;justify-content:space-between;gap:16px!important;flex-wrap:wrap}
@@ -652,3 +647,6 @@ td.r .rq-q{display:inline-block}
 .campo.chk>span{white-space:normal;min-width:0}
 .campo.chk input{flex:none}
 td.sel-c,th.sel-c{width:40px}
+
+.gera-un{display:inline-flex;gap:6px;align-items:center;flex-wrap:nowrap;white-space:nowrap}
+.gera-un .sel{width:auto;max-width:15em}
