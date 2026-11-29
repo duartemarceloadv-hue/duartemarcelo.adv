@@ -146,37 +146,41 @@ function buscarPessoa(q){
 
 /* ---------- Pessoas ---------- */
 function telaPessoas(){
-  var d=est.pes, h=D.titulo('Pessoas','',d?D.plural(d.pessoas.filter(function(p){return !p.juntada}).length,'pessoa','pessoas')+' com função (RT, prescritor, sócio) · nenhuma junção automática por nome':'');
+  var d=est.pes, h=D.titulo('Pessoas',(D.eu()&&(D.eu().permissoes||[]).indexOf('cad_editar')>=0)?'<button type="button" class="btn pri" data-nova-pessoa>Nova pessoa</button>':'',d?D.plural(d.pessoas.filter(function(p){return !p.juntada}).length,'pessoa','pessoas')+' com função (RT, prescritor, sócio) · nenhuma junção automática por nome':'');
   h+='<div class="filtros">'+D.campo('Buscar','<input class="busca" id="p-busca" type="search" placeholder="Nome ou nº do registro" value="'+esc(est.pbusca)+'">','c-busca')+
     D.campo('Função','<select class="sel" id="p-papel">'+[['','Todas'],['RT','RT vigente'],['Prescritor','Prescritor'],['Sócio','Sócio'],['pend','Com pendência'],['juntada','Juntadas a outra']].map(function(o){return D.opt(o[0],o[1],est.ppapel)}).join('')+'</select>')+
     D.campo('Situação','<select class="sel" id="p-sit">'+D.opt('','Todas',est.pSit)+D.opt('ativa','Ativas',est.pSit)+D.opt('inativa','Inativas',est.pSit)+'</select>')+
     D.campo('Registro no conselho','<select class="sel" id="p-reg">'+D.opt('','Todos',est.pReg)+D.opt('com','Com registro',est.pReg)+D.opt('sem','Sem registro',est.pReg)+'</select>')+
-    ((est.ppapel||est.pSit||est.pReg)?'<button type="button" class="botao sec mini" id="p-limpar">Limpar filtros</button>':'')+'</div>';
+    (D.acessoMapa&&D.acessoMapa()?D.campo('Acesso ao sistema','<select class="sel" id="p-ac">'+D.opt('','Todos',est.pAc)+D.opt('com','Com acesso',est.pAc)+D.opt('sem','Sem acesso',est.pAc)+'</select>'):'')+
+    ((est.ppapel||est.pSit||est.pReg||est.pAc)?'<button type="button" class="botao sec mini" id="p-limpar">Limpar filtros</button>':'')+'</div>';
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando as pessoas…</div></div>';
-  var q=nrm(est.pbusca).trim(), un=D.estado.unidade?D.nomeUnidade(D.estado.unidade):'';
+  var am=D.acessoMapa&&D.acessoMapa(), q=nrm(est.pbusca).trim(), un=D.estado.unidade?D.nomeUnidade(D.estado.unidade):'';
   var l=d.pessoas.filter(function(p){
     if(est.ppapel==='juntada'){if(!p.juntada)return false}else if(p.juntada) return false;
     if(est.ppapel==='pend'&&!p.pend) return false;
     if(est.ppapel&&['RT','Prescritor','Sócio'].indexOf(est.ppapel)>=0&&p.papeis.indexOf(est.ppapel)<0) return false;
     if(est.pSit&&(est.pSit==='ativa')!==!!p.ativo) return false;
     if(est.pReg&&(est.pReg==='com')!==!!p.registros.length) return false;
+    if(est.pAc&&am&&(est.pAc==='com')!==!!am[p.id]) return false;
     if(un&&p.unidades.indexOf(un)<0) return false;
     return !q||nrm(p.nome+' '+p.registros.join(' ')).indexOf(q)>=0});
-  h+='<div class="tabela cartoes lcad"><table><thead><tr><th>Nome</th><th>Situação</th><th>Função</th><th>Registro no conselho</th><th>Onde atua</th><th class="r">Pendências</th></tr></thead><tbody>';
-  if(!l.length) h+='<tr><td colspan="6" class="vazio">Ninguém com esses filtros.</td></tr>';
+  h+='<div class="tabela cartoes lcad"><table><thead><tr><th>Nome</th><th>Situação</th>'+(am?'<th>Acesso</th>':'')+'<th>Função</th><th>Registro no conselho</th><th>Onde atua</th><th class="r">Pendências</th></tr></thead><tbody>';
+  var nc=am?7:6;
+  if(!l.length) h+='<tr><td colspan="'+nc+'" class="vazio">Ninguém com esses filtros.</td></tr>';
   l.slice(0,300).forEach(function(p){
     h+='<tr class="lp" data-pes="'+esc(p.id)+'" tabindex="0"><td class="c1"><b>'+esc(p.nome)+'</b></td>'+
       '<td class="c2">'+D.tag(p.juntada?['Juntada','n']:(p.ativo?['Ativa','s']:['Inativa','n']))+'</td>'+
+      (am?'<td class="cl'+(am[p.id]?'':' vz')+'"><span class="rot-m">Acesso </span>'+(am[p.id]?(am[p.id].ativo?esc(am[p.id].perfil):'Desativado'):'<span class="fraco">sem acesso</span>')+'</td>':'')+
       '<td class="cl'+(p.papeis.length?'':' vz')+'"><span class="rot-m">Função </span>'+(esc(p.papeis.join(', '))||'<span class="fraco">—</span>')+'</td>'+
       '<td class="cl"><span class="rot-m">Registro </span>'+(p.registros.length?esc(p.registros.join(', ')):'<span class="fraco">não informado</span>')+'</td>'+
       '<td class="cl w'+(p.unidades.length?'':' vz')+'"><span class="rot-m">Onde atua </span>'+(p.unidades.length?esc(p.unidades.join(', ')):'<span class="fraco">—</span>')+'</td>'+
       '<td class="cl r'+(p.pend?'':' vz')+'"><span class="rot-m">Pendências </span>'+(p.pend?'<span class="selo a">'+p.pend+'</span>':'<span class="fraco">—</span>')+'</td></tr>'});
-  if(l.length>300) h+='<tr><td colspan="6" class="vazio">Mostrando 300 de '+l.length+'. Use a busca ou os filtros.</td></tr>';
+  if(l.length>300) h+='<tr><td colspan="'+nc+'" class="vazio">Mostrando 300 de '+l.length+'. Use a busca ou os filtros.</td></tr>';
   return h+'</tbody></table></div>';
 }
 async function carregarPessoas(){
   est.pes=null; if(D.estado.tela==='pessoas') $('#tela').innerHTML=telaPessoas();
-  try{est.pes=await D.api('cad_pessoas');if(D.estado.tela==='pessoas')$('#tela').innerHTML=telaPessoas()}catch(x){erroTela(x,'pessoas')}
+  try{var rr=await Promise.all([D.api('cad_pessoas'),D.carregaAcessos?D.carregaAcessos():0]);est.pes=rr[0];if(D.estado.tela==='pessoas')$('#tela').innerHTML=telaPessoas()}catch(x){erroTela(x,'pessoas')}
 }
 function fichaPessoa(d){
   var p=d.pessoa, h='<nav class="migalha" aria-label="Caminho"><button type="button" data-ir="pessoas">Pessoas</button><span aria-hidden="true">›</span><span>Ficha da pessoa</span></nav>';
@@ -200,6 +204,7 @@ function fichaPessoa(d){
   if(d.receitas) at.push('<li><span class="nm">Assina '+D.plural(d.receitas,'receita','receitas')+' do mês</span></li>');
   var sA='<ul class="arqs cad sa">'+(at.join('')||'<li><span class="fraco">Nenhuma função registrada.</span></li>')+'</ul>';
   var sO='<ul class="arqs cad sa">'+d.origens.map(function(o){return '<li><span class="nm">'+(o.nome_fonte&&o.nome_fonte!==p.nome?esc(o.nome_fonte):'<span class="fraco">mesmo nome</span>')+'</span><span class="mt">'+esc(o.sistema)+' · '+esc(o.ref)+'</span></li>'}).join('')+'</ul>';
+  h+='<div id="pes-acesso"></div>';
   h+=D.secao('p-docs','Documentos fiscais','',vivo?'<button type="button" class="botao mini sec" data-pop="documento_incluir">Incluir documento</button>':'',sD);
   h+=D.secao('p-reg','Registro profissional','',vivo?'<button type="button" class="botao mini sec" data-pop="registro">Incluir registro</button>':'',sR);
   h+=D.secao('p-onde','Onde atua','','',sA);
@@ -210,7 +215,7 @@ function fichaPessoa(d){
 async function abrirPessoa(id,sem){
   D.estado.tela='pessoa'; D.estado.menu='pessoas'; D.marcaMenu(); if(!sem) D.navega('#pessoa/'+id);
   $('#tela').innerHTML='<p class="vazio">Carregando a pessoa…</p>'; window.scrollTo(0,0);
-  try{est.fp=await D.api('cad_pessoa',{pessoa_id:id});if(D.estado.tela==='pessoa')$('#tela').innerHTML=fichaPessoa(est.fp)}catch(x){erroTela(x,'pessoa')}
+  try{est.fp=await D.api('cad_pessoa',{pessoa_id:id});if(D.estado.tela==='pessoa'){$('#tela').innerHTML=fichaPessoa(est.fp);if(D.acessoPessoa)D.acessoPessoa(est.fp.pessoa)}}catch(x){erroTela(x,'pessoa')}
 }
 function abrirOpPessoa(op,b){
   var p=est.fp.pessoa, h='<form id="f-cad-p" novalidate><div class="dlg-corpo">', tit='';
@@ -294,6 +299,7 @@ async function enviarDecisao(e){
 
 /* ---------- registro na casca ---------- */
 M.telas.unidades={render:function(){$('#tela').innerHTML=telaUnidades()},abrir:function(){carregarUnidades()}};
+D.abrirPessoa=abrirPessoa;
 M.telas.pessoas={render:function(){$('#tela').innerHTML=telaPessoas()},abrir:function(){carregarPessoas()}};
 M.telas.pendencias={render:function(){$('#tela').innerHTML=telaPend()},abrir:function(){carregarPend()}};
 M.rotas.push([/^unidade\/([0-9a-f-]{36})$/i,function(m,s){abrirUnidade(m[1],s)}]);
@@ -305,13 +311,14 @@ M.cliques.push(function(b){
   if(b.dataset.pop){abrirOpPessoa(b.dataset.pop,b);return true}
   if(b.dataset.pd){abrirDecisao(b);return true}
   if(b.id==='u-limpar'){est.uSit='';est.uUf='';est.uRt='';est.uTermo='';$('#tela').innerHTML=telaUnidades();return true}
-  if(b.id==='p-limpar'){est.ppapel='';est.pSit='';est.pReg='';$('#tela').innerHTML=telaPessoas();return true}
+  if(b.id==='p-limpar'){est.ppapel='';est.pSit='';est.pReg='';est.pAc='';$('#tela').innerHTML=telaPessoas();return true}
   return false;
 });
 M.envios.push(function(e){var id=e.target.id;
   if(id==='f-cad-u'){enviarOpUnidade(e);return true} if(id==='f-cad-p'){enviarOpPessoa(e);return true} if(id==='f-cad-pd'){enviarDecisao(e);return true} return false});
 M.mudancas.push(function(t){
   if(t.id==='p-papel'){est.ppapel=t.value;$('#tela').innerHTML=telaPessoas()}
+  else if(t.id==='p-ac'){est.pAc=t.value;$('#tela').innerHTML=telaPessoas()}
   else if(t.id==='p-sit'||t.id==='p-reg'){est[t.id==='p-sit'?'pSit':'pReg']=t.value;$('#tela').innerHTML=telaPessoas()}
   else if(['u-sit','u-uf','u-rt','u-termo'].indexOf(t.id)>=0){est[{'u-sit':'uSit','u-uf':'uUf','u-rt':'uRt','u-termo':'uTermo'}[t.id]]=t.value;$('#tela').innerHTML=telaUnidades()}
   else if(t.id==='pd-st'){est.pst=t.value;carregarPend()}

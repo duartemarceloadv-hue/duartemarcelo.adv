@@ -98,6 +98,7 @@ function acoesUsuarios() {
   async function lista(c: Ctx) {
     ver(c);
     const l = await sql`select u.email, u.nome, u.ativo, cg.nome cargo,
+        coalesce(u.pessoa_id, (select p.id from nucleo.pessoa p where lower(p.email) = u.email and p.juntada_em is null limit 1)) pessoa_id,
         (select coalesce(jsonb_agg(distinct coalesce(pf.nome, up.papel)), '[]'::jsonb) from nucleo.usuario_papel up left join nucleo.perfil pf on pf.id = up.perfil_id
           where up.email = u.email and up.modulo = 'laboratorios') perfis,
         (select case when bool_or(up.unidade_id is null) then null else count(distinct up.unidade_id) end from nucleo.usuario_papel up
@@ -112,7 +113,7 @@ function acoesUsuarios() {
   async function ficha(c: Ctx, b: any) {
     ver(c);
     const email = emailOk(b.email);
-    const [u] = await sql`select u.email, u.nome, u.ativo, u.cargo_id, (select a.last_sign_in_at::text from auth.users a where lower(a.email) = u.email limit 1) ultimo_acesso
+    const [u] = await sql`select u.email, u.nome, u.ativo, u.cargo_id, coalesce(u.pessoa_id, (select p.id from nucleo.pessoa p where lower(p.email) = u.email and p.juntada_em is null limit 1)) pessoa_id, (select a.last_sign_in_at::text from auth.users a where lower(a.email) = u.email limit 1) ultimo_acesso
       from nucleo.usuario u where u.email = ${email}`;
     if (!u) throw new Erro(404, "Usuário não encontrado.", "nao_encontrado");
     const acessos = await sql`select up.perfil_id, coalesce(pf.nome, up.papel) perfil, up.unidade_id from nucleo.usuario_papel up
@@ -178,16 +179,30 @@ function acoesUsuarios() {
     }, j);
   }
 
-  async function criar(c: Ctx, b: any) {
-    gerir(c);
-    const nome = txt(b.nome, 120), email = emailOk(b.email), j = just(b.justificativa);
-    if (!nome || nome.length < 3) throw new Erro(400, "Informe o nome da pessoa.");
+  const dataOk = (v: unknown, campo: string): string | null => {
+    const t = String(v ?? "").trim(); if (!t) return null;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(t) || isNaN(Date.parse(t))) throw new Erro(400, `Data de ${campo} inválida.`);
+    return t;
+  };
+  const datasOk = (b: any) => {
+    const c = dataOk(b.data_contratacao, "contratação"), d = dataOk(b.data_desligamento, "desligamento");
+    if (c && d && d < c) throw new Erro(400, "A data de desligamento não pode ser anterior à de contratação.");
+    return { c, d };
+  };
+  // Dados de acesso vindos da tela (cargo, perfil, unidades e ajustes sobre o perfil), já validados.
+  function lerAcesso(b: any) {
     const perfilId = uuid(b.perfil_id, "perfil"), cargoId = b.cargo_id ? uuid(b.cargo_id, "cargo") : null;
     const todas = b.todas === true, uns: string[] = Array.isArray(b.unidades) ? b.unidades.map((x: unknown) => uuid(x, "unidade")) : [];
     if (!todas && !uns.length) throw new Erro(400, "Escolha ao menos uma unidade ou marque todas as unidades.");
+    const aj: Record<string, string> = b.ajustes && typeof b.ajustes === "object" ? b.ajustes : {};
+    return { perfilId, cargoId, todas, uns, aj };
+  }
+  // Cria o login no Auth e grava usuario, usuario_papel e ajustes; dentro de tx quando já houver uma transação (cadastro de pessoa).
+  async function criarLogin(c: Ctx, p: { nome: string; email: string; pessoaId: string | null; justificativa: string; a: ReturnType<typeof lerAcesso> }, tx0?: any) {
+    const { nome, email, pessoaId, justificativa: j, a } = p;
     const [ja] = await sql`select 1 from nucleo.usuario where email = ${email}`;
     if (ja) throw new Erro(409, "Já existe um usuário com esse e-mail.");
-    const [pf] = await sql`select id, chave from nucleo.perfil where id = ${perfilId}`;
+    const [pf] = await sql`select id, chave from nucleo.perfil where id = ${a.perfilId}`;
     if (!pf) throw new Erro(400, "Perfil não encontrado.");
     // login: cria no Auth com senha provisória; se a pessoa já tem login (outro módulo), só liga e ela usa a senha que já tem
     let senha: string | null = senhaTemp();
@@ -196,13 +211,83 @@ function acoesUsuarios() {
       if (/already|registered|exists/i.test(error.message)) senha = null;
       else { console.error("criar usuario", error.message); throw new Erro(400, "Não foi possível criar o login. Confira o e-mail e tente de novo."); }
     }
-    await comAuditoria(c, async (tx) => {
-      await tx`insert into nucleo.usuario (email, nome, ativo, cargo_id) values (${email}, ${nome}, true, ${cargoId})`;
+    const grava = async (tx: any) => {
+      const validos = await codigosValidos(tx);
+      for (const [k, v] of Object.entries(a.aj)) if (!validos.has(k) || !["liberar", "bloquear"].includes(String(v))) throw new Erro(400, "Ajuste inválido: " + k);
+      await tx`insert into nucleo.usuario (email, nome, ativo, cargo_id, pessoa_id) values (${email}, ${nome}, true, ${a.cargoId}, ${pessoaId})`;
       const papel = pf.chave || "personalizado";
-      if (todas) await tx`insert into nucleo.usuario_papel (email, papel, modulo, unidade_id, perfil_id) values (${email}, ${papel}, 'laboratorios', null, ${perfilId})`;
-      else for (const un of uns) await tx`insert into nucleo.usuario_papel (email, papel, modulo, unidade_id, perfil_id) values (${email}, ${papel}, 'laboratorios', ${un}, ${perfilId})`;
-    }, j);
+      if (a.todas) await tx`insert into nucleo.usuario_papel (email, papel, modulo, unidade_id, perfil_id) values (${email}, ${papel}, 'laboratorios', null, ${a.perfilId})`;
+      else for (const un of a.uns) await tx`insert into nucleo.usuario_papel (email, papel, modulo, unidade_id, perfil_id) values (${email}, ${papel}, 'laboratorios', ${un}, ${a.perfilId})`;
+      for (const [k, v] of Object.entries(a.aj)) await tx`insert into nucleo.usuario_permissao (email, permissao, efeito, justificativa, por) values (${email}, ${k}, ${String(v)}, ${j}, ${c.email})`;
+    };
+    if (tx0) await grava(tx0); else await comAuditoria(c, grava, j);
     return { ok: true, email, senha_provisoria: senha, mensagem: senha ? "Usuário criado. Entregue a senha provisória à pessoa: ela troca no primeiro acesso." : "Usuário criado. A pessoa já tinha login e entra com a senha que já usa." };
+  }
+
+  async function criar(c: Ctx, b: any) {
+    gerir(c);
+    const j = just(b.justificativa), a = lerAcesso(b);
+    let nome = txt(b.nome, 120), email = emailOk(b.email), pessoaId: string | null = null;
+    if (b.pessoa_id) {
+      pessoaId = uuid(b.pessoa_id, "pessoa");
+      const [p] = await sql`select nome from nucleo.pessoa where id = ${pessoaId} and juntada_em is null`;
+      if (!p) throw new Erro(404, "Pessoa não encontrada.", "nao_encontrado");
+      const [lig] = await sql`select 1 from nucleo.usuario where pessoa_id = ${pessoaId}`;
+      if (lig) throw new Erro(409, "Esta pessoa já tem acesso ao sistema.");
+      nome = p.nome;
+    }
+    if (!nome || nome.length < 3) throw new Erro(400, "Informe o nome da pessoa.");
+    const r = await criarLogin(c, { nome, email, pessoaId, justificativa: j, a });
+    // guarda o e-mail no cadastro da pessoa, se ainda não tinha
+    if (pessoaId) await sql`update nucleo.pessoa set email = ${email} where id = ${pessoaId} and email is null`;
+    return r;
+  }
+
+  // Cadastro de pessoa (só cadastro ou já com acesso): nome, contatos e, se pedido, perfil, cargo, unidades e ajustes.
+  async function pessoaCriar(c: Ctx, b: any) {
+    if (!pode(c, "cad_editar")) throw new Erro(403, "Você não tem permissão para editar cadastros.", "sem_acesso");
+    const nome = txt(b.nome, 120); if (!nome || nome.length < 3) throw new Erro(400, "Informe o nome da pessoa.");
+    const j = just(b.justificativa), email = b.email ? emailOk(b.email) : null, tel = txt(b.telefone, 30), obs = txt(b.obs, 500);
+    const darAcesso = b.dar_acesso === true, dt = datasOk(b);
+    if (darAcesso) { gerir(c); if (!email) throw new Erro(400, "Para dar acesso, informe o e-mail de login."); }
+    const a = darAcesso ? lerAcesso(b) : null;
+    const chave = await sql`select id, nome from nucleo.pessoa where juntada_em is null and nucleo.chave_nome(nome) = nucleo.chave_nome(${nome}) limit 1`;
+    if (chave.length && b.confirmar_repetida !== true) throw new Erro(409, `Já existe uma pessoa com o nome "${chave[0].nome}". Se é outra pessoa com o mesmo nome, confirme para cadastrar.`, "nome_repetido", { existente: chave[0].id });
+    if (email) { const [ja] = await sql`select nome from nucleo.pessoa where lower(email) = ${email} and juntada_em is null`; if (ja) throw new Erro(409, `Este e-mail já está no cadastro de ${ja.nome}.`, "email_repetido"); }
+    const [pes] = await sql`insert into nucleo.pessoa (nome, email, telefone, obs, data_contratacao, data_desligamento) values (${nome}, ${email}, ${tel}, ${obs}, ${dt.c}, ${dt.d}) returning id, nome`;
+    // a pessoa já está gravada; o acesso é criado em seguida (o login no Auth não participa de transação do banco)
+    try {
+      await comAuditoria(c, async (tx) => { await tx`update nucleo.pessoa set atualizado_em = now() where id = ${pes.id}`; }, j);
+      if (a) { const r = await criarLogin(c, { nome: pes.nome, email: email!, pessoaId: pes.id, justificativa: j, a }); return { ok: true, id: pes.id, ...r, mensagem: "Pessoa cadastrada com acesso. " + r.mensagem }; }
+    } catch (e) {
+      if (a) await sql`delete from nucleo.pessoa where id = ${pes.id}`;
+      throw e;
+    }
+    return { ok: true, id: pes.id, mensagem: "Pessoa cadastrada." };
+  }
+
+  // Datas de contratação e desligamento. Desligamento na data ou antes: a pessoa perde o acesso a todos os módulos (nucleo.acesso) e o usuário é desativado.
+  async function pessoaVinculo(c: Ctx, b: any) {
+    if (!pode(c, "cad_editar")) throw new Erro(403, "Você não tem permissão para editar cadastros.", "sem_acesso");
+    const id = uuid(b.pessoa_id, "pessoa"), j = just(b.justificativa), dt = datasOk(b);
+    return await comAuditoria(c, async (tx) => {
+      const [p] = await tx`select id from nucleo.pessoa where id = ${id} and juntada_em is null for update`;
+      if (!p) throw new Erro(404, "Pessoa não encontrada.", "nao_encontrado");
+      try { await tx`update nucleo.pessoa set data_contratacao = ${dt.c}, data_desligamento = ${dt.d}, atualizado_em = now() where id = ${id}`; }
+      catch (e: any) { if (e?.code === "23514") throw new Erro(400, "A data de desligamento não pode ser anterior à de contratação."); throw e; }
+      const [r] = await tx`select nucleo.desativar_desligados() n`;
+      return { ok: true, mensagem: r.n ? "Datas salvas. O acesso desta pessoa foi encerrado." : "Datas salvas." };
+    }, j);
+  }
+
+  // Quem tem (ou não) acesso: a ligação pessoa → usuário (por pessoa_id ou, na falta, pelo mesmo e-mail).
+  async function pessoaAcesso(c: Ctx, b: any) {
+    ver(c);
+    const id = uuid(b.pessoa_id, "pessoa");
+    const [p] = await sql`select id, nome, email, data_contratacao::text data_contratacao, data_desligamento::text data_desligamento, (data_desligamento is not null and data_desligamento <= (now() at time zone 'America/Sao_Paulo')::date) desligada from nucleo.pessoa where id = ${id}`;
+    if (!p) throw new Erro(404, "Pessoa não encontrada.", "nao_encontrado");
+    const [u] = await sql`select email from nucleo.usuario where pessoa_id = ${id} or (pessoa_id is null and lower(email) = lower(${p.email || ""})) order by (pessoa_id = ${id}) desc nulls last limit 1`;
+    return { pessoa: p, usuario_email: u?.email || null, pode_gerir: pode(c, "usr_gerir") };
   }
 
   async function redefinirSenha(c: Ctx, b: any) {
@@ -287,7 +372,7 @@ function acoesUsuarios() {
     }, j);
   }
 
-  return { acesso_catalogo: catalogo, usuarios_lista: lista, usuario_ficha: ficha, usuario_salvar_acesso: salvarAcesso, usuario_ativar: ativar, usuario_criar: criar,
+  return { acesso_catalogo: catalogo, usuarios_lista: lista, usuario_ficha: ficha, usuario_salvar_acesso: salvarAcesso, usuario_ativar: ativar, usuario_criar: criar, pessoa_criar: pessoaCriar, pessoa_acesso: pessoaAcesso, pessoa_vinculo: pessoaVinculo,
     usuario_senha: redefinirSenha, perfil_salvar: perfilSalvar, perfil_duplicar: perfilDuplicar, perfil_excluir: perfilExcluir, cargo_salvar: cargoSalvar } as
     Record<string, (c: Ctx, b: any) => Promise<unknown>>;
 }

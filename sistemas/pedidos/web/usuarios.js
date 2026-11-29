@@ -37,7 +37,7 @@ function mostraSenha(r){
 /* ---------- lista de usuários ---------- */
 function telaLista(){
   var c=est.cat,d=est.lista;
-  var h=D.titulo('Usuários',c&&c.pode_gerir?'<button type="button" class="btn pri" id="us-novo">Novo usuário</button>':'',d?D.plural(d.usuarios.length,'usuário','usuários'):'');
+  var h=D.titulo('Acessos ao sistema','',d?D.plural(d.usuarios.length,'acesso','acessos')+' · para dar acesso a alguém, cadastre a pessoa em Pessoas':'');
   h+='<div class="filtros">'+D.campo('Buscar','<input class="busca" id="us-busca" type="search" placeholder="Nome ou e-mail" value="'+esc(est.busca)+'">','c-busca')+
     D.campo('Perfil','<select class="sel" id="us-fperfil">'+D.opt('','Todos',est.fPerfil)+(c?c.perfis.map(function(p){return D.opt(p.nome,p.nome,est.fPerfil)}).join(''):'')+'</select>')+
     D.campo('Situação','<select class="sel" id="us-fsit">'+D.opt('','Todos',est.fSit)+D.opt('ativos','Ativos',est.fSit)+D.opt('inativos','Desativados',est.fSit)+'</select>')+'</div>';
@@ -92,12 +92,16 @@ function htmlUnidades(){
     (e.todas?'':'<div class="us-uns">'+est.cat.unidades.map(function(u){return '<label class="chk-un"><input type="checkbox" data-uun="'+esc(u.id)+'"'+(e.unidades.indexOf(u.id)>=0?' checked':'')+(pg?'':' disabled')+'><span>'+esc(u.nome)+'</span></label>'}).join('')+'</div>');
 }
 function fichaUsuario(){
-  var f=est.f,u=f.usuario,pg=pode('usr_gerir'),e=est.ed;
+  var f=est.f,u=f.usuario,pg=pode('usr_gerir');
   var acs=pg&&u.email!==f.eu?'<button type="button" class="botao sec" id="us-senha">Redefinir senha</button><button type="button" class="botao sec" id="us-ativar">'+(u.ativo?'Desativar':'Reativar')+'</button>':'';
-  var h='<nav class="migalha" aria-label="Caminho"><button type="button" data-ir="usuarios">Usuários</button><span aria-hidden="true">›</span><span>'+esc(u.nome)+'</span></nav>';
+  var h='<nav class="migalha" aria-label="Caminho"><button type="button" data-ir="usuarios">Acessos</button><span aria-hidden="true">›</span><span>'+esc(u.nome)+'</span></nav>';
   h+='<section class="fcab"><div class="l1"><h1>'+esc(u.nome)+'</h1>'+D.tag(u.ativo?['Ativo','s']:['Desativado','n'])+'<div class="ac">'+acs+'</div></div>'+
-    '<dl class="kv">'+D.kvi('E-mail de acesso',esc(u.email))+D.kvi('Último acesso',u.ultimo_acesso?D.dtHora(u.ultimo_acesso):'<span class="fraco">nunca entrou</span>')+
+    '<dl class="kv">'+D.kvi('E-mail de acesso',esc(u.email))+(f.pessoa_id?D.kvi('Cadastro','<button type="button" class="link" data-pes="'+esc(f.pessoa_id)+'">Ver a pessoa</button>'):D.kvi('Cadastro','<span class="fraco">acesso sem cadastro de pessoa</span>'))+D.kvi('Último acesso',u.ultimo_acesso?D.dtHora(u.ultimo_acesso):'<span class="fraco">nunca entrou</span>')+
     (f.outros_modulos.length?D.kvi('Outros módulos',esc(f.outros_modulos.map(function(o){return o.modulo+': '+o.papel+(o.unidade?' ('+o.unidade+')':'')}).join(' · '))):'')+'</dl></section>';
+  return h+blocoAcesso();
+}
+function blocoAcesso(){
+  var f=est.f,u=f.usuario,pg=pode('usr_gerir'),e=est.ed,h='';
   var ro=pg&&u.email!==f.eu?'':' disabled';
   var cargos=est.cat.cargos.filter(function(c){return c.ativo||c.id===e.cargo});
   var sA='<div class="cp"><div class="duas">'+D.campoD('Cargo ou função','<select class="ent" id="us-cargo"'+ro+'>'+D.opt('','Sem cargo',e.cargo)+cargos.map(function(c){return D.opt(c.id,c.nome,e.cargo)}).join('')+'</select>','o cargo sugere o perfil')+
@@ -122,32 +126,8 @@ async function salvarAcesso(){
   var bt=$('#us-salvar'); bt.disabled=true; m.textContent='Gravando…';
   try{
     var r=await api('usuario_salvar_acesso',{email:est.f.usuario.email,cargo_id:est.ed.cargo||null,perfil_id:est.ed.perfil,todas:est.ed.todas,unidades:est.ed.unidades,ajustes:ajustesEd(),justificativa:j});
-    D.avisar(r.mensagem); abrirUsuario(est.f.usuario.email,true);
+    D.avisar(r.mensagem); recarrega(est.f.usuario.email);
   }catch(x){bt.disabled=false;m.textContent=x.message}
-}
-
-/* ---------- novo usuário ---------- */
-function abrirNovo(){
-  var c=est.cat, pf=(c.perfis.filter(function(p){return p.chave==='unidade'})[0]||c.perfis[0]).id;
-  est.novo={todas:false,unidades:[]};
-  D.abrirDlg('Novo usuário','<form id="f-us-novo" novalidate><div class="dlg-corpo"><p class="fraco" style="margin:0 0 10px">A pessoa recebe uma senha provisória e troca no primeiro acesso.</p>'+
-    '<div class="duas">'+D.campoD('Nome','<input class="ent" id="nu-nome" maxlength="120">')+D.campoD('E-mail de acesso','<input class="ent" id="nu-email" type="email" maxlength="120">')+'</div>'+
-    '<div class="duas">'+D.campoD('Cargo ou função','<select class="ent" id="nu-cargo">'+D.opt('','Sem cargo','')+c.cargos.filter(function(x){return x.ativo}).map(function(x){return D.opt(x.id,x.nome,'')}).join('')+'</select>')+D.campoD('Perfil','<select class="ent" id="nu-perfil">'+c.perfis.map(function(p){return D.opt(p.id,p.nome,pf)}).join('')+'</select>')+'</div>'+
-    '<div id="nu-un"></div>'+D.campoD('Justificativa','<textarea class="ent" id="nu-j" maxlength="500" placeholder="Ex.: nova gestora da unidade"></textarea>')+'<div id="dlg-erro"></div></div>'+
-    '<div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Cancelar</button><button type="submit" class="botao">Criar usuário</button></div></form>');
-  pintaNovoUn();
-}
-function pintaNovoUn(){
-  var n=est.novo,c=est.cat;
-  $('#nu-un').innerHTML='<label class="campo chk"><input type="checkbox" id="nu-todas"'+(n.todas?' checked':'')+'><span>Todas as unidades ('+c.unidades.length+')</span></label>'+
-    (n.todas?'':'<div class="us-uns">'+c.unidades.map(function(u){return '<label class="chk-un"><input type="checkbox" data-nun="'+esc(u.id)+'"'+(n.unidades.indexOf(u.id)>=0?' checked':'')+'><span>'+esc(u.nome)+'</span></label>'}).join('')+'</div>');
-}
-function enviaNovo(e){
-  e.preventDefault();
-  var j=$('#nu-j').value.trim(); if(j.length<5) return D.erroDlg('Escreva a justificativa (pelo menos 5 letras).');
-  var bt=$('#f-us-novo button[type=submit]'),t=bt.textContent; bt.disabled=true; bt.textContent='Criando…';
-  api('usuario_criar',{nome:$('#nu-nome').value,email:$('#nu-email').value,cargo_id:$('#nu-cargo').value||null,perfil_id:$('#nu-perfil').value,todas:est.novo.todas,unidades:est.novo.unidades,justificativa:j})
-   .then(function(r){D.fecharDlg();mostraSenha(r);carregaLista()}).catch(function(x){bt.disabled=false;bt.textContent=t;D.erroDlg(x)});
 }
 
 /* ---------- perfis e cargos ---------- */
@@ -191,16 +171,116 @@ async function salvarPerfil(){
   }catch(x){$('#pf-salvar').disabled=false;m.textContent=x.message}
 }
 
+
+/* ---------- acesso dentro do cadastro da pessoa ---------- */
+// est.emb = pessoa cuja ficha está aberta (o acesso aparece dentro dela); sem ela, a ficha do usuário abre sozinha
+function recarrega(email){if(est.emb&&D.estado.tela==='pessoa')D.acessoPessoa(est.emb);else abrirUsuario(email,true)}
+function perfilPadrao(){var c=est.cat;return (c.perfis.filter(function(p){return p.chave==='unidade'})[0]||c.perfis[0]).id}
+function iniciaNovoAcesso(email){var p=perfilPadrao();est.ed={cargo:'',perfil:p,todas:false,unidades:[],cur:setDe(perfilPor(p).permissoes)};est.novoEmail=email||''}
+function corpoDarAcesso(comEmail,pg){
+  var e=est.ed,c=est.cat,h='<div class="cp">'+(comEmail?D.campoD('E-mail de login','<input class="ent" id="pa-email" type="email" maxlength="120" value="'+esc(est.novoEmail)+'">','a pessoa entra com este e-mail; recebe uma senha provisória'):'')+
+    '<div class="duas">'+D.campoD('Cargo ou função','<select class="ent" id="us-cargo">'+D.opt('','Sem cargo',e.cargo)+c.cargos.filter(function(x){return x.ativo}).map(function(x){return D.opt(x.id,x.nome,e.cargo)}).join('')+'</select>','o cargo sugere o perfil')+
+    D.campoD('Perfil base','<select class="ent" id="us-perfil">'+c.perfis.map(function(p){return D.opt(p.id,p.nome,e.perfil)}).join('')+'</select>')+'</div><div id="us-un">'+htmlUnidades()+'</div></div>'+
+    '<div class="resumo-us" id="us-resumo">'+htmlResumo()+'</div><div class="tabela sem-borda us-perm" id="us-perm">'+htmlPerm()+'</div>';
+  return h;
+}
+function secaoVinculo(a){
+  var p=a.pessoa,ed=pode('cad_editar');
+  var kv='<dl class="kv">'+D.kvi('Contratação',p.data_contratacao?D.dt(p.data_contratacao):'<span class="fraco">não informada</span>')+D.kvi('Desligamento',p.data_desligamento?D.dt(p.data_desligamento)+(p.desligada?' · <b>sem acesso a nenhum módulo</b>':' · agendado: o acesso termina nessa data'):'<span class="fraco">sem desligamento</span>')+'</dl>';
+  return D.secao('pes-vinc','Contratação e desligamento','ao desligar, o acesso a todos os módulos é encerrado automaticamente',ed?'<button type="button" class="botao mini sec" id="pa-datas">Editar datas</button>':'',kv);
+}
+function htmlAcessoPessoa(){
+  var a=est.pa,pg=pode('usr_gerir'),h=secaoVinculo(a);
+  if(a.usuario_email&&est.f){
+    var f=est.f,u=f.usuario,pu=pg&&u.email!==f.eu,acs=pu?'<button type="button" class="botao mini sec" id="us-senha">Redefinir senha</button> <button type="button" class="botao mini sec" id="us-ativar">'+(u.ativo?'Desativar':'Reativar')+'</button>':'';
+    var kv='<dl class="kv">'+D.kvi('E-mail de acesso',esc(u.email))+D.kvi('Situação',D.tag(a.pessoa.desligada?['Desligada','n']:(u.ativo?['Ativo','s']:['Desativado','n'])))+D.kvi('Último acesso',u.ultimo_acesso?D.dtHora(u.ultimo_acesso):'<span class="fraco">nunca entrou</span>')+
+      (f.outros_modulos.length?D.kvi('Outros módulos',esc(f.outros_modulos.map(function(o){return o.modulo+': '+o.papel+(o.unidade?' ('+o.unidade+')':'')}).join(' · '))):'')+'</dl>';
+    return h+D.secao('us-topo','Acesso ao sistema','',acs,kv)+blocoAcesso();
+  }
+  if(est.dar){
+    return h+D.secao('us-dar','Dar acesso ao sistema','perfil, cargo, unidades e ajustes desta pessoa','',corpoDarAcesso(true,pg)+'<div class="cp"><div class="duas">'+D.campoD('Justificativa','<input class="ent" id="pa-just" maxlength="500" placeholder="Ex.: nova gestora da unidade">','obrigatória')+'</div><button type="button" class="botao" id="pa-criar">Dar acesso</button> <button type="button" class="botao sec" id="pa-cancelar">Cancelar</button> <span class="nota" id="pa-msg"></span></div>');
+  }
+  return h+D.secao('us-sem','Acesso ao sistema','esta pessoa não entra no sistema',pg?'<button type="button" class="botao mini" id="pa-dar">Dar acesso</button>':'','<div class="cp"><span class="fraco">Só cadastro, por exemplo para o nome aparecer no sistema. Não tem login.</span></div>');
+}
+// chamado pela ficha da pessoa (cadastros.js)
+D.acessoPessoa=async function(p){
+  var box=$('#pes-acesso'); if(!box||p.juntada_em||!pode('usr_ver')) return;
+  est.emb=p; est.dar=false; est.f=null;
+  try{
+    await carregaCat(); est.pa=await api('pessoa_acesso',{pessoa_id:p.id});
+    if(est.pa.usuario_email){est.f=await api('usuario_ficha',{email:est.pa.usuario_email});iniciaEdicao()}
+    box=$('#pes-acesso'); if(box&&D.estado.tela==='pessoa') box.innerHTML=htmlAcessoPessoa();
+  }catch(x){box=$('#pes-acesso');if(box)box.innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
+};
+D.carregaAcessos=async function(){
+  if(!pode('usr_ver')){est.mapa=null;return}
+  try{var r=await api('usuarios_lista');est.mapa={};r.usuarios.forEach(function(u){if(u.pessoa_id)est.mapa[u.pessoa_id]={perfil:u.perfis.join(', '),ativo:u.ativo,email:u.email}})}catch(x){est.mapa=null}
+};
+D.acessoMapa=function(){return est.mapa||null};
+function pintaAcessoPessoa(){var b=$('#pes-acesso');if(b)b.innerHTML=htmlAcessoPessoa()}
+async function criarAcessoPessoa(){
+  var j=($('#pa-just').value||'').trim(),m=$('#pa-msg'),em=($('#pa-email').value||'').trim(); est.novoEmail=em;
+  if(!em){m.textContent='Informe o e-mail de login.';return}
+  if(j.length<5){m.textContent='Escreva a justificativa (pelo menos 5 letras).';return}
+  var bt=$('#pa-criar'); bt.disabled=true; m.textContent='Criando…';
+  try{var r=await api('usuario_criar',{pessoa_id:est.emb.id,email:em,cargo_id:est.ed.cargo||null,perfil_id:est.ed.perfil,todas:est.ed.todas,unidades:est.ed.unidades,ajustes:ajustesEd(),justificativa:j});
+    mostraSenha(r); D.acessoPessoa(est.emb);
+  }catch(x){bt.disabled=false;m.textContent=x.message}
+}
+function editarDatas(){
+  var p=est.pa.pessoa;
+  pedeJust('Contratação e desligamento — '+p.nome,'Na data de desligamento (ou depois), a pessoa perde o acesso a todos os módulos e o usuário é desativado.',
+    '<div class="duas">'+D.campoD('Data de contratação',D.inData('pv-c',p.data_contratacao),'opcional')+D.campoD('Data de desligamento',D.inData('pv-d',p.data_desligamento),'deixe vazio se continua')+'</div>','Salvar',
+    function(j){return api('pessoa_vinculo',{pessoa_id:p.id,data_contratacao:$('#pv-c').value||null,data_desligamento:$('#pv-d').value||null,justificativa:j}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);D.acessoPessoa(est.emb)})});
+}
+
+/* ---------- nova pessoa (com ou sem acesso) ---------- */
+function htmlNovaPessoa(){
+  var pg=pode('usr_gerir')&&est.cat, h='<nav class="migalha" aria-label="Caminho"><button type="button" data-ir="pessoas">Pessoas</button><span aria-hidden="true">›</span><span>Nova pessoa</span></nav>';
+  h+='<section class="fcab"><div class="l1"><h1>Nova pessoa</h1></div></section>';
+  h+=D.secao('np-dados','Dados da pessoa','só o nome é obrigatório','','<div class="cp"><div class="duas">'+D.campoD('Nome completo','<input class="ent" id="np-nome" maxlength="120">')+D.campoD('E-mail','<input class="ent" id="np-email" type="email" maxlength="120">','será o login, se a pessoa tiver acesso')+'</div>'+
+    '<div class="duas">'+D.campoD('Telefone','<input class="ent" id="np-fone" maxlength="30">','opcional')+D.campoD('Observação','<input class="ent" id="np-obs" maxlength="500">','opcional')+'</div>'+
+    '<div class="duas">'+D.campoD('Data de contratação',D.inData('np-c',''),'opcional')+D.campoD('Data de desligamento',D.inData('np-d',''),'opcional; ao chegar, o acesso é encerrado')+'</div></div>');
+  h+=D.secao('np-acs','Acesso ao sistema',pg?'':'você não tem permissão para dar acesso','',pg?'<div class="cp"><label class="campo chk"><input type="checkbox" id="np-acesso"><span>Esta pessoa vai entrar no sistema</span></label><span class="nota">Sem marcar, a pessoa fica só no cadastro (por exemplo, para o nome aparecer no sistema).</span></div><div id="np-ac"></div>':'<div class="cp"><span class="fraco">A pessoa será cadastrada sem acesso.</span></div>');
+  h+='<section class="sec"><div class="cp"><div class="duas">'+D.campoD('Justificativa','<input class="ent" id="np-just" maxlength="500" placeholder="Ex.: nova gestora da unidade Savassi">','obrigatória')+'</div><button type="button" class="botao" id="np-criar">Cadastrar pessoa</button> <button type="button" class="botao sec" data-ir="pessoas">Cancelar</button> <span class="nota" id="np-msg"></span></div></section>';
+  return h;
+}
+async function abrirNovaPessoa(sem){
+  D.estado.tela='pessoa_nova'; D.estado.menu='pessoas'; D.marcaMenu(); if(!sem) D.navega('#nova-pessoa'); window.scrollTo(0,0);
+  est.emb=null; est.dar=false;
+  try{ if(pode('usr_gerir')) await carregaCat(); else est.cat=null }catch(x){est.cat=null}
+  if(D.estado.tela==='pessoa_nova') $('#tela').innerHTML=htmlNovaPessoa();
+}
+function pintaNpAcesso(){var b=$('#np-ac');if(b)b.innerHTML=$('#np-acesso')&&$('#np-acesso').checked?corpoDarAcesso(false,true):''}
+async function criarPessoa(conf){
+  var m=$('#np-msg'),dar=!!($('#np-acesso')&&$('#np-acesso').checked),j=($('#np-just').value||'').trim();
+  if(($('#np-nome').value||'').trim().length<3){m.textContent='Informe o nome da pessoa.';return}
+  if(dar&&!($('#np-email').value||'').trim()){m.textContent='Para dar acesso, informe o e-mail de login.';return}
+  if(j.length<5){m.textContent='Escreva a justificativa (pelo menos 5 letras).';return}
+  var bt=$('#np-criar'); bt.disabled=true; m.textContent='Cadastrando…';
+  var d={nome:$('#np-nome').value,email:$('#np-email').value,telefone:$('#np-fone').value,obs:$('#np-obs').value,data_contratacao:$('#np-c').value||null,data_desligamento:$('#np-d').value||null,justificativa:j,dar_acesso:dar,confirmar_repetida:conf===true};
+  if(dar){d.cargo_id=est.ed.cargo||null;d.perfil_id=est.ed.perfil;d.todas=est.ed.todas;d.unidades=est.ed.unidades;d.ajustes=ajustesEd()}
+  try{var r=await api('pessoa_criar',d); D.avisar(r.mensagem); if(r.senha_provisoria||dar) mostraSenha(r); D.abrirPessoa(r.id)}
+  catch(x){bt.disabled=false;m.textContent=x.message;
+    if(x.corpo&&x.corpo.codigo==='nome_repetido'&&window.confirm(x.message+'\n\nÉ outra pessoa com o mesmo nome?')) criarPessoa(true)}
+}
+
 /* ---------- registro na casca ---------- */
 M.telas.usuarios={render:function(){$('#tela').innerHTML=telaLista()},abrir:function(){carregaLista()}};
 M.telas.perfis={render:function(){$('#tela').innerHTML=telaPerfis()},abrir:function(){est.ped=null;carregaPerfis()}};
+M.rotas.push([/^nova-pessoa$/i,function(m,s){abrirNovaPessoa(s)}]);
 M.rotas.push([/^usuario\/(.+)$/i,function(m,s){abrirUsuario(decodeURIComponent(m[1]),s)}]);
 M.cliques.push(function(b){
   if(b.dataset.usr){abrirUsuario(b.dataset.usr);return true}
-  if(b.id==='us-novo'){abrirNovo();return true}
   if(b.id==='us-salvar'){salvarAcesso();return true}
+  if(b.id==='pa-dar'){est.dar=true;iniciaNovoAcesso(est.pa.pessoa.email);pintaAcessoPessoa();return true}
+  if(b.id==='pa-cancelar'){est.dar=false;pintaAcessoPessoa();return true}
+  if(b.id==='pa-criar'){criarAcessoPessoa();return true}
+  if(b.id==='pa-datas'){editarDatas();return true}
+  if(b.id==='np-criar'){criarPessoa();return true}
+  if(b.dataset.novaPessoa!==undefined){abrirNovaPessoa();return true}
   if(b.id==='us-senha'){var em=est.f.usuario.email;pedeJust('Redefinir senha — '+est.f.usuario.nome,'Gera uma nova senha provisória e a pessoa troca no próximo acesso.','','Redefinir senha',function(j){return api('usuario_senha',{email:em,justificativa:j}).then(function(r){D.fecharDlg();mostraSenha(r)})});return true}
-  if(b.id==='us-ativar'){var u=est.f.usuario,at=!u.ativo;pedeJust((at?'Reativar':'Desativar')+' — '+u.nome,at?'A pessoa volta a entrar no sistema.':'A pessoa deixa de entrar no sistema. Nada do que ela fez é apagado.','',at?'Reativar':'Desativar',function(j){return api('usuario_ativar',{email:u.email,ativo:at,justificativa:j}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);abrirUsuario(u.email,true)})});return true}
+  if(b.id==='us-ativar'){var u=est.f.usuario,at=!u.ativo;pedeJust((at?'Reativar':'Desativar')+' — '+u.nome,at?'A pessoa volta a entrar no sistema.':'A pessoa deixa de entrar no sistema. Nada do que ela fez é apagado.','',at?'Reativar':'Desativar',function(j){return api('usuario_ativar',{email:u.email,ativo:at,justificativa:j}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);recarrega(u.email)})});return true}
   if(b.dataset.perf){iniciaPerfil(perfilPor(b.dataset.perf));$('#tela').innerHTML=telaPerfis();var ed=$('#pf-editor');if(ed)ed.scrollIntoView({block:'start'});return true}
   if(b.id==='pf-novo'){iniciaPerfil(null);$('#tela').innerHTML=telaPerfis();var ed2=$('#pf-editor');if(ed2)ed2.scrollIntoView({block:'start'});return true}
   if(b.id==='pf-salvar'){salvarPerfil();return true}
@@ -211,11 +291,11 @@ M.cliques.push(function(b){
 });
 M.envios.push(function(e){
   if(e.target.id==='f-us-j'){enviaJust(e);return true}
-  if(e.target.id==='f-us-novo'){enviaNovo(e);return true}
   return false;
 });
 M.mudancas.push(function(t){
   var d=t.dataset||{};
+  if(t.id==='np-acesso'){if(t.checked)iniciaNovoAcesso('');pintaNpAcesso();return}
   if(t.id==='us-fperfil'){est.fPerfil=t.value;$('#tela').innerHTML=telaLista();return}
   if(t.id==='us-fsit'){est.fSit=t.value;$('#tela').innerHTML=telaLista();return}
   if(t.id==='us-cargo'){est.ed.cargo=t.value;var c=est.cat.cargos.filter(function(x){return x.id===t.value})[0];if(c&&c.perfil_id){est.ed.perfil=c.perfil_id;$('#us-perfil').value=c.perfil_id;est.ed.cur=baseEd();pintaPerm()}return}
@@ -223,9 +303,6 @@ M.mudancas.push(function(t){
   if(t.id==='us-todas'){est.ed.todas=t.checked;$('#us-un').innerHTML=htmlUnidades();return}
   if(d.uun){var i=est.ed.unidades.indexOf(d.uun);if(t.checked&&i<0)est.ed.unidades.push(d.uun);else if(!t.checked&&i>=0)est.ed.unidades.splice(i,1);return}
   if(d.up){if(t.checked)est.ed.cur[d.up]=1;else delete est.ed.cur[d.up];pintaPerm();return}
-  if(t.id==='nu-todas'){est.novo.todas=t.checked;pintaNovoUn();return}
-  if(d.nun){var j=est.novo.unidades.indexOf(d.nun);if(t.checked&&j<0)est.novo.unidades.push(d.nun);else if(!t.checked&&j>=0)est.novo.unidades.splice(j,1);return}
-  if(t.id==='nu-cargo'){var cg=est.cat.cargos.filter(function(x){return x.id===t.value})[0];if(cg&&cg.perfil_id)$('#nu-perfil').value=cg.perfil_id;return}
   if(d.pp){if(t.checked)est.ped.perms[d.pp]=1;else delete est.ped.perms[d.pp];var k=$('#pf-cont');if(k)k.textContent=nPerm(est.ped.perms)+' de '+est.cat.permissoes.length+' permissões';return}
   if(d.cg){var cid=d.cg,novo=t.value||null,x=est.cat.cargos.filter(function(y){return y.id===cid})[0],ant=x.perfil_id||'';
     pedeJust('Perfil sugerido — '+x.nome,'Muda só a sugestão para novos usuários; as pessoas que já existem não mudam.','','Salvar',function(j){return api('cargo_salvar',{id:cid,nome:x.nome,perfil_id:novo,justificativa:j}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);return carregaCat().then(function(){$('#tela').innerHTML=telaPerfis()})})});
