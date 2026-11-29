@@ -73,7 +73,7 @@ function telaLista(){
       '<td class="cl r num'+(sem?' vz':'')+'"><span class="rot-m">Produtos </span>'+(sem?(pedsDe(r.unidade_id)==null?'<span class="fraco">—</span>':'<span class="fraco">'+(est.jan===0||modoEf(r)==='zero'?'em branco':D.plural(pedsDe(r.unidade_id),'pedido na janela','pedidos na janela'))+'</span>'):(r.itens||(r.sem_pedidos?'<span class="fraco">sem pedidos no período</span>':'0')))+'</td>'+
       '<td class="cl r num'+(sem?' vz':'')+'"><span class="rot-m">Total </span>'+(sem?'<span class="fraco">—</span>':qtd(r.total))+'</td>'+
       '<td class="cl'+(sem?' vz':'')+'"><span class="rot-m">Ajustes </span>'+(sem?'<span class="fraco">—</span>':(r.ajustados?D.plural(r.ajustados,'produto ajustado','produtos ajustados'):'<span class="fraco">nenhum</span>'))+'</td>'+
-      (pg?'<td class="cl'+(mk?'':' vz')+'">'+(mk?(sem?'<span class="gera-un"><select class="sel mini" data-rec-modo="'+esc(r.unidade_id)+'"'+(est.jan===0?' disabled':'')+' aria-label="Preenchimento de '+esc(r.unidade)+'">'+D.opt('media','Pela média',modoEf(r))+D.opt('zero','Do zero',modoEf(r))+'</select><button type="button" class="botao sec mini" data-rec-un="'+esc(r.unidade_id)+'"'+(est.gerando?' disabled':'')+'>Gerar</button></span>':'<button type="button" class="botao sec mini" data-rec="'+esc(r.id)+'">Abrir ficha</button>'):'<span class="fraco">—</span>')+'</td>':'')+'</tr>';
+      (pg?'<td class="cl'+(mk?'':' vz')+'">'+(mk?(sem?'<span class="gera-un"><select class="sel mini" data-rec-modo="'+esc(r.unidade_id)+'"'+(est.jan===0?' disabled':'')+' aria-label="Preenchimento de '+esc(r.unidade)+'">'+D.opt('media','Pela média',modoEf(r))+D.opt('zero','Do zero',modoEf(r))+'</select><button type="button" class="botao sec mini" data-rec-un="'+esc(r.unidade_id)+'"'+(est.gerando?' disabled':'')+'>Gerar</button></span>':'<button type="button" class="botao sec mini" data-rec="'+esc(r.id)+'">Abrir ficha</button> <button type="button" class="botao sec mini" data-rec-ex="'+esc(r.id)+'" data-un="'+esc(r.unidade)+'">Excluir</button>'):'<span class="fraco">—</span>')+'</td>':'')+'</tr>';
   });
   h+='</tbody></table></div>';
   var mc=marcadas();
@@ -122,6 +122,7 @@ function ficha(d){
   var h='<nav class="migalha" aria-label="Caminho"><button type="button" data-ir="receitas">Receitas do mês</button><span aria-hidden="true">›</span><span>Ficha da receita</span></nav>';
   var acs='';
   if(pode&&r.status==='rascunho') acs+='<button type="button" class="btn pri" id="rec-st" data-para="gerada">Marcar como gerada</button>';
+  if(pode&&r.status==='rascunho') acs+='<button type="button" class="btn" id="rec-excluir">Excluir receita</button>';
   if(pode&&r.status==='gerada') acs+='<button type="button" class="btn pri" id="rec-st" data-para="enviada_rt">Marcar como enviada ao RT</button>';
   // pedido a partir da receita: só depois de gerada (assinada pelo RT do termo); os itens vêm do saldo da receita
   if(D.podeCriar&&D.podeCriar()){
@@ -252,6 +253,22 @@ async function gerarLote(rs,bt){
   }catch(x){est.gerando=false;D.avisar(x.message);if(D.estado.tela==='receitas')redesenha()}
 }
 
+/* ---------- excluir receita ainda não validada (rascunho), com justificativa ---------- */
+function abrirExcluir(id,un){
+  est.exId=id;
+  D.abrirDlg('Excluir receita — '+un,'<form id="f-rec-ex" novalidate><div class="dlg-corpo"><p class="fraco" style="margin:0 0 10px">A receita ainda não foi validada (está em rascunho) e será excluída com as quantidades dela. A exclusão fica registrada com a justificativa e o seu e-mail. Depois você pode gerar a receita de novo.</p>'+
+    D.campoD('Justificativa','<textarea class="ent" id="ex-just" maxlength="500" placeholder="Ex.: gerada por engano / unidade não vai pedir neste mês"></textarea>')+'<div id="dlg-erro"></div></div><div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Cancelar</button><button type="submit" class="botao">Excluir receita</button></div></form>');
+}
+function enviarExcluir(e){
+  e.preventDefault();
+  var j=$('#ex-just').value.trim(); if(j.length<5) return D.erroDlg('Escreva a justificativa (pelo menos 5 letras).');
+  var bt=$('#f-rec-ex button[type=submit]'); bt.disabled=true; bt.textContent='Excluindo…';
+  D.api('excluir_receita',{receita_id:est.exId,justificativa:j}).then(function(r){
+    D.fecharDlg();D.avisar(r.mensagem||'Receita excluída.');est.abre='';est.ficha=null;
+    if(D.estado.tela==='receita') D.ir('receitas'); else carregarLista();
+  }).catch(function(x){bt.disabled=false;bt.textContent='Excluir receita';D.erroDlg(x)});
+}
+
 /* ---------- ficha: salvar quantidades (justificativa) e refazer pela média ---------- */
 function coletaMudancas(){
   var it=[],erro='';
@@ -324,6 +341,7 @@ M.telas.receitas={render:function(){$('#tela').innerHTML=telaLista()},abrir:func
 M.telas.termos={render:function(){$('#tela').innerHTML=telaTermos()},abrir:function(){carregarTermos()}};
 M.rotas.push([/^receita\/([0-9a-f-]{36})$/i,function(m,sem){abrirFicha(m[1],sem)}]);
 M.cliques.push(function(b){
+  if(b.dataset.recEx){abrirExcluir(b.dataset.recEx,b.dataset.un||'');return true}
   if(b.dataset.rec){abrirFicha(b.dataset.rec);return true}
   if(b.dataset.recUn){gerarUma(b);return true}
   if(b.id==='rec-gerar-todas'){gerarLote(linhas().filter(function(r){return r.sem&&(!D.estado.unidade||r.unidade_id===D.estado.unidade)}),b);return true}
@@ -331,6 +349,7 @@ M.cliques.push(function(b){
   if(b.id==='rec-desmarcar'){est.marc={};redesenha();return true}
   if(b.id==='rec-limpar'){est.sit='';est.orig='';est.ass='';redesenha();return true}
   if(b.id==='t-limpar'){est.tLab='';est.tReg='';$('#tela').innerHTML=telaTermos();return true}
+  if(b.id==='rec-excluir'){var rr=est.ficha.receita;abrirExcluir(rr.id,rr.unidade);return true}
   if(b.id==='rec-salvar'){abrirSalvar();return true}
   if(b.id==='rec-refazer'){abrirRefazer();return true}
   if(b.id==='rec-doc-docx'||b.id==='rec-doc-pdf'){gerarDocumento(b);return true}
@@ -350,7 +369,7 @@ function enviarNovoNumero(e){
   var j=$('#rn-just').value.trim(); if(j.length<5) return D.erroDlg('Escreva a justificativa (pelo menos 5 letras).');
   var bt=gerarPend; D.fecharDlg(); if(bt) gerarDocumento(bt,j);
 }
-M.envios.push(function(e){if(e.target.id==='f-rec-novonum'){enviarNovoNumero(e);return true}if(e.target.id==='f-rec-sv'){enviarSalvar(e);return true}if(e.target.id==='f-rec-ref'){enviarRefazer(e);return true}return false});
+M.envios.push(function(e){if(e.target.id==='f-rec-novonum'){enviarNovoNumero(e);return true}if(e.target.id==='f-rec-ex'){enviarExcluir(e);return true}if(e.target.id==='f-rec-sv'){enviarSalvar(e);return true}if(e.target.id==='f-rec-ref'){enviarRefazer(e);return true}return false});
 M.mudancas.push(function(t){
   if(t.id==='rec-lab'){est.lab=t.value;est.marc={};est.modo={};est.sim=null;est.sit='';est.dados=null;carregarLista()}
   else if(t.id==='rec-mes'){est.mes=t.value;est.marc={};est.modo={};est.sim=null;carregarLista()}

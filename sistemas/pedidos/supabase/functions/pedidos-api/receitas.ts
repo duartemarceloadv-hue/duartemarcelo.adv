@@ -1,6 +1,6 @@
 // =====================================================================
 // Laboratórios › Receitas do mês e Termos.
-// Receitas do mês (pedidos_novo.gerar_receitas_mes): média dos últimos 1, 2 ou 3 PEDIDOS de cada unidade no laboratório; só por BOTÃO, sem rotina agendada.
+// Receitas do mês (pedidos_novo.gerar_receitas_mes): média dos últimos 1, 2 ou 3 MESES (soma dos pedidos da janela ÷ nº de pedidos) de cada unidade no laboratório; só por BOTÃO, sem rotina agendada.
 // Fluxo: rascunho → gerada → enviada ao RT (só marca; nada é enviado por e-mail).
 // Prescritor = RT do termo da unidade com o laboratório (decisão de 26/11/2026).
 // O financeiro não vê receitas (documento-mestre §7).
@@ -129,13 +129,13 @@ export function acoesReceitas(D: Dep) {
     if (lista.length > 200) throw new Erro(400, "Unidades demais.");
     const uns: string[] | null = lista.length ? lista.map((x: any) => uuid(x, "unidade")) : null;
     const lab = await labAtivo(b.lab ? txt(b.lab, 20) : "CP");
-    // janela: média dos últimos 1, 2 ou 3 PEDIDOS; 0 = todas do zero; sem informar = o padrão do laboratório (ficha).
-    // `meses` é aceito como sinônimo só para a tela antiga que ainda esteja em cache (o valor 1..3 passa a valer como nº de pedidos).
+    // janela: média dos últimos 1, 2 ou 3 MESES (soma de todos os pedidos da janela ÷ nº de pedidos); 0 = todas do zero; sem informar = o padrão do laboratório (ficha).
+    // `pedidos` é aceito como sinônimo (a tela manda os dois com o mesmo valor).
     let pedidos: number | null = null;
-    const bruto = b.pedidos !== undefined && b.pedidos !== null && b.pedidos !== "" ? b.pedidos : b.meses;
+    const bruto = b.meses !== undefined && b.meses !== null && b.meses !== "" ? b.meses : b.pedidos;
     if (bruto !== undefined && bruto !== null && bruto !== "") {
       pedidos = Number(bruto);
-      if (!Number.isInteger(pedidos) || pedidos < 0 || pedidos > 3) throw new Erro(400, "Janela inválida: use 1, 2 ou 3 pedidos, ou 0 para começar do zero.");
+      if (!Number.isInteger(pedidos) || pedidos < 0 || pedidos > 3) throw new Erro(400, "Janela inválida: use 1, 2 ou 3 meses, ou 0 para começar do zero.");
     }
     const lz = Array.isArray(b.zero) ? b.zero : [];
     if (lz.length > 200) throw new Erro(400, "Unidades demais.");
@@ -150,7 +150,7 @@ export function acoesReceitas(D: Dep) {
       const [x] = await tx`select pedidos_novo.gerar_receitas_mes(${mes}::date, false, ${uns}::uuid[], ${lab}, ${pedidos}::int, ${zero}::uuid[], ${refazer}) r`;
       const r = x.r;
       const z = r.doZero ? ` (${r.doZero} do zero)` : "";
-      const jn = r.janelaPedidos > 0 ? `, média dos últimos ${plural(r.janelaPedidos, "pedido", "pedidos")}` : "";
+      const jn = r.janelaMeses > 0 ? `, média dos últimos ${plural(r.janelaMeses, "mês", "meses")}` : "";
       return { ...r, ok: true, mensagem: `Receitas de ${mes.slice(5, 7)}/${mes.slice(0, 4)} (${lab === "CP" ? "Centro Paulista" : lab}${jn}): ${plural(r.criadas, "criada", "criadas")} em rascunho${z}, ${plural(r.atualizadas, "rascunho recalculado", "rascunhos recalculados")}, ${plural(r.ignoradas, "já gerada ou enviada (não mexida)", "já geradas ou enviadas (não mexidas)")}.` };
     });
   }
@@ -202,6 +202,23 @@ export function acoesReceitas(D: Dep) {
     await tx`update pedidos_novo.receita set status = 'gerada', prescritor_id = ${presc}, emitida_em = coalesce(emitida_em, ${HOJE}::date),
       status_em = status_em || jsonb_build_object('gerada', ${HOJE}::text) where id = ${r.id}`;
     return presc as string;
+  }
+  // Exclui uma receita que ainda NÃO foi validada (rascunho) e sem pedido ligado. Justificativa obrigatória; fica no registro de alterações.
+  async function recExcluir(c: Ctx, b: any) {
+    grava(c);
+    const id = uuid(b.receita_id, "receita");
+    const j = txt(b.justificativa, 500);
+    if (!j || j.length < 5) throw new Erro(400, "Escreva a justificativa da exclusão (pelo menos 5 letras).");
+    return await comAuditoria(c, async (tx) => {
+      const [r] = await tx`select id, status, unidade_id from pedidos_novo.receita where id = ${id} and tipo = 'mensal' and ${filtro(c, "unidade_id")} for update`;
+      if (!r) throw new Erro(404, "Receita não encontrada.");
+      if (r.status !== "rascunho") throw new Erro(409, "Só uma receita em rascunho (ainda não validada) pode ser excluída.");
+      const [lig] = await tx`select 1 from pedidos_novo.pedido_receita where receita_id = ${id} limit 1`;
+      if (lig) throw new Erro(409, "Esta receita já tem pedido ligado e não pode ser excluída.");
+      await tx`delete from pedidos_novo.receita_item where receita_id = ${id}`;
+      await tx`delete from pedidos_novo.receita where id = ${id}`;
+      return { ok: true, mensagem: "Receita excluída." };
+    }, j);
   }
   async function recStatus(c: Ctx, b: any) {
     grava(c);
@@ -342,6 +359,6 @@ export function acoesReceitas(D: Dep) {
       and not exists (select 1 from pedidos_novo.termo t where t.unidade_id = u.id and t.ate is null) order by u.nome`;
     return { termos: l, sem_termo: sem };
   }
-  return { receitas: recLista, receita: recReceita, gerar_receitas: recGerar, ajustar_receita: recAjustar, receita_status: recStatus, receita_gerar: recDocumento, termos: labTermos } as
+  return { receitas: recLista, receita: recReceita, gerar_receitas: recGerar, ajustar_receita: recAjustar, receita_status: recStatus, excluir_receita: recExcluir, receita_gerar: recDocumento, termos: labTermos } as
     Record<string, (c: Ctx, b: any) => Promise<unknown>>;
 }
