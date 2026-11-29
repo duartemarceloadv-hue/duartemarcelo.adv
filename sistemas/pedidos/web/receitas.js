@@ -68,7 +68,7 @@ function telaLista(){
       '<td class="cl r num'+(sem?' vz':'')+'"><span class="rot-m">Produtos </span>'+(sem?'<span class="fraco">—</span>':(r.itens||(r.sem_pedidos?'<span class="fraco">sem pedidos no período</span>':'0')))+'</td>'+
       '<td class="cl r num'+(sem?' vz':'')+'"><span class="rot-m">Total </span>'+(sem?'<span class="fraco">—</span>':qtd(r.total))+'</td>'+
       '<td class="cl'+(sem?' vz':'')+'"><span class="rot-m">Ajustes </span>'+(sem?'<span class="fraco">—</span>':(r.ajustados?D.plural(r.ajustados,'produto ajustado','produtos ajustados'):'<span class="fraco">nenhum</span>'))+'</td>'+
-      (pg?'<td class="cl'+(mk?'':' vz')+'">'+(mk?'<button type="button" class="botao sec mini" data-rec-un="'+esc(r.unidade_id)+'">'+(sem?'Gerar só esta':'Recalcular só esta')+'</button>':'<span class="fraco">—</span>')+'</td>':'')+'</tr>';
+      (pg?'<td class="cl'+(mk?'':' vz')+'">'+(mk?(sem?'<button type="button" class="botao sec mini" data-rec-un="'+esc(r.unidade_id)+'">Gerar só esta</button>':'<button type="button" class="botao sec mini" data-rec="'+esc(r.id)+'">Abrir ficha</button>'):'<span class="fraco">—</span>')+'</td>':'')+'</tr>';
   });
   h+='</tbody></table></div>';
   var mc=marcadas();
@@ -106,7 +106,6 @@ function ficha(d){
   var r=d.receita, pode=d.pode_gravar, edita=pode&&(r.status==='rascunho'||r.status==='gerada');
   var h='<nav class="migalha" aria-label="Caminho"><button type="button" data-ir="receitas">Receitas do mês</button><span aria-hidden="true">›</span><span>Ficha da receita</span></nav>';
   var acs='';
-  if(pode&&r.status==='rascunho'&&(D.eu()||{}).todas!==false) acs+='<button type="button" class="btn" id="rec-recalc">Recalcular só esta unidade</button>';
   if(pode&&r.status==='rascunho') acs+='<button type="button" class="btn pri" id="rec-st" data-para="gerada">Marcar como gerada</button>';
   if(pode&&r.status==='gerada') acs+='<button type="button" class="btn pri" id="rec-st" data-para="enviada_rt">Marcar como enviada ao RT</button>';
   // pedido a partir da receita: só depois de gerada (assinada pelo RT do termo); os itens vêm do saldo da receita
@@ -216,6 +215,18 @@ async function gerarDocumento(b,just){
 /* ---------- gerar (janela conforme o desenho: laboratório, mês, preenchimento; tabela de todas as unidades vinda da simulação) ---------- */
 // o: {mes, lab, unidades:[ids] (já marcadas), receitaId}
 var JAN={3:'Média dos últimos 3 pedidos',2:'Média dos últimos 2 pedidos',1:'Último pedido',0:'Do zero (em branco)'};
+// "Gerar só esta": cria a receita da unidade (média dos últimos pedidos, padrão 3) e já abre a ficha, sem janela no meio.
+// Para outro preenchimento (1 ou 2, ou do zero) o botão "Refazer pela média" da ficha; em lote, a janela de gerar.
+async function gerarUma(bt){
+  var un=bt.dataset.recUn, rot=bt.textContent; bt.disabled=true; bt.textContent='Gerando…';
+  try{
+    var r=await D.api('gerar_receitas',{simular:false,mes:est.mes,lab:est.lab,pedidos:3,meses:3,unidades:[un]});
+    var l=await D.api('receitas',{mes:est.mes,lab:est.lab,unidade_id:un});
+    var rc=((l&&l.receitas)||[]).filter(function(x){return x.unidade_id===un})[0];
+    if(rc){D.avisar(r.mensagem||'Receita criada.');abrirFicha(rc.id)}
+    else{bt.disabled=false;bt.textContent=rot;D.avisar(r.mensagem||'Receita criada. Atualize a lista.');carregarLista()}
+  }catch(x){bt.disabled=false;bt.textContent=rot;D.avisar(x.message)}
+}
 function abrirGerar(o){
   o=o||{}; est.gOpc=o;
   var mes=o.mes||est.mes||D.hoje().slice(0,7), lab=o.lab||est.lab, ms=[somaMes(D.hoje().slice(0,7),1),D.hoje().slice(0,7),somaMes(D.hoje().slice(0,7),-1)];
@@ -357,7 +368,7 @@ M.telas.termos={render:function(){$('#tela').innerHTML=telaTermos()},abrir:funct
 M.rotas.push([/^receita\/([0-9a-f-]{36})$/i,function(m,sem){abrirFicha(m[1],sem)}]);
 M.cliques.push(function(b){
   if(b.dataset.rec){abrirFicha(b.dataset.rec);return true}
-  if(b.dataset.recUn){abrirGerar({mes:est.mes,lab:est.lab,unidades:[b.dataset.recUn]});return true}
+  if(b.dataset.recUn){gerarUma(b);return true}
   if(b.id==='rec-gerar'){abrirGerar({mes:est.mes,lab:est.lab});return true}
   if(b.id==='rec-gerar-marc'){abrirGerar({mes:est.mes,lab:est.lab,unidades:marcadas().map(function(r){return r.unidade_id})});return true}
   if(b.id==='rec-desmarcar'){est.marc={};redesenha();return true}
