@@ -117,7 +117,7 @@ function topoUsuario(){
 }
 function mostrarLogin(msg){
   EU=null; topoUsuario();
-  telaAcesso('<h1>Entrar</h1><p>Use o e-mail e a senha do Sistema de Pedidos.</p>'+(msg?'<div class="alerta">'+esc(msg)+'</div>':'')+
+  telaAcesso('<div class="ac-logo"><img src="img/drhair-logo-horizontal-clara.svg" alt="Dr. Hair"></div><h1>Entrar</h1><p>Use o e-mail e a senha do Sistema de Pedidos.</p>'+(msg?'<div class="alerta">'+esc(msg)+'</div>':'')+
     '<form id="f-login" novalidate><label class="campo"><span>E-mail</span><input class="ent" id="l-email" type="email" autocomplete="username" required></label>'+
     '<label class="campo"><span>Senha</span><input class="ent" id="l-senha" type="password" autocomplete="current-password" required></label>'+
     '<div id="l-erro"></div><button class="botao grande" type="submit">Entrar</button></form>');
