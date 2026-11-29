@@ -9,4 +9,4 @@ não passa de forma confiável. Solução usada em 28/11/2026 (versão 17):
 2. Publicar os 5 arquivos compactos numa única chamada (`deploy_edge_function`, verify_jwt true, entrypoint `index.ts`).
 3. Conferir com `get_edge_function` (versão, tamanho e conteúdo). Diferenças aceitáveis: escapes `\uXXXX` dentro de regex que viram o caractere real.
 
-O código-fonte legível é o do repositório; o que roda no servidor é a versão compacta dele. Versão 17: ação `receita_gerar`. Versão 18: endereço no rodapé da receita. Versão 19 (29/11/2026): `excluir_pedido` e justificativa ao gerar a receita de novo depois de um pedido cancelado.
+O código-fonte legível é o do repositório; o que roda no servidor é a versão compacta dele. Versão 17: ação `receita_gerar`. Versão 18: endereço no rodapé da receita. Versão 19 (29/11/2026): `excluir_pedido` e justificativa ao gerar a receita de novo depois de um pedido cancelado. Versão 20: geração de receitas por laboratório (CP e Injemed), média de 1 a 3 meses ou do zero.
