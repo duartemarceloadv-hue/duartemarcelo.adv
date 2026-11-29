@@ -1084,7 +1084,7 @@ window.addEventListener('popstate',function(){if(EU&&!$('#menu').hidden)rota()})
 function fechaPops(exceto){['#usr-pop'].forEach(function(s){var p=$(s);if(p&&p.id!==exceto&&!p.hidden){p.hidden=true;var b=$('#usr-btn');if(b)b.setAttribute('aria-expanded','false')}})}
 var tBusca;
 document.addEventListener('click',function(e){
-  var b=e.target.closest('button,a[data-ir],[data-p],[data-rec],[data-uni],[data-pes],[data-div],input[type=checkbox]');
+  var b=e.target.closest('button,a[data-ir],[data-p],[data-rec],[data-uni],[data-pes],[data-div],[data-usr],[data-perf],input[type=checkbox]');
   if(!e.target.closest('.uwrap')) fechaPops();
   if(!b) return;
   if(b.matches('input[type=checkbox]')){

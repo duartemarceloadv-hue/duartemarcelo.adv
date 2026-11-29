@@ -166,7 +166,7 @@ function telaPerfis(){
   if(!c) return h+'<div class="tabela"><div class="vazio">Carregando…</div></div>';
   var t='<div class="tabela cartoes lcad"><table><thead><tr><th>Perfil</th><th>Cargos ligados</th><th class="r">Pessoas</th><th class="r">Permissões</th><th>Origem</th><th></th></tr></thead><tbody>';
   c.perfis.forEach(function(p){
-    t+='<tr class="lp'+(est.ped&&est.ped.id===p.id?' sel':'')+'" data-pf="'+esc(p.id)+'" tabindex="0"><td class="c1"><b>'+esc(p.nome)+'</b></td><td class="cl'+(p.cargos.length?'':' vz')+'"><span class="rot-m">Cargos </span>'+(esc(p.cargos.join(', '))||'<span class="fraco">—</span>')+'</td>'+
+    t+='<tr class="lp'+(est.ped&&est.ped.id===p.id?' sel':'')+'" data-perf="'+esc(p.id)+'" tabindex="0"><td class="c1"><b>'+esc(p.nome)+'</b></td><td class="cl'+(p.cargos.length?'':' vz')+'"><span class="rot-m">Cargos </span>'+(esc(p.cargos.join(', '))||'<span class="fraco">—</span>')+'</td>'+
       '<td class="cl r num"><span class="rot-m">Pessoas </span>'+p.pessoas+'</td><td class="cl r num"><span class="rot-m">Permissões </span>'+p.permissoes.length+' de '+c.permissoes.length+'</td>'+
       '<td class="c2">'+D.tag(p.sistema?['Do sistema','n']:['Criado por você','s'])+'</td><td class="cl">'+(pg?'<button type="button" class="botao sec mini" data-pfdup="'+esc(p.id)+'">Duplicar</button>'+(p.sistema?'':' <button type="button" class="botao sec mini" data-pfdel="'+esc(p.id)+'">Apagar</button>'):'')+'</td></tr>'});
   t+='</tbody></table></div>';
@@ -201,7 +201,7 @@ M.cliques.push(function(b){
   if(b.id==='us-salvar'){salvarAcesso();return true}
   if(b.id==='us-senha'){var em=est.f.usuario.email;pedeJust('Redefinir senha — '+est.f.usuario.nome,'Gera uma nova senha provisória e a pessoa troca no próximo acesso.','','Redefinir senha',function(j){return api('usuario_senha',{email:em,justificativa:j}).then(function(r){D.fecharDlg();mostraSenha(r)})});return true}
   if(b.id==='us-ativar'){var u=est.f.usuario,at=!u.ativo;pedeJust((at?'Reativar':'Desativar')+' — '+u.nome,at?'A pessoa volta a entrar no sistema.':'A pessoa deixa de entrar no sistema. Nada do que ela fez é apagado.','',at?'Reativar':'Desativar',function(j){return api('usuario_ativar',{email:u.email,ativo:at,justificativa:j}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);abrirUsuario(u.email,true)})});return true}
-  if(b.dataset.pf){iniciaPerfil(perfilPor(b.dataset.pf));$('#tela').innerHTML=telaPerfis();var ed=$('#pf-editor');if(ed)ed.scrollIntoView({block:'start'});return true}
+  if(b.dataset.perf){iniciaPerfil(perfilPor(b.dataset.perf));$('#tela').innerHTML=telaPerfis();var ed=$('#pf-editor');if(ed)ed.scrollIntoView({block:'start'});return true}
   if(b.id==='pf-novo'){iniciaPerfil(null);$('#tela').innerHTML=telaPerfis();var ed2=$('#pf-editor');if(ed2)ed2.scrollIntoView({block:'start'});return true}
   if(b.id==='pf-salvar'){salvarPerfil();return true}
   if(b.dataset.pfdup){var o=perfilPor(b.dataset.pfdup);pedeJust('Duplicar perfil — '+o.nome,'Cria um perfil novo com as mesmas permissões; você pode editar depois.',D.campoD('Nome do novo perfil','<input class="ent" id="pf-dnome" maxlength="60" value="'+esc(o.nome+' (cópia)')+'">'),'Duplicar',function(j){return api('perfil_duplicar',{id:o.id,nome:$('#pf-dnome').value,justificativa:j}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);return carregaCat().then(function(){iniciaPerfil(perfilPor(r.id));$('#tela').innerHTML=telaPerfis()})})});return true}
@@ -234,5 +234,5 @@ M.mudancas.push(function(t){
 document.addEventListener('input',function(e){
   if(e.target.id==='us-busca'){est.busca=e.target.value;var pos=e.target.selectionStart;$('#tela').innerHTML=telaLista();var n=$('#us-busca');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(x){}}}
 });
-document.addEventListener('keydown',function(e){if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('tr.lp[data-usr],tr.lp[data-pf]')){e.preventDefault();if(e.target.dataset.usr)abrirUsuario(e.target.dataset.usr);else{iniciaPerfil(perfilPor(e.target.dataset.pf));$('#tela').innerHTML=telaPerfis()}}});
+document.addEventListener('keydown',function(e){if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('tr.lp[data-usr],tr.lp[data-perf]')){e.preventDefault();if(e.target.dataset.usr)abrirUsuario(e.target.dataset.usr);else{iniciaPerfil(perfilPor(e.target.dataset.perf));$('#tela').innerHTML=telaPerfis()}}});
 })();
