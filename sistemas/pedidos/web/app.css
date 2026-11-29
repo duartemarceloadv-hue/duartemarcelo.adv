@@ -48,8 +48,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 /* ---------- casca ---------- */
 .app{display:flex;min-height:100vh}
 .menu{width:216px;flex:none;background:var(--menu);color:var(--menu-fg);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding-left:env(safe-area-inset-left,0px)}
-.logo{height:100px;display:flex;align-items:center;justify-content:center;padding:0 18px;border-bottom:1px solid rgba(255,255,255,.08)}
-.logo .lg-g{height:76px;width:auto;display:block}
+.logo{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:14px 12px 12px;border-bottom:1px solid rgba(255,255,255,.08)}
+.logo .lg-t{color:var(--gold);font-size:var(--f3);font-weight:600;letter-spacing:.2px;white-space:nowrap}
+.logo .lg-g{height:70px;width:auto;display:block}
 .logo .lg-s{display:none;height:40px;width:auto}
 .mk{width:28px;height:28px;border:1.5px solid var(--gold);color:var(--gold);border-radius:6px;display:grid;place-items:center;font-size:var(--f4);font-weight:600;flex:none}
 .menu nav{display:flex;flex-direction:column;padding:10px 8px;gap:2px}
@@ -437,10 +438,10 @@ b.vermelho,b.ok,b.nao,b.ambar,.vermelho b,.parc .f{font-weight:400}
 .menu .rod{margin-top:0}
 /* menu recolhido: só ícones; ao passar o mouse (ou focar pelo teclado) abre um painel com o nome do módulo e as páginas, cada uma com ícone */
 .app[data-menu="rec"] .menu{width:56px}
-.app[data-menu="rec"] .logo .lg-g{display:none}
+.app[data-menu="rec"] .logo .lg-g,.app[data-menu="rec"] .logo .lg-t{display:none}
 .app[data-menu="rec"] .logo .lg-s{display:block}
 .app[data-menu="rec"] .mi .tx,.app[data-menu="rec"] .recolher .tx,.app[data-menu="rec"] .menu .rod{display:none}
-.app[data-menu="rec"] .logo{padding:0;justify-content:center}
+.app[data-menu="rec"] .logo{padding:10px 0;justify-content:center}
 .app[data-menu="rec"] .mi{justify-content:center;padding:0}
 .app[data-menu="rec"] .recolher{justify-content:center;padding:0}
 .app[data-menu="rec"] .recolher svg{transform:rotate(180deg)}
