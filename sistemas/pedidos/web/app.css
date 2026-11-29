@@ -395,12 +395,12 @@ tfoot td{font-weight:600;border-top:1px solid var(--line);border-bottom:0;backgr
   .tabela.lped .corta{-webkit-line-clamp:2}
   .tabela.lped td.acao{overflow-wrap:break-word}
 }
-/* computador estreito (notebook): Lab. e Prazo saem da lista para as demais colunas caberem; continuam na ficha */
+/* computador estreito (notebook): todas as colunas aparecem (Lab. e Prazo também); o texto longo quebra em mais linhas */
 @media (min-width:861px) and (max-width:1899px){
-  .tabela.lped .c-lab,.tabela.lped .c-pz{display:none}
-  .tabela.lped .w-dh{width:8.6%}.tabela.lped .w-un{width:6.6%}.tabela.lped .w-nl{width:5.2%}.tabela.lped .w-nf{width:7.2%}
-  .tabela.lped .w-dt{width:6.4%}.tabela.lped .w-at{width:3.4%}.tabela.lped .w-sit{width:8.8%}.tabela.lped .w-et{width:6.6%}
-  .tabela.lped .w-obs{width:6.6%}.tabela.lped .w-pag{width:5.4%}.tabela.lped .w-val{width:7.4%}.tabela.lped .w-ac{width:20.4%}
+  .tabela.lped .c-lab,.tabela.lped .c-pz{display:table-cell}
+  .tabela.lped .w-dh{width:8.2%}.tabela.lped .w-un{width:6.4%}.tabela.lped .w-lab{width:3.2%}.tabela.lped .w-nl{width:5%}.tabela.lped .w-nf{width:6.6%}
+  .tabela.lped .w-dt{width:6%}.tabela.lped .w-at{width:3.2%}.tabela.lped .w-sit{width:8.4%}.tabela.lped .w-et{width:6.2%}
+  .tabela.lped .w-obs{width:6.4%}.tabela.lped .w-pag{width:5.2%}.tabela.lped .w-val{width:6.8%}.tabela.lped .w-ac{width:15.6%}
 }
 /* tela larga: todas as colunas, larguras proporcionais à letra (acompanham o tamanho escolhido), texto em uma linha; "Próxima ação" fica com o que sobra */
 @media (min-width:1900px){

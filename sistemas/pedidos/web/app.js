@@ -283,6 +283,12 @@ function filtrosAtivos(){return !!(estado.sit||estado.lab||estado.acao||estado.p
 function limpaFiltrosPed(){estado.sit='';estado.lab='';estado.acao=false;estado.pDe='';estado.pAte='';estado.pPag='';estado.busca='';estado.especial='';estado.pEtapa='';estado.pNf='';estado.pAtraso='';estado.pSitPag=''}
 // etapa da planilha do laboratório vem em maiúsculas: mostra só a 1ª letra maiúscula
 function etapaTxt(e){e=String(e||'').toLowerCase();return e.charAt(0).toUpperCase()+e.slice(1)}
+// texto vindo da planilha do laboratório ou da Quality: tira símbolos (✔, 🚚) e, se estiver todo em maiúsculas, escreve em português formal
+function limpaTxt(t){
+  t=String(t==null?'':t).replace(/[\u2714\u2713\u2705\u{1F69A}]\uFE0F?/gu,'').replace(/(\d),(?=\d{4,})/g,'$1, ').replace(/\s{2,}/g,' ').trim();
+  var letras=t.replace(/[^A-Za-zÀ-ÿ]/g,'');
+  if(letras.length>3&&letras===letras.toUpperCase()) t=t.toLowerCase().replace(/(^|[.!?]\s+)([a-zà-ÿ])/g,function(m,a,b){return a+b.toUpperCase()});
+  return t}
 
 var PAG_NOME={parcial:'Parcial',pendente:'Pendente',solicitado:'Solicitado',link_enviado:'Link enviado',pago:'Pago',cancelado:'Cancelado'};
 function pagTxt(p){var s=p.pagEf||'pendente',t=PAG_NOME[s]||s;
@@ -323,7 +329,7 @@ function telaPedidos(d){
     var a=p.acoes[0], canc=p.sit==='X', aberto=!canc&&!p.rec;
     var nf=p.nf.length?esc(p.nf.slice(0,2).join(', '))+(p.nf.length>2?' +'+(p.nf.length-2):''):'';
     var et=p.etapa&&aberto?'<span class="corta" title="'+esc(etapaTxt(p.etapa))+'">'+esc(etapaTxt(p.etapa))+'</span>':'';
-    var ol=p.obsLab&&aberto?esc(p.obsLab):'';
+    var ol=p.obsLab&&aberto?esc(limpaTxt(p.obsLab)):'';
     var falta=!canc&&p.parc.n&&p.parc.falta>0?R(p.parc.falta):'';
     h+='<tr class="lp'+(canc?' canc':'')+'" data-p="'+esc(p.id)+'"'+(p.sit==='D'?' data-rasc="1"':'')+' tabindex="0">'+
      '<td class="c1"><b class="dh">'+esc(p.num)+'</b></td>'+
@@ -509,14 +515,14 @@ function ficha(d,hist){
     if(p.conf) partes.push('confirmado pelo laboratório em '+ver(p.conf));
     if(atual) partes.push(atual.origem==='migracao'?'lida no sistema antigo':'lida em '+dtHora(atual.em));
     return '<span class="v">'+(p.etapa?esc(etapaTxt(p.etapa)):(p.conf?ver(p.conf):'—'))+'</span>'+(partes.length?'<span class="e">'+partes.join(' · ')+'</span>':'')+
-      (obsLab?'<span class="e">Observação do laboratório: '+esc(obsLab)+'</span>':'')+
+      (obsLab?'<span class="e">Observação do laboratório: '+esc(limpaTxt(obsLab))+'</span>':'')+
       (antes.length?'<span class="hist"><span class="k">Etapas anteriores</span>'+antes.map(function(x){return '<span>'+linhaEtapa(x)+'</span>'}).join('')+'</span>':'');
   })();
   var et=[
     {k:'Enviado ao laboratório',h:'<span class="v">'+ver(p.env)+'</span>',c:p.env?'ok':''},
     {k:'No laboratório'+(p.etapa?' · etapa atual':''),h:passoLab,c:p.exp||p.rec?'ok':(p.conf||p.etapa?'at':'')},
     {k:p.prev?'Previsão de saída':'Prazo do laboratório',h:'<span class="v">'+ver(p.prazo)+'</span>'+(function(){var e=juntar([p.atraso>0?'':(p.prev?'informada pelo laboratório':(p.env&&lab.prazo?lab.prazo+' dias corridos do envio':'')),p.etapaPrev&&p.etapaPrev!==p.prev?'planilha: '+ver(p.etapaPrev):'']);return e?'<span class="e">'+e+'</span>':''})(),c:p.atraso>0?'ru':(p.exp||p.rec?'ok':'')},
-    {k:'Saiu do laboratório',h:'<span class="v">'+ver(p.exp)+'</span>'+(function(){var e=juntar([p.rast?'rastreio '+esc(p.rast):'',rastSit?esc(rastSit):'',p.diasCaminho?'há '+plural(p.diasCaminho,'dia','dias'):'']);return e?'<span class="e">'+e+'</span>':''})(),c:p.exp?(p.diasCaminho>7?'at':'ok'):''},
+    {k:'Saiu do laboratório',h:'<span class="v">'+ver(p.exp)+'</span>'+(function(){var e=juntar([p.rast?'rastreio '+esc(p.rast):'',rastSit?esc(limpaTxt(rastSit)):'',p.diasCaminho?'há '+plural(p.diasCaminho,'dia','dias'):'']);return e?'<span class="e">'+e+'</span>':''})(),c:p.exp?(p.diasCaminho>7?'at':'ok'):''},
     {k:'Recebido na unidade',h:'<span class="v">'+ver(p.rec)+'</span>'+(function(){var e=juntar([p.rec&&p.recPor?'confirmado por '+esc(p.recPor):'',p.recObs?esc(p.recObs):'']);return e?'<span class="e">'+e+'</span>':''})()+(podeReceber?'<span class="bts"><button type="button" class="btn pri" id="b-receber">Receber</button></span>':''),c:p.rec?'ok':''}];
   if(canc) et.forEach(function(x){if(x.c!=='ok')x.c='x'});
   var q1='<div class="l1"><h1>'+esc(p.num)+'</h1>'+tag(SIT_P[p.sit]||SIT_P.E)+(p.teste?tag(['Teste — não enviado ao laboratório','a']):'')+(p.tipo?'<span class="selo n">'+(p.tipo==='mae'?'Pedido mãe':'Remessa de pedido mãe')+'</span>':'')+(acs?'<div class="ac">'+acs+'</div>':'')+'</div>'+
@@ -680,7 +686,7 @@ function ficha(d,hist){
   if(p.arq.some(function(a){return !a.abre})) sOut+='<span class="nota">Arquivos marcados “no sistema antigo” ainda não foram copiados para o sistema novo.</span>';
   var campos=[];
   if(H.tem){
-    if(v(ant.obsLab)&&ant.obsLab!==p.obs&&ant.obsLab!==obsLab) campos.push(['Observação do laboratório',esc(ant.obsLab)]);
+    if(v(ant.obsLab)&&ant.obsLab!==p.obs&&ant.obsLab!==obsLab) campos.push(['Observação do laboratório',esc(limpaTxt(ant.obsLab))]);
     if(ant.foraPlanilha) campos.push(['Fora da planilha do laboratório','sim']);
     if(!p.parc.length){
       if(v(ant.sitPag)) campos.push(['Situação de pagamento',esc(ant.sitPag)]);
