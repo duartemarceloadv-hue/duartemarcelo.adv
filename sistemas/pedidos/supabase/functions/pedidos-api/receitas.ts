@@ -1,6 +1,6 @@
 // =====================================================================
 // Laboratórios › Receitas do mês e Termos.
-// Regra do dia 01 migrada como está (pedidos_novo.gerar_receitas_mes); aqui só por BOTÃO, sem rotina agendada.
+// Receitas do mês (pedidos_novo.gerar_receitas_mes): média dos últimos 1, 2 ou 3 PEDIDOS de cada unidade no laboratório; só por BOTÃO, sem rotina agendada.
 // Fluxo: rascunho → gerada → enviada ao RT (só marca; nada é enviado por e-mail).
 // Prescritor = RT do termo da unidade com o laboratório (decisão de 26/11/2026).
 // O financeiro não vê receitas (documento-mestre §7).
@@ -129,11 +129,13 @@ export function acoesReceitas(D: Dep) {
     if (lista.length > 200) throw new Erro(400, "Unidades demais.");
     const uns: string[] | null = lista.length ? lista.map((x: any) => uuid(x, "unidade")) : null;
     const lab = await labAtivo(b.lab ? txt(b.lab, 20) : "CP");
-    // janela: 1, 2 ou 3 meses; 0 = todas do zero; sem informar = o padrão do laboratório (ficha)
-    let meses: number | null = null;
-    if (b.meses !== undefined && b.meses !== null && b.meses !== "") {
-      meses = Number(b.meses);
-      if (!Number.isInteger(meses) || meses < 0 || meses > 3) throw new Erro(400, "Janela inválida: use 1, 2 ou 3 meses, ou 0 para começar do zero.");
+    // janela: média dos últimos 1, 2 ou 3 PEDIDOS; 0 = todas do zero; sem informar = o padrão do laboratório (ficha).
+    // `meses` é aceito como sinônimo só para a tela antiga que ainda esteja em cache (o valor 1..3 passa a valer como nº de pedidos).
+    let pedidos: number | null = null;
+    const bruto = b.pedidos !== undefined && b.pedidos !== null && b.pedidos !== "" ? b.pedidos : b.meses;
+    if (bruto !== undefined && bruto !== null && bruto !== "") {
+      pedidos = Number(bruto);
+      if (!Number.isInteger(pedidos) || pedidos < 0 || pedidos > 3) throw new Erro(400, "Janela inválida: use 1, 2 ou 3 pedidos, ou 0 para começar do zero.");
     }
     const lz = Array.isArray(b.zero) ? b.zero : [];
     if (lz.length > 200) throw new Erro(400, "Unidades demais.");
@@ -141,14 +143,15 @@ export function acoesReceitas(D: Dep) {
     const refazer = b.refazer === true;
     if (refazer && !uns) throw new Erro(400, "Refazer pela média exige escolher as unidades.");
     if (simular) {
-      const [x] = await sql`select pedidos_novo.gerar_receitas_mes(${mes}::date, true, ${uns}::uuid[], ${lab}, ${meses}::int, ${zero}::uuid[], ${refazer}) r`;
+      const [x] = await sql`select pedidos_novo.gerar_receitas_mes(${mes}::date, true, ${uns}::uuid[], ${lab}, ${pedidos}::int, ${zero}::uuid[], ${refazer}) r`;
       return x.r;
     }
     return await comAuditoria(c, async (tx) => {
-      const [x] = await tx`select pedidos_novo.gerar_receitas_mes(${mes}::date, false, ${uns}::uuid[], ${lab}, ${meses}::int, ${zero}::uuid[], ${refazer}) r`;
+      const [x] = await tx`select pedidos_novo.gerar_receitas_mes(${mes}::date, false, ${uns}::uuid[], ${lab}, ${pedidos}::int, ${zero}::uuid[], ${refazer}) r`;
       const r = x.r;
       const z = r.doZero ? ` (${r.doZero} do zero)` : "";
-      return { ...r, ok: true, mensagem: `Receitas de ${mes.slice(5, 7)}/${mes.slice(0, 4)} (${lab === "CP" ? "Centro Paulista" : lab}): ${plural(r.criadas, "criada", "criadas")} em rascunho${z}, ${plural(r.atualizadas, "rascunho recalculado", "rascunhos recalculados")}, ${plural(r.ignoradas, "já gerada ou enviada (não mexida)", "já geradas ou enviadas (não mexidas)")}.` };
+      const jn = r.janelaPedidos > 0 ? `, média dos últimos ${plural(r.janelaPedidos, "pedido", "pedidos")}` : "";
+      return { ...r, ok: true, mensagem: `Receitas de ${mes.slice(5, 7)}/${mes.slice(0, 4)} (${lab === "CP" ? "Centro Paulista" : lab}${jn}): ${plural(r.criadas, "criada", "criadas")} em rascunho${z}, ${plural(r.atualizadas, "rascunho recalculado", "rascunhos recalculados")}, ${plural(r.ignoradas, "já gerada ou enviada (não mexida)", "já geradas ou enviadas (não mexidas)")}.` };
     });
   }
   async function recAjustar(c: Ctx, b: any) {

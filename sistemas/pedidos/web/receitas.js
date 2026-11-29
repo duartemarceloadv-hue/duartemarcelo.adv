@@ -1,5 +1,5 @@
 /* Laboratórios › Receitas do mês e Termos (módulo em arquivo próprio, carregado pela casca).
-   Regra do dia 01 migrada como está; aqui só por botão "Gerar receitas do mês" (sem rotina agendada).
+   Receitas: média dos últimos 1, 2 ou 3 pedidos de cada unidade no laboratório (0025); só por botão "Gerar receitas do mês", sem rotina agendada.
    Fluxo: Rascunho → Gerada → Enviada ao RT (só marca; o sistema não envia e-mail). */
 (function(){
 "use strict";
@@ -124,12 +124,14 @@ function ficha(d){
   if(!r.prescritor&&!d.rt_termo) falta.push('Informe quem assina: a unidade não tem termo vigente com o laboratório nem RT titular vigente. Cadastre o termo ou o RT antes de gerar.');
   if(falta.length) h+='<section class="falta" aria-label="O que falta"><h2>O que falta</h2><ul>'+falta.map(function(t){return '<li>'+t+'</li>'}).join('')+'</ul></section>';
   // itens: TODOS os produtos ativos do laboratório; quantidade 0 ou em branco = não sai na receita
-  var c=r.calculo||{}, per=c.periodo||{}, zero=!!c.doZero, jan=zero?0:(c.janelaMeses||0);
+  var c=r.calculo||{}, per=c.periodo||{}, zero=!!c.doZero, antigo=c.janelaPedidos==null&&c.janelaMeses!=null, // receita antiga: calculada por meses
+    jan=zero?0:(antigo?(c.janelaMeses||0):(c.janelaPedidos||0)), usados=antigo?0:(zero?0:(c.pedidosConsiderados||0)), nums=(c.pedidosNumeros||[]).filter(Boolean);
   var lin=ItensFicha(d), saem=lin.filter(function(x){return x.qtd>0}), tot=saem.reduce(function(t,x){return t+x.qtd},0);
-  var qh=zero?'do zero (em branco)':'média de '+D.plural(jan,'mês','meses')+(perCurto(per)?' ('+perCurto(per)+')':'');
+  var qh=zero?'do zero (em branco)':(antigo?'média de '+D.plural(jan,'mês','meses')+(perCurto(per)?' ('+perCurto(per)+')':''):
+    (usados?(usados===1?'último pedido':'média dos últimos '+usados+' pedidos')+(nums.length?' (nº '+nums.map(esc).join(', ')+')':''):'sem pedidos enviados para considerar'));
   var sIt='<div class="cp rq-cab"><span><span class="fraco">Quantidades</span> '+esc(qh)+'</span>'+
     (pode&&r.status==='rascunho'&&(D.eu()||{}).todas!==false?'<button type="button" class="botao sec rx" id="rec-refazer">Refazer pela média</button>':'')+'</div>'+
-    '<div class="tabela cartoes"><table><thead><tr><th>Produto</th><th class="r">'+(jan?'Média dos '+jan+(jan===1?' mês':' meses'):'Média')+'</th><th class="r">Quantidade</th><th>Na receita</th><th>Ajuste</th></tr></thead><tbody id="rq-corpo">'+
+    '<div class="tabela cartoes"><table><thead><tr><th>Produto</th><th class="r">'+(antigo?(jan?'Média dos '+jan+(jan===1?' mês':' meses'):'Média'):(usados===1?'Média do último pedido':(usados?'Média dos '+usados+' pedidos':'Média')))+'</th><th class="r">Quantidade</th><th>Na receita</th><th>Ajuste</th></tr></thead><tbody id="rq-corpo">'+
     lin.map(function(x){
       var q=edita?'<input class="ent num rq-q" data-prod="'+esc(x.id)+'" data-orig="'+x.qtd+'" inputmode="numeric" placeholder="0" value="'+(x.qtd>0?x.qtd:'')+'" aria-label="Quantidade de '+esc(x.descricao)+'">':qtd(x.qtd);
       return '<tr data-prod="'+esc(x.id)+'"><td class="c1">'+esc(x.descricao)+'</td><td class="cl r num"><span class="rot-m">Média </span>'+(x.media==null?'<span class="fraco">—</span>':qtd(x.media))+'</td>'+
@@ -139,10 +141,10 @@ function ficha(d){
     '<div class="cp"><span class="nota">Quantidade 0 ou em branco: o produto não aparece na receita e não entra no pedido. Para incluir um produto, é só digitar a quantidade.</span>'+
     '<div class="rq-ac">'+(edita?'<button type="button" class="botao" id="rec-salvar">Salvar quantidades</button>':'')+bDocs(d)+'</div></div>';
   // cálculo
-  var sCalc='<div class="cp"><dl class="kv kv3">'+D.kvi('Preenchimento',zero?'Do zero (em branco)':'Média de '+D.plural(jan,'mês','meses'))+D.kvi('Período',per.de?D.dt(per.de)+' a '+D.dt(per.ate):'—')+
-    (zero?'':D.kvi('Meses com pedido com itens',(c.mesesComDados||0)+' de '+(c.janelaMeses||'—')))+
-    D.kvi('Pedidos no período',String(c.pedidos||0)+((c.pedidosSemItens||[]).length?' ('+c.pedidosSemItens.length+' sem itens)':''))+'</dl>'+
-    '<span class="nota">'+(zero?'Receita criada sem quantidades (unidade nova): digite o que a unidade vai pedir. ':'Soma dos itens dos pedidos enviados e não cancelados do laboratório no período, dividida pelos meses em que houve pedido com itens. ')+
+  var sCalc='<div class="cp"><dl class="kv kv3">'+D.kvi('Preenchimento',zero?'Do zero (em branco)':(antigo?'Média de '+D.plural(jan,'mês','meses'):(jan===1?'Último pedido':'Média dos últimos '+jan+' pedidos')))+D.kvi('Período',per&&per.de?(per.ate&&per.ate!==per.de?D.dt(per.de)+' a '+D.dt(per.ate):D.dt(per.de)):'—')+
+    (zero?'':(antigo?D.kvi('Meses com pedido com itens',(c.mesesComDados||0)+' de '+(c.janelaMeses||'—')):D.kvi('Pedidos considerados',usados+' de '+jan)))+
+    (antigo?D.kvi('Pedidos no período',String(c.pedidos||0)+((c.pedidosSemItens||[]).length?' ('+c.pedidosSemItens.length+' sem itens)':'')):'')+'</dl>'+
+    '<span class="nota">'+(zero?'Receita criada sem quantidades (unidade nova): digite o que a unidade vai pedir. ':(antigo?'Soma dos itens dos pedidos enviados e não cancelados do laboratório no período, dividida pelos meses em que houve pedido com itens. ':'Soma dos itens dos últimos pedidos enviados e não cancelados da unidade neste laboratório (no máximo '+jan+'), dividida pelo número de pedidos considerados'+(usados?' ('+usados+')':'')+'. Produto que não está em um dos pedidos conta zero nele. '))+
     (c.arredonda>1||r.lab==='CP'?'Arredondada para cima em múltiplos de '+(c.arredonda||50)+'.':'Arredondada para cima até o inteiro.')+(r.lab==='CP'&&!zero?' Minoxidil 2% conta como 0,5% e Complexo como Pill food.':'')+' Ajustes feitos à mão não são sobrescritos ao recalcular.</span></div>';
   // do sistema antigo (só o que não aparece acima)
   var L=r.legado, sAnt='';
@@ -213,7 +215,7 @@ async function gerarDocumento(b,just){
 
 /* ---------- gerar (janela conforme o desenho: laboratório, mês, preenchimento; tabela de todas as unidades vinda da simulação) ---------- */
 // o: {mes, lab, unidades:[ids] (já marcadas), receitaId}
-var JAN={3:'Média dos últimos 3 meses',2:'Média dos últimos 2 meses',1:'Média do último mês',0:'Do zero (em branco)'};
+var JAN={3:'Média dos últimos 3 pedidos',2:'Média dos últimos 2 pedidos',1:'Último pedido',0:'Do zero (em branco)'};
 function abrirGerar(o){
   o=o||{}; est.gOpc=o;
   var mes=o.mes||est.mes||D.hoje().slice(0,7), lab=o.lab||est.lab, ms=[somaMes(D.hoje().slice(0,7),1),D.hoje().slice(0,7),somaMes(D.hoje().slice(0,7),-1)];
@@ -223,7 +225,7 @@ function abrirGerar(o){
     '<div class="rg-campos">'+D.campoD('Laboratório','<select class="ent" id="rg-lab">'+optsLab(lab)+'</select>')+
     D.campoD('Mês da receita','<select class="ent" id="rg-mes">'+ms.map(function(m){return D.opt(m,nomeMes(m),mes)}).join('')+'</select>')+
     D.campoD('Preencher as quantidades com','<select class="ent" id="rg-jan">'+[3,2,1,0].map(function(k){return D.opt(k,JAN[k],3)}).join('')+'</select>')+'</div>'+
-    '<p class="nota" style="margin:0 0 12px">A média usa só os pedidos enviados e não cancelados do mesmo laboratório. '+esc(ARRED)+'</p>'+
+    '<p class="nota" style="margin:0 0 12px">A média usa os últimos pedidos enviados e não cancelados de cada unidade no mesmo laboratório, não importa o mês. '+esc(ARRED)+'</p>'+
     '<div id="rg-tab"></div><div id="rg-prev"></div><div id="dlg-erro"></div></div><div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Cancelar</button><button type="submit" class="botao" id="rg-ok" disabled>Gerar receitas</button></div></form>');
   $('#dlg .dlg').classList.add('larga');
   simulaGerar();
@@ -232,7 +234,7 @@ async function simulaGerar(){
   var g=est.gz; if(!g) return; var tok=++g.tok;
   g.sim=null; desenhaGerar();
   try{
-    var r=await D.api('gerar_receitas',{simular:true,mes:g.mes,lab:g.lab,meses:g.jan});
+    var r=await D.api('gerar_receitas',{simular:true,mes:g.mes,lab:g.lab,pedidos:g.jan});
     if(!est.gz||est.gz.tok!==tok) return;
     g.sim=r; g.marc={};
     (r.unidades||[]).forEach(function(x){
@@ -242,18 +244,19 @@ async function simulaGerar(){
     desenhaGerar();
   }catch(x){if(est.gz&&est.gz.tok===tok){var t=$('#rg-tab');if(t)t.innerHTML='';D.erroDlg(x)}}
 }
-function modoDe(g,x){return g.jan===0?'zero':(g.modo[x.unidade_id]||(x.pedidos>0?'media':'zero'))}
+function modoDe(g,x){return g.jan===0?'zero':(g.modo[x.unidade_id]||((x.considerados!=null?x.considerados:x.pedidos)>0?'media':'zero'))}
 function situacaoG(x){return x.acao==='criada'?['nova','s']:(x.acao==='atualizada'?['rascunho, recalcula','a']:['já existe, não é mexida','n'])}
 function desenhaGerar(){
   var g=est.gz,t=$('#rg-tab'),p=$('#rg-prev'),ok=$('#rg-ok'); if(!g||!t) return;
   if(!g.sim){t.innerHTML='<div class="tabela"><div class="vazio">Calculando…</div></div>';p.innerHTML='';ok.disabled=true;return}
-  var r=g.sim, l=r.unidades||[], per=perCurto(r.periodo);
-  var h='<div class="tabela cartoes com-sel rg-t"><table><thead><tr><th class="sel-c"></th><th>Unidade</th><th class="r">Pedidos em '+esc(per)+'</th><th>Preenchimento</th><th>Situação</th></tr></thead><tbody>';
+  var r=g.sim, l=r.unidades||[];
+  var h='<div class="tabela cartoes com-sel rg-t"><table><thead><tr><th class="sel-c"></th><th>Unidade</th><th class="r">Pedidos considerados</th><th class="r">Último pedido</th><th>Preenchimento</th><th>Situação</th></tr></thead><tbody>';
   l.forEach(function(x){
     var tocavel=x.acao==='criada'||x.acao==='atualizada', m=modoDe(g,x), st=situacaoG(x);
     h+='<tr><td class="sel-c">'+(tocavel?'<input type="checkbox" data-rg-un="'+esc(x.unidade_id)+'"'+(g.marc[x.unidade_id]?' checked':'')+' aria-label="Marcar '+esc(x.unidade)+'">':'')+'</td>'+
-      '<td class="c1">'+esc(x.unidade)+'</td><td class="cl r num"><span class="rot-m">Pedidos </span>'+x.pedidos+'</td>'+
-      '<td class="cl'+(tocavel?'':' vz')+'"><span class="rot-m">Preenchimento </span>'+(tocavel?'<select class="sel rg-modo" data-rg-modo="'+esc(x.unidade_id)+'"'+(g.jan===0?' disabled':'')+' aria-label="Preenchimento de '+esc(x.unidade)+'">'+D.opt('media',g.jan?'Média de '+g.jan+(g.jan===1?' mês':' meses'):'Média',m)+D.opt('zero','Do zero',m)+'</select>':'<span class="fraco">—</span>')+'</td>'+
+      '<td class="c1">'+esc(x.unidade)+'</td><td class="cl r num"><span class="rot-m">Pedidos considerados </span>'+(x.considerados!=null?x.considerados:x.pedidos)+'</td>'+
+      '<td class="cl r num"><span class="rot-m">Último pedido </span>'+(x.ultimoPedido?D.dt(x.ultimoPedido):'<span class="fraco">—</span>')+'</td>'+
+      '<td class="cl'+(tocavel?'':' vz')+'"><span class="rot-m">Preenchimento </span>'+(tocavel?'<select class="sel rg-modo" data-rg-modo="'+esc(x.unidade_id)+'"'+(g.jan===0?' disabled':'')+' aria-label="Preenchimento de '+esc(x.unidade)+'">'+D.opt('media',g.jan===1?'Último pedido':(g.jan?'Média dos últimos '+g.jan+' pedidos':'Média'),m)+D.opt('zero','Do zero',m)+'</select>':'<span class="fraco">—</span>')+'</td>'+
       '<td class="c2">'+D.tag(st)+'</td></tr>';
   });
   t.innerHTML=h+'</tbody></table></div>';
@@ -274,7 +277,7 @@ async function enviarGerar(e){
   var bt=$('#rg-ok'), t=bt.textContent; g.gravando=true; bt.disabled=true; bt.textContent='Gerando…'; if($('#dlg-erro'))$('#dlg-erro').innerHTML='';
   try{
     var zero=g.jan===0?[]:mk.filter(function(x){return modoDe(g,x)==='zero'}).map(function(x){return x.unidade_id});
-    var res=await D.api('gerar_receitas',{simular:false,mes:g.mes,lab:g.lab,meses:g.jan,unidades:mk.map(function(x){return x.unidade_id}),zero:zero});
+    var res=await D.api('gerar_receitas',{simular:false,mes:g.mes,lab:g.lab,pedidos:g.jan,unidades:mk.map(function(x){return x.unidade_id}),zero:zero});
     var o=est.gOpc||{};
     D.fecharDlg(); D.avisar(res.mensagem||'Receitas geradas.'); est.marc={}; est.lab=g.lab; est.mes=g.mes; est.gz=null;
     if(o.receitaId&&D.estado.tela==='receita') abrirFicha(o.receitaId,true); else if(D.estado.tela==='receitas') carregarLista(); else D.ir('receitas');
@@ -305,14 +308,14 @@ function enviarSalvar(e){
    .catch(function(x){bt.disabled=false;bt.textContent='Salvar quantidades';D.erroDlg(x)});
 }
 function abrirRefazer(){
-  var r=est.ficha.receita, c=r.calculo||{}, atual=c.doZero?0:(c.janelaMeses||3);
+  var r=est.ficha.receita, c=r.calculo||{}, atual=c.doZero?0:(c.janelaPedidos||c.janelaMeses||3);
   D.abrirDlg('Refazer pela média — '+r.unidade,'<form id="f-rec-ref" novalidate><div class="dlg-corpo"><p class="fraco" style="margin:0 0 10px">Recria as quantidades de '+esc(nomeMes(r.mes))+' ('+esc(labNome(r.lab))+') e <b>apaga os ajustes feitos à mão</b> nesta receita. Só vale para receita em rascunho.</p>'+
     D.campoD('Preencher as quantidades com','<select class="ent" id="rf-jan">'+[3,2,1,0].map(function(k){return D.opt(k,JAN[k],atual)}).join('')+'</select>')+'<div id="dlg-erro"></div></div><div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Cancelar</button><button type="submit" class="botao">Refazer</button></div></form>');
 }
 function enviarRefazer(e){
   e.preventDefault();
   var r=est.ficha.receita, jan=+$('#rf-jan').value, bt=$('#f-rec-ref button[type=submit]'); bt.disabled=true; bt.textContent='Refazendo…';
-  D.api('gerar_receitas',{simular:false,mes:r.mes,lab:r.lab,meses:jan,unidades:[r.unidade_id],zero:jan===0?[r.unidade_id]:[],refazer:true})
+  D.api('gerar_receitas',{simular:false,mes:r.mes,lab:r.lab,pedidos:jan,unidades:[r.unidade_id],zero:jan===0?[r.unidade_id]:[],refazer:true})
    .then(function(x){D.fecharDlg();D.avisar(x.mensagem||'Receita refeita.');abrirFicha(r.id,true)}).catch(function(x){bt.disabled=false;bt.textContent='Refazer';D.erroDlg(x)});
 }
 

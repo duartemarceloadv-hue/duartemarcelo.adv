@@ -99,11 +99,17 @@ telas em `web/` (**não publicadas**).
   Ajuste de quantidade pede justificativa e fica no registro de alterações. "Criar pedido" a partir da receita: liberado desde 27/11/2026 para receita gerada ou enviada ao RT (ver "Criar pedido e Notas e PV").
 
 **Receitas por laboratório (migration `0024_receitas_por_laboratorio.sql`, ainda NÃO aplicada; web/API não publicadas):** "Gerar receitas" escolhe o laboratório
-(Centro Paulista ou Injemed), o mês e o preenchimento (média de 1, 2 ou 3 meses, ou do zero, por geração e por unidade). A receita abre com todos os produtos
+(Centro Paulista ou Injemed), o mês e o preenchimento (média dos últimos 1, 2 ou 3 pedidos, ou do zero, por geração e por unidade). A receita abre com todos os produtos
 ativos do laboratório; quantidade 0 ou em branco = não sai na receita nem no pedido (só existem `receita_item` com quantidade > 0 vindos do cálculo).
 Média só de pedidos do mesmo laboratório, enviados e não cancelados; arredondamento sempre para cima no passo `laboratorio.ficha->>'receita_arredonda'`
 (CP = 50, Injemed = 1; sem a chave: 50 para CP e 1 para os demais). "Refazer pela média" (só rascunho) apaga os ajustes. Sem termo com o laboratório
 (ex.: Injemed), assina o RT titular vigente da unidade; sem nenhum, "Informe quem assina".
+
+**Média pelos últimos pedidos (migration `0025_receitas_pela_media_de_pedidos.sql`, ainda NÃO aplicada; web/API não publicadas):** substitui a janela de meses da 0024.
+Para cada unidade e laboratório, usa os N últimos pedidos (N = 1, 2 ou 3; `p_pedidos`, antes `p_meses`) enviados, não cancelados, não rascunho e com ao menos um item,
+enviados antes do fim do mês da receita (mais recente primeiro: `enviado_em`, depois `num_interno`). Unidade com menos de N pedidos usa os que houver.
+Média do produto = soma nesses pedidos ÷ nº de pedidos considerados; arredonda para cima no passo do laboratório; trocas por laboratório continuam. O `calculo`
+da receita guarda `janelaPedidos`, `pedidosConsiderados`, `pedidosNumeros` e `periodo`; receitas antigas (`janelaMeses`) abrem normalmente, escritas em "meses".
 
 **Termos** (menu Laboratórios › Termos): 36 termos de responsabilidade com o Centro Paulista do checklist das clínicas (status OK), com RT,
 data de emissão e nome do arquivo; o **arquivo continua no sistema antigo** até a cópia dos arquivos. Injemed: o antigo não tinha termo preenchido.
