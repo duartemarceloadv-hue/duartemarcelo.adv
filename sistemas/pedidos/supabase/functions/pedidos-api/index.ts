@@ -93,7 +93,7 @@ function origemParcela(o: string): string {
 export type Ctx = {
   uid: string; email: string; nome: string; papel: string; papeis: string[]; unidades: string[]; todas: boolean; aal: string;
   trocar: boolean; precisaMfa: boolean; temFator: boolean; gravar: boolean; admin: boolean; cadastros: boolean;
-  receitas: boolean; receitasGravar: boolean;
+  receitas: boolean; receitasGravar: boolean; perm: string[];
 };
 function payloadJwt(t: string): Record<string, unknown> {
   try {
@@ -112,7 +112,7 @@ async function sessao(req: Request): Promise<Ctx> {
   const email = u.email!.toLowerCase();
   const [usu] = await sql`select u.nome, nucleo.acesso(u.email, 'laboratorios') a from nucleo.usuario u where u.email = ${email} and u.ativo`;
   if (!usu || !usu.a?.ver) throw new Erro(403, "Este e-mail não tem acesso ao Sistema de Pedidos. Peça liberação ao administrador.", "sem_acesso");
-  const a = usu.a as { papeis: string[]; unidades: string[] | null; gravar: boolean; admin: boolean; mfa: boolean; cadastros: boolean };
+  const a = usu.a as { papeis: string[]; unidades: string[] | null; gravar: boolean; admin: boolean; mfa: boolean; cadastros: boolean; permissoes: string[] };
   const papeis = [...a.papeis].sort((x, y) => (ORDEM_PAPEL.indexOf(x) + 99) % 99 - (ORDEM_PAPEL.indexOf(y) + 99) % 99);
   const jwt = payloadJwt(token);
   return {
@@ -122,9 +122,10 @@ async function sessao(req: Request): Promise<Ctx> {
     precisaMfa: a.mfa,
     temFator: (u.factors || []).some((f) => f.status === "verified"),
     gravar: a.gravar, admin: a.admin, cadastros: a.cadastros,
-    // documento-mestre §7: o financeiro nunca vê receitas nem prescritores
-    receitas: papeis.some((p) => p !== "financeiro"),
-    receitasGravar: papeis.some((p) => ["operacoes", "admin", "central"].includes(p)),
+    // permissões vêm do perfil + liberações - bloqueios (nucleo.acesso); o Financeiro continua sem receitas e prescritores (documento-mestre §7)
+    receitas: (a.permissoes || []).includes("rec_ver"),
+    receitasGravar: (a.permissoes || []).includes("rec_gerar"),
+    perm: a.permissoes || [],
   };
 }
 function exigeLiberado(c: Ctx) {
@@ -1010,7 +1011,23 @@ async function aTrocarSenha(c: Ctx, b: any) {
 
 // ---------- módulos em arquivo próprio (cadastros do núcleo, receitas e termos) ----------
 export type Dep = typeof DEP;
-const DEP = { sql, Erro, uuid, dataValida, txt, numero, plural, dt, R, r2, escopo, hojeBanco, comAuditoria };
+const DEP = { sql, Erro, uuid, dataValida, txt, numero, plural, dt, R, r2, escopo, hojeBanco, comAuditoria, admin };
+
+// Permissão exigida por ação (perfil + liberações - bloqueios). Ação que não está aqui só exige estar logado e liberado.
+const PERM_ACAO: Record<string, string> = {
+  inicio: "ped_ver", unidades: "ped_ver", pedidos: "ped_ver", pedido: "ped_ver", pagamentos: "ped_ver", produtos: "ped_ver", abrir_arquivo: "ped_ver",
+  notas_lista: "ped_ver", notas_item: "ped_ver",
+  confirmar_recebimento: "ped_editar", editar_pedido: "ped_editar", reabrir_pedido: "ped_editar", nf_pedido: "ped_editar", situacao_pagamento: "ped_editar", notas_decidir: "ped_editar", notas_recalcular: "ped_editar",
+  cancelar_pedido: "ped_excluir", excluir_pedido: "ped_excluir",
+  np_opcoes: "ped_criar", np_receitas: "ped_criar", np_criar: "ped_criar", np_rascunho: "ped_criar", np_salvar: "ped_criar", np_enviar: "ped_criar",
+  anexar_comprovante: "anexar", cobranca_baixa: "cobrar",
+  baixar_sem_comprovante: "baixa", salvar_parcela: "baixa", cancelar_parcela: "baixa",
+  receitas: "rec_ver", receita: "rec_ver", termos: "rec_ver",
+  gerar_receitas: "rec_gerar", ajustar_receita: "rec_gerar", receita_status: "rec_gerar", receita_gerar: "rec_gerar", excluir_receita: "rec_excluir",
+  rastreio_relatorio: "robos", rastreio_completo: "robos", planilha_rodar: "robos",
+  cad_unidades: "cad_ver", cad_unidade: "cad_ver", cad_pessoas: "cad_ver", cad_pessoa: "cad_ver", cad_buscar_pessoa: "cad_ver", cad_pendencias: "cad_ver",
+  cad_salvar_unidade: "cad_editar", cad_salvar_pessoa: "cad_editar", cad_decidir_pendencia: "cad_juntar",
+};
 
 // ---------- servidor ----------
 Deno.serve(async (req) => {
@@ -1035,7 +1052,7 @@ Deno.serve(async (req) => {
     const c = await sessao(req);
     if (acao === "sessao") {
       return resp(200, { email: c.email, nome: c.nome, papel: c.papel, papeis: c.papeis, trocar_senha: c.trocar, precisa_mfa: c.precisaMfa, aal: c.aal, tem_fator: c.temFator,
-        pode_gravar: c.gravar, cadastros: c.cadastros, receitas: c.receitas, receitas_gravar: c.receitasGravar, todas: c.todas });
+        pode_gravar: c.gravar, cadastros: c.cadastros, receitas: c.receitas, receitas_gravar: c.receitasGravar, todas: c.todas, permissoes: c.perm });
     }
     if (acao === "trocar_senha") return resp(200, await aTrocarSenha(c, b));
     exigeLiberado(c);
@@ -1049,6 +1066,8 @@ Deno.serve(async (req) => {
     };
     const f = acoes[acao];
     if (!f) throw new Erro(400, "Ação desconhecida.");
+    const exigida = PERM_ACAO[acao];
+    if (exigida && !c.perm.includes(exigida)) throw new Erro(403, "Você não tem permissão para esta ação.", "sem_permissao", { permissao: exigida });
     return resp(200, await f(c, b));
   } catch (e) {
     if (e instanceof Erro) return resp(e.status, { erro: e.message, codigo: e.codigo, ...e.extra });

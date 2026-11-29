@@ -678,3 +678,14 @@ th.ord[aria-sort="descending"]::after{content:"\25BC";opacity:.9;font-size:.7em}
 /* nada é cortado: o texto longo (observação, etapa, ação) quebra em quantas linhas precisar e a linha cresce */
 .tabela .corta,.tabela.lped td .corta,.tabela.lped td.acao .corta{display:block;-webkit-line-clamp:unset;line-clamp:unset;overflow:visible;overflow-wrap:anywhere}
 .tabela.lped td .tag,.tabela.lped td .selo{overflow:visible;text-overflow:clip;white-space:normal;max-width:100%}
+
+/* usuários, perfis e permissões */
+.us-perm .grupo{padding:6px 16px;font-size:var(--f4);font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;background:var(--surface-2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.us-perm .perm{display:grid;grid-template-columns:24px 1fr auto;gap:8px;align-items:center;padding:7px 16px;border-bottom:1px solid var(--line);cursor:pointer}
+.us-perm .perm input{width:18px;height:18px;accent-color:var(--primary)}
+.us-perm .perm.mais{background:var(--s-bg)}.us-perm .perm.menos{background:var(--d-bg)}
+.us-perm .perm small{color:var(--muted)}
+.resumo-us{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 16px;background:var(--surface-2);border-bottom:1px solid var(--line)}
+.us-uns{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:4px 14px;margin-top:8px;max-height:none}
+.chk-un{display:flex;align-items:center;gap:6px}
+tr.lp.sel td{background:var(--i-bg)}
