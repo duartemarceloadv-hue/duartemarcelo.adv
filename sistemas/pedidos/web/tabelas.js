@@ -1,0 +1,99 @@
+/* Todas as tabelas do sistema: clicar no título da coluna ordena (1º clique crescente, 2º decrescente, 3º volta à ordem original);
+   a escolha vale enquanto a tela estiver aberta, mesmo ao filtrar; vazios ficam sempre no fim; no computador o cabeçalho das tabelas
+   longas fica fixo ao rolar a página. Funciona sozinho em qualquer tabela .tabela com <thead> e sem células mescladas. */
+(function(){
+'use strict';
+var salvo={}; // tela|posição|títulos -> {c: coluna, d: 1 crescente / -1 decrescente}
+var cmp=new Intl.Collator('pt-BR',{numeric:true,sensitivity:'base'});
+var ocupado=false, pend=0;
+var VAZIO=/^(—|-|–|\.\.\.|sem itens|nada a fazer|sem etapa|n\/d)?$/i;
+
+function tela(){var t=document.getElementById('tela');return t}
+function chave(t,i){
+  var ths=[].map.call(t.tHead.rows[t.tHead.rows.length-1].cells,function(c){return c.textContent.trim()}).join('|');
+  return (location.hash.split('/')[0]||'#')+'|'+i+'|'+ths;
+}
+function textoCelula(td){
+  var c=td.cloneNode(true);
+  [].forEach.call(c.querySelectorAll('.rot-m,.so-d'),function(x){x.remove()});
+  return c.textContent.replace(/\s+/g,' ').trim();
+}
+function valor(txt){
+  if(VAZIO.test(txt)) return null;
+  var m;
+  if((m=/^(\d{2})\/(\d{2})\/(\d{4})(?:[ ,]+(\d{2}):(\d{2}))?$/.exec(txt))) return {n:Date.UTC(+m[3],+m[2]-1,+m[1],+(m[4]||0),+(m[5]||0))};
+  if((m=/^(?:R\$\s*)?(-?[\d.]+,\d{1,2})(?:\s*\(.*\))?$/.exec(txt))&&/\d/.test(txt)) return {n:parseFloat(m[1].replace(/\./g,'').replace(',','.'))};
+  if(/^-?\d{1,3}(\.\d{3})+$|^-?\d+$/.test(txt)) return {n:parseFloat(txt.replace(/\./g,''))};
+  return {s:txt};
+}
+function ordena(t,col,dir){
+  var tb=t.tBodies[0]; if(!tb) return;
+  var linhas=[].slice.call(tb.rows), itens=linhas.map(function(tr){return {tr:tr,v:valor(textoCelula(tr.cells[col])),i:+tr.dataset.i0}});
+  itens.sort(function(a,b){
+    var x=a.v,y=b.v;
+    if(dir===0) return a.i-b.i;
+    if(!x&&!y) return a.i-b.i;
+    if(!x) return 1; if(!y) return -1;               // vazios sempre no fim
+    var r;
+    if(x.n!==undefined&&y.n!==undefined) r=x.n-y.n;
+    else r=cmp.compare(x.s!==undefined?x.s:String(x.n),y.s!==undefined?y.s:String(y.n));
+    return r?r*dir:a.i-b.i;
+  });
+  itens.forEach(function(o){tb.appendChild(o.tr)});
+}
+function marca(t,col,dir){
+  [].forEach.call(t.tHead.rows[t.tHead.rows.length-1].cells,function(th,i){
+    if(!th.classList.contains('ord')) return;
+    if(i===col&&dir) th.setAttribute('aria-sort',dir>0?'ascending':'descending'); else th.removeAttribute('aria-sort');
+  });
+}
+function melhora(t,i){
+  if(t.dataset.ord==='1'||!t.tHead||!t.tBodies[0]) return;
+  var hr=t.tHead.rows[t.tHead.rows.length-1], n=hr.cells.length;
+  var linhas=[].slice.call(t.tBodies[0].rows);
+  if(linhas.length<2) return;
+  // só tabelas "retas": toda linha com o mesmo nº de células do cabeçalho (sem colspan nem linhas de detalhe)
+  if(!linhas.every(function(tr){return tr.cells.length===n})) return;
+  t.dataset.ord='1';
+  linhas.forEach(function(tr,k){tr.dataset.i0=k});
+  [].forEach.call(hr.cells,function(th){
+    if(th.textContent.trim()===''||th.classList.contains('sel-c')||th.colSpan>1) return;
+    th.classList.add('ord'); th.tabIndex=0; th.setAttribute('role','columnheader');
+    th.title=(th.title?th.title+' · ':'')+'Clique para ordenar';
+  });
+  if(linhas.length>=8) t.parentElement.classList.add('fixa');
+  var k=chave(t,i), s=salvo[k];
+  t.dataset.k=k;
+  if(s){ordena(t,s.c,s.d);marca(t,s.c,s.d)}
+}
+function varre(){
+  var r=tela(); if(!r) return;
+  ocupado=true;
+  try{[].forEach.call(r.querySelectorAll('.tabela > table'),function(t,i){melhora(t,i)})}finally{ocupado=false}
+}
+function agenda(){if(pend) return; pend=requestAnimationFrame(function(){pend=0;varre()})}
+function clique(th){
+  var t=th.closest('table'); if(!t||!t.dataset.k) return;
+  var col=th.cellIndex, k=t.dataset.k, s=salvo[k], dir;
+  if(!s||s.c!==col) dir=1; else dir=s.d===1?-1:(s.d===-1?0:1);
+  if(dir===0) delete salvo[k]; else salvo[k]={c:col,d:dir};
+  ocupado=true; try{ordena(t,col,dir);marca(t,col,dir)}finally{ocupado=false}
+}
+document.addEventListener('click',function(e){
+  var th=e.target.closest&&e.target.closest('th.ord'); if(th) clique(th);
+});
+document.addEventListener('keydown',function(e){
+  if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('th.ord')){e.preventDefault();clique(e.target)}
+});
+// escolher a "Ordem" do filtro de Pedidos desfaz a ordem feita pelo título
+document.addEventListener('change',function(e){
+  if(e.target&&e.target.dataset&&e.target.dataset.pf==='pOrdem'){Object.keys(salvo).forEach(function(k){if(k.indexOf('#pedidos')===0)delete salvo[k]})}
+},true);
+var alvo=document.getElementById('tela');
+function liga(){
+  alvo=document.getElementById('tela'); if(!alvo) return;
+  new MutationObserver(function(){if(!ocupado)agenda()}).observe(alvo,{childList:true,subtree:true});
+  agenda();
+}
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',liga); else liga();
+})();

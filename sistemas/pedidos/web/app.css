@@ -659,3 +659,14 @@ td.sel-c,th.sel-c{width:40px}
 
 .ac-logo{background:#040421;border-radius:8px;padding:16px;margin:-8px 0 18px;display:flex;justify-content:center}
 .ac-logo img{width:240px;max-width:100%;height:auto;display:block}
+
+/* tabelas: título clicável para ordenar; cabeçalho fixo nas tabelas longas (computador) */
+th.ord{cursor:pointer;user-select:none;position:relative}
+th.ord:hover{color:var(--fg)}
+th.ord:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+th.ord::after{content:"\2195";margin-left:4px;font-size:.9em;opacity:0}
+th.ord:hover::after{opacity:.45}
+th.ord[aria-sort]{color:var(--fg)}
+th.ord[aria-sort="ascending"]::after{content:"\25B2";opacity:.9;font-size:.7em}
+th.ord[aria-sort="descending"]::after{content:"\25BC";opacity:.9;font-size:.7em}
+@media (min-width:861px){.tabela.fixa thead th{position:sticky;top:56px;z-index:3;background:var(--surface-2);box-shadow:0 1px 0 var(--line)}}
