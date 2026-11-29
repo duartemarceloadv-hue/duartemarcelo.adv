@@ -131,8 +131,25 @@ async function planilha(c: Ctx) {
     const num = g("num").replace(/\D/g, "").slice(0, 9);
     if (num.length < 5 || vistos.has(num)) continue;
     vistos.add(num); lidos++;
-    const p = porNum.get(num);
-    if (!p) { naoEnc.push(`${num} (${limpa(g("clinica")) || "?"})`); continue; }
+    let p = porNum.get(num);
+    if (!p) {
+      // pedido que está na planilha e ainda não existe no sistema: cria (como fazia o antigo) com unidade, data, valor e quantidade da planilha
+      // colunas sem título na planilha: clínica, nº da sequência e data do pedido ficam logo antes do nº do pedido
+      const clin = limpa(L[col.num - 3] ?? ""), dPed = data(L[col.num - 1] ?? ""), vNovo = numBR(g("valor")), qNovo = numBR(g("qtde"));
+      const [un] = clin ? await sql`select u.id, u.nome from nucleo.unidade u where u.ativo and (nucleo.chave_nome(u.nome) = nucleo.chave_nome(${clin})
+          or exists (select 1 from nucleo.unidade_apelido a where a.unidade_id = u.id and nucleo.chave_nome(a.nome) = nucleo.chave_nome(${clin})))` : [];
+      const recente = !!dPed && dPed >= addD(HOJE, -60) && dPed <= HOJE;
+      if (!un || !recente) { naoEnc.push(`${num} (${clin || "?"}${un ? "" : ", unidade não reconhecida"}${recente ? "" : ", data fora dos últimos 60 dias"})`); continue; }
+      if (c.simular) { c.mudancas.push(`criaria o pedido ${num} (${un.nome}, ${dPed}, R$ ${vNovo || "—"}, qtde ${qNovo || "—"})`); continue; }
+      try {
+        const [novo] = await comAuditoria(POR, async (tx) => await tx`insert into pedidos_novo.pedido (laboratorio_id, unidade_id, num_lab, rascunho, origem, enviado_em, valor_informado, qtd_informada, informado_fonte, obs, criado_por)
+          values ('CP', ${un.id}, ${num}, false, 'planilha', ${dPed}, ${vNovo || null}, ${qNovo || null}, 'planilha do laboratório',
+                  ${`Criado a partir da planilha do laboratório (pedido ${num}). Valor e quantidade informados pela planilha; conferir itens e nota quando chegarem.`}, ${POR}) returning id, num_interno`);
+        p = { id: novo.id, num: num, num_interno: novo.num_interno, obs: null, exp: null, prev: null, cancelado_em: null, obs_lab: null, pag_situacao: null, pag_forma: null, un: un.nome,
+              etapa: null, etapa_prev: null, itens_qtd: 0, vinf: vNovo || null, qinf: qNovo || null };
+        porNum.set(num, p); c.alertas.push(`Pedido ${num} criado: ${novo.num_interno} (${un.nome}, ${dPed})`); aplicados++;
+      } catch (e) { c.erros.push(`${num}: não consegui criar o pedido (${(e as Error).message})`); continue; }
+    }
     if (p.cancelado_em) continue;
     const mud: string[] = [];
     try {
