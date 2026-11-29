@@ -295,7 +295,7 @@ function pagCurto(p){var s=p.pagEf||'pendente',t=PAG_NOME[s]||s,dica=pagTxt(p).r
 var SIT_CURTA={E:'No laboratório',L:'Confirmado pelo lab.',C:'A caminho',R:'Recebido',X:'Cancelado',D:'Rascunho'};
 function telaPedidos(d){
   var comUn=!estado.unidade;
-  var h=titulo('Pedidos',podeCriar()?'<button type="button" class="botao sec" id="rastreio-rel">Rastreio da Quality</button><button type="button" class="btn pri" id="novo">Novo pedido</button>':'',
+  var h=titulo('Pedidos',podeCriar()?'<button type="button" class="botao sec" id="planilha-rel">Planilha do laboratório</button><button type="button" class="botao sec" id="rastreio-rel">Rastreio da Quality</button><button type="button" class="btn pri" id="novo">Novo pedido</button>':'',
     d?plural(d.qtd,'pedido','pedidos')+' · total '+R(d.total)+(escopoTxt()?' · '+escopoTxt():''):'');
   if(estado.especial) h+='<div class="filtros"><span class="fraco">Vindo do Início:</span><button type="button" class="botao sec mini" data-f="esp" data-v="">'+esc(FILTRO_NOME[estado.especial])+' — tirar filtro</button></div>';
   h+='<div class="filtros">'+
@@ -796,6 +796,37 @@ async function abrirRastreio(){
       '<div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Fechar</button><button type="button" class="botao" id="rastreio-rodar">Rodar rastreio completo</button></div>');
   }catch(x){abrirDlg('Rastreio da Quality','<div class="dlg-corpo"><div class="erro">'+esc(x.message)+'</div></div>')}
 }
+function blocoPlanilha(x){
+  if(!x) return '<p class="fraco">Ainda não foi lida.</p>';
+  var st={ok:'concluída',parcial:'concluída com erros',erro:'falhou',rodando:'rodando'}[x.status]||x.status;
+  var h='<p>'+dataHora(x.inicio)+' · '+esc(x.fim?st:'lendo agora…')+' · '+plural(x.lidos||0,'linha lida','linhas lidas')+' · '+plural(x.aplicados||0,'alteração','alterações')+'</p>';
+  var li=function(t,l){return l&&l.length?'<p class="fraco">'+esc(t)+'</p><ul class="lista-rel">'+l.map(function(m){return '<li>'+esc(m)+'</li>'}).join('')+'</ul>':''};
+  return h+li('Avisos',x.alertas)+li('Alterações gravadas',x.mudancas)+li('Erros',x.erros);
+}
+async function abrirPlanilha(esperaDesde){
+  abrirDlg('Planilha do laboratório','<div class="dlg-corpo"><p class="fraco">Carregando…</p></div>');
+  try{
+    var d=await api('rastreio_relatorio');
+    abrirDlg('Planilha do laboratório','<div class="dlg-corpo"><p class="nota">O sistema lê sozinho a planilha do Centro Paulista (“Dr Hair - controle Edu”) todo dia às 07:00: etapa e previsão do laboratório, saída, notas fiscais e a baixa de pagamento da 1ª parcela. Nenhuma data é inventada. Use o botão para ler agora.</p>'+
+      '<h3>Última leitura</h3>'+blocoPlanilha(d.planilha)+'<div id="dlg-erro"></div></div>'+
+      '<div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Fechar</button><button type="button" class="botao" id="planilha-rodar">Atualizar planilha agora</button></div>');
+  }catch(x){abrirDlg('Planilha do laboratório','<div class="dlg-corpo"><div class="erro">'+esc(x.message)+'</div></div>')}
+}
+async function rodarPlanilha(b){
+  b.disabled=true;b.textContent='Lendo a planilha…';
+  var antes=null;
+  try{
+    var d0=await api('rastreio_relatorio'); antes=d0.planilha&&d0.planilha.inicio;
+    var r=await api('planilha_rodar'); avisar(r.mensagem);
+    // espera a leitura nova terminar (até ~90 s) e mostra o resultado
+    for(var i=0;i<30;i++){
+      await new Promise(function(ok){setTimeout(ok,3000)});
+      var d=await api('rastreio_relatorio'), p=d.planilha;
+      if(p&&p.inicio!==antes&&p.fim){ if(!$('#planilha-rodar')) return; abrirPlanilha(); if(estado.tela==='pedidos'){cache.pedidos=null;carregarPedidos()} return }
+    }
+    b.disabled=false;b.textContent='Atualizar planilha agora';erroDlg({message:'A leitura ainda não terminou. Feche e abra de novo daqui a pouco para ver o resultado.'});
+  }catch(x){b.disabled=false;b.textContent='Atualizar planilha agora';erroDlg(x)}
+}
 async function rodarRastreioCompleto(b){
   b.disabled=true;b.textContent='Iniciando…';
   try{var r=await api('rastreio_completo');fecharDlg();avisar(r.mensagem)}
@@ -1092,6 +1123,8 @@ document.addEventListener('click',function(e){
   if(b.id==='limpar-sel'){estado.sel={};render();return}
   if(b.id==='novo'){if(window.DH.novoPedido)window.DH.novoPedido();return}
   if(b.id==='rastreio-rel'){abrirRastreio();return}
+  if(b.id==='planilha-rel'){abrirPlanilha();return}
+  if(b.id==='planilha-rodar'){rodarPlanilha(b);return}
   if(b.id==='nf-ligar'){abrirNfPedido('ligar','');return}
   if(b.dataset.sitpag){abrirSitPag(b.dataset.sitpag);return}
   if(b.dataset.nfDesligar){abrirNfPedido('desligar',b.dataset.nfDesligar);return}

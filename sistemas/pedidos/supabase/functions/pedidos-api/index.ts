@@ -341,11 +341,19 @@ const ORDEM: Record<string, (x: Ped, y: Ped) => number> = {
 async function aRastreioRelatorio(c: Ctx) {
   exigeEscrita(c);
   const l = await sql`select distinct on (conector) conector, inicio::text inicio, fim::text fim, status, lidos, aplicados, erros, resumo
-      from pedidos_novo.execucao_conector where conector in ('rastreio', 'rastreio_completo') order by conector, inicio desc`;
+      from pedidos_novo.execucao_conector where conector in ('rastreio', 'rastreio_completo', 'planilha') order by conector, inicio desc`;
   const o: Record<string, any> = {};
   for (const x of l) o[x.conector] = { inicio: x.inicio, fim: x.fim, status: x.status, lidos: x.lidos, aplicados: x.aplicados,
     erros: (x.erros || []).slice(0, 30), mudancas: (x.resumo?.mudancas || []).slice(0, 200), alertas: (x.resumo?.alertas || []).slice(0, 60) };
-  return { diario: o.rastreio || null, completo: o.rastreio_completo || null };
+  return { diario: o.rastreio || null, completo: o.rastreio_completo || null, planilha: o.planilha || null };
+}
+// planilha do Centro Paulista: o robô lê todo dia às 07:00; aqui o botão dispara a leitura na hora (mesma rotina, roda no servidor)
+async function aPlanilhaRodar(c: Ctx) {
+  exigeEscrita(c);
+  const [r] = await sql`select count(*)::int n from pedidos_novo.execucao_conector where conector = 'planilha' and fim is null and inicio > now() - interval '3 minutes'`;
+  if (r.n) throw new Erro(409, "A planilha já está sendo lida. Aguarde alguns segundos e veja o resultado.");
+  await sql`select pedidos_novo.chamar_conector('planilha')`;
+  return { mensagem: "Leitura da planilha iniciada. Leva alguns segundos." };
 }
 async function aRastreioCompleto(c: Ctx) {
   exigeEscrita(c);
@@ -1034,7 +1042,7 @@ Deno.serve(async (req) => {
       confirmar_recebimento: aConfirmarRecebimento, anexar_comprovante: aAnexarComprovante,
       cobranca_baixa: aCobrancaBaixa, abrir_arquivo: aAbrirArquivo, baixar_sem_comprovante: aBaixarSemComprovante,
       editar_pedido: aEditarPedido, cancelar_pedido: aCancelarPedido, reabrir_pedido: aReabrirPedido, excluir_pedido: aExcluirPedido,
-      nf_pedido: aNfPedido, situacao_pagamento: aSitPagamento, rastreio_relatorio: aRastreioRelatorio, rastreio_completo: aRastreioCompleto, salvar_parcela: aSalvarParcela, cancelar_parcela: aCancelarParcela, produtos: aProdutos, salvar_itens: aSalvarItens,
+      nf_pedido: aNfPedido, situacao_pagamento: aSitPagamento, rastreio_relatorio: aRastreioRelatorio, rastreio_completo: aRastreioCompleto, planilha_rodar: aPlanilhaRodar, salvar_parcela: aSalvarParcela, cancelar_parcela: aCancelarParcela, produtos: aProdutos, salvar_itens: aSalvarItens,
       ...acoesCadastros(DEP), ...acoesReceitas(DEP), ...acoesNovoPedido(DEP), ...acoesNotas(DEP),
     };
     const f = acoes[acao];
