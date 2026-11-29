@@ -812,6 +812,30 @@ async function aCancelarPedido(c: Ctx, b: any) {
     return { ok: true, mensagem: p.rascunho ? "Rascunho cancelado (continua no sistema, marcado como cancelado)." : `Pedido ${p.num_interno || ""} cancelado.` };
   }, motivo);
 }
+// Exclui um pedido que foi CANCELADO antes de ir ao laboratório (nunca enviado) e não tem nada ligado (parcelas, notas, arquivos...).
+// O número que ele tinha fica reservado: não é reaproveitado; o próximo pedido gerado segue para o número seguinte.
+async function aExcluirPedido(c: Ctx, b: any) {
+  exigeEscrita(c);
+  const id = uuid(b.pedido_id);
+  const motivo = txt(b.motivo, 500);
+  if (!motivo || motivo.length < 5) throw new Erro(400, "Escreva a justificativa da exclusão (pelo menos 5 letras).");
+  return await comAuditoria(c, async (tx) => {
+    const p = await travaPedido(tx, c, id);
+    if (!p.cancelado_em) throw new Erro(409, "Só dá para excluir um pedido que já foi cancelado. Cancele primeiro, com o motivo.");
+    if (p.enviado_em) throw new Erro(409, "Este pedido já foi enviado ao laboratório: ele não é excluído. Edite o pedido (o número continua o mesmo) ou deixe cancelado.");
+    const [dep] = await tx`select
+        (select count(*) from pedidos_novo.parcela where pedido_id = ${id}) + (select count(*) from pedidos_novo.nota_pedido where pedido_id = ${id}) +
+        (select count(*) from pedidos_novo.pedido_arquivo where pedido_id = ${id}) + (select count(*) from pedidos_novo.divergencia where pedido_id = ${id}) +
+        (select count(*) from pedidos_novo.etapa_lab where pedido_id = ${id}) + (select count(*) from pedidos_novo.conferencia_nf where pedido_id = ${id}) +
+        (select count(*) from pedidos_novo.pendencia where pedido_id = ${id}) + (select count(*) from pedidos_novo.num_interno_anterior where pedido_id = ${id}) +
+        (select count(*) from pedidos_novo.pedido where pedido_mae_id = ${id}) n`;
+    if (Number(dep.n) > 0) throw new Erro(409, "Este pedido tem parcelas, notas, arquivos ou outros registros ligados: não dá para excluir. Deixe cancelado.");
+    await tx`delete from pedidos_novo.pedido_item where pedido_id = ${id}`;
+    await tx`delete from pedidos_novo.pedido_receita where pedido_id = ${id}`;
+    await tx`delete from pedidos_novo.pedido where id = ${id}`;
+    return { ok: true, mensagem: `Pedido ${p.num_interno || ""} excluído. O número não é reaproveitado.` };
+  }, motivo);
+}
 async function aReabrirPedido(c: Ctx, b: any) {
   exigeEscrita(c);
   if (!c.admin) throw new Erro(403, "Só o administrador pode reabrir um pedido cancelado.");
@@ -1009,7 +1033,7 @@ Deno.serve(async (req) => {
       inicio: aInicio, unidades: aUnidades, pedidos: aPedidos, pedido: aPedido, pagamentos: aPagamentos,
       confirmar_recebimento: aConfirmarRecebimento, anexar_comprovante: aAnexarComprovante,
       cobranca_baixa: aCobrancaBaixa, abrir_arquivo: aAbrirArquivo, baixar_sem_comprovante: aBaixarSemComprovante,
-      editar_pedido: aEditarPedido, cancelar_pedido: aCancelarPedido, reabrir_pedido: aReabrirPedido,
+      editar_pedido: aEditarPedido, cancelar_pedido: aCancelarPedido, reabrir_pedido: aReabrirPedido, excluir_pedido: aExcluirPedido,
       nf_pedido: aNfPedido, situacao_pagamento: aSitPagamento, rastreio_relatorio: aRastreioRelatorio, rastreio_completo: aRastreioCompleto, salvar_parcela: aSalvarParcela, cancelar_parcela: aCancelarParcela, produtos: aProdutos, salvar_itens: aSalvarItens,
       ...acoesCadastros(DEP), ...acoesReceitas(DEP), ...acoesNovoPedido(DEP), ...acoesNotas(DEP),
     };

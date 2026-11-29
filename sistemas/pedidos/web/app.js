@@ -498,7 +498,7 @@ function ficha(d,hist){
 
   // ----- QUADRO 1: pedido, laboratório e entrega
   var migalha='<nav class="migalha" aria-label="Caminho"><button type="button" data-ir="'+esc(estado.voltar)+'">'+esc(({pagamentos:'Pagamentos',inicio:'Início',notas:'Notas e PV',receitas:'Receitas do mês'})[estado.voltar]||'Pedidos')+'</button><span aria-hidden="true">›</span><span>Ficha do pedido</span></nav>';
-  var acs=(ed?'<button type="button" class="btn" id="ed-pedido">Editar dados</button><button type="button" class="btn perigo" id="canc-pedido">Cancelar pedido</button>':'')+(canc&&d.pode_admin?'<button type="button" class="btn" id="reabrir-pedido">Reabrir pedido</button>':'');
+  var acs=(ed?'<button type="button" class="btn" id="ed-pedido">Editar dados</button><button type="button" class="btn perigo" id="canc-pedido">Cancelar pedido</button>':'')+(canc&&!p.env&&pode?'<button type="button" class="btn perigo" id="excl-pedido">Excluir pedido</button>':'')+(canc&&d.pode_admin?'<button type="button" class="btn" id="reabrir-pedido">Reabrir pedido</button>':'');
   var evo=(p.etapas||[]).filter(function(x){return x.etapa||x.obs});
   var atual=evo.length?evo[evo.length-1]:null, antes=evo.slice(0,-1).reverse();
   var rastSit=p.rastSit||(ant.quality?ant.quality+' (sistema antigo)':'');
@@ -838,10 +838,12 @@ function enviarEditarPedido(e){
 var cancAlvo=null;
 function abrirCancelar(tipo,id,titulo,aviso){
   cancAlvo={tipo:tipo,id:id};
-  abrirDlg(titulo,'<form id="f-canc" novalidate><div class="dlg-corpo"><p style="margin:0 0 10px">'+esc(aviso)+'</p>'+campoD('Motivo','<textarea class="ent" id="c-mot" maxlength="500" placeholder="Ex.: pedido duplicado; o laboratório cancelou por e-mail em 22/07"></textarea>')+rodapeDlg('Confirmar cancelamento'));
+  abrirDlg(titulo,'<form id="f-canc" novalidate><div class="dlg-corpo"><p style="margin:0 0 10px">'+esc(aviso)+'</p>'+campoD('Motivo','<textarea class="ent" id="c-mot" maxlength="500" placeholder="Ex.: pedido duplicado; o laboratório cancelou por e-mail em 22/07"></textarea>')+rodapeDlg(tipo==='excluir'?'Confirmar exclusão':'Confirmar cancelamento'));
 }
 function enviarCancelar(e){
   e.preventDefault();var m=$('#c-mot').value.trim();if(m.length<5){erroDlg('Escreva o motivo (pelo menos 5 letras).');return}
+  if(cancAlvo.tipo==='excluir'){var bx=$('#f-canc button[type=submit]');bx.disabled=true;
+    api('excluir_pedido',{pedido_id:cancAlvo.id,motivo:m}).then(function(r){fecharDlg();avisar(r.mensagem);cache.pedidos=null;cache.inicio=null;cache.pag=null;ir('pedidos',true)}).catch(function(x){bx.disabled=false;erroDlg(x)});return}
   if(cancAlvo.tipo==='pedido')gravarDlg('f-canc','cancelar_pedido',{pedido_id:cancAlvo.id,motivo:m},'Pedido cancelado.');
   else gravarDlg('f-canc','cancelar_parcela',{parcela_id:cancAlvo.id,motivo:m},'Parcela cancelada.');
 }
@@ -1078,6 +1080,7 @@ document.addEventListener('click',function(e){
   if(b.id==='baixa-sel'){abrirBaixa(selecionadas());return}
   if(b.id==='ed-pedido'){abrirEditarPedido();return}
   if(b.id==='canc-pedido'){abrirCancelar('pedido',fichaAtual.pedido.id,'Cancelar pedido '+fichaAtual.pedido.num,'O pedido continua no sistema, marcado como cancelado, com o motivo. Só o administrador pode reabrir.');return}
+  if(b.id==='excl-pedido'){abrirCancelar('excluir',fichaAtual.pedido.id,'Excluir pedido '+fichaAtual.pedido.num,'Este pedido foi cancelado antes de ir ao laboratório. Ao excluir, ele some do sistema e o número '+fichaAtual.pedido.num+' não é reaproveitado: o próximo pedido gerado segue para o número seguinte.');return}
   if(b.id==='reabrir-pedido'){if(confirm('Reabrir o pedido '+fichaAtual.pedido.num+'?')){api('reabrir_pedido',{pedido_id:fichaAtual.pedido.id}).then(function(r){avisar(r.mensagem);aposGravar()}).catch(function(x){avisar(x.message)})}return}
   if(b.id==='nova-parc'){abrirParcela(null);return}
   if(b.dataset.edParc){abrirParcela(b.dataset.edParc);return}

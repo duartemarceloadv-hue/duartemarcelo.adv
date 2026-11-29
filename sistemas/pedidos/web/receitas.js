@@ -153,16 +153,25 @@ async function carregaDoc(fmt){
   if(fmt==='pdf') await carregaScript('vendor/jspdf-2.5.1.umd.min.js',function(){return !!(window.jspdf&&window.jspdf.jsPDF)});
   else await carregaScript('vendor/docx-8.5.0.umd.js',function(){return !!window.docx});
 }
-async function gerarDocumento(b){
+var gerarPend=null;
+async function gerarDocumento(b,just){
   var fmt=b.dataset.fmt, id=est.ficha.receita.id, bs=[].slice.call(document.querySelectorAll('#rec-doc-docx,#rec-doc-pdf')), rot=bs.map(function(x){return x.textContent});
   bs.forEach(function(x){x.disabled=true}); b.textContent='Gerando…';
   var dados=null;
   try{
-    dados=await D.api('receita_gerar',{receita_id:id});
+    dados=await D.api('receita_gerar',just?{receita_id:id,justificativa:just}:{receita_id:id});
     await carregaDoc(fmt);
     if(fmt==='pdf') D.receitaDoc.baixarPdf(dados); else await D.receitaDoc.baixarDocx(dados);
     D.avisar(dados.mensagem+' Arquivo '+dados.nome_arquivo+'.'+fmt+' baixado.');
   }catch(x){
+    if(!dados&&x.corpo&&x.corpo.codigo==='precisa_justificativa'){
+      // o pedido anterior foi cancelado: gerar de novo gasta outro número e pede justificativa
+      bs.forEach(function(y,i){y.disabled=false;y.textContent=rot[i]});
+      gerarPend=b;
+      D.abrirDlg('Gerar de novo com outro número','<form id="f-rec-novonum" novalidate><div class="dlg-corpo"><p style="margin:0 0 10px">'+esc(x.message)+'</p>'+
+        D.campoD('Justificativa','<textarea class="ent" id="rn-just" maxlength="500" placeholder="Ex.: pedido cancelado antes do envio por erro de quantidade"></textarea>')+D.rodapeDlg('Gerar com novo número'));
+      return;
+    }
     D.avisar(dados?dados.mensagem+' Mas o arquivo não foi montado: '+x.message+' Clique de novo para baixar.':x.message);
   }
   if(D.estado.tela==='receita'&&est.ficha&&est.ficha.receita.id===id) abrirFicha(id,true);
@@ -304,7 +313,12 @@ M.cliques.push(function(b){
     b.disabled=true;D.api('receita_status',{receita_id:est.ficha.receita.id,para:para}).then(function(r){D.avisar(r.mensagem);abrirFicha(est.ficha.receita.id,true)}).catch(function(x){b.disabled=false;D.avisar(x.message)});return true}
   return false;
 });
-M.envios.push(function(e){if(e.target.id==='f-rec-gerar'){enviarGerar(e);return true}if(e.target.id==='f-rec-aj'){enviarAjustar(e);return true}return false});
+function enviarNovoNumero(e){
+  e.preventDefault();
+  var j=$('#rn-just').value.trim(); if(j.length<5) return D.erroDlg('Escreva a justificativa (pelo menos 5 letras).');
+  var bt=gerarPend; D.fecharDlg(); if(bt) gerarDocumento(bt,j);
+}
+M.envios.push(function(e){if(e.target.id==='f-rec-novonum'){enviarNovoNumero(e);return true}if(e.target.id==='f-rec-gerar'){enviarGerar(e);return true}if(e.target.id==='f-rec-aj'){enviarAjustar(e);return true}return false});
 M.mudancas.push(function(t){
   if(t.id==='rec-mes'){est.mes=t.value;est.marc={};carregarLista()}
   else if(t.id==='rec-sit'){est.sit=t.value;redesenha()}

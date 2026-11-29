@@ -207,6 +207,7 @@ export function acoesReceitas(D: Dep) {
     const HOJE = await hojeBanco();
     const [pm] = await sql`select valor from pedidos_novo.parametro where chave = 'criar_pedido_teste'`;
     const teste = pm ? pm.valor !== false : true;
+    const just = txt(b.justificativa, 500) || null; // só vem quando a tela pede (pedido anterior cancelado)
     return await comAuditoria(c, async (tx) => {
       const [r] = await tx`select id, status, unidade_id, laboratorio_id, prescritor_id, to_char(mes, 'YYYY-MM') mes from pedidos_novo.receita
         where id = ${id} and tipo = 'mensal' and ${filtro(c, "unidade_id")} for update`;
@@ -229,11 +230,19 @@ export function acoesReceitas(D: Dep) {
       // (1) pedido em rascunho ligado à receita, com o número interno já reservado
       let [pe] = await tx`select p.id, p.num_interno, p.teste from pedidos_novo.pedido_receita x join pedidos_novo.pedido p on p.id = x.pedido_id
         where x.receita_id = ${id} and p.cancelado_em is null order by p.criado_em, p.id limit 1 for update of p`;
-      let criado = false;
+      let criado = false, anterior: string | null = null;
       if (!pe) {
+        // já teve pedido (cancelado)? O número dele fica reservado e não é reaproveitado: gerar de novo cria outro, com justificativa
+        const [ant] = await tx`select p.num_interno from pedidos_novo.pedido_receita x join pedidos_novo.pedido p on p.id = x.pedido_id
+          where x.receita_id = ${id} order by p.criado_em desc, p.id limit 1`;
+        if (ant) {
+          anterior = ant.num_interno || "sem número";
+          if (!just || just.length < 5) throw new Erro(409, `O pedido anterior desta receita (${anterior}) foi cancelado. Gerar de novo cria outro pedido, com o próximo número; o ${anterior} não é reaproveitado. Informe a justificativa.`, "precisa_justificativa");
+        }
         const [n] = await tx`select pedidos_novo.proximo_num_interno(${teste}) num`;
-        [pe] = await tx`insert into pedidos_novo.pedido (laboratorio_id, unidade_id, rascunho, teste, origem, criado_por, frete, num_interno)
-          values (${r.laboratorio_id}, ${r.unidade_id}, true, ${teste}, 'receita', ${c.email}, 0, ${n.num}) returning id, num_interno, teste`;
+        [pe] = await tx`insert into pedidos_novo.pedido (laboratorio_id, unidade_id, rascunho, teste, origem, criado_por, frete, num_interno, obs)
+          values (${r.laboratorio_id}, ${r.unidade_id}, true, ${teste}, 'receita', ${c.email}, 0, ${n.num},
+            ${anterior ? `Gerado de novo depois do cancelamento do pedido ${anterior}. Justificativa: ${just}` : null}) returning id, num_interno, teste`;
         await tx`insert into pedidos_novo.pedido_receita (pedido_id, receita_id) values (${pe.id}, ${id})`;
         for (const it of itens) {
           const [pc] = await tx`select pc.valor::float8 v from pedidos_novo.preco pc where pc.produto_id = ${it.produto_id} and pc.de <= ${HOJE}::date order by pc.de desc limit 1`;
@@ -269,7 +278,7 @@ export function acoesReceitas(D: Dep) {
       const tag = semAcento(String(u.nome || "").toUpperCase()).replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
       return {
         ok: true, criado, pedido_id: pe.id,
-        mensagem: criado ? `Receita gerada. Pedido ${pe.num_interno} criado em rascunho.` : `Receita já gerada. Pedido ${pe.num_interno}.`,
+        mensagem: criado ? `Receita gerada. Pedido ${pe.num_interno} criado em rascunho${anterior ? ` (o ${anterior} ficou cancelado e o número dele não é reaproveitado)` : ""}.` : `Receita já gerada. Pedido ${pe.num_interno}.`,
         numero: pe.num_interno, mes: r.mes, laboratorio: r.laboratorio_id, titulo: "PRESCRIÇÃO", data: HOJE,
         posologia: lab?.posologia || null,
         unidade: u.nome, razao_social: u.razao_social || null, cnpj: cnpjFmt(u.cnpj),
@@ -282,7 +291,7 @@ export function acoesReceitas(D: Dep) {
         itens: itens.map((x: any, i: number) => ({ n: i + 1, nome: x.nome, qtd: x.qtd })), total,
         nome_arquivo: `RECEITA_${pe.num_interno}_${dd}-${mm}-${yy}_${tag}_${total}UN`,
       };
-    });
+    }, just || undefined);
   }
   async function labTermos(c: Ctx, b: any) {
     ve(c);
