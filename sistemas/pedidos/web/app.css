@@ -670,4 +670,7 @@ th.ord[aria-sort]{color:var(--fg)}
 th.ord[aria-sort="ascending"]::after{content:"\25B2";opacity:.9;font-size:.7em}
 th.ord[aria-sort="descending"]::after{content:"\25BC";opacity:.9;font-size:.7em}
 @media (min-width:861px){.tabela.fixa thead th{position:sticky;top:calc(56px + var(--fh,0px));z-index:3;background:var(--surface-2);box-shadow:0 1px 0 var(--line)}
-.filtros.fx{position:sticky;top:56px;z-index:4;box-shadow:0 2px 0 var(--bg)}}
+.fx-topo{position:sticky;top:56px;z-index:4;background:var(--bg);display:flex;flex-direction:column;gap:10px;padding-bottom:6px}}
+
+.fx-topo{display:contents}
+@media (min-width:861px){.fx-topo{display:flex}}
