@@ -53,6 +53,13 @@ function data(s: unknown): string | null {
   }
   return null;
 }
+// número no formato da planilha: "11.131,00", "R$ 9.231,50", "500"
+function numBR(s: unknown): number {
+  const t = String(s ?? "").replace(/R\$|\s/g, "").trim();
+  if (!t || !/\d/.test(t)) return 0;
+  const v = t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t.replace(/\.(?=\d{3}(\D|$))/g, "");
+  const n = parseFloat(v); return Number.isFinite(n) && n > 0 ? n : 0;
+}
 function nfs(s: unknown): string[] {
   const t = String(s ?? "").replace(/(\d)\.(\d{3})(?!\d)/g, "$1$2");
   const out: string[] = [];
@@ -79,6 +86,8 @@ const ALIAS: Record<string, string[]> = {
   previsaoLab: ["previsao evetlana estimada", "previsao laboratorio", "previsao lab"],
   envio: ["data envio", "data de envio", "data saida"],
   nf: ["nota fiscal", "nf", "n nf"],
+  qtde: ["qtde", "quantidade", "qtd"],
+  valor: ["valor", "valor do pedido", "valor total"],
 };
 
 type Ctx = { simular: boolean; mudancas: string[]; erros: string[]; alertas: string[] };
@@ -111,6 +120,7 @@ async function planilha(c: Ctx) {
   if (hi < 0) throw new Error("Não encontrei o cabeçalho da planilha (coluna do nº do pedido).");
   const peds = await sql`select p.id, regexp_replace(coalesce(p.num_lab,''),'\D','','g') num, p.num_interno, p.obs, p.expedido_em::text exp,
       p.previsao_envio::text prev, p.cancelado_em, p.obs_lab, p.pag_situacao, p.pag_forma, u.nome un,
+      (select coalesce(sum(i.qtd), 0)::float8 from pedidos_novo.pedido_item i where i.pedido_id = p.id) itens_qtd, p.valor_informado::float8 vinf, p.qtd_informada::float8 qinf,
       (select e.etapa from pedidos_novo.etapa_lab e where e.pedido_id = p.id order by e.em desc, e.id desc limit 1) etapa,
       (select e.previsao::text from pedidos_novo.etapa_lab e where e.pedido_id = p.id order by e.em desc, e.id desc limit 1) etapa_prev
     from pedidos_novo.pedido p join pedidos_novo.unidade u on u.id = p.unidade_id where p.laboratorio_id = 'CP'`;
@@ -142,6 +152,12 @@ async function planilha(c: Ctx) {
           if (et) await tx`insert into pedidos_novo.etapa_lab (pedido_id, etapa, previsao, origem, obs)
             values (${p.id}, ${et}, ${(novaEtapa ? prevLab : prevLab || p.etapa_prev) || null}, 'planilha', ${obsLab || p.obs_lab || null})`;
           if (novaObs) await tx`update pedidos_novo.pedido set obs_lab = ${obsLab}, obs_lab_em = now() where id = ${p.id}`;
+        }
+        // valor e quantidade do pedido (colunas "Valor" e "Qtde"): valem só enquanto o pedido NÃO tem itens; com itens ou NF o total calculado prevalece
+        const vPl = numBR(g("valor")), qPl = numBR(g("qtde"));
+        if (vPl > 0 && Number(p.itens_qtd) === 0 && (vPl !== Number(p.vinf || 0) || (qPl || 0) !== Number(p.qinf || 0))) {
+          mud.push(`valor informado: ${p.vinf ?? "—"} → ${vPl}${qPl ? ` (qtde ${qPl})` : ""}`);
+          if (!c.simular) await tx`update pedidos_novo.pedido set valor_informado = ${vPl}, qtd_informada = ${qPl || null}, informado_fonte = 'planilha do laboratório' where id = ${p.id}`;
         }
         const prev = data(g("previsao"));
         // previsão: vale só a informada pelo laboratório na planilha (nunca inventada); copia sempre que houver data
