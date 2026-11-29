@@ -65,7 +65,7 @@ export function acoesCadastros(D: Dep) {
   async function cadUnidade(c: Ctx, b: any) {
     exige(c);
     const id = uuid(b.unidade_id, "unidade");
-    const [u] = await sql`select id, nome, cidade, uf, ativo, abertura::text abertura, obs, doc_unidade_id from nucleo.unidade where id = ${id}`;
+    const [u] = await sql`select id, nome, cidade, uf, ativo, abertura::text abertura, obs, email, doc_unidade_id from nucleo.unidade where id = ${id}`;
     if (!u) throw new Erro(404, "Unidade não encontrada.", "nao_encontrado");
     const cnpjs = await sql`select ue.id, e.id empresa_id, e.cnpj, e.razao_social, ue.de::text de, ue.ate::text ate, ue.obs
       from nucleo.unidade_empresa ue join nucleo.empresa e on e.id = ue.empresa_id where ue.unidade_id = ${id} order by ue.ate is null desc, ue.de desc nulls last`;
@@ -103,7 +103,7 @@ export function acoesCadastros(D: Dep) {
         if (uf && !/^[A-Z]{2}$/.test(uf)) throw new Erro(400, "UF inválida (2 letras).");
         const abertura = d.abertura ? dataValida(d.abertura, "data de abertura") : null;
         try {
-          await tx`update nucleo.unidade set nome = ${nome}, cidade = ${txt(d.cidade, 80)}, uf = ${uf}, ativo = ${d.ativo !== false}, abertura = ${abertura}, obs = ${txt(d.obs, 500)} where id = ${id}`;
+          await tx`update nucleo.unidade set nome = ${nome}, cidade = ${txt(d.cidade, 80)}, uf = ${uf}, ativo = ${d.ativo !== false}, abertura = ${abertura}, obs = ${txt(d.obs, 500)}, email = ${txt(d.email, 120)?.toLowerCase() || null} where id = ${id}`;
         } catch (e: any) { if (e?.code === "23505") throw new Erro(409, "Já existe outra unidade com esse nome."); throw e; }
         return { ok: true, mensagem: "Dados da unidade salvos." };
       }
@@ -208,7 +208,7 @@ export function acoesCadastros(D: Dep) {
   async function cadPessoa(c: Ctx, b: any) {
     exige(c);
     const id = uuid(b.pessoa_id, "pessoa");
-    const [p] = await sql`select p.id, p.nome, p.outros_nomes, p.ativo, p.obs, p.juntada_em, j.nome juntada_nome
+    const [p] = await sql`select p.id, p.nome, p.outros_nomes, p.ativo, p.obs, p.email, p.telefone, p.juntada_em, j.nome juntada_nome
       from nucleo.pessoa p left join nucleo.pessoa j on j.id = p.juntada_em where p.id = ${id}`;
     if (!p) throw new Erro(404, "Pessoa não encontrada.", "nao_encontrado");
     const docs = await sql`select id, tipo, numero, de::text de, ate::text ate from nucleo.pessoa_documento_fiscal where pessoa_id = ${id} order by tipo, de`;
@@ -242,7 +242,7 @@ export function acoesCadastros(D: Dep) {
       if (op === "dados") {
         const nome = txt(d.nome, 120);
         if (!nome) throw new Erro(400, "Informe o nome.");
-        await tx`update nucleo.pessoa set nome = ${nome}, ativo = ${d.ativo !== false}, obs = ${txt(d.obs, 500)} where id = ${id}`;
+        await tx`update nucleo.pessoa set nome = ${nome}, ativo = ${d.ativo !== false}, obs = ${txt(d.obs, 500)}, email = ${txt(d.email, 120)?.toLowerCase() || null}, telefone = ${txt(d.telefone, 40)} where id = ${id}`;
         return { ok: true, mensagem: "Dados da pessoa salvos." };
       }
       if (op === "registro") {

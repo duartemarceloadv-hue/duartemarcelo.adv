@@ -61,6 +61,7 @@ function fichaUnidade(d){
   if(u.abertura) kv.push(D.kvi('Abertura',D.dt(u.abertura)));
   if(u.protocolo) kv.push(D.kvi('Protocolo clínico',esc(u.protocolo)));
   kv.push(D.kvi('Sistema de Documentos',u.doc_unidade_id?'ligada':'<span class="nao">não ligada</span>'));
+  if(u.email) kv.push(D.kvi('E-mail',esc(u.email)));
   if(u.obs) kv.push(D.kvi('Observação',esc(u.obs)));
   h+='<section class="fcab"><div class="l1"><h1>'+esc(u.nome)+'</h1>'+D.tag(u.ativo?['Ativa','s']:['Inativa','n'])+'<div class="ac"><button type="button" class="btn" data-uop="dados">Editar dados</button></div></div>'+
     '<dl class="kvf">'+kv.join('')+'</dl></section>';
@@ -104,7 +105,7 @@ function abrirOpUnidade(op,b){
   if(op==='dados'){tit='Editar dados — '+u.nome;
     h+='<div class="duas">'+D.campoD('Nome','<input class="ent" id="c-nome" maxlength="80" value="'+esc(u.nome)+'">')+D.campoD('Abertura',D.inData('c-abertura',u.abertura),'opcional')+'</div>'+
       '<div class="duas">'+D.campoD('Cidade','<input class="ent" id="c-cidade" maxlength="80" value="'+esc(u.cidade||'')+'">')+D.campoD('UF','<input class="ent" id="c-uf" maxlength="2" value="'+esc(u.uf||'')+'">')+'</div>'+
-      '<label class="campo chk"><input type="checkbox" id="c-ativo"'+(u.ativo?' checked':'')+'><span>Unidade ativa</span></label>'+D.campoD('Observação','<textarea class="ent" id="c-obs" maxlength="500">'+esc(u.obs||'')+'</textarea>','opcional')}
+      '<label class="campo chk"><input type="checkbox" id="c-ativo"'+(u.ativo?' checked':'')+'><span>Unidade ativa</span></label>'+D.campoD('E-mail','<input class="ent" id="c-email" type="email" maxlength="120" value="'+esc(u.email||'')+'">','opcional')+D.campoD('Observação','<textarea class="ent" id="c-obs" maxlength="500">'+esc(u.obs||'')+'</textarea>','opcional')}
   else if(op==='cnpj'){tit='Novo CNPJ — '+u.nome;h+='<p class="fraco" style="margin:0 0 10px">O CNPJ atual é encerrado no dia anterior ao início do novo e continua no histórico.</p><div class="duas">'+D.campoD('CNPJ','<input class="ent num" id="c-cnpj" inputmode="numeric" maxlength="18">')+D.campoD('Início',D.inData('c-de',''))+'</div>'+D.campoD('Razão social','<input class="ent" id="c-razao" maxlength="160">')}
   else if(op==='apelido_incluir'){tit='Incluir apelido — '+u.nome;h+='<div class="duas">'+D.campoD('Apelido','<input class="ent" id="c-ap" maxlength="80">')+D.campoD('Onde aparece','<input class="ent" id="c-sis" maxlength="40" placeholder="ex.: planilha do laboratório">','opcional')+'</div>'}
   else if(op==='apelido_remover'){var a=est.fu.apelidos.filter(function(x){return x.id===est.op.id})[0];tit='Remover apelido';h+='<p style="margin:0 0 10px">Remover “'+esc(a.nome)+'” ('+esc(a.sistema)+')? Fica no histórico.</p>'}
@@ -116,7 +117,7 @@ function abrirOpUnidade(op,b){
 }
 function dadosOpUnidade(){
   var o=est.op.op, v=function(id){var e=$('#'+id);return e?e.value:''};
-  if(o==='dados') return {nome:v('c-nome'),cidade:v('c-cidade'),uf:v('c-uf'),abertura:v('c-abertura')||null,ativo:$('#c-ativo').checked,obs:v('c-obs')};
+  if(o==='dados') return {nome:v('c-nome'),cidade:v('c-cidade'),uf:v('c-uf'),abertura:v('c-abertura')||null,ativo:$('#c-ativo').checked,obs:v('c-obs'),email:v('c-email')};
   if(o==='cnpj') return {cnpj:v('c-cnpj'),razao_social:v('c-razao'),de:v('c-de')};
   if(o==='apelido_incluir') return {nome:v('c-ap'),sistema:v('c-sis')};
   if(o==='rt_incluir'||o==='socio_incluir'){var p=$('input[name=c-pessoa]:checked');return {pessoa_id:p?p.value:'',tipo:v('c-tipo'),de:v('c-de')}}
@@ -181,6 +182,8 @@ function fichaPessoa(d){
   var p=d.pessoa, h='<nav class="migalha" aria-label="Caminho"><button type="button" data-ir="pessoas">Pessoas</button><span aria-hidden="true">›</span><span>Ficha da pessoa</span></nav>';
   var vivo=!p.juntada_em, kv=[];
   if((p.outros_nomes||[]).length) kv.push(D.kvi('Outras grafias nas fontes',esc(p.outros_nomes.join(' · '))));
+  if(p.email) kv.push(D.kvi('E-mail',esc(p.email)));
+  if(p.telefone) kv.push(D.kvi('Telefone',esc(p.telefone)));
   if(p.obs) kv.push(D.kvi('Observação',esc(p.obs)));
   h+='<section class="fcab"><div class="l1"><h1>'+esc(p.nome)+'</h1>'+D.tag(p.juntada_em?['Juntada a outra','n']:(p.ativo?['Ativa','s']:['Inativa','n']))+(vivo?'<div class="ac"><button type="button" class="btn" data-pop="dados">Editar dados</button></div>':'')+'</div>'+
     (p.juntada_em?'<div class="cancelado">Este cadastro foi juntado a <button type="button" class="link" data-pes="'+esc(p.juntada_em)+'">'+esc(p.juntada_nome)+'</button>.</div>':'')+
@@ -212,7 +215,7 @@ async function abrirPessoa(id,sem){
 function abrirOpPessoa(op,b){
   var p=est.fp.pessoa, h='<form id="f-cad-p" novalidate><div class="dlg-corpo">', tit='';
   est.op={op:op,id:b.dataset.id||null};
-  if(op==='dados'){tit='Editar dados — '+p.nome;h+=D.campoD('Nome','<input class="ent" id="c-nome" maxlength="120" value="'+esc(p.nome)+'">')+'<label class="campo chk"><input type="checkbox" id="c-ativo"'+(p.ativo?' checked':'')+'><span>Ativa</span></label>'+D.campoD('Observação','<textarea class="ent" id="c-obs" maxlength="500">'+esc(p.obs||'')+'</textarea>','opcional')}
+  if(op==='dados'){tit='Editar dados — '+p.nome;h+=D.campoD('Nome','<input class="ent" id="c-nome" maxlength="120" value="'+esc(p.nome)+'">')+'<label class="campo chk"><input type="checkbox" id="c-ativo"'+(p.ativo?' checked':'')+'><span>Ativa</span></label>'+'<div class="duas">'+D.campoD('E-mail','<input class="ent" id="c-email" type="email" maxlength="120" value="'+esc(p.email||'')+'">','opcional')+D.campoD('Telefone','<input class="ent" id="c-fone" maxlength="40" value="'+esc(p.telefone||'')+'">','opcional')+'</div>'+D.campoD('Observação','<textarea class="ent" id="c-obs" maxlength="500">'+esc(p.obs||'')+'</textarea>','opcional')}
   else if(op==='registro'){var x=est.op.id?est.fp.profissional.filter(function(y){return y.id===est.op.id})[0]:{};tit=(est.op.id?'Editar':'Incluir')+' registro — '+p.nome;
     h+='<div class="duas">'+D.campoD('Conselho','<select class="ent" id="c-cons">'+['CRBM','CRM','CRF','COREN','outro'].map(function(c){return D.opt(c,c,x.conselho||'CRBM')}).join('')+'</select>')+D.campoD('Número','<input class="ent num" id="c-reg" inputmode="numeric" value="'+esc(x.registro||'')+'">')+'</div>'+
       '<div class="duas">'+D.campoD('UF','<input class="ent" id="c-uf" maxlength="2" value="'+esc(x.uf||'')+'">','opcional')+'<label class="campo chk"><input type="checkbox" id="c-presc"'+(x.habilitado_prescrever?' checked':'')+'><span>Pode prescrever</span></label></div>'}
@@ -224,7 +227,7 @@ async function enviarOpPessoa(e){
   e.preventDefault();
   var j=$('#c-just').value.trim(); if(j.length<5) return D.erroDlg('Escreva a justificativa (pelo menos 5 letras).');
   var o=est.op.op, v=function(id){var x=$('#'+id);return x?x.value:''}, dd;
-  if(o==='dados') dd={nome:v('c-nome'),ativo:$('#c-ativo').checked,obs:v('c-obs')};
+  if(o==='dados') dd={nome:v('c-nome'),ativo:$('#c-ativo').checked,obs:v('c-obs'),email:v('c-email'),telefone:v('c-fone')};
   else if(o==='registro') dd={id:est.op.id,conselho:v('c-cons'),registro:v('c-reg'),uf:v('c-uf'),habilitado_prescrever:$('#c-presc').checked};
   else dd={tipo:v('c-dtipo'),numero:v('c-dnum'),de:v('c-de')||null};
   var bt=$('#f-cad-p button[type=submit]'); bt.disabled=true; bt.textContent='Gravando…';
