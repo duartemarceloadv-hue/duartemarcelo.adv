@@ -93,7 +93,7 @@ function origemParcela(o: string): string {
 export type Ctx = {
   uid: string; email: string; nome: string; papel: string; papeis: string[]; unidades: string[]; todas: boolean; aal: string;
   trocar: boolean; precisaMfa: boolean; temFator: boolean; gravar: boolean; admin: boolean; cadastros: boolean;
-  receitas: boolean; receitasGravar: boolean; perm: string[];
+  receitas: boolean; receitasGravar: boolean; perm: string[]; vc?: { por: string; nome: string };
 };
 function payloadJwt(t: string): Record<string, unknown> {
   try {
@@ -112,11 +112,20 @@ async function sessao(req: Request): Promise<Ctx> {
   const email = u.email!.toLowerCase();
   const [usu] = await sql`select u.nome, nucleo.acesso(u.email, 'laboratorios') a from nucleo.usuario u where u.email = ${email} and u.ativo`;
   if (!usu || !usu.a?.ver) throw new Erro(403, "Este e-mail não tem acesso ao Sistema de Pedidos. Peça liberação ao administrador.", "sem_acesso");
-  const a = usu.a as { papeis: string[]; unidades: string[] | null; gravar: boolean; admin: boolean; mfa: boolean; cadastros: boolean; permissoes: string[] };
-  const papeis = [...a.papeis].sort((x, y) => (ORDEM_PAPEL.indexOf(x) + 99) % 99 - (ORDEM_PAPEL.indexOf(y) + 99) % 99);
   const jwt = payloadJwt(token);
+  const alvo = (req.headers.get("x-ver-como") || "").trim().toLowerCase();
+  let vc: Ctx["vc"], nomeU = usu.nome, acc = usu.a;
+  if (alvo && alvo !== email) {
+    // "Ver como outra pessoa": só com usr_vercomo e autenticador confirmado; vale só para consulta (bloqueio no servidor abaixo)
+    if (!acc.permissoes?.includes("usr_vercomo") || jwt.aal !== "aal2") throw new Erro(403, "Você não pode ver o sistema como outra pessoa.", "sem_vercomo");
+    const [t] = await sql`select u.nome, nucleo.acesso(u.email, 'laboratorios') a from nucleo.usuario u where u.email = ${alvo} and nucleo.usuario_ativo(u.email)`;
+    if (!t?.a?.ver) throw new Erro(404, "Essa pessoa não tem acesso ativo para ser visualizada.", "nao_encontrado");
+    vc = { por: email, nome: nomeU = t.nome }; acc = t.a;
+  }
+  const a = acc as { papeis: string[]; unidades: string[] | null; gravar: boolean; admin: boolean; mfa: boolean; cadastros: boolean; permissoes: string[] };
+  const papeis = [...a.papeis].sort((x, y) => (ORDEM_PAPEL.indexOf(x) + 99) % 99 - (ORDEM_PAPEL.indexOf(y) + 99) % 99);
   return {
-    uid: u.id, email, nome: usu.nome, papel: papeis[0], papeis, unidades: a.unidades || [], todas: a.unidades === null,
+    vc, uid: u.id, email: vc ? alvo : email, nome: nomeU, papel: papeis[0], papeis, unidades: a.unidades || [], todas: a.unidades === null,
     aal: String(jwt.aal || "aal1"),
     trocar: (u.app_metadata as Record<string, unknown>)?.trocar_senha === true,
     precisaMfa: a.mfa,
@@ -1035,7 +1044,7 @@ Deno.serve(async (req) => {
   const cors: Record<string, string> = { Vary: "Origin" };
   if (ORIGENS.some((r) => r.test(origem))) {
     cors["Access-Control-Allow-Origin"] = origem;
-    cors["Access-Control-Allow-Headers"] = "authorization, apikey, content-type, x-client-info";
+    cors["Access-Control-Allow-Headers"] = "authorization, apikey, content-type, x-client-info, x-ver-como";
     cors["Access-Control-Allow-Methods"] = "POST, OPTIONS";
     cors["Access-Control-Max-Age"] = "600";
   }
@@ -1051,7 +1060,8 @@ Deno.serve(async (req) => {
     const acao = String(b?.acao || "");
     const c = await sessao(req);
     if (acao === "sessao") {
-      return resp(200, { email: c.email, nome: c.nome, papel: c.papel, papeis: c.papeis, trocar_senha: c.trocar, precisa_mfa: c.precisaMfa, aal: c.aal, tem_fator: c.temFator,
+      if (c.vc) await sql`insert into nucleo.evento (tabela, registro_id, acao, depois, por, origem) values ('ver_como', ${c.email}, 'entrou', ${sql.json({ nome: c.vc.nome })}, ${c.vc.por}, 'api')`.catch(() => {});
+      return resp(200, { ver_como: c.vc ? { por: c.vc.por, email: c.email, nome: c.vc.nome } : null, email: c.email, nome: c.nome, papel: c.papel, papeis: c.papeis, trocar_senha: c.trocar, precisa_mfa: c.precisaMfa, aal: c.aal, tem_fator: c.temFator,
         pode_gravar: c.gravar, cadastros: c.cadastros, receitas: c.receitas, receitas_gravar: c.receitasGravar, todas: c.todas, permissoes: c.perm });
     }
     if (acao === "trocar_senha") return resp(200, await aTrocarSenha(c, b));
@@ -1068,6 +1078,7 @@ Deno.serve(async (req) => {
     if (!f) throw new Erro(400, "Ação desconhecida.");
     const exigida = PERM_ACAO[acao];
     if (exigida && !c.perm.includes(exigida)) throw new Erro(403, "Você não tem permissão para esta ação.", "sem_permissao", { permissao: exigida });
+    if (c.vc && !["ped_ver", "rec_ver", "cad_ver"].includes(exigida || "")) throw new Erro(403, "Modo “Ver como outra pessoa”: só consulta, nada é gravado.", "so_vercomo");
     return resp(200, await f(c, b));
   } catch (e) {
     if (e instanceof Erro) return resp(e.status, { erro: e.message, codigo: e.codigo, ...e.extra });

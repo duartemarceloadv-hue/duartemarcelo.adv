@@ -40,12 +40,13 @@ function tag(t){return '<span class="selo '+t[1]+'">'+esc(t[0])+'</span>'}
 
 /* ---------- API ---------- */
 function ErroApi(status,corpo){this.status=status;this.corpo=corpo||{};this.message=(corpo&&corpo.erro)||('Erro '+status)}
+var VC=''; try{VC=sessionStorage.getItem('dh_vc')||''}catch(e){}
 async function api(acao,dados,url){
   var s=(await sb.auth.getSession()).data.session;
   if(!s){mostrarLogin();throw new ErroApi(401,{erro:'Entre com seu e-mail e senha.',codigo:'sem_sessao'})}
   var r;
   try{
-    r=await fetch(url||API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+s.access_token,'apikey':SUPA_KEY},body:JSON.stringify(Object.assign({acao:acao},dados||{}))});
+    r=await fetch(url||API,{method:'POST',headers:Object.assign({'Content-Type':'application/json','Authorization':'Bearer '+s.access_token,'apikey':SUPA_KEY},(VC&&(!url||url===API))?{'x-ver-como':VC}:{}),body:JSON.stringify(Object.assign({acao:acao},dados||{}))});
   }catch(e){throw new ErroApi(0,{erro:'Sem conexão com o servidor. Confira a internet e tente de novo.'})}
   var corpo=null; try{corpo=await r.json()}catch(e){}
   if(!r.ok){
@@ -114,6 +115,7 @@ function topoUsuario(){
   u.hidden=false;
   u.innerHTML='<button type="button" class="usr" id="usr-btn" aria-haspopup="true" aria-expanded="false" aria-label="Menu do usuário: '+esc(EU.nome)+'">'+esc(iniciais(EU.nome))+'</button>'+
     '<div class="usrpop" id="usr-pop" hidden><div class="nm">'+esc(EU.nome)+'</div><div class="pf">'+esc(PAPEL[EU.papel]||EU.papel||'')+(EU.email?' · '+esc(EU.email):'')+'</div>'+
+    ((EU.permissoes||[]).indexOf('usr_vercomo')>=0&&!EU.ver_como?'<button type="button" id="vc-abrir">Ver como outra pessoa…</button>':'')+(EU.ver_como?'<button type="button" id="vc-sair">Voltar à minha conta</button>':'')+
     '<button type="button" id="tema2">'+esc($('#tema').textContent)+'</button>'+
     '<button type="button" id="sair">Sair</button></div>';
 }
@@ -199,13 +201,15 @@ async function confirmarMfa(e){
   if(r.error){bt.disabled=false;bt.textContent='Confirmar';out.innerHTML='<div class="erro">Código não confere. Espere o próximo código no aplicativo e tente de novo.</div>';return}
   await iniciar();
 }
-async function sair(){await sb.auth.signOut().catch(function(){});cache={inicio:null,pedidos:null,pag:null};EU=null;menuPorAcesso();mostrarLogin()}
+function limpaVC(){VC='';try{sessionStorage.removeItem('dh_vc')}catch(e){}}
+async function sair(){limpaVC();document.body.classList.remove('vc-on');await sb.auth.signOut().catch(function(){});cache={inicio:null,pedidos:null,pag:null};EU=null;menuPorAcesso();mostrarLogin()}
 
 async function iniciar(){
   var s=(await sb.auth.getSession()).data.session;
   if(!s){mostrarLogin();return}
   try{EU=await api('sessao')}
   catch(x){
+    if(VC&&(x.corpo.codigo==='sem_vercomo'||x.corpo.codigo==='nao_encontrado')){limpaVC();location.reload();return}
     if(x.status===403&&x.corpo.codigo==='sem_acesso'){await sb.auth.signOut();mostrarLogin(x.message);return}
     if(x.status!==401) telaAcesso('<div class="erro">'+esc(x.message)+'</div><button class="botao grande" type="button" id="recarregar">Tentar de novo</button>');
     return;
@@ -215,9 +219,28 @@ async function iniciar(){
   if(EU.precisa_mfa&&EU.aal!=='aal2'){mostrarMfa();return}
   try{UNIDADES=(await api('unidades')).unidades||[]}
   catch(x){try{UNIDADES=(await api('pedidos',{limite:1})).unidades||[]}catch(y){UNIDADES=[]}} // API antiga sem a ação 'unidades'
-  casca(true); montaUnidades(); menuPorAcesso();
+  casca(true); montaUnidades(); menuPorAcesso(); faixaVC();
   rota(true);
 }
+
+/* ---------- Ver como outra pessoa (só administrador; só consulta; fica registrado) ---------- */
+function faixaVC(){
+  var b=$('#vcbar'); if(!b) return;
+  if(!EU||!EU.ver_como){b.hidden=true;b.innerHTML='';document.body.classList.remove('vc-on');return}
+  var n=EU.todas?'todas as unidades':plural((UNIDADES||[]).length,'unidade','unidades');
+  b.innerHTML='<span class="t">Você está vendo o sistema como <b>'+esc(EU.ver_como.nome)+'</b> ('+esc(PAPEL[EU.papel]||EU.papel||'')+' · '+esc(n)+'). Só consulta: nada do que você fizer aqui é gravado.</span><button type="button" id="vc-sair2">Voltar à minha conta</button>';
+  b.hidden=false; document.body.classList.add('vc-on');
+}
+async function abrirVC(){
+  abrirDlg('Ver como outra pessoa','<div class="dlg-corpo"><p class="fraco" style="margin:0 0 10px">Você verá o sistema exatamente como a pessoa vê (menus, unidades e botões), só para consulta. Nada é gravado, e cada entrada neste modo fica registrada.</p><div id="vc-lista" class="vazio">Carregando as pessoas…</div><div id="dlg-erro"></div></div><div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Cancelar</button><button type="button" class="botao" id="vc-ir" disabled>Ver como esta pessoa</button></div>');
+  try{
+    var r=await api('usuarios_lista',{},window.DH.usuariosApi);
+    var l=(r.usuarios||[]).filter(function(u){return u.ativo&&u.email!==EU.email});
+    $('#vc-lista').className='';
+    $('#vc-lista').innerHTML=l.length?'<label class="campo"><span>Pessoa</span><select class="ent" id="vc-sel"><option value="">Escolha…</option>'+l.map(function(u){return '<option value="'+esc(u.email)+'">'+esc(u.nome)+' — '+esc((u.perfis||[]).join(', ')||'sem perfil')+' ('+(u.n_un===null?'todas as unidades':plural(u.n_un||0,'unidade','unidades'))+')</option>'}).join('')+'</select></label>':'<p class="fraco">Nenhuma outra pessoa com acesso ativo.</p>';
+  }catch(x){$('#vc-lista').className='';$('#vc-lista').innerHTML='<div class="erro">'+esc(x.message)+'</div>'}
+}
+function entraVC(){var s=$('#vc-sel');if(!s||!s.value)return;VC=s.value;try{sessionStorage.setItem('dh_vc',VC)}catch(e){}location.reload()}
 
 /* ---------- Início ---------- */
 function defCartoes(d){
@@ -1097,6 +1120,9 @@ document.addEventListener('click',function(e){
   for(var mi=0;mi<MOD.cliques.length;mi++){if(MOD.cliques[mi](b,e))return}
   if(b.id==='usr-btn'){var pp=$('#usr-pop');pp.hidden=!pp.hidden;b.setAttribute('aria-expanded',String(!pp.hidden));return}
   if(b.id==='sair'){sair();return}
+  if(b.id==='vc-abrir'){fechaPops();abrirVC();return}
+  if(b.id==='vc-ir'){entraVC();return}
+  if(b.id==='vc-sair'||b.id==='vc-sair2'){limpaVC();location.reload();return}
   if(b.id==='recarregar'){iniciar();return}
   if(b.id==='tema'||b.id==='tema2'){trocaTema();return}
   if(b.id==='menu-recolher'){menuEsc=document.querySelector('.app').getAttribute('data-menu')==='rec'?'amp':'rec';try{localStorage.setItem('dh-menu',menuEsc)}catch(e){}aplicaMenu();return}
