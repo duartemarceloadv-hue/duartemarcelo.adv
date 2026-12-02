@@ -92,9 +92,10 @@ const ALIAS: Record<string, string[]> = {
 
 type Ctx = { simular: boolean; mudancas: string[]; erros: string[]; alertas: string[] };
 
-async function comAuditoria<T>(por: string, fn: (tx: postgres.TransactionSql) => Promise<T>) {
+async function comAuditoria<T>(por: string, fn: (tx: postgres.TransactionSql) => Promise<T>, justificativa?: string) {
   return await sql.begin(async (tx) => {
     await tx`select set_config('request.jwt.claims', ${JSON.stringify({ email: por, role: "service_role" })}, true)`;
+    if (justificativa) await tx`select set_config('nucleo.justificativa', ${justificativa}, true)`;
     return await fn(tx);
   }) as T;
 }
@@ -250,6 +251,58 @@ async function seguiuJunto(x: any, unidadeId: string, res: any[]) {
      order by abs(coalesce(nullif(regexp_replace(n2.numero, '\D', '', 'g'), '')::bigint, 0) - ${String(+x.nf || 0)}::bigint), n2.numero desc, p2.recebido_em limit 1`;
   return o ? { nf: o.nf, entrega: o.entrega } : null;
 }
+// pedidos do Centro Paulista com o necessário para consultar a Quality (filtro decide quais)
+function pedidosRastreio(HOJE: string, filtro: any) {
+  return sql`select p.id, p.num_interno, p.unidade_id, p.laboratorio_id lab, p.cancelado_em is not null cancelado, p.rascunho,
+      p.enviado_em::text env, p.expedido_em::text exp, p.recebido_em::text rec,
+      p.rastreio_situacao sit, p.rastreio_em > now() - interval '1 minute' recente, u.nome un,
+      (select regexp_replace(c.cnpj,'\D','','g') from pedidos_novo.unidade_cnpj c where c.unidade_id = p.unidade_id and (c.ate is null or c.ate >= ${HOJE}::date) order by c.de desc limit 1) cnpj,
+      (select e.etapa from pedidos_novo.etapa_lab e where e.pedido_id = p.id order by e.em desc, e.id desc limit 1) etapa,
+      (select json_agg(json_build_object('id', n.id, 'nf', n.numero, 'emissao', n.emissao, 'frete', n.frete)) from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id
+         where np.pedido_id = p.id and not n.cancelada) nfs
+    from pedidos_novo.pedido p join pedidos_novo.unidade u on u.id = p.unidade_id
+    where ${filtro}
+    order by p.rastreio_em nulls first, p.enviado_em`;
+}
+const textoNF = (q: any, HOJE: string) => q.junto ? `✔ SEGUIU JUNTO com a NF ${q.junto}` : !q.achou ? (q.confirmada ? "— NÃO RASTREADA (NF confirmada; outra transportadora, retirada ou junto com outro pedido)" : "✖ NÃO ENCONTRADA") : q.entrega ? "✔ ENTREGUE" : q.rota && q.rota < addD(HOJE, -3) ? "⚠ EM ROTA (sem baixa)" : "🚚 EM TRÂNSITO";
+const linkQuality = (nf: string, cnpj: string) => `https://sistema.qualityentregas.com.br/sistema/webService/rastreamentoPedido/track-delivery.php?rastreamento_nf=${encodeURIComponent(nf)}&rastreamento_cpfcnpj=${cnpj}`;
+// consulta e grava UM pedido (mesma regra do robô); devolve a situação, o detalhe por NF e as mudanças
+async function rastrearUm(p: any, c: Ctx, POR: string, HOJE: string, justificativa?: string, recPor = "Rastreio automático (Quality)") {
+  let sit: string; let det: Record<string, unknown> = {}; let expedido: string | null = null; let recebido: string | null = null;
+  let res: any[] = [];
+  if (/\bRETIRA(DA|DO)?\b/i.test(p.etapa || "")) {
+    sit = "✔ RETIRADO NO LABORATÓRIO (Sorocaba)"; recebido = p.exp || null;
+  } else {
+    if (!p.cnpj) { c.alertas.push(`${p.num_interno} (${p.un}): unidade sem CNPJ cadastrado — rastreio não consultado`); return null; }
+    for (const x of p.nfs) {
+      const q = await consultaQuality(x.nf, p.cnpj, x.emissao || p.env || null, HOJE);
+      res.push({ nf: x.nf, id: x.id, emissao: x.emissao, frete: x.frete, confirmada: !!x.emissao, ...q });
+      await new Promise((ok) => setTimeout(ok, 300));
+    }
+    for (const q of res) {
+      if (q.achou) continue;
+      const j = await seguiuJunto(q, p.unidade_id, res);
+      if (j) { q.junto = j.nf; q.entrega = j.entrega; }
+    }
+    sit = res.length === 1 ? textoNF(res[0], HOJE) : res.map((q) => `NF ${q.nf}: ${textoNF(q, HOJE)}`).join(" / ");
+    det = { nfs: res.map(({ id: _i, frete: _f, ...q }) => q) };
+    const entradas = res.map((q) => q.entrada).filter(Boolean).sort();
+    expedido = entradas[0] || null;
+    if (res.length && res.every((q) => q.entrega)) recebido = res.map((q) => q.entrega).sort().pop() || null;
+  }
+  const mud: string[] = [];
+  if (sit !== p.sit) mud.push(`rastreio: ${sit}`);
+  if (expedido && !p.exp && expedido <= HOJE) mud.push(`saída (Quality): ${expedido}`); else expedido = null;
+  if (recebido && !p.rec && recebido <= HOJE) mud.push(`entregue em ${recebido}`); else recebido = null;
+  if (!c.simular) {
+    await comAuditoria(POR, async (tx) => {
+      await tx`update pedidos_novo.pedido set rastreio_situacao = ${sit}, rastreio_em = now(), rastreio_detalhe = ${tx.json(det as any)} where id = ${p.id}`;
+      if (expedido) await tx`update pedidos_novo.pedido set expedido_em = ${expedido} where id = ${p.id} and expedido_em is null`;
+      if (recebido) await tx`update pedidos_novo.pedido set recebido_em = ${recebido}, recebido_por = ${recPor} where id = ${p.id} and recebido_em is null`;
+    }, justificativa);
+  }
+  return { sit, res, mud, expedido, recebido };
+}
 // completo = false: robô diário, só pedidos do Centro Paulista não recebidos.
 // completo = true: "rastreio completo" (manual), reconsulta todos os pedidos com NF, inclusive entregues; nunca apaga
 // datas já lançadas. Trabalha por tempo (~110 s) começando pelos consultados há mais tempo; chamar de novo continua de onde parou.
@@ -258,57 +311,17 @@ async function rastreio(c: Ctx, completo = false) {
   const HOJE = hojeBR();
   const fimEm = Date.now() + 110000;
   const filtro = completo ? sql`true` : sql`p.recebido_em is null`;
-  const peds = await sql`select p.id, p.num_interno, p.unidade_id, p.enviado_em::text env, p.expedido_em::text exp, p.recebido_em::text rec,
-      p.rastreio_situacao sit, u.nome un,
-      (select regexp_replace(c.cnpj,'\D','','g') from pedidos_novo.unidade_cnpj c where c.unidade_id = p.unidade_id and (c.ate is null or c.ate >= ${HOJE}::date) order by c.de desc limit 1) cnpj,
-      (select e.etapa from pedidos_novo.etapa_lab e where e.pedido_id = p.id order by e.em desc, e.id desc limit 1) etapa,
-      (select json_agg(json_build_object('id', n.id, 'nf', n.numero, 'emissao', n.emissao, 'frete', n.frete)) from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id
-         where np.pedido_id = p.id and not n.cancelada) nfs
-    from pedidos_novo.pedido p join pedidos_novo.unidade u on u.id = p.unidade_id
-    where p.cancelado_em is null and not p.rascunho and p.laboratorio_id = 'CP' and ${filtro}
-    order by p.rastreio_em nulls first, p.enviado_em`;
+  const peds = await pedidosRastreio(HOJE, sql`p.cancelado_em is null and not p.rascunho and p.laboratorio_id = 'CP' and ${filtro}`);
   let lidos = 0, aplicados = 0;
   const fila = peds.filter((p) => (p.nfs && p.nfs.length) || /\bRETIRA(DA|DO)?\b/i.test(p.etapa || ""));
   const cont: Record<string, number> = {};
   const trabalha = async (p: any) => {
     lidos++;
     try {
-      let sit: string; let det: Record<string, unknown> = {}; let expedido: string | null = null; let recebido: string | null = null;
-      if (/\bRETIRA(DA|DO)?\b/i.test(p.etapa || "")) {
-        sit = "✔ RETIRADO NO LABORATÓRIO (Sorocaba)"; recebido = p.exp || null;
-      } else {
-        if (!p.cnpj) { c.alertas.push(`${p.num_interno} (${p.un}): unidade sem CNPJ cadastrado — rastreio não consultado`); return; }
-        const res: any[] = [];
-        for (const x of p.nfs) {
-          const q = await consultaQuality(x.nf, p.cnpj, x.emissao || p.env || null, HOJE);
-          res.push({ nf: x.nf, id: x.id, emissao: x.emissao, frete: x.frete, confirmada: !!x.emissao, ...q });
-          await new Promise((ok) => setTimeout(ok, 300));
-        }
-        for (const q of res) {
-          if (q.achou) continue;
-          const j = await seguiuJunto(q, p.unidade_id, res);
-          if (j) { q.junto = j.nf; q.entrega = j.entrega; }
-        }
-        const txt = (q: any) => q.junto ? `✔ SEGUIU JUNTO com a NF ${q.junto}` : !q.achou ? (q.confirmada ? "— NÃO RASTREADA (NF confirmada; outra transportadora, retirada ou junto com outro pedido)" : "✖ NÃO ENCONTRADA") : q.entrega ? "✔ ENTREGUE" : q.rota && q.rota < addD(HOJE, -3) ? "⚠ EM ROTA (sem baixa)" : "🚚 EM TRÂNSITO";
-        for (const q of res) { const k = txt(q).replace(/ com a NF .*/, "").replace(/ \(.*/, ""); cont[k] = (cont[k] || 0) + 1; }
-        sit = res.length === 1 ? txt(res[0]) : res.map((q) => `NF ${q.nf}: ${txt(q)}`).join(" / ");
-        det = { nfs: res.map(({ id: _i, frete: _f, ...q }) => q) };
-        const entradas = res.map((q) => q.entrada).filter(Boolean).sort();
-        expedido = entradas[0] || null;
-        if (res.length && res.every((q) => q.entrega)) recebido = res.map((q) => q.entrega).sort().pop() || null;
-      }
-      const mud: string[] = [];
-      if (sit !== p.sit) mud.push(`rastreio: ${sit}`);
-      if (expedido && !p.exp && expedido <= HOJE) mud.push(`saída (Quality): ${expedido}`); else expedido = null;
-      if (recebido && !p.rec && recebido <= HOJE) mud.push(`entregue em ${recebido}`); else recebido = null;
-      if (!c.simular) {
-        await comAuditoria(POR, async (tx) => {
-          await tx`update pedidos_novo.pedido set rastreio_situacao = ${sit}, rastreio_em = now(), rastreio_detalhe = ${tx.json(det as any)} where id = ${p.id}`;
-          if (expedido) await tx`update pedidos_novo.pedido set expedido_em = ${expedido} where id = ${p.id} and expedido_em is null`;
-          if (recebido) await tx`update pedidos_novo.pedido set recebido_em = ${recebido}, recebido_por = 'Rastreio automático (Quality)' where id = ${p.id} and recebido_em is null`;
-        });
-      }
-      if (mud.length) { aplicados++; c.mudancas.push(`${p.num_interno} (${p.un}): ${mud.join("; ")}`); }
+      const r = await rastrearUm(p, c, POR, HOJE);
+      if (!r) return;
+      for (const q of r.res) { const k = textoNF(q, HOJE).replace(/ com a NF .*/, "").replace(/ \(.*/, ""); cont[k] = (cont[k] || 0) + 1; }
+      if (r.mud.length) { aplicados++; c.mudancas.push(`${p.num_interno} (${p.un}): ${r.mud.join("; ")}`); }
     } catch (e) { c.erros.push(`${p.num_interno}: ${(e as Error).message}`); }
   };
   const fila2 = [...fila];
@@ -320,13 +333,104 @@ async function rastreio(c: Ctx, completo = false) {
   return { lidos, aplicados };
 }
 
+// ---------- "Rastrear agora" na ficha do pedido (chamado pela tela, com o login da pessoa) ----------
+const ORIGENS = [
+  /^https:\/\/pedidos-novo-drhair\.netlify\.app$/,
+  /^https:\/\/[a-z0-9-]+--pedidos-novo-drhair\.netlify\.app$/,
+  /^https:\/\/operacoes-drhair\.pages\.dev$/,
+  /^https:\/\/[a-z0-9-]+\.operacoes-drhair\.pages\.dev$/,
+  /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
+];
+class Recusa extends Error { constructor(public status: number, msg: string, public codigo = "erro") { super(msg); } }
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function payloadJwt(t: string): Record<string, unknown> {
+  try { const p = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(atob(p + "===".slice((p.length + 3) % 4))); } catch { return {}; }
+}
+// mesma regra da pedidos-api: login válido, acesso ativo ao módulo, senha trocada, autenticador quando exigido e permissão ped_ver
+async function pessoa(req: Request) {
+  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token) throw new Recusa(401, "Entre com seu e-mail e senha.", "sem_sessao");
+  const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/auth/v1/user`, { headers: { apikey: Deno.env.get("SUPABASE_ANON_KEY")!, Authorization: `Bearer ${token}` } });
+  const u = r.ok ? await r.json() : null;
+  if (!u?.email) throw new Recusa(401, "Sua sessão terminou. Entre de novo.", "sem_sessao");
+  const email = String(u.email).toLowerCase();
+  const [usu] = await sql`select nucleo.acesso(u.email, 'laboratorios') a from nucleo.usuario u where u.email = ${email} and u.ativo`;
+  const a = usu?.a;
+  if (!a?.ver) throw new Recusa(403, "Este e-mail não tem acesso ao Sistema de Pedidos. Peça liberação ao administrador.", "sem_acesso");
+  if (u.app_metadata?.trocar_senha === true) throw new Recusa(403, "Antes de continuar, troque a senha temporária.", "trocar_senha");
+  if (a.mfa && payloadJwt(token).aal !== "aal2") throw new Recusa(403, "Confirme o código do aplicativo autenticador para continuar.", "mfa");
+  if (!(a.permissoes || []).includes("ped_ver")) throw new Recusa(403, "Você não tem permissão para ver pedidos.", "sem_permissao");
+  if ((req.headers.get("x-ver-como") || "").trim()) throw new Recusa(403, "No modo \"ver como\" não é possível rastrear.", "so_leitura");
+  return { email, unidades: a.unidades as string[] | null };
+}
+async function rastreioPedido(req: Request, b: any) {
+  const quem = await pessoa(req);
+  const id = String(b.pedido_id || "");
+  if (!UUID.test(id)) throw new Recusa(400, "Identificação de pedido inválida.");
+  const HOJE = hojeBR();
+  const [p] = await pedidosRastreio(HOJE, sql`p.id = ${id.toLowerCase()}`);
+  if (!p) throw new Recusa(404, "Pedido não encontrado.", "nao_encontrado");
+  if (quem.unidades !== null && !quem.unidades.includes(p.unidade_id)) throw new Recusa(403, "Este pedido é de uma unidade fora do seu acesso.", "fora_escopo");
+  if (p.lab !== "CP") throw new Recusa(400, "O rastreio da Quality vale só para pedidos do Centro Paulista.");
+  if (p.cancelado || p.rascunho) throw new Recusa(400, "Pedido cancelado ou em rascunho não tem rastreio.");
+  const retirada = /\bRETIRA(DA|DO)?\b/i.test(p.etapa || "");
+  if (!retirada && !(p.nfs && p.nfs.length)) throw new Recusa(400, "Este pedido ainda não tem nota fiscal para rastrear.");
+  if (!retirada && !p.cnpj) throw new Recusa(400, "A unidade está sem CNPJ cadastrado; sem ele a Quality não consulta.");
+  if (p.recente) throw new Recusa(429, "Este pedido foi rastreado há menos de 1 minuto. Aguarde um pouco e tente de novo.", "repetido");
+  const c: Ctx = { simular: false, mudancas: [], erros: [], alertas: [] };
+  const [ex] = await sql`insert into pedidos_novo.execucao_conector (conector, laboratorio_id) values ('rastreio_pedido', 'CP') returning id`;
+  let r: Awaited<ReturnType<typeof rastrearUm>> = null; let fatal: string | null = null;
+  try { r = await rastrearUm(p, c, quem.email, HOJE, "Rastreio manual na Quality (botão Rastrear agora na ficha)", `Rastreio na Quality (${quem.email})`); }
+  catch (e) { fatal = (e as Error).message; }
+  const resumo = { pedido: p.num_interno, por: quem.email, mudancas: r?.mud || [], alertas: c.alertas };
+  await sql`update pedidos_novo.execucao_conector set fim = now(), status = ${fatal ? "erro" : "ok"}, lidos = 1, aplicados = ${r?.mud.length ? 1 : 0},
+      erros = ${sql.json(fatal ? [fatal] : [])}, resumo = ${sql.json(resumo)} where id = ${ex.id}`;
+  if (fatal || !r) throw new Recusa(502, "A Quality não respondeu agora. Tente de novo em alguns minutos.", "quality");
+  return {
+    ok: true, pedido: p.num_interno, situacao: r.sit, mudancas: r.mud,
+    nfs: r.res.map((q) => ({ nf: q.nf, situacao: textoNF(q, HOJE), entrada: q.entrada || null, rota: q.rota || null, entrega: q.entrega || null, junto: q.junto || null, link: linkQuality(q.nf, p.cnpj) })),
+    mensagem: r.mud.length ? `Rastreio atualizado: ${r.mud.join("; ")}.` : "Rastreio consultado: nada mudou desde a última consulta.",
+  };
+}
+// links da Quality por NF (sem consultar), para abrir o rastreio na página da transportadora
+async function rastreioLinks(req: Request, b: any) {
+  const quem = await pessoa(req);
+  const id = String(b.pedido_id || "");
+  if (!UUID.test(id)) throw new Recusa(400, "Identificação de pedido inválida.");
+  const [p] = await pedidosRastreio(hojeBR(), sql`p.id = ${id.toLowerCase()}`);
+  if (!p) throw new Recusa(404, "Pedido não encontrado.", "nao_encontrado");
+  if (quem.unidades !== null && !quem.unidades.includes(p.unidade_id)) throw new Recusa(403, "Este pedido é de uma unidade fora do seu acesso.", "fora_escopo");
+  if (p.lab !== "CP" || !p.cnpj) return { links: [] };
+  return { links: (p.nfs || []).map((x: any) => ({ nf: x.nf, link: linkQuality(x.nf, p.cnpj) })) };
+}
+
 // ---------- servidor ----------
 Deno.serve(async (req) => {
-  const resp = (s: number, d: unknown) => new Response(JSON.stringify(d), { status: s, headers: { "Content-Type": "application/json; charset=utf-8" } });
+  const origem = req.headers.get("Origin") || "";
+  const cors: Record<string, string> = { Vary: "Origin" };
+  if (ORIGENS.some((r) => r.test(origem))) {
+    cors["Access-Control-Allow-Origin"] = origem;
+    cors["Access-Control-Allow-Headers"] = "authorization, apikey, content-type, x-client-info";
+    cors["Access-Control-Allow-Methods"] = "POST, OPTIONS";
+    cors["Access-Control-Max-Age"] = "600";
+  }
+  const resp = (s: number, d: unknown) => new Response(JSON.stringify(d), { status: s, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   if (req.method !== "POST") return resp(405, { erro: "Use POST." });
-  if (!(await autorizado(req))) return resp(401, { erro: "Não autorizado." });
   let b: any = {}; try { b = await req.json(); } catch { /* corpo vazio */ }
   const acao = String(b.acao || "");
+  // ações da tela (login da pessoa): só "Rastrear agora" e os links da Quality
+  const daTela: Record<string, (req: Request, b: any) => Promise<unknown>> = { rastreio_pedido: rastreioPedido, rastreio_links: rastreioLinks };
+  if (daTela[acao]) {
+    if (origem && !cors["Access-Control-Allow-Origin"]) return resp(403, { erro: "Origem não autorizada." });
+    try { return resp(200, await daTela[acao](req, b)); }
+    catch (e) {
+      if (e instanceof Recusa) return resp(e.status, { erro: e.message, codigo: e.codigo });
+      console.error(acao, (e as Error).message);
+      return resp(500, { erro: "Não foi possível rastrear agora. Tente de novo em alguns minutos." });
+    }
+  }
+  if (!(await autorizado(req))) return resp(401, { erro: "Não autorizado." });
   const robos: Record<string, (c: Ctx) => Promise<{ lidos: number; aplicados: number }>> = { planilha, rastreio: (c) => rastreio(c), rastreio_completo: (c) => rastreio(c, true) };
   const f = robos[acao];
   if (!f) return resp(400, { erro: "Ação desconhecida." });

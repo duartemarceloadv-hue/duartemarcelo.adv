@@ -504,6 +504,7 @@ async function carregarPagamentos(){
    Pagamento = parcelas com boleto e comprovante; Notas fiscais = DANFE, XML, Portal Omie e conferência;
    Outros anexos = o que não apareceu antes; Do sistema antigo = só o que não existe no sistema novo; Histórico por último. */
 var API_HIST=SUPA_URL+'/functions/v1/pedidos-historico';
+var API_CON=SUPA_URL+'/functions/v1/conectores';
 // aceita '2026-11-27 01:37:25.123+00' (texto do Postgres) e ISO
 function quando(s){return new Date(String(s||'').trim().replace(' ','T').replace(/([+-]\d{2})$/,'$1:00'))}
 function dtHora(s){if(!s)return '—';var d=quando(s);return isNaN(d)?esc(s):d.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}
@@ -535,6 +536,9 @@ function ficha(d,hist){
   var h;
   // ===== os 5 quadros, sempre abertos e nesta ordem fixa =====
   var podeReceber=pode&&['E','L','C'].indexOf(p.sit)>=0;
+  // rastreio da Quality por nota (Centro Paulista com NF): consultar agora e abrir a página da transportadora
+  var temNfRast=p.lab==='CP'&&!canc&&!rasc&&(p.nf||[]).some(function(n){return !n.canc});
+  var btRast=temNfRast?'<span class="bts">'+(VC?'':'<button type="button" class="btn" id="b-rastrear">Rastrear agora</button>')+'<button type="button" class="btn" id="b-rast-links">Abrir na Quality</button></span>':'';
   var btn=function(txt,attrs,pri){return '<button type="button" class="btn'+(pri?' pri':'')+'" '+attrs+'>'+esc(txt)+'</button>'};
   var juntar=function(l){return l.filter(function(x){return x}).join(' · ')};
   var qd=function(n,id,cls,corpo){return '<section class="fq '+cls+'" id="'+id+'" data-q="'+n+'">'+corpo+'</section>'};
@@ -560,7 +564,7 @@ function ficha(d,hist){
     {k:'Enviado ao laboratório',h:'<span class="v">'+ver(p.env)+'</span>',c:p.env?'ok':''},
     {k:'No laboratório'+(p.etapa?' · etapa atual':''),h:passoLab,c:p.exp||p.rec?'ok':(p.conf||p.etapa?'at':'')},
     {k:p.prev?'Previsão de saída':'Prazo do laboratório',h:'<span class="v">'+ver(p.prazo)+'</span>'+(function(){var e=juntar([p.atraso>0?'':(p.prev?'informada pelo laboratório':(p.env&&lab.prazo?lab.prazo+' dias corridos do envio':'')),p.etapaPrev&&p.etapaPrev!==p.prev?'planilha: '+ver(p.etapaPrev):'']);return e?'<span class="e">'+e+'</span>':''})(),c:p.atraso>0?'ru':(p.exp||p.rec?'ok':'')},
-    {k:'Saiu do laboratório',h:'<span class="v">'+ver(p.exp)+'</span>'+(function(){var e=juntar([p.rast?'rastreio '+esc(p.rast):'',rastSit?esc(limpaTxt(rastSit)):'',p.diasCaminho?'há '+plural(p.diasCaminho,'dia','dias'):'']);return e?'<span class="e">'+e+'</span>':''})(),c:p.exp?(p.diasCaminho>7?'at':'ok'):''},
+    {k:'Saiu do laboratório',h:'<span class="v">'+ver(p.exp)+'</span>'+(function(){var e=juntar([p.rast?'rastreio '+esc(p.rast):'',rastSit?esc(limpaTxt(rastSit)):'',p.rastEm?'consultado '+dtHora(p.rastEm):'',p.diasCaminho?'há '+plural(p.diasCaminho,'dia','dias'):'']);return e?'<span class="e">'+e+'</span>':''})()+btRast,c:p.exp?(p.diasCaminho>7?'at':'ok'):''},
     {k:'Recebido na unidade',h:'<span class="v">'+ver(p.rec)+'</span>'+(function(){var e=juntar([p.rec&&p.recPor?'confirmado por '+esc(p.recPor):'',p.recObs?esc(p.recObs):'']);return e?'<span class="e">'+e+'</span>':''})()+(podeReceber?'<span class="bts"><button type="button" class="btn pri" id="b-receber">Receber</button></span>':''),c:p.rec?'ok':''}];
   if(canc) et.forEach(function(x){if(x.c!=='ok')x.c='x'});
   var q1='<div class="l1"><h1>'+esc(p.num)+'</h1>'+tag(SIT_P[p.sit]||SIT_P.E)+(p.teste?tag(['Teste — não enviado ao laboratório','a']):'')+(p.tipo?'<span class="selo n">'+(p.tipo==='mae'?'Pedido mãe':'Remessa de pedido mãe')+'</span>':'')+(acs?'<div class="ac">'+acs+'</div>':'')+'</div>'+
@@ -571,7 +575,7 @@ function ficha(d,hist){
     (p.obs?'<div class="obs-p"><span class="nota">Observação</span> '+esc(p.obs)+'</div>':'')+
     '<ol class="etapas tl5">'+et.map(function(x){return '<li class="'+x.c+'"><span class="k">'+esc(x.k)+'</span>'+x.h+'</li>'}).join('')+'</ol>'+
     '<div id="f-receber-box"></div>'+
-    '<span class="nota">'+(p.origem==='migracao'?'Datas migradas do sistema antigo':'Datas lançadas no sistema')+(p.etapa||p.prev?'; etapa e previsão vêm da planilha do laboratório':'')+'; rastreio consultado na Quality pelo robô diário.</span>';
+    '<span class="nota">'+(p.origem==='migracao'?'Datas migradas do sistema antigo':'Datas lançadas no sistema')+(p.etapa||p.prev?'; etapa e previsão vêm da planilha do laboratório':'')+'; rastreio consultado na Quality pelo robô diário ou pelo botão Rastrear agora.</span>';
   h=migalha+qd(1,'sec-pedido','fcab',q1);
 
   // ----- QUADRO 2: situação e ações de cada frente
@@ -872,6 +876,29 @@ async function rodarPlanilha(b){
     }
     b.disabled=false;b.textContent='Atualizar planilha agora';erroDlg({message:'A leitura ainda não terminou. Feche e abra de novo daqui a pouco para ver o resultado.'});
   }catch(x){b.disabled=false;b.textContent='Atualizar planilha agora';erroDlg(x)}
+}
+/* "Rastrear agora" na ficha: consulta a Quality só deste pedido (todas as NFs) e grava como o robô */
+function linhasRastreio(nfs){
+  return '<div style="overflow-x:auto"><table class="ft"><thead><tr><th>NF</th><th>Situação</th><th>Saída</th><th>Entrega</th><th></th></tr></thead><tbody>'+nfs.map(function(n){
+    return '<tr><td>'+esc(n.nf)+'</td><td>'+esc(limpaTxt(n.situacao||'—'))+'</td><td>'+(n.entrada?dt(n.entrada):'—')+'</td><td>'+(n.entrega?dt(n.entrega):'—')+'</td><td>'+(/^https:\/\//.test(n.link||'')?'<a href="'+esc(n.link)+'" target="_blank" rel="noopener">Abrir na Quality ↗</a>':'')+'</td></tr>'}).join('')+'</tbody></table></div>';
+}
+async function rastrearAgora(b){
+  var p=fichaAtual.pedido; b.disabled=true; b.textContent='Consultando a Quality…';
+  try{
+    var r=await api('rastreio_pedido',{pedido_id:p.id},API_CON);
+    abrirDlg('Rastreio — '+p.num,'<div class="dlg-corpo"><p>'+esc(r.mensagem)+'</p>'+(r.nfs&&r.nfs.length?linhasRastreio(r.nfs):'')+'<p class="nota">Consulta feita agora na Quality. A saída e a entrega só são lançadas no pedido quando ainda estavam em branco.</p></div>'+
+      '<div class="dlg-pe"><button type="button" class="botao" id="dlg-cancela">Fechar</button></div>');
+    aposGravar();
+  }catch(x){b.disabled=false;b.textContent='Rastrear agora';avisar(x.message)}
+}
+async function abrirLinksQuality(b){
+  var p=fichaAtual.pedido; b.disabled=true;
+  try{
+    var r=await api('rastreio_links',{pedido_id:p.id},API_CON); b.disabled=false;
+    var l=(r.links||[]).filter(function(x){return /^https:\/\//.test(x.link||'')});
+    abrirDlg('Abrir na Quality — '+p.num,'<div class="dlg-corpo">'+(l.length?'<p>Abre a página de rastreio da transportadora em outra aba.</p><p>'+l.map(function(x){return '<a class="btn" href="'+esc(x.link)+'" target="_blank" rel="noopener">NF '+esc(x.nf)+' ↗</a>'}).join(' ')+'</p>':'<p>Sem link: o pedido não tem NF do Centro Paulista ou a unidade está sem CNPJ cadastrado.</p>')+'</div>'+
+      '<div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Fechar</button></div>');
+  }catch(x){b.disabled=false;avisar(x.message)}
 }
 async function rodarRastreioCompleto(b){
   b.disabled=true;b.textContent='Iniciando…';
@@ -1180,6 +1207,8 @@ document.addEventListener('click',function(e){
   if(b.dataset.sitpag){abrirSitPag(b.dataset.sitpag);return}
   if(b.dataset.nfDesligar){abrirNfPedido('desligar',b.dataset.nfDesligar);return}
   if(b.id==='rastreio-rodar'){rodarRastreioCompleto(b);return}
+  if(b.id==='b-rastrear'){rastrearAgora(b);return}
+  if(b.id==='b-rast-links'){abrirLinksQuality(b);return}
   if(b.dataset.rascAb){window.DH.abrirRascunho(b.dataset.rascAb);return}
   if(b.dataset.card){var c=b.dataset.card.split(':');
     if(c[0]==='pedidos'&&c[1]==='D'){limpaFiltrosPed();estado.sit='D';ir('pedidos')}

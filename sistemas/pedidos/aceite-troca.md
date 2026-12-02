@@ -120,3 +120,8 @@ Legenda: **pronto** = feito e conferido no sistema novo · **falta** = trabalho 
 - pedidos-api v28 publicada; conteúdo conferido byte a byte com o build (diferença só na forma de escrever 3 regex, sem mudança de lógica). Teste: login, inicio e pedidos 200; receita_gerar sem permissão 403; usuário de teste apagado.
 - rec_gerar concedido a Sócio, Gestor e Biomédica. Na v28, quem não tem ped_criar gera a receita sem criar pedido.
 - Não testado ainda: gerar uma receita real com Sócio/Gestor/Biomédica e ver que nenhum pedido nasce.
+
+## B45 — "Rastrear agora" por nota na ficha (02/12)
+- Ficha do pedido (Centro Paulista com NF), linha "Saiu do laboratório": botões **Rastrear agora** (consulta a Quality só deste pedido, todas as NFs, mesma regra e gravação do robô, inclusive pedido já entregue; mostra situação, saída e entrega por NF e recarrega a ficha) e **Abrir na Quality** (link da página de rastreio da transportadora por NF, como o botão do antigo).
+- Backend: conectores v11, ações `rastreio_pedido` e `rastreio_links` com o login da pessoa (ped_ver + escopo da unidade; senha trocada e autenticador como na pedidos-api; bloqueado em "ver como"); limite de 1 consulta por minuto por pedido; registro em execucao_conector ('rastreio_pedido') e no histórico com quem fez e a justificativa "Rastreio manual na Quality". Robô diário e rastreio completo usam a mesma função (sem mudança de regra).
+- Teste: 200 no pedido da unidade (só rastreio_em/atualizado_em mudaram; demais pedidos idênticos por hash), 429 na repetição, 403 fora da unidade, 401 sem login; robô diário rodado uma vez: ok, 0 erros; tela testada no navegador sem erros.
