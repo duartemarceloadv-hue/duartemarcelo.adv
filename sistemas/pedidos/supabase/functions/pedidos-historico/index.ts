@@ -173,6 +173,7 @@ Deno.serve(async (req) => {
         "Situação de pagamento (sistema antigo)": x.sitPag, "Data de pagamento": x.dataPag, "Data de pagamento (planilha do lab.)": x.dataPagLab,
         "Forma de pagamento": x.forma, "Prescritor": x.prescritor, "CRBM": x.crbm, "Data da receita": x.dataReceita,
         "Pedido de venda": x.pedidoVenda, "Pendência no pedido de venda": x.pendPV, "Rastreio (Quality)": x.quality,
+        "Prescritor (receita)": x.presReceita, "CRBM (receita)": x.crbmReceita, "Remessa": x.remessa,
         "Observação do laboratório": x.obsLab, "Fora da planilha do laboratório": x.foraPlanilha ? "sim" : null,
       },
       // os mesmos dados com nomes fixos, para a ficha decidir o que já existe no sistema novo
@@ -180,6 +181,7 @@ Deno.serve(async (req) => {
         sitPag: x.sitPag ?? null, dataPag: x.dataPag ?? null, dataPagLab: x.dataPagLab ?? null, forma: x.forma ?? null,
         prescritor: x.prescritor ?? null, crbm: x.crbm ?? null, dataReceita: x.dataReceita ?? null, pedidoVenda: x.pedidoVenda ?? null,
         pendPV: x.pendPV ?? null, quality: x.quality ?? null, obsLab: x.obsLab ?? null, foraPlanilha: x.foraPlanilha ? true : null,
+        presReceita: x.presReceita ?? null, crbmReceita: x.crbmReceita ?? null, remessa: x.remessa ?? null,
       },
       links: (x.links || []).map((l: any) => ({ url: l.url, rotulo: l.rotulo || l.url })).filter((l: any) => /^https:\/\//.test(l.url || "")),
       conf,

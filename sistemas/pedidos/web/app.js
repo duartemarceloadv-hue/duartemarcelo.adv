@@ -719,6 +719,7 @@ function ficha(d,hist){
   if(H.tem){
     if(v(ant.obsLab)&&ant.obsLab!==p.obs&&ant.obsLab!==obsLab) campos.push(['Observação do laboratório',esc(limpaTxt(ant.obsLab))]);
     if(ant.foraPlanilha) campos.push(['Fora da planilha do laboratório','sim']);
+    if(v(ant.remessa)) campos.push(['Remessa (planilha do laboratório)',esc(ant.remessa)]);
     if(!p.parc.length){
       if(v(ant.sitPag)) campos.push(['Situação de pagamento',esc(ant.sitPag)]);
       if(v(ant.forma)&&ant.forma!==p.pagForma) campos.push(['Forma de pagamento',esc(ant.forma)]);
