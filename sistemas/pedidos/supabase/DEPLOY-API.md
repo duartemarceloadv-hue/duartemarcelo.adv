@@ -23,3 +23,5 @@ Função própria, verify_jwt true, arquivo único `functions/solicitacoes-api/i
 
 ## pedidos-api v28 (a publicar)
 Mudanças: receitas.ts (receita_gerar só cria pedido rascunho se c.perm tem ped_criar; sem pedido, numero/nome do arquivo saem sem número), novopedido.ts (PEDE inclui compras), index.ts (ORDEM_PAPEL). Build: esbuild --minify --drop:console --charset=utf8 --format=esm + `\n\s*` -> espaço; 5 arquivos somam ~125,5 KB.
+
+v29 (preparada 02/12): regra de pagamento B46 — sitParcela() no index.ts (Q paga pela Omie/comprovante, P cobrar baixa na Omie), pagEf novo (cobrar_omie, aguardando_omie, sem_parcela), pagQtd/pagAntigo na linha do pedido, sit_pagamento recusa "pago". Build em out15 (5 arquivos, 125.873 bytes). A web só pode ir ao ar depois desta versão.
