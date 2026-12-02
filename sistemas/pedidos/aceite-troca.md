@@ -115,3 +115,8 @@ Legenda: **pronto** = feito e conferido no sistema novo · **falta** = trabalho 
 - Estados: aberta, devolvida, assinada_recebida, pedido_criado, cancelada. Histórico com data, autor e anexos (tabelas solicitacao, solicitacao_msg, solicitacao_msg_arquivo; migração 0034). Alerta "Precisa de ação" no início e na lista, só dentro do sistema.
 - Função nova `solicitacoes-api` (v1). Tela nova "Solicitações" (solicitacoes.js).
 - PENDENTE de publicar (pedidos-api v28): (1) gerar a receita não cria pedido para quem não tem ped_criar; (2) papel "compras" passa a poder criar pedido (np_*). Enquanto não publicar, `rec_gerar` NÃO está concedido a Sócio/Gestor/Biomédica (reconceder depois: insert em nucleo.perfil_permissao para as chaves socio, gestora e colaborador).
+
+## B44 — pedidos-api v28 no ar e "gerar receita" liberado (02/12)
+- pedidos-api v28 publicada; conteúdo conferido byte a byte com o build (diferença só na forma de escrever 3 regex, sem mudança de lógica). Teste: login, inicio e pedidos 200; receita_gerar sem permissão 403; usuário de teste apagado.
+- rec_gerar concedido a Sócio, Gestor e Biomédica. Na v28, quem não tem ped_criar gera a receita sem criar pedido.
+- Não testado ainda: gerar uma receita real com Sócio/Gestor/Biomédica e ver que nenhum pedido nasce.
