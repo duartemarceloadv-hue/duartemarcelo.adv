@@ -623,7 +623,7 @@ function ficha(d,hist){
   var c2nf=cel('Notas fiscais','sec-nf',nfC,nfT,nfD,bNf);
   // pagamento
   var pgC=canc?'x':(p.pagEf==='pago'||p.pagEf==='sem_parcela'?'ok':(vencidas.length?'ru':'at'));
-  var pgD=pcs.length?juntar([falta>0.009?'falta '+R(falta):'quitado',vencidas.length?'<span class="vermelho">'+plural(vencidas.length,'parcela vencida','parcelas vencidas')+' · '+R(vencV)+'</span>':'',prox?'próxima vence '+dt(prox.venc)+' · '+R(prox.livre):'']):'nenhuma parcela lançada';
+  var pgD=pcs.length?juntar([falta>0.009?'falta '+R(falta):(p.pagEf==='cobrar_omie'?'comprovante cobre o valor (falta baixa na Omie)':'quitado'),vencidas.length?'<span class="vermelho">'+plural(vencidas.length,'parcela vencida','parcelas vencidas')+' · '+R(vencV)+'</span>':'',prox?'próxima vence '+dt(prox.venc)+' · '+R(prox.livre):'']):'nenhuma parcela lançada';
   var bPg='';
   if(!canc){
     if(pode&&vencidas.length&&vencV>0) bPg+=btn('Pagar vencidas '+R(vencV),'data-anexar-ped="V"',true);
