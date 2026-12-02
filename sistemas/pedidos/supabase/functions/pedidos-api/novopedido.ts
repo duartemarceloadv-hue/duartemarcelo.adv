@@ -17,7 +17,7 @@ export function acoesNovoPedido(D: Dep) {
     return e === null ? sql`true` : sql`${sql.unsafe(col)} = any(${arr(e)}::uuid[])`;
   };
   // no início quem pede é a central (decisão de 26/11/2026); a unidade passa a pedir na fase 2
-  const PEDE = ["operacoes", "admin", "central"];
+  const PEDE = ["operacoes", "admin", "central", "compras"];
   const podeCriar = (c: Ctx) => c.gravar && c.papeis.some((p) => PEDE.includes(p));
   const exigeCriar = (c: Ctx) => {
     if (!c.gravar) throw new Erro(403, "Seu acesso é só de consulta; não é possível gravar.", "so_leitura");

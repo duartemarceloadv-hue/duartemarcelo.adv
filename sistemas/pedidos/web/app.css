@@ -697,3 +697,6 @@ tr.lp.sel td{background:var(--i-bg)}
 .vcbar button{background:#fff;color:#8a1c1c;border:0;border-radius:6px;padding:5px 12px;font:inherit;font-weight:600;cursor:pointer}
 body.vc-on{--vc:40px}
 @media (max-width:860px){body.vc-on{--vc:64px}}
+
+/* Solicitações de pedido */
+.so-msg{border-left:3px solid var(--line);padding:2px 0 2px 12px;margin:0 0 14px}.so-cab{font-size:var(--f4);color:var(--muted,inherit);margin-bottom:2px}.so-msg p{margin:4px 0}.so-arqs{margin-top:6px}

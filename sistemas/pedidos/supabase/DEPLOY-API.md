@@ -16,3 +16,10 @@ O limite do envio estourou com a ação `desfazer_baixa`. A v27 foi publicada em
 `esbuild functions/pedidos-api/index.ts --bundle --loader:.ts=ts --format=esm --target=esnext --minify --charset=utf8 --legal-comments=none --drop:console --external:npm:* --external:jsr:* --outfile=out/index.ts`
 e depois, no resultado, trocar por um único espaço as sequências de espaços/quebras de linha dentro dos textos entre crases que são SQL (select/insert/update/delete), sem tocar em nada mais (resultado ~124 KB). Conferir com `node --check` (copiar para .mjs). Publicar com `deploy_edge_function` (um arquivo, verify_jwt true) e conferir com `get_edge_function`. Os 4 arquivos auxiliares deixam de existir na função publicada; o repositório continua com o código legível em 5 arquivos.
 
+
+
+## solicitacoes-api (v1, 02/12/2026)
+Função própria, verify_jwt true, arquivo único `functions/solicitacoes-api/index.ts` (publicado minificado). Ações: sol_opcoes, sol_receitas, sol_lista, sol_ficha, sol_abrir, sol_enviar, sol_cancelar, sol_criar_pedido, sol_abrir_arquivo, sol_resumo.
+
+## pedidos-api v28 (a publicar)
+Mudanças: receitas.ts (receita_gerar só cria pedido rascunho se c.perm tem ped_criar; sem pedido, numero/nome do arquivo saem sem número), novopedido.ts (PEDE inclui compras), index.ts (ORDEM_PAPEL). Build: esbuild --minify --drop:console --charset=utf8 --format=esm + `\n\s*` -> espaço; 5 arquivos somam ~125,5 KB.

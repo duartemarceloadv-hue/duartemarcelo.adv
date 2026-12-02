@@ -109,3 +109,9 @@ Legenda: **pronto** = feito e conferido no sistema novo · **falta** = trabalho 
 - Perfis novos: Gestor (papel gestora), Biomédica (papel colaborador), Compras. Sócio ganhou "anexar".
 - NÃO concedidos ainda: rec_gerar a Sócio/Gestor/Biomédica, porque hoje gerar a receita cria um pedido em rascunho (receitas.ts, receita_gerar), o que contraria a regra do dono. Entram junto com a "solicitação de pedido" (ped_solicitar, ped_atender), que ainda será construída.
 - Senhas: D25 (copiar bcrypt do antigo) segue para o dia da troca; ou usar "esqueci a senha".
+
+## B43 — Solicitação de pedido (02/12)
+- Fluxo: Sócio/Gestor/Biomédica (ped_solicitar) abrem a solicitação com a receita (do mês ou anexada), sem criar pedido; Compras/Operações (ped_atender) devolvem para corrigir ou assinar; a unidade responde/anexa a assinada; só então o Compras cria o pedido em rascunho, ligado à solicitação (as receitas assinadas passam para o pedido).
+- Estados: aberta, devolvida, assinada_recebida, pedido_criado, cancelada. Histórico com data, autor e anexos (tabelas solicitacao, solicitacao_msg, solicitacao_msg_arquivo; migração 0034). Alerta "Precisa de ação" no início e na lista, só dentro do sistema.
+- Função nova `solicitacoes-api` (v1). Tela nova "Solicitações" (solicitacoes.js).
+- PENDENTE de publicar (pedidos-api v28): (1) gerar a receita não cria pedido para quem não tem ped_criar; (2) papel "compras" passa a poder criar pedido (np_*). Enquanto não publicar, `rec_gerar` NÃO está concedido a Sócio/Gestor/Biomédica (reconceder depois: insert em nucleo.perfil_permissao para as chaves socio, gestora e colaborador).

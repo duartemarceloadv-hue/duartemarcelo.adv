@@ -263,6 +263,7 @@ export function acoesReceitas(D: Dep) {
     const [pm] = await sql`select valor from pedidos_novo.parametro where chave = 'criar_pedido_teste'`;
     const teste = pm ? pm.valor !== false : true;
     const just = txt(b.justificativa, 500) || null; // só vem quando a tela pede (pedido anterior cancelado)
+    const cria = c.perm.includes("ped_criar");
     return await comAuditoria(c, async (tx) => {
       const [r] = await tx`select id, status, unidade_id, laboratorio_id, prescritor_id, to_char(mes, 'YYYY-MM') mes from pedidos_novo.receita
         where id = ${id} and tipo = 'mensal' and ${filtro(c, "unidade_id")} for update`;
@@ -283,9 +284,11 @@ export function acoesReceitas(D: Dep) {
         await tx`update pedidos_novo.receita set prescritor_id = ${presc} where id = ${id}`;
       }
       // (1) pedido em rascunho ligado à receita, com o número interno já reservado
-      let [pe] = await tx`select p.id, p.num_interno, p.teste from pedidos_novo.pedido_receita x join pedidos_novo.pedido p on p.id = x.pedido_id
+      // quem não cria pedido (Sócio, Gestor, Biomédica) só gera o documento: o pedido nasce depois, pela solicitação ao Compras
+      let pe: any = null; let criado = false, anterior: string | null = null;
+      if (cria) {
+      [pe] = await tx`select p.id, p.num_interno, p.teste from pedidos_novo.pedido_receita x join pedidos_novo.pedido p on p.id = x.pedido_id
         where x.receita_id = ${id} and p.cancelado_em is null order by p.criado_em, p.id limit 1 for update of p`;
-      let criado = false, anterior: string | null = null;
       if (!pe) {
         // já teve pedido (cancelado)? O número dele fica reservado e não é reaproveitado: gerar de novo cria outro, com justificativa
         const [ant] = await tx`select p.num_interno from pedidos_novo.pedido_receita x join pedidos_novo.pedido p on p.id = x.pedido_id
@@ -310,6 +313,7 @@ export function acoesReceitas(D: Dep) {
         [pe] = await tx`update pedidos_novo.pedido set num_interno = ${n.num} where id = ${pe.id} returning id, num_interno, teste`;
         criado = true;
       }
+      }
       // (3) dados do documento — só o que existe no cadastro; o resto vai null e o documento omite
       const [u] = await tx`select u.nome, u.cidade, u.uf, e.razao_social, e.cnpj, e.logradouro, e.numero, e.complemento, e.bairro, e.cep, e.municipio, e.uf uf_end
         from nucleo.unidade u
@@ -332,9 +336,9 @@ export function acoesReceitas(D: Dep) {
       const [yy, mm, dd] = HOJE.split("-");
       const tag = semAcento(String(u.nome || "").toUpperCase()).replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
       return {
-        ok: true, criado, pedido_id: pe.id,
-        mensagem: criado ? `Receita gerada. Pedido ${pe.num_interno} criado em rascunho${anterior ? ` (o ${anterior} ficou cancelado e o número dele não é reaproveitado)` : ""}.` : `Receita já gerada. Pedido ${pe.num_interno}.`,
-        numero: pe.num_interno, mes: r.mes, laboratorio: r.laboratorio_id, titulo: "PRESCRIÇÃO", data: HOJE,
+        ok: true, criado, pedido_id: pe?.id ?? null,
+        mensagem: !pe ? "Receita gerada. Nenhum pedido foi criado: assine e abra uma solicitação de pedido para o Compras." : criado ? `Receita gerada. Pedido ${pe.num_interno} criado em rascunho${anterior ? ` (o ${anterior} ficou cancelado e o número dele não é reaproveitado)` : ""}.` : `Receita já gerada. Pedido ${pe.num_interno}.`,
+        numero: pe?.num_interno ?? null, mes: r.mes, laboratorio: r.laboratorio_id, titulo: "PRESCRIÇÃO", data: HOJE,
         posologia: lab?.posologia || null,
         unidade: u.nome, razao_social: u.razao_social || null, cnpj: cnpjFmt(u.cnpj),
         cidade: u.cidade || null, uf: u.uf || null,
@@ -344,7 +348,7 @@ export function acoesReceitas(D: Dep) {
         assinante: { nome: a.nome, cargo, funcao: funcao && cargo && semAcento(cargo).toLowerCase().includes("responsavel tecnic") ? null : funcao,
           conselho: a.conselho || null, registro: a.registro || null },
         itens: itens.map((x: any, i: number) => ({ n: i + 1, nome: x.nome, qtd: x.qtd })), total,
-        nome_arquivo: `RECEITA_${pe.num_interno}_${dd}-${mm}-${yy}_${tag}_${total}UN`,
+        nome_arquivo: `RECEITA_${pe ? pe.num_interno + "_" : ""}${dd}-${mm}-${yy}_${tag}_${total}UN`,
       };
     }, just || undefined);
   }

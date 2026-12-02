@@ -7,6 +7,7 @@ var SUPA_URL='https://xqxjmeioodmdhxhivyqu.supabase.co';
 // chave pública do projeto (feita para ficar no navegador; o acesso real é controlado pela API)
 var SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhxeGptZWlvb2RtZGh4aGl2eXF1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEyOTYwODYsImV4cCI6MjEwNjg3MjA4Nn0.0-Qpbo1xBIeh5vrfBiOe3vcCybuRrTclfNEKJ2VCa6M';
 var API=SUPA_URL+'/functions/v1/pedidos-api';
+var SOL_API=SUPA_URL+'/functions/v1/solicitacoes-api';
 var MAX_ARQ=10*1024*1024;
 
 var sb=window.supabase.createClient(SUPA_URL,SUPA_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'dh-pedidos-novo'}});
@@ -46,7 +47,7 @@ async function api(acao,dados,url){
   if(!s){mostrarLogin();throw new ErroApi(401,{erro:'Entre com seu e-mail e senha.',codigo:'sem_sessao'})}
   var r;
   try{
-    r=await fetch(url||API,{method:'POST',headers:Object.assign({'Content-Type':'application/json','Authorization':'Bearer '+s.access_token,'apikey':SUPA_KEY},(VC&&(!url||url===API))?{'x-ver-como':VC}:{}),body:JSON.stringify(Object.assign({acao:acao},dados||{}))});
+    r=await fetch(url||API,{method:'POST',headers:Object.assign({'Content-Type':'application/json','Authorization':'Bearer '+s.access_token,'apikey':SUPA_KEY},(VC&&(!url||url===API||url===SOL_API))?{'x-ver-como':VC}:{}),body:JSON.stringify(Object.assign({acao:acao},dados||{}))});
   }catch(e){throw new ErroApi(0,{erro:'Sem conexão com o servidor. Confira a internet e tente de novo.'})}
   var corpo=null; try{corpo=await r.json()}catch(e){}
   if(!r.ok){
@@ -84,7 +85,7 @@ function montaUnidades(){
   s.innerHTML=opt('','Todas as unidades',estado.unidade)+UNIDADES.map(function(u){return opt(u.id,u.nome,estado.unidade)}).join('');
   box.hidden=false; box.classList.toggle('rest',!!estado.unidade);
 }
-var GRUPO_TELA={inicio:'lab',pedidos:'lab',pagamentos:'lab',notas:'lab',receitas:'lab',termos:'lab',unidades:'cad',pessoas:'cad',pendencias:'cad',usuarios:'cad',usuario:'cad',perfis:'cad',pessoa_nova:'cad'};
+var GRUPO_TELA={inicio:'lab',pedidos:'lab',pagamentos:'lab',notas:'lab',solicitacoes:'lab',solicitacao:'lab',receitas:'lab',termos:'lab',unidades:'cad',pessoas:'cad',pendencias:'cad',usuarios:'cad',usuario:'cad',perfis:'cad',pessoa_nova:'cad'};
 function marcaMenu(){
   var t=estado.menu||(estado.tela==='pedido'?estado.voltar:estado.tela), g=GRUPO_TELA[t]||'lab';
   document.querySelectorAll('.sub a[data-ir],.barinf a[data-ir]').forEach(function(a){var on=a.dataset.ir===t||!!(a.dataset.grupo&&a.dataset.grupo===g&&!document.querySelector('.barinf a[data-ir="'+t+'"]'));a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
@@ -95,11 +96,13 @@ function menuPorAcesso(){
   var cad=!!(EU&&EU.cadastros), rec=!!(EU&&EU.receitas);
   document.querySelectorAll('[data-acesso=cadastros]').forEach(function(e){e.hidden=!cad});
   document.querySelectorAll('[data-acesso=receitas]').forEach(function(e){e.hidden=!rec});
+  var sol=!!(EU&&((EU.permissoes||[]).indexOf('ped_solicitar')>=0||(EU.permissoes||[]).indexOf('ped_atender')>=0));
+  document.querySelectorAll('[data-acesso=solicitacoes]').forEach(function(e){e.hidden=!sol});
   var usr=!!(EU&&(EU.permissoes||[]).indexOf('usr_ver')>=0);
   document.querySelectorAll('[data-acesso=usuarios]').forEach(function(e){e.hidden=!usr});
 }
 // nesta fase quem cria pedido é a central (Operações); o servidor continua decidindo
-function podeCriar(){return !!(EU&&EU.pode_gravar&&(EU.papeis||[EU.papel]).some(function(p){return ['operacoes','admin','central'].indexOf(p)>=0}))}
+function podeCriar(){return !!(EU&&EU.pode_gravar&&(EU.papeis||[EU.papel]).some(function(p){return ['operacoes','admin','central','compras'].indexOf(p)>=0}))}
 function iniciais(n){var p=String(n||'?').trim().split(/\s+/);return ((p[0]||'?')[0]+(p.length>1?p[p.length-1][0]:'')).toUpperCase()}
 
 /* ---------- acesso: login, troca de senha, autenticador ---------- */
@@ -246,7 +249,11 @@ function entraVC(){var s=$('#vc-sel');if(!s||!s.value)return;VC=s.value;try{sess
 /* ---------- Início ---------- */
 function defCartoes(d){
   var c=d.cartoes;
+  var sl=d.solic||{atender:0,minhas:0};
   return [
+   {g:'Solicitações de pedido',so:!!(sl.atender||sl.minhas),itens:[
+    {acao:'Solicitações para atender',det:'Abertas pela unidade ou com a receita assinada já recebida. Devolva para corrigir ou assinar, ou crie o pedido.',c:'--amber',r:{n:sl.atender,v:0},ir:['solicitacoes','atender'],semValor:'aguardam o Compras',oculto:!sl.atender},
+    {acao:'Devolvidas para a unidade',det:'O Compras devolveu para corrigir ou assinar. Responda na própria solicitação.',c:'--red',r:{n:sl.minhas,v:0},ir:['solicitacoes','minhas'],semValor:'aguardam a unidade',oculto:!sl.minhas}]},
    {g:'Financeiro',itens:[
     {acao:'Solicitar pagamento ao financeiro',det:'O laboratório marcou FINALIZAÇÃO e o pagamento do pedido ainda está pendente.',c:'--blue',r:c.pedirPag||{n:0,v:0},ir:['pedidos','pedirPag']},
     {acao:'Aguardando o financeiro pagar',det:'Pagamento já solicitado (ou link enviado) e ainda não pago.',c:'--gray',r:c.pagEspera||{n:0,v:0},ir:['pedidos','pagEspera']},
@@ -1098,7 +1105,7 @@ async function ir(t,recarregar){
   render(); if(!recarregar) window.scrollTo(0,0);
   if(t==='pedidos'){cache.pedidos=null;render();carregarPedidos()}
   else if(t==='pagamentos'){if(!cache.pag||recarregar)carregarPagamentos();else if(estado.grupo){var g=$('#g-'+estado.grupo);if(g)g.scrollIntoView({block:'start'})}}
-  else{try{var d=await api('inicio',{unidade_id:estado.unidade});cache.inicio=d;if(estado.tela==='inicio')render()}catch(x){if(estado.tela==='inicio'&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}}
+  else{try{var d=await api('inicio',{unidade_id:estado.unidade});if(EU&&((EU.permissoes||[]).indexOf('ped_solicitar')>=0||(EU.permissoes||[]).indexOf('ped_atender')>=0)){try{d.solic=await api('sol_resumo',{unidade_id:estado.unidade},SOL_API)}catch(e){d.solic=null}}cache.inicio=d;if(estado.tela==='inicio')render()}catch(x){if(estado.tela==='inicio'&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}}
 }
 function rota(){
   var h=(location.hash||'').slice(1), m=/^pedido\/([0-9a-f-]{36})$/i.exec(h);
@@ -1111,7 +1118,7 @@ window.addEventListener('popstate',function(){if(EU&&!$('#menu').hidden)rota()})
 function fechaPops(exceto){['#usr-pop'].forEach(function(s){var p=$(s);if(p&&p.id!==exceto&&!p.hidden){p.hidden=true;var b=$('#usr-btn');if(b)b.setAttribute('aria-expanded','false')}})}
 var tBusca;
 document.addEventListener('click',function(e){
-  var b=e.target.closest('button,a[data-ir],[data-p],[data-rec],[data-uni],[data-pes],[data-div],[data-usr],[data-perf],input[type=checkbox]');
+  var b=e.target.closest('button,a[data-ir],[data-p],[data-rec],[data-uni],[data-pes],[data-div],[data-sol],[data-usr],[data-perf],input[type=checkbox]');
   if(!e.target.closest('.uwrap')) fechaPops();
   if(!b) return;
   if(b.matches('input[type=checkbox]')){
@@ -1178,6 +1185,7 @@ document.addEventListener('click',function(e){
     if(c[0]==='pedidos'&&c[1]==='D'){limpaFiltrosPed();estado.sit='D';ir('pedidos')}
     else if(c[0]==='pedidos'){limpaFiltrosPed();estado.especial=c[1];ir('pedidos')}
     else if(c[0]==='notas'){estado.notasFiltro=c[1];ir('notas')}
+    else if(c[0]==='solicitacoes'){estado.solFiltro=c[1];ir('solicitacoes')}
     else{estado.grupo=c[1];estado.abertos={};ir('pagamentos')}
     return}
   if(b.dataset.sit&&b.classList.contains('barra')){limpaFiltrosPed();estado.sit=b.dataset.sit;ir('pedidos');return}
@@ -1238,7 +1246,7 @@ if(window.matchMedia){var mmTam=window.matchMedia('(max-width:860px)');if(mmTam.
 
 sb.auth.onAuthStateChange(function(ev){if(ev==='SIGNED_OUT'){EU=null;topoUsuario()}});
 /* o que os módulos usam da casca */
-window.DH={MOD:MOD,api:api,usuariosApi:SUPA_URL+'/functions/v1/usuarios-api',esc:esc,R:R,dt:dt,dtHora:dtHora,plural:plural,numBR:numBR,titulo:titulo,campo:campo,campoD:campoD,opt:opt,secao:secao,kvi:kvi,tag:tag,
+window.DH={MOD:MOD,api:api,usuariosApi:SUPA_URL+'/functions/v1/usuarios-api',solApi:SOL_API,esc:esc,R:R,dt:dt,dtHora:dtHora,plural:plural,numBR:numBR,titulo:titulo,campo:campo,campoD:campoD,opt:opt,secao:secao,kvi:kvi,tag:tag,
   abrirDlg:abrirDlg,fecharDlg:fecharDlg,erroDlg:erroDlg,avisar:avisar,navega:navega,rodapeDlg:rodapeDlg,inData:inData,marcaMenu:marcaMenu,ir:ir,
   abrirFicha:function(id){abrirFicha(id)},podeCriar:podeCriar,
   estado:estado,eu:function(){return EU},unidades:function(){return UNIDADES},nomeUnidade:nomeUnidade,escopoTxt:escopoTxt,hoje:function(){return HOJE}};

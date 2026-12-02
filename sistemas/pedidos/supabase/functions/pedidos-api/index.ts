@@ -30,7 +30,7 @@ const ORIGENS = [
   /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
 ];
 // ordem para escolher o papel principal de quem tem mais de um
-const ORDEM_PAPEL = ["operacoes", "admin", "financeiro", "central", "socio", "unidade", "leitura"];
+const ORDEM_PAPEL = ["operacoes", "admin", "compras", "financeiro", "central", "socio", "gestora", "colaborador", "unidade", "leitura"];
 
 class Erro extends Error {
   constructor(public status: number, msg: string, public codigo = "erro", public extra: Record<string, unknown> = {}) {
