@@ -103,3 +103,9 @@ Legenda: **pronto** = feito e conferido no sistema novo · **falta** = trabalho 
 - Fluxo de mão dupla: Compras envia para a unidade assinar/corrigir; a unidade devolve assinada; só então Compras cria o pedido, ligado à solicitação. Histórico de envios e devoluções.
 - Aviso por "Precisa de ação" dentro do sistema; sem e-mail por enquanto.
 - A construir: solicitação de pedido (estados: aberta, devolvida, assinada recebida, pedido criado) e as permissões ped_solicitar e ped_atender.
+
+## B42 — Contas criadas no novo (02/12)
+- 19 contas criadas em nucleo.usuario (9 Sócio, 8 Gestor, 1 Biomédica, 1 Compras), cada uma com as unidades que tinha no antigo. Sem convite enviado e sem senha utilizável (senha aleatória, troca obrigatória): ninguém consegue entrar até a senha ser definida. Os 2 administradores existentes ficaram como estavam.
+- Perfis novos: Gestor (papel gestora), Biomédica (papel colaborador), Compras. Sócio ganhou "anexar".
+- NÃO concedidos ainda: rec_gerar a Sócio/Gestor/Biomédica, porque hoje gerar a receita cria um pedido em rascunho (receitas.ts, receita_gerar), o que contraria a regra do dono. Entram junto com a "solicitação de pedido" (ped_solicitar, ped_atender), que ainda será construída.
+- Senhas: D25 (copiar bcrypt do antigo) segue para o dia da troca; ou usar "esqueci a senha".
