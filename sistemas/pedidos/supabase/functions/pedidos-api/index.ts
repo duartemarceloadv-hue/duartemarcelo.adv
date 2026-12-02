@@ -992,6 +992,28 @@ async function aBaixarSemComprovante(c: Ctx, b: any) {
   });
 }
 
+async function aDesfazerBaixa(c: Ctx, b: any) {
+  exigeEscrita(c);
+  const id = uuid(b.parcela_id, "parcela");
+  const m = String(b.motivo || "").trim().slice(0, 500);
+  if (m.length < 5) throw new Erro(400, "Escreva o motivo (pelo menos 5 letras).");
+  return await comAuditoria(c, async (tx) => {
+    const [x] = await tx`select pa.n, pa.de, pa.baixa_sistema_em, pe.num_interno from pedidos_novo.parcela pa join pedidos_novo.pedido pe on pe.id = pa.pedido_id
+      where pa.id = ${id} and ${filtroUn(c, "pe.unidade_id")} for update of pa`;
+    if (!x) throw new Erro(404, "Parcela não encontrada.", "nao_encontrado");
+    const pg = (await tx`select pagamento_id from pedidos_novo.pagamento_parcela where parcela_id = ${id}`).map((r) => r.pagamento_id);
+    if (!x.baixa_sistema_em && !pg.length) throw new Erro(409, "Esta parcela não tem baixa nossa para desfazer.");
+    let o = 0;
+    if (pg.length) {
+      [{ n: o }] = await tx`select count(distinct parcela_id)::int n from pedidos_novo.pagamento_parcela where pagamento_id = any(${arr(pg)}::uuid[]) and parcela_id <> ${id}`;
+      await tx`delete from pedidos_novo.pagamento_parcela where pagamento_id = any(${arr(pg)}::uuid[])`;
+      await tx`delete from pedidos_novo.pagamento where id = any(${arr(pg)}::uuid[])`;
+    }
+    await tx`update pedidos_novo.parcela set baixa_sistema_em = null, baixa_sistema_por = null, baixa_sistema_obs = null where id = ${id}`;
+    return { ok: true, mensagem: `Baixa desfeita (${x.n}/${x.de}, ${x.num_interno}).` + (o ? ` Mais ${o} parcela(s) do mesmo pagamento voltaram a ficar sem baixa.` : "") };
+  }, m);
+}
+
 async function aAbrirArquivo(c: Ctx, b: any) {
   const id = uuid(b.arquivo_id, "arquivo");
   const [a] = await sql`select a.bucket, a.path, a.nome from pedidos_novo.arquivo a
@@ -1026,11 +1048,11 @@ const DEP = { sql, Erro, uuid, dataValida, txt, numero, plural, dt, R, r2, escop
 const PERM_ACAO: Record<string, string> = {
   inicio: "ped_ver", unidades: "ped_ver", pedidos: "ped_ver", pedido: "ped_ver", pagamentos: "ped_ver", produtos: "ped_ver", abrir_arquivo: "ped_ver",
   notas_lista: "ped_ver", notas_item: "ped_ver",
-  confirmar_recebimento: "ped_editar", editar_pedido: "ped_editar", reabrir_pedido: "ped_editar", nf_pedido: "ped_editar", situacao_pagamento: "ped_editar", notas_decidir: "ped_editar", notas_recalcular: "ped_editar",
+  confirmar_recebimento: "ped_editar", salvar_itens: "ped_editar", editar_pedido: "ped_editar", reabrir_pedido: "ped_editar", nf_pedido: "ped_editar", situacao_pagamento: "ped_editar", notas_decidir: "ped_editar", notas_recalcular: "ped_editar",
   cancelar_pedido: "ped_excluir", excluir_pedido: "ped_excluir",
   np_opcoes: "ped_criar", np_receitas: "ped_criar", np_criar: "ped_criar", np_rascunho: "ped_criar", np_salvar: "ped_criar", np_enviar: "ped_criar",
   anexar_comprovante: "anexar", cobranca_baixa: "cobrar",
-  baixar_sem_comprovante: "baixa", salvar_parcela: "baixa", cancelar_parcela: "baixa",
+  baixar_sem_comprovante: "baixa", desfazer_baixa: "baixa", salvar_parcela: "baixa", cancelar_parcela: "baixa",
   receitas: "rec_ver", receita: "rec_ver", termos: "rec_ver",
   gerar_receitas: "rec_gerar", ajustar_receita: "rec_gerar", receita_status: "rec_gerar", receita_gerar: "rec_gerar", excluir_receita: "rec_excluir",
   rastreio_relatorio: "robos", rastreio_completo: "robos", planilha_rodar: "robos",
@@ -1069,7 +1091,7 @@ Deno.serve(async (req) => {
     const acoes: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
       inicio: aInicio, unidades: aUnidades, pedidos: aPedidos, pedido: aPedido, pagamentos: aPagamentos,
       confirmar_recebimento: aConfirmarRecebimento, anexar_comprovante: aAnexarComprovante,
-      cobranca_baixa: aCobrancaBaixa, abrir_arquivo: aAbrirArquivo, baixar_sem_comprovante: aBaixarSemComprovante,
+      cobranca_baixa: aCobrancaBaixa, abrir_arquivo: aAbrirArquivo, baixar_sem_comprovante: aBaixarSemComprovante, desfazer_baixa: aDesfazerBaixa,
       editar_pedido: aEditarPedido, cancelar_pedido: aCancelarPedido, reabrir_pedido: aReabrirPedido, excluir_pedido: aExcluirPedido,
       nf_pedido: aNfPedido, situacao_pagamento: aSitPagamento, rastreio_relatorio: aRastreioRelatorio, rastreio_completo: aRastreioCompleto, planilha_rodar: aPlanilhaRodar, salvar_parcela: aSalvarParcela, cancelar_parcela: aCancelarParcela, produtos: aProdutos, salvar_itens: aSalvarItens,
       ...acoesCadastros(DEP), ...acoesReceitas(DEP), ...acoesNovoPedido(DEP), ...acoesNotas(DEP),

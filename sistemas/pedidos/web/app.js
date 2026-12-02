@@ -681,6 +681,7 @@ function ficha(d,hist){
       var s=SIT_PC[x.sit]||SIT_PC.A, rot=x.n+'/'+x.de, bt2='';
       if(pode&&x.livre>0) bt2+='<button type="button" class="btn'+(x.sit==='V'||x.sit==='N'?' pri':'')+'" data-anexar-parc="'+esc(x.id)+'">'+(x.sit==='V'||x.sit==='A'?'Pagar '+R(x.livre):'Anexar comprovante')+'</button>';
       if(pode&&!x.nossa&&x.bOmie&&x.sit!=='X') bt2+='<button type="button" class="btn" data-baixa-parc="'+esc(x.id)+'">Baixar sem comprovante</button>';
+      if(pode&&x.nossa&&x.sit!=='X') bt2+='<button type="button" class="link perigo" data-desfaz-parc="'+esc(x.id)+'">desfazer baixa</button>';
       if(ed&&x.sit!=='X') bt2+='<button type="button" class="link" data-ed-parc="'+esc(x.id)+'">editar</button><button type="button" class="link perigo" data-canc-parc="'+esc(x.id)+'">cancelar</button>';
       var omie=x.exOmie===false?'<span class="fraco">não se aplica</span>':(x.bOmie?'<span class="ok">'+ver(x.bOmie)+'</span>':'<span class="nao">falta</span>');
       var plan=x.exPlan===false?'<span class="fraco">não se aplica</span>':(x.bPlan?'<span class="ok">'+ver(x.bPlan)+'</span>':'<span class="nao">falta</span>');
@@ -907,12 +908,13 @@ function enviarEditarPedido(e){
 var cancAlvo=null;
 function abrirCancelar(tipo,id,titulo,aviso){
   cancAlvo={tipo:tipo,id:id};
-  abrirDlg(titulo,'<form id="f-canc" novalidate><div class="dlg-corpo"><p style="margin:0 0 10px">'+esc(aviso)+'</p>'+campoD('Motivo','<textarea class="ent" id="c-mot" maxlength="500" placeholder="Ex.: pedido duplicado; o laboratório cancelou por e-mail em 22/07"></textarea>')+rodapeDlg(tipo==='excluir'?'Confirmar exclusão':'Confirmar cancelamento'));
+  abrirDlg(titulo,'<form id="f-canc" novalidate><div class="dlg-corpo"><p style="margin:0 0 10px">'+esc(aviso)+'</p>'+campoD('Motivo','<textarea class="ent" id="c-mot" maxlength="500" placeholder="'+(tipo==='desfazer'?'Ex.: baixa registrada na parcela errada; comprovante de outro pagamento':'Ex.: pedido duplicado; o laboratório cancelou por e-mail em 22/07')+'"></textarea>')+rodapeDlg(tipo==='excluir'?'Confirmar exclusão':tipo==='desfazer'?'Desfazer a baixa':'Confirmar cancelamento'));
 }
 function enviarCancelar(e){
   e.preventDefault();var m=$('#c-mot').value.trim();if(m.length<5){erroDlg('Escreva o motivo (pelo menos 5 letras).');return}
   if(cancAlvo.tipo==='excluir'){var bx=$('#f-canc button[type=submit]');bx.disabled=true;
     api('excluir_pedido',{pedido_id:cancAlvo.id,motivo:m}).then(function(r){fecharDlg();avisar(r.mensagem);cache.pedidos=null;cache.inicio=null;cache.pag=null;ir('pedidos',true)}).catch(function(x){bx.disabled=false;erroDlg(x)});return}
+  if(cancAlvo.tipo==='desfazer'){gravarDlg('f-canc','desfazer_baixa',{parcela_id:cancAlvo.id,motivo:m},'Baixa desfeita.');return}
   if(cancAlvo.tipo==='pedido')gravarDlg('f-canc','cancelar_pedido',{pedido_id:cancAlvo.id,motivo:m},'Pedido cancelado.');
   else gravarDlg('f-canc','cancelar_parcela',{parcela_id:cancAlvo.id,motivo:m},'Parcela cancelada.');
 }
@@ -1155,6 +1157,7 @@ document.addEventListener('click',function(e){
   if(b.id==='excl-pedido'){abrirCancelar('excluir',fichaAtual.pedido.id,'Excluir pedido '+fichaAtual.pedido.num,'Este pedido foi cancelado antes de ir ao laboratório. Ao excluir, ele some do sistema e o número '+fichaAtual.pedido.num+' não é reaproveitado: o próximo pedido gerado segue para o número seguinte.');return}
   if(b.id==='reabrir-pedido'){if(confirm('Reabrir o pedido '+fichaAtual.pedido.num+'?')){api('reabrir_pedido',{pedido_id:fichaAtual.pedido.id}).then(function(r){avisar(r.mensagem);aposGravar()}).catch(function(x){avisar(x.message)})}return}
   if(b.id==='nova-parc'){abrirParcela(null);return}
+  if(b.dataset.desfazParc){var xd=fichaAtual.pedido.parc.filter(function(y){return y.id===b.dataset.desfazParc})[0];abrirCancelar('desfazer',xd.id,'Desfazer baixa — parcela '+xd.n+'/'+xd.de+' — '+fichaAtual.pedido.num,'A baixa feita no nosso sistema será desfeita (inclusive o pagamento com comprovante ligado a esta parcela). O arquivo do comprovante continua anexado ao pedido; as baixas da Omie e da planilha não mudam. Fica registrado quem desfez e o motivo.');return}
   if(b.dataset.edParc){abrirParcela(b.dataset.edParc);return}
   if(b.dataset.cancParc){var xp=fichaAtual.pedido.parc.filter(function(y){return y.id===b.dataset.cancParc})[0];abrirCancelar('parcela',xp.id,'Cancelar parcela '+xp.n+'/'+xp.de+' — '+fichaAtual.pedido.num,'A parcela continua no sistema, marcada como cancelada, e deixa de ser cobrada. Parcela com comprovante ligado não pode ser cancelada.');return}
   if(b.id==='ed-itens'){abrirItens();return}
