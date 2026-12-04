@@ -41,12 +41,17 @@ depois disso o antigo mudou **183 pedidos**, **3 NFs da Omie**, **62 registros d
 
 ## 4. Logins (D25)
 Conferido por leitura em 28/11: os 18 logins do antigo usam senha **bcrypt `$2a$10$`**, o mesmo formato do login (Auth) do projeto novo,
-então podem vir **com a mesma senha** (cópia cifrada; ninguém vê a senha). Dos 21 cadastros de `membros`: 17 têm login,
-**4 não têm login** no antigo (vão criar senha pelo "esqueci a senha"), e 1 login do antigo não está em `membros` (não vem).
-2 dos logins já existem no novo (os administradores): ficam como estão (senha e autenticador do novo).
-No dia: copiar `auth.users` (e-mail, senha cifrada, confirmação) + `auth.identities` dos 15 restantes e criar o papel de cada um em
-`nucleo.usuario_papel` conforme a decisão do dono (quem é unidade, sócio, financeiro). Nenhum e-mail ou senha vai para o repositório.
-Atenção: os mesmos logins entram no Estoque Nutra (mesmo projeto antigo).
+então podem vir **com a mesma senha** (cópia cifrada; ninguém vê a senha).
+Atualizado em 04/12: as contas já existem no novo (B42, 19 contas por cargo, com senha aleatória e troca obrigatória). No dia:
+1. Ler do antigo (só leitura) `email, encrypted_password` de `auth.users`.
+2. No novo, para os **16 e-mails que existem nos dois**: `update auth.users set encrypted_password = <do antigo>,
+   raw_app_meta_data = raw_app_meta_data || '{"trocar_senha": false}'` (a pessoa entra com a senha que já usa).
+3. **Não mexer** na conta de Operações (senha e autenticador próprios do novo).
+4. **4 contas só do novo** (sem login no antigo): Operações define uma senha temporária pela tela de usuários
+   (a pessoa troca no primeiro acesso). O "esqueci a senha" depende do envio de e-mail do projeto, que no plano grátis só entrega para a equipe do projeto.
+5. Login do antigo que não vem: 1 (sem uso desde 16/10, fora dos cadastros).
+6. Conta `compras` em Gmail existe no novo **sem cargo**: não faz nada até receber um cargo (decisão do dono).
+Nenhum e-mail ou senha vai para o repositório. Atenção: os mesmos logins entram no Estoque Nutra (mesmo projeto antigo).
 
 ## 5. Apagar os pedidos de teste, renumerar (D13) e ligar a numeração oficial — tudo numa função
 `pedidos_novo.troca_laboratorios(p_simular)`, em uma transação:
