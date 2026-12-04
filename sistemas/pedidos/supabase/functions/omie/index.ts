@@ -206,11 +206,40 @@ async function gravaItens(t: postgres.TransactionSql, notaId: string, itens: any
   }
 }
 
+// ---------- conexão do Portal Omie (teste da sincronização direta, sem o navegador) ----------
+// A tarefa diária envia, de cada conta logada, a sessão (access_token) e a chave de renovação (refresh_token).
+// Aqui só se guarda e se testa UMA leitura do histórico com a sessão recebida. Nada é renovado neste passo:
+// renovar troca a chave e poderia derrubar a sessão do navegador.
+const PORTAL = "https://portalapi.omie.com.br/api/portal/omie/history/";
+function jwtExp(t: string): string | null {
+  try { const p = JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); return p.exp ? new Date(p.exp * 1000).toISOString() : null; } catch { return null; }
+}
+async function recebeConexao(c: any) {
+  const conta = String(c?.email || "").trim().toLowerCase().slice(0, 120);
+  const token = String(c?.token || ""), refresh = String(c?.refresh_token || "");
+  if (!conta || token.split(".").length !== 3 || refresh.length < 10) return { ok: false, erro: "conexão incompleta (email, token e refresh_token)" };
+  const exp = jwtExp(token);
+  const F = { filter: "", fornecedor: { logo_url: "", cnpj_cpf: "26.896.460/0001-33", razao_social: "FARMACIA DE MANIPULAÇÃO DE SOROCABA LTDA" }, destinatario: null, data_emissao: "any", data_inicial: "", data_final: "", origem: "todas", status_nota: [] };
+  let status = "", lidos = 0;
+  try {
+    const u = PORTAL + "docs?offset=0&limit=5&orderBy=" + encodeURIComponent('{"field":"status_nota","sort":"desc"}') + "&filter=" + encodeURIComponent(JSON.stringify(F)) + "&version=v2";
+    const r = await fetch(u, { headers: { Authorization: "Bearer " + token } });
+    const j = await r.json().catch(() => null);
+    status = String(r.status); lidos = Array.isArray(j?.data) ? j.data.length : 0;
+  } catch (e) { status = "falha: " + (e as Error).message.slice(0, 120); }
+  await sql`insert into pedidos_novo.omie_conexao (conta, token, refresh_token, token_exp, recebido_em, ultimo_status, ultimo_erro)
+    values (${conta}, ${token}, ${refresh}, ${exp}, now(), ${"leitura " + status}, null)
+    on conflict (conta) do update set token = excluded.token, refresh_token = excluded.refresh_token, token_exp = excluded.token_exp,
+      recebido_em = now(), ultimo_status = excluded.ultimo_status`;
+  return { ok: status === "200" && lidos > 0, conta, token_exp: exp, leitura: status, lidos };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return J({ erro: "Use POST." }, 405);
   if (!(await autorizado(req))) return J({ erro: "não autorizado" }, 403);
   const b = await req.json().catch(() => ({}));
+  if (b.conexao) return J(await recebeConexao(b.conexao));
   SIMULAR = b.simular === true;
   const [fl] = await sql`select coalesce(ficha->'cartas_correcao', '{}'::jsonb) cc from pedidos_novo.laboratorio where id = ${LAB}`;
   CC = {};
