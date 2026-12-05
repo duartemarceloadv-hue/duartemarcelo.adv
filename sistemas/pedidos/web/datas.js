@@ -290,8 +290,23 @@ function larguras(){
   });
   t.style.setProperty('width',total+'px','important');
 }
+// diferença na nota ainda sem solução entra em "O que fazer" (no lugar da antiga coluna Conferência)
+function acoesDaNota(){
+  document.querySelectorAll('#tela .tabela.lped tbody tr[data-p]').forEach(function(tr){
+    var x=cols[tr.dataset.p]; if(!x||tr.dataset.dif) return;
+    var txt=x.decisao==='aberta'?'Decidir diferença na nota fiscal':(x.decisao==='cobrar_lab'?'Cobrar o laboratório pela diferença na nota':'');
+    if(!txt) return;
+    var td=tr.querySelector('td.acao'); if(!td) return;
+    var onde=td.querySelector('.c2l')||td, lista=onde.querySelector('.acoes3');
+    if(!lista){onde.innerHTML='<span class="acoes3" title=""></span>';lista=onde.firstChild}
+    var s=document.createElement('span'); s.style.setProperty('--c','var(--d)');
+    s.innerHTML='<b style="--c:var(--d)">'+txt+'</b>'; lista.insertBefore(s,lista.firstChild);
+    lista.title=txt+(lista.title?' | '+lista.title:'');
+    tr.dataset.dif='1';
+  });
+}
 function filtra(){
-  larguras(); montaCalculados();
+  acoesDaNota(); larguras(); montaCalculados();
   montaExtras();
   var t=document.querySelector('.tabela.lped table'); if(!t||!t.tBodies[0]) return;
   var palavras=limpo(D.estado.busca).split(' ').filter(Boolean), fc=D.estado.fc||{};

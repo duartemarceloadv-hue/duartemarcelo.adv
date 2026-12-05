@@ -984,3 +984,9 @@ input[type=file].ent::file-selector-button:hover{background:var(--surface-2)}
 button.sel.multi{cursor:pointer;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 button.sel.multi::after{content:" ▾";color:var(--muted)}button.sel.multi.ativo{border-color:var(--primary);font-weight:700}
 @media (min-width:1100px){#tela .filtros.umalinha>button.multi{flex:1 1 90px;min-width:0;height:var(--h)}}
+
+/* modalidade também quebra em até três linhas */
+@media (min-width:861px){
+  .tabela.lped.larga table tbody td:has([data-c=forma]){white-space:normal!important;padding-top:0!important;padding-bottom:0!important}
+  .tabela.lped.larga table tbody td:has([data-c=forma]) .c2l{display:block!important;-webkit-line-clamp:unset;white-space:normal!important;max-height:39px;overflow:hidden;line-height:13px;font-size:10.5px}
+}
