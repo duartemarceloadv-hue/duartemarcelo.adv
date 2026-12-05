@@ -387,7 +387,7 @@ function telaPedidos(d){
      '<td class="cl'+(canc?' vz':'')+'"><span class="rot-m">Pagamento </span>'+(canc?'<span class="fraco">—</span>':pagCurto(p))+'</td>'+
      '<td class="c2 r num">'+(p.sub===0&&!canc?semItens(p):R(p.total))+'</td>'+
      '<td class="cl r num'+(falta?'':' vz')+'"><span class="rot-m">Falta pagar </span>'+(falta||'<span class="fraco">—</span>')+'</td>'+
-     '<td class="cl acao">'+(a?'<span class="corta" title="'+esc(p.acoes.map(function(z){return z.txt}).join(' | '))+'"><b style="--c:var('+a.cor+')">'+esc(a.txt).replace(/R\$ /g,'R$\u00a0')+'</b>'+(p.acoes.length>1?' <span class="fraco">+'+(p.acoes.length-1)+'</span>':'')+'</span>':'<span class="fraco">nada a fazer</span>')+'</td>'+
+     '<td class="cl acao">'+(a?'<span class="acoes3" title="'+esc(p.acoes.map(function(z){return z.txt}).join(' | '))+'">'+p.acoes.slice(0,3).map(function(z,k){return '<span><b style="--c:var('+z.cor+')">'+esc(z.txt).replace(/R\$ /g,'R$ ')+'</b>'+(k===2&&p.acoes.length>3?' <span class="fraco">+'+(p.acoes.length-3)+'</span>':'')+'</span>'}).join('')+'</span>':'<span class="fraco">nada a fazer</span>')+'</td>'+
      '</tr>';
   });
   h+='</tbody></table></div>';

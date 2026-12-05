@@ -805,3 +805,11 @@ body.vc-on{--vc:40px}
 .visor-corpo img{max-width:100%;display:block;margin:0 auto}
 .visor-corpo pre{margin:0;padding:12px 14px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
 .kvf dd.bts .btn{height:var(--h);min-height:var(--h)}
+
+/* lista de Pedidos: até 3 ações por pedido, na mesma altura de linha */
+@media (min-width:861px){
+  .tabela.lped table tbody td.acao{padding-top:0!important;padding-bottom:0!important}
+  .tabela.lped table tbody td.acao .c2l{display:block;-webkit-line-clamp:unset}
+  .tabela.lped td.acao .acoes3{display:block}
+  .tabela.lped td.acao .acoes3>span{display:block;font-size:10.5px;line-height:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
