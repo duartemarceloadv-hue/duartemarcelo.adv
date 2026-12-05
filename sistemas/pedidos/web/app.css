@@ -851,8 +851,9 @@ input[type=file].ent::file-selector-button:hover{background:var(--surface-2)}
 
 /* lista de Pedidos: cada ação começa com um marcador quando há mais de uma */
 @media (min-width:861px){
-  .tabela.lped td.acao .acoes3>span:not(:only-child){padding-left:10px;position:relative}
-  .tabela.lped td.acao .acoes3>span:not(:only-child)::before{content:"•";position:absolute;left:0;top:0;font-weight:700}
+  .tabela.lped td.acao .acoes3>span{padding-left:10px;position:relative}
+  .tabela.lped td.acao .acoes3>span::before{content:"•";position:absolute;left:0;top:0;font-weight:700;color:var(--c)}
+  .tabela.lped td.acao>.fraco,.tabela.lped td.acao .c2l>.fraco{padding-left:10px}
 }
 
 /* Falta fazer numa linha só; diferenças da nota uma por linha */
