@@ -305,25 +305,28 @@ function enviarRefazer(e){
 }
 
 /* ---------- termos ---------- */
+var SITT={vigente:['Vigente','s'],vencendo:['Vence em 30 dias','a'],vencido:['Vencido','d'],rt_saiu:['RT saiu da unidade','d'],encerrado:['Encerrado','n']};
 function nomeLab(t){return t.lab==='CP'?'Centro Paulista':t.lab_nome}
 function telaTermos(){
-  var d=est.termos;
-  var h=D.titulo('Termos de responsabilidade','',d?D.plural(d.termos.length,'termo','termos')+' · '+D.plural(d.sem_termo.length,'unidade sem termo vigente','unidades sem termo vigente'):'');
+  var d=est.termos, V=est.validade||{};
+  var cont=function(k){return d?d.termos.filter(function(t){return (V[t.id]||{}).situacao===k}).length:0};
+  var h=D.titulo('Termos de responsabilidade','',d?'Vale 12 meses, ou até a RT sair da unidade · '+D.plural(d.termos.length,'termo','termos')+' · '+cont('vencido')+' vencido(s) · '+cont('rt_saiu')+' com a RT fora da unidade · '+cont('vencendo')+' vence(m) em 30 dias · '+D.plural(d.sem_termo.length,'unidade sem termo vigente','unidades sem termo vigente'):'');
   var labs={}; if(d) d.termos.forEach(function(t){labs[t.lab]=nomeLab(t)});
   h+='<div class="filtros"><input class="sel" id="t-busca" type="search" placeholder="Buscar unidade, RT, registro, arquivo… (use ; para vários)" value="'+esc(est.tBusca)+'">'+D.campo('Laboratório','<select class="sel" id="t-lab">'+D.opt('','Todos',est.tLab)+Object.keys(labs).map(function(k){return D.opt(k,labs[k],est.tLab)}).join('')+'</select>')+
     D.campo('Registro do RT','<select class="sel" id="t-reg">'+D.opt('','Todos',est.tReg)+D.opt('com','Com registro',est.tReg)+D.opt('sem','Sem registro',est.tReg)+'</select>')+
-    D.campo('Situação','<select class="sel" id="t-sit">'+D.opt('','Todos',est.tSit)+D.opt('vig','Vigente',est.tSit)+D.opt('enc','Encerrado',est.tSit)+'</select>')+
+    D.campo('Situação','<select class="sel" id="t-sit">'+D.opt('','Todas',est.tSit)+Object.keys(SITT).map(function(k){return D.opt(k,SITT[k][0],est.tSit)}).join('')+'</select>')+
     D.campo('Arquivo','<select class="sel" id="t-arqf">'+D.opt('','Todos',est.tArq)+D.opt('com','Com arquivo',est.tArq)+D.opt('sem','Sem arquivo',est.tArq)+'</select>')+'</div>';
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando os termos…</div></div>';
-  var l=d.termos.filter(function(t){return (!D.estado.unidade||t.unidade_id===D.estado.unidade)&&(!est.tLab||t.lab===est.tLab)&&(!est.tReg||(est.tReg==='com')===!!t.registro)&&(!est.tSit||(est.tSit==='enc')===!!t.ate)&&(!est.tArq||(est.tArq==='com')===(t.arquivo_local==='sistema_novo'))&&
+  var l=d.termos.filter(function(t){return (!D.estado.unidade||t.unidade_id===D.estado.unidade)&&(!est.tLab||t.lab===est.tLab)&&(!est.tReg||(est.tReg==='com')===!!t.registro)&&(!est.tSit||(V[t.id]||{}).situacao===est.tSit)&&(!est.tArq||(est.tArq==='com')===(t.arquivo_local==='sistema_novo'))&&
     (!est.tBusca||D.acha(est.tBusca,{u:t.unidade,l:nomeLab(t),r:t.rt,g:t.registro,a:t.arquivo_nome,de:t.de,ate:t.ate},'unidade',t.unidade_id))});
-  h+='<div class="tabela cartoes ter"><table><thead><tr><th>Unidade</th><th>Laboratório</th><th>RT do termo</th><th>Registro</th><th>Desde</th><th>Até</th><th>Arquivo</th></tr></thead><tbody>';
-  if(!l.length) h+='<tr><td colspan="7" class="vazio">Nenhum termo com esses filtros.</td></tr>';
+  h+='<div class="tabela cartoes ter"><table><thead><tr><th>Unidade</th><th>Laboratório</th><th>RT do termo</th><th>Registro</th><th>Desde</th><th>Vence em</th><th>Situação</th><th>Arquivo</th></tr></thead><tbody>';
+  if(!l.length) h+='<tr><td colspan="8" class="vazio">Nenhum termo com esses filtros.</td></tr>';
   l.forEach(function(t){h+='<tr><td class="c1"><b>'+esc(t.unidade)+'</b></td><td class="c2">'+esc(nomeLab(t))+'</td>'+
     '<td class="cl"><span class="rot-m">RT </span>'+esc(t.rt)+'</td>'+
     '<td class="cl"><span class="rot-m">Registro </span>'+(t.registro?esc(t.registro):'<span class="nao">não informado</span>')+'</td>'+
     '<td class="cl num"><span class="rot-m">Desde </span>'+D.dt(t.de)+'</td>'+
-    '<td class="cl num'+(t.ate?'':' vz')+'"><span class="rot-m">Até </span>'+(t.ate?D.dt(t.ate):'<span class="fraco">—</span>')+'</td>'+
+    '<td class="cl num"><span class="rot-m">Vence em </span>'+((V[t.id]||{}).vence?D.dt(V[t.id].vence):'—')+'</td>'+
+    '<td class="cl"><span class="rot-m">Situação </span>'+(SITT[(V[t.id]||{}).situacao]?D.tag(SITT[V[t.id].situacao]):'—')+'</td>'+
     '<td class="cl"><span class="rot-m">Arquivo </span>'+(t.arquivo_local==='sistema_novo'?'<button type="button" class="btn sm" data-t-arq="'+esc(t.id)+'" title="'+esc(t.arquivo_nome)+'">Ver termo</button>':'<span class="fraco">—</span>')+'</td></tr>'});
   h+='</tbody></table></div>';
   var sem=d.sem_termo.filter(function(u){return !D.estado.unidade||u.id===D.estado.unidade});
@@ -332,7 +335,7 @@ function telaTermos(){
 }
 async function carregarTermos(){
   est.termos=null; if(D.estado.tela==='termos') $('#tela').innerHTML=telaTermos();
-  try{est.termos=await D.api('termos');if(D.estado.tela==='termos')$('#tela').innerHTML=telaTermos()}
+  try{var r=await Promise.all([D.api('termos'),D.api('termo_validade',{},D.recApi)]);est.validade={};r[1].itens.forEach(function(x){est.validade[x.id]=x});est.termos=r[0];if(D.estado.tela==='termos')$('#tela').innerHTML=telaTermos()}
   catch(x){if(D.estado.tela==='termos'&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
 }
 

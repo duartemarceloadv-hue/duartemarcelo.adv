@@ -89,8 +89,8 @@ const noEscopo = (c: Ctx, un: string) => { if (!c.todas && !c.unidades.includes(
 
 // Quem assina: o RT titular atual da unidade; sem titular, o RT do termo. termo=true quando o termo vigente é dessa pessoa.
 async function assinante(tx: any, un: string, lab: string, data: string, escolhido?: string | null) {
-  const [t] = await tx`select t.rt_id id, p.nome from pedidos_novo.termo t join nucleo.pessoa p on p.id = t.rt_id
-    where t.unidade_id = ${un} and t.laboratorio_id = ${lab} and t.de <= ${data}::date and (t.ate is null or t.ate >= ${data}::date) order by t.de desc limit 1`;
+  const [t] = await tx`select t.rt_id id, p.nome from pedidos_novo.v_termo t join nucleo.pessoa p on p.id = t.rt_id
+    where t.unidade_id = ${un} and t.laboratorio_id = ${lab} and t.de <= ${data}::date and t.situacao in ('vigente', 'vencendo') order by t.de desc limit 1`;
   const [u] = await tx`select t.pessoa_id id, p.nome from nucleo.unidade_rt t join nucleo.pessoa p on p.id = t.pessoa_id
     where t.unidade_id = ${un} and t.tipo = 'titular' and (t.de is null or t.de <= ${data}::date) and (t.ate is null or t.ate >= ${data}::date) order by t.de desc nulls last limit 1`;
   if (escolhido) {
@@ -121,8 +121,7 @@ async function empresa(tx: any, un: string, data: string) {
 
 const rtsDe = (tx: any, un: string) => tx`select p.id, p.nome from nucleo.pessoa p where
     exists (select 1 from nucleo.unidade_rt r where r.unidade_id = ${un} and r.pessoa_id = p.id and (r.ate is null or r.ate >= pedidos_novo.hoje()))
-    or exists (select 1 from pedidos_novo.termo t where t.unidade_id = ${un} and t.rt_id = p.id and t.ate is null)
-    or exists (select 1 from pedidos_novo.termo_pedido q where q.unidade_id = ${un} and q.rt_id = p.id and q.estado not in ('concluido', 'cancelado')) order by p.nome`;
+        or exists (select 1 from pedidos_novo.termo_pedido q where q.unidade_id = ${un} and q.rt_id = p.id and q.estado not in ('concluido', 'cancelado')) order by p.nome`;
 
 // unidades, catálogo com o preço de hoje e, escolhida a unidade, a sugestão pelo consumo dos últimos 3 meses
 async function recOpcoes(c: Ctx, b: any) {
@@ -141,7 +140,7 @@ async function recOpcoes(c: Ctx, b: any) {
     const quem: Record<string, string | null> = {};
     const padrao: Record<string, string | null> = {};
     for (const l of new Set(produtos.map((p: any) => p.lab as string))) { const q = await assinante(sql, un, l, h); quem[l] = q?.nome ?? null; padrao[l] = q?.id ?? null; }
-    const termo = await sql`select rt_id from pedidos_novo.termo where unidade_id = ${un} and laboratorio_id = 'CP' and ate is null`;
+    const termo = await sql`select rt_id from pedidos_novo.v_termo where unidade_id = ${un} and laboratorio_id = 'CP' and situacao in ('vigente', 'vencendo')`;
     dados = { cnpj: e?.cnpj ?? null, assinantes: quem, padrao, rts: await rtsDe(sql, un), com_termo: termo.map((x: any) => x.rt_id), media: Object.fromEntries(media.map((m: any) => [m.id, m.q])) };
   }
   return { hoje: h, unidades, produtos, unidade: dados, pode_abrir: pode(c) };
@@ -550,6 +549,11 @@ async function novaRt(c: Ctx, b: any) {
   } catch (e) { await limpar(todos()); throw e; }
 }
 
+// validade de cada termo (tela Termos): 12 meses ou até a RT sair
+async function termoValidade(c: Ctx) {
+  return { itens: await sql`select s.id, s.vence::text vence, s.situacao from pedidos_novo.v_termo s where ${filtro(c)}` };
+}
+
 async function recArquivo(c: Ctx, b: any) {
   if (b.termo_id) {
     const [t] = await sql`select s.arquivo_id from pedidos_novo.termo s where s.id = ${uuid(b.termo_id, "termo")} and ${filtro(c)}`;
@@ -569,7 +573,7 @@ async function recArquivo(c: Ctx, b: any) {
 }
 
 const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { opcoes: recOpcoes, lista: recLista, ficha: recFicha, documento: recDocumento, arquivo: recArquivo,
-  resumo: recResumo, termo_lista: termoLista, termo_ficha: termoFicha, termo_rts: termoRts, unidade_docs: unidadeDocs, termo_alvara: termoAlvara };
+  resumo: recResumo, termo_lista: termoLista, termo_ficha: termoFicha, termo_rts: termoRts, unidade_docs: unidadeDocs, termo_alvara: termoAlvara, termo_validade: termoValidade };
 const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { salvar: recSalvar, acao: recAcao, termo: termoGravar, nova_rt: novaRt };
 
 Deno.serve(async (req) => {
