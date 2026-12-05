@@ -383,10 +383,11 @@ function telaPedidos(d){
      cel('Nº no laboratório',p.numLab?esc(p.numLab):'')+
      cel('NF',nf,'nfl')+
      cel('Valor total',p.sub===0&&!canc?semItens(p):R(p.total),'r')+
-     col('Parcelas pagas','parc',p.id)+
+     // mesmo critério do dinheiro (05/12/2026, decisão do dono): parcela sem saldo conta como paga
+     cel('Parcelas pagas',!canc&&p.parc.n?(p.parc.ok+p.parc.pend)+' de '+p.parc.n:'')+
      cel('Valor pago',!canc&&p.parc.n&&p.parc.valor-p.parc.falta>0.009?R(p.parc.valor-p.parc.falta):'','r')+
      cel('Falta pagar',falta,'r')+
-     col('Próximo vencimento','prox',p.id)+col('Modalidade','forma',p.id)+
+     cel('Próximo vencimento',!canc&&p.parc.prox?(p.parc.venc?'<b class="vermelho">'+dt(p.parc.prox)+'</b>':dt(p.parc.prox)):'')+col('Modalidade','forma',p.id)+
      cel('Pedido em',p.env?dt(p.env):'')+
      cel('Prazo',p.prazo&&!canc?(aberto&&p.atraso>0?'<b class="vermelho">'+dt(p.prazo)+'</b>':dt(p.prazo)):'')+
      col('Nova previsão','nova',p.id)+

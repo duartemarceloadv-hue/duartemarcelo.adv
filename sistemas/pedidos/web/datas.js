@@ -275,14 +275,26 @@ function alturaLista(){
   var passa=document.documentElement.scrollHeight-window.innerHeight;
   if(passa>0) q.style.setProperty('max-height',Math.max(300,Math.max(320,sobra)-passa)+'px','important');
 }
-window.addEventListener('resize',alturaLista);
+window.addEventListener('resize',function(){larguras();alturaLista()});
 // largura de cada coluna pelo que ela mostra (não pelo tamanho do título)
 // mesmo tipo de dado, mesma largura: valores 108, datas 100
 var VAL=108, DATA=100;
 var LARG={'Nº DH':112,'Unidade':116,'Nº lab.':80,'NF':68,'Valor total':VAL,'Parcelas':92,'Valor pago':VAL,'Falta pagar':VAL,'Próx. venc.':DATA+8,'Modalidade':112,
   'Pedido':DATA,'Prazo':DATA,'Nova prev.':DATA,'Saída':DATA,'Entrega':DATA,'Atraso':80,'Situação':112,'Etapa no lab.':128,'Obs. do lab.':200,'O que fazer':250};
+// tela larga o bastante: todas as colunas cabem, sem rolagem para o lado (pedido do dono, 05/12/2026); pesos = espaço que cada dado precisa
+var PESO={'Nº DH':84,'Unidade':72,'Nº lab.':48,'NF':42,'Valor total':72,'Parcelas':46,'Valor pago':72,'Falta pagar':72,'Próx. venc.':66,'Modalidade':72,
+  'Pedido':64,'Prazo':64,'Nova prev.':64,'Saída':64,'Entrega':64,'Atraso':42,'Situação':76,'Etapa no lab.':74,'Obs. do lab.':96,'O que fazer':176};
+function cabeTudo(t){
+  var q=t.closest('.lped'), larg=q.clientWidth, cabe=larg>=1150;
+  q.classList.toggle('cabe',cabe); if(!cabe) return false;
+  var cels=[].slice.call(t.tHead.rows[0].cells), soma=cels.reduce(function(s,th){return s+(PESO[th.textContent.trim()]||60)},0);
+  cels.forEach(function(th){th.style.width=((PESO[th.textContent.trim()]||60)/soma*100).toFixed(3)+'%'});
+  t.style.setProperty('width','100%','important');
+  return true;
+}
 function larguras(){
   var t=document.querySelector('#tela .tabela.lped.larga table'); if(!t||!t.tHead) return;
+  if(cabeTudo(t)) return;
   var total=0;
   // nunca menor que o título numa linha só, com o botão de filtro ao lado
   var m=document.createElement('canvas').getContext('2d');

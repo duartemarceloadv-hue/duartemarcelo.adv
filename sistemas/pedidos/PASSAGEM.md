@@ -87,3 +87,7 @@ Leia isto primeiro ao abrir uma conversa nova (no computador ou na nuvem). Detal
 ## 05/12/2026 — critério da lista (dono)
 - A lista mostra o que serve para decidir; detalhe fica no pedido ou vira filtro. Saíram Omie, planilha, Dr. Hair, NF na Omie e arquivo (filtros "Baixas" e "Nota"). 21 colunas.
 - Filtros aceitam várias opções.
+
+## 05/12/2026 — Parcelas e dinheiro no mesmo critério; lista cabe na tela
+- "Parcelas" conta parcela sem saldo como paga.
+- Atenção (a decidir): 9 parcelas "cobrar baixa Omie" entram como pagas nas colunas de dinheiro, contrariando a regra B46.

@@ -994,3 +994,20 @@ button.sel.multi::after{content:" ▾";color:var(--muted)}button.sel.multi.ativo
 /* colunas fixas com a mesma aparência das outras: linha igual sob todos os títulos e nada de sombra ou moldura */
 .tabela.lped.larga table thead tr th,.tabela.lped.larga table thead tr th.fx1,.tabela.lped.larga table thead tr th.fx2,.tabela.lped.larga table thead tr th.fxd{box-shadow:inset 0 -1px 0 var(--line)!important;border:0!important}
 .tabela.lped.larga table tbody tr td,.tabela.lped.larga table tbody tr td.fx1,.tabela.lped.larga table tbody tr td.fx2,.tabela.lped.larga table tbody tr td.fxd{box-shadow:none!important;border:0!important;border-bottom:1px solid var(--line)!important}
+
+/* tudo na tela: letra e espaços menores, texto em até três linhas, sem rolagem lateral */
+@media (min-width:861px){
+  #tela .tabela.lped.larga.cabe{overflow-x:hidden!important}
+  #tela .tabela.lped.larga.cabe table{width:100%!important;min-width:0!important}
+  #tela .tabela.lped.larga.cabe table th,#tela .tabela.lped.larga.cabe table td{padding-left:3px!important;padding-right:3px!important;font-size:10px!important}
+  #tela .tabela.lped.larga.cabe table th:first-child,#tela .tabela.lped.larga.cabe table td:first-child{padding-left:8px!important}
+  #tela .tabela.lped.larga.cabe table .fx1,#tela .tabela.lped.larga.cabe table .fx2,#tela .tabela.lped.larga.cabe table .fxd{position:static!important}
+  #tela .tabela.lped.larga.cabe table thead tr th{position:sticky!important;top:0!important;white-space:normal!important;line-height:12px;height:34px}
+  #tela .tabela.lped.larga.cabe table tbody td{white-space:normal!important;padding-top:0!important;padding-bottom:0!important}
+  #tela .tabela.lped.larga.cabe table tbody td .c2l{display:block!important;-webkit-line-clamp:unset;white-space:normal!important;max-width:none!important;max-height:39px;overflow:hidden;line-height:13px;overflow-wrap:break-word;font-size:10px}
+  #tela .tabela.lped.larga.cabe table tbody td .c2l .corta{max-width:none!important;white-space:normal!important}
+  #tela .tabela.lped.larga.cabe table tbody td .selo,#tela .tabela.lped.larga.cabe table tbody td .tag{font-size:10px;padding:0 5px;white-space:normal}
+  #tela .tabela.lped.larga.cabe table .dh{font-size:10px}
+  #tela .tabela.lped.larga.cabe table td.acao .acoes3>span{font-size:10px}
+  #tela .tabela.lped.larga.cabe table thead .funil{margin-left:0;width:11px;height:11px}
+}
