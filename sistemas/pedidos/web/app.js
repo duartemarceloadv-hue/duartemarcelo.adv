@@ -492,7 +492,7 @@ function telaPagamentos(d){
   if(sl.length){
     var uns=new Set(sl.map(function(x){return x.unidade_id}));
     h+='<div class="lote" id="barra-sel"><span>'+plural(sl.length,'parcela marcada','parcelas marcadas')+' · falta pagar '+R(sl.reduce(function(t,x){return t+x.livre},0))+(uns.size>1?' · <b>atenção: unidades diferentes</b>':'')+'</span>'+
-      '<button type="button" class="botao sec mini" id="limpar-sel">Desmarcar</button>'+(sl.every(function(x){return x.bOmie})?'<button type="button" class="botao sec mini" id="baixa-sel">Dar baixa sem comprovante</button>':'')+'<button type="button" class="botao mini" id="anexar-sel"'+(uns.size>1?' disabled':'')+'>Anexar comprovante</button></div>';
+      '<button type="button" class="botao sec mini" id="limpar-sel">Desmarcar</button>'+'<button type="button" class="botao mini" id="anexar-sel"'+(uns.size>1?' disabled':'')+'>Anexar comprovante</button></div>';
   }
   return h;
 }
@@ -693,6 +693,7 @@ function ficha(d,hist){
     sPag+='<div class="tabela cartoes sem-borda"><table class="ft tparc"><thead><tr><th>Parcela</th><th>Vence</th><th class="r">Valor</th><th>Omie</th><th>Planilha</th><th>Nosso sistema</th><th>Boleto</th><th>Situação</th><th>Ações</th></tr></thead><tbody>'+p.parc.map(function(x){
       var s=SIT_PC[x.sit]||SIT_PC.A, rot=x.n+'/'+x.de, bt2='';
       if(pode&&x.livre>0) bt2+='<button type="button" class="btn'+(x.sit==='V'||x.sit==='N'?' pri':'')+'" data-anexar-parc="'+esc(x.id)+'">'+(x.sit==='V'||x.sit==='A'?'Pagar '+R(x.livre):'Anexar comprovante')+'</button>';
+      if(pode&&!x.nossa&&x.bOmie&&x.sit!=='X') bt2+='<button type="button" class="link" data-baixa-parc="'+esc(x.id)+'">baixar sem comprovante</button>';
       if(pode&&x.nossa&&x.sit!=='X') bt2+='<button type="button" class="link perigo" data-desfaz-parc="'+esc(x.id)+'">desfazer baixa</button>';
       if(ed&&x.sit!=='X') bt2+='<button type="button" class="link" data-ed-parc="'+esc(x.id)+'">editar</button><button type="button" class="link perigo" data-canc-parc="'+esc(x.id)+'">cancelar</button>';
       var omie=x.exOmie===false?'<span class="fraco">não se aplica</span>':(x.bOmie?'<span class="ok">'+ver(x.bOmie)+'</span>':'<span class="nao">falta</span>');
@@ -1111,7 +1112,7 @@ function abrirBaixa(lista){
   var hoje=(fichaAtual&&fichaAtual.hoje)||(cache.pag&&cache.pag.hoje)||HOJE;
   var h='<form id="f-baixa" novalidate><div class="dlg-corpo"><p style="margin:0 0 10px;color:var(--muted)">Use quando a Omie do laboratório já baixou e você não tem o comprovante. Fica registrado quem deu a baixa e quando.</p>'+
     '<ul class="arqs">'+lista.map(function(x){return '<li><span class="nm">'+esc(x.num)+' · parcela '+x.n+'/'+x.de+' <small class="fraco">'+esc(x.un||'')+' · Omie '+dt(x.bOmie)+'</small></span><span class="ab">'+R(x.valor)+'</span></li>'}).join('')+'</ul>'+
-    '<div class="duas"><label class="campo"><span>Data da baixa</span><input class="ent" type="date" id="b-data" value="'+hoje+'" max="'+hoje+'" required></label></div>'+
+    '<div class="duas"><label class="campo"><span>Data da baixa <small>(a mesma da Omie)</small></span><input class="ent" type="date" id="b-data" value="'+esc(String(lista[0].bOmie||'').slice(0,10))+'" readonly></label></div>'+
     '<label class="campo"><span>Observação <small>(opcional)</small></span><textarea class="ent" id="b-obs" maxlength="500" placeholder="Ex.: conferido na Omie; comprovante não localizado"></textarea></label>'+
     '<div id="b-erro"></div></div><div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Cancelar</button><button type="submit" class="botao">Dar baixa ('+lista.length+')</button></div></form>';
   abrirDlg('Dar baixa sem comprovante',h);
