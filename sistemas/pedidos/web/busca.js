@@ -22,12 +22,12 @@ function carrega(tipo){
   }).catch(function(){dados[tipo]={}});
 }
 function casa(q,reg,tipo,chave){
-  var palavras=limpo(q).split(' ').filter(Boolean); if(!palavras.length) return true;
+  var alt=String(q||'').split(/;|\s+ou\s+/i).map(limpo).filter(Boolean); if(!alt.length) return true;
   var grupo=tipo==='ped'?'ped':'cad'; carrega(grupo);
   var base=guardado.get(reg); if(base===undefined){base=limpo(junta(reg,[]).join(' | '));guardado.set(reg,base)}
   var d=dados[grupo]||{}, mapa=tipo==='ped'?d.itens:(tipo==='unidade'?d.unidades:d.pessoas);
   var t=base+' | '+limpo(mapa&&mapa[chave]);
-  return palavras.every(function(p){return t.indexOf(p)>=0||(/^[\d.,\/-]+$/.test(p)&&t.replace(/[.\/-]/g,'').indexOf(p.replace(/[.\/-]/g,''))>=0)});
+  return alt.some(function(x){return x.split(' ').every(function(p){return t.indexOf(p)>=0||(/^[\d.,\/-]+$/.test(p)&&t.replace(/[.\/-]/g,'').indexOf(p.replace(/[.\/-]/g,''))>=0)})});
 }
 D.acha=casa;
 })();

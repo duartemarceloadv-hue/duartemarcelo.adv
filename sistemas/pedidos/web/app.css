@@ -976,3 +976,11 @@ input[type=file].ent::file-selector-button:hover{background:var(--surface-2)}
   .tabela.lped.larga table thead tr th{height:32px;white-space:nowrap!important}
   .tabela.lped.larga table .fxd{border-left:1px solid var(--line)!important;box-shadow:-6px 0 8px -6px rgba(0,0,0,.18)!important}
 }
+
+/* filtros com várias opções */
+.fc-pop{width:280px}.fc-lista label{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:4px;cursor:pointer}
+.fc-lista label span{flex:1;overflow-wrap:anywhere}.fc-lista label small{color:var(--muted)}.fc-lista label:hover,.fc-lista label.on{background:var(--surface-2)}.fc-lista label.on span{font-weight:700}
+.fc-pe{display:flex;gap:6px;justify-content:flex-start}
+button.sel.multi{cursor:pointer;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button.sel.multi::after{content:" ▾";color:var(--muted)}button.sel.multi.ativo{border-color:var(--primary);font-weight:700}
+@media (min-width:1100px){#tela .filtros.umalinha>button.multi{flex:1 1 90px;min-width:0;height:var(--h)}}
