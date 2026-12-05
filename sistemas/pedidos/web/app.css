@@ -919,3 +919,7 @@ input[type=file].ent::file-selector-button:hover{background:var(--surface-2)}
   .tabela.lped.larga .fx2{left:124px;min-width:140px;max-width:140px}
 }
 #tela:has(.lped.larga) .filtros{position:static!important}
+
+/* o botão único substitui os antigos 'Limpar filtros' de cada tela */
+#tela:has(#limpa-tudo) :is(#limpar-filtros,#limpar-g,#nt-limpar,#u-limpar,#p-limpar){display:none}
+#limpa-tudo{border-color:var(--primary);color:var(--primary)}

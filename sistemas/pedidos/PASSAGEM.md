@@ -80,3 +80,6 @@ Leia isto primeiro ao abrir uma conversa nova (no computador ou na nuvem). Detal
 - Uma informação por coluna (28), Nº DH/unidade/"O que fazer" fixos; busca na tela em todas as colunas; filtro no título de cada coluna; no alto só busca e "Filtros extras".
 - `datas-api` v5 `{colunas:true}`. Observação do laboratório e notas em até 3 linhas.
 - Falta: exportar para Excel; selos de conferência (itens, notas, pagamento, receita).
+
+## 05/12/2026 — busca e filtros em todas as listas
+- `busca-api` v1 (sócio, responsável, prescritor, produto etc.) para Pagamentos, Notas e Cadastros; filtro no título de cada coluna; botão único "Limpar filtros".

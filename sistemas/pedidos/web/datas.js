@@ -103,13 +103,46 @@ function chaveT(t){return location.hash.split('/')[0]+'|'+[].map.call(t.tHead.ro
 function filtrosDe(t){if(daLista(t))return D.estado.fc||(D.estado.fc={});var k=chaveT(t);return guardados[k]||(guardados[k]={})}
 function refiltra(t){if(daLista(t))filtra();else filtraTabela(t)}
 function linhasDe(t){return [].filter.call(t.tBodies[0].rows,function(tr){return tr.cells.length===t.tHead.rows[t.tHead.rows.length-1].cells.length})}
+// um botão só para tirar tudo o que está filtrando a tela: busca, filtros de coluna e filtros do alto
+var ANTIGOS='#limpar-filtros,#limpar-g,#nt-limpar,#u-limpar,#p-limpar';
+function temFiltro(){
+  var h=location.hash.split('/')[0]+'|';
+  if(h==='#pedidos|'&&Object.keys(D.estado.fc||{}).length) return true;
+  if(Object.keys(guardados).some(function(k){return k.indexOf(h)===0&&Object.keys(guardados[k]).length})) return true;
+  var tela=document.getElementById('tela');
+  return [].some.call(tela.querySelectorAll('.filtros input[type=search]'),function(i){return i.value})||!!tela.querySelector(ANTIGOS);
+}
+function botaoLimpar(){
+  var tela=document.getElementById('tela'); if(!tela) return;
+  var b=document.getElementById('limpa-tudo'), f=tela.querySelector('.filtros input[type=search]'), tem=tela.querySelector('.funil,.filtros')&&temFiltro();
+  if(!tem){if(b)b.remove();return}
+  if(b) return;
+  var onde=f?f.closest('.filtros'):tela.querySelector('.filtros,.tabela'); if(!onde) return;
+  b=document.createElement('button'); b.type='button'; b.id='limpa-tudo'; b.className='btn'; b.textContent='Limpar filtros';
+  b.addEventListener('click',function(e){
+    e.stopPropagation(); fechaPop();
+    var h=location.hash.split('/')[0]+'|';
+    if(h==='#pedidos|') D.estado.fc={};
+    Object.keys(guardados).forEach(function(k){if(k.indexOf(h)===0) guardados[k]={}});
+    document.querySelectorAll('#tela .filtros input[type=search]').forEach(function(i){if(i.value){i.value='';i.dispatchEvent(new Event('input',{bubbles:true}))}});
+    setTimeout(function(){
+      var antigo=document.querySelector('#tela :is('+ANTIGOS+')'); if(antigo) antigo.click();
+      document.querySelectorAll('#tela .tabela table').forEach(function(t){if(t.tHead&&t.tBodies[0]) refiltra(t)});
+      botaoLimpar();
+    },350);
+    b.remove();
+  });
+  if(onde.classList.contains('filtros')) onde.appendChild(b); else onde.parentNode.insertBefore(b,onde);
+}
+document.addEventListener('input',function(){setTimeout(botaoLimpar,400)});
+document.addEventListener('change',function(){setTimeout(botaoLimpar,600)});
 function filtraTabela(t){
   var fc=filtrosDe(t), ks=Object.keys(fc);
   linhasDe(t).forEach(function(tr){
     var ok=ks.every(function(k){if(!tr.cells[k])return true;var f=fc[k];return f.charAt(0)==='='?valorCel(tr.cells[k])===f.slice(1):casa(textoDe(tr.cells[k]),limpo(f))});
     tr.style.display=ok?'':'none';
   });
-  botoes(t);
+  botoes(t); botaoLimpar();
 }
 // Pagamentos, Notas e Cadastros: coloca o botão de filtro em cada título e mantém a escolha quando a tela redesenha
 function ligaFiltros(){
@@ -118,6 +151,7 @@ function ligaFiltros(){
     if(daLista(t)||!t.tHead||!t.tBodies[0]||t.dataset.funil||linhasDe(t).length<2) return;
     t.dataset.funil='1'; filtraTabela(t);
   });
+  botaoLimpar();
 }
 new MutationObserver(function(){clearTimeout(ligaFiltros.t);ligaFiltros.t=setTimeout(ligaFiltros,150)}).observe(document.getElementById('tela'),{childList:true,subtree:true});
 function abrePop(t,k,bt){
@@ -179,6 +213,7 @@ function filtra(){
   var q=document.querySelector('.tabela.lped'), a=document.getElementById('cont-filtro');
   if(!a&&q){a=document.createElement('p');a.id='cont-filtro';a.className='nota';q.parentNode.insertBefore(a,q)}
   if(a) a.textContent=(palavras.length||cols.length)?'Mostrando '+vis+' de '+total+' pedidos':'';
+  botaoLimpar();
 }
 D.datas={filtra:filtra,inicio:inicio,avisaRascunho:avisaRascunho,lista:lista,ficha:ficha,preenche:preenche};
 })();
