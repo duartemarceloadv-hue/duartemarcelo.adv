@@ -72,3 +72,6 @@ Leia isto primeiro ao abrir uma conversa nova (no computador ou na nuvem). Detal
 - Regra de botões (dono): sempre à esquerda, embaixo do conteúdo; principal primeiro; cancelar por último e afastado; botões de linha ficam na linha.
 - Linha "Falta fazer" só quando há pendência.
 - Falta aplicar a regra de botões às outras telas e às janelas.
+
+## 05/12/2026 — ficha sem bloco de pendências
+- Decisão do dono: sem cartões nem "Falta fazer"; cada pendência e botão no quadro a que pertence.

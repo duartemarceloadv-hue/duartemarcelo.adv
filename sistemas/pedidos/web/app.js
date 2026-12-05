@@ -574,7 +574,7 @@ function ficha(d,hist){
     (rasc?'<div class="alerta">Este pedido ainda é rascunho: não foi enviado ao laboratório.</div>':'')+
     (canc?'<div class="cancelado">Cancelado: '+esc(p.cancMot||'motivo não informado')+'</div>':'')+
     (p.obs?'<div class="obs-p"><span class="nota">Observação</span> '+esc(p.obs)+'</div>':'')+
-    (acs||btRast?'<div class="ac-esq"'+(p.rastEm?' title="Rastreio consultado '+esc(dtHora(p.rastEm))+'"':'')+'>'+acs+btRast+'</div>':'')+
+    (acs||btRast||(rasc&&pode)?'<div class="ac-esq"'+(p.rastEm?' title="Rastreio consultado '+esc(dtHora(p.rastEm))+'"':'')+'>'+(rasc&&pode&&!canc?'<button type="button" class="btn pri" data-rasc-ab="'+esc(p.id)+'">Continuar o rascunho</button>':'')+acs+btRast+'</div>':'')+
     '<ol class="linha-tempo" id="lt-passos">'+passos+'</ol>'+
     (podeReceber?'<div class="lt-bloco"><span class="bts"><button type="button" class="btn pri" id="b-receber">Receber</button></span></div>':'')+
     '<div id="f-receber-box"></div>';
@@ -637,16 +637,6 @@ function ficha(d,hist){
   }
   var c2pg=cel('Pagamento','sec-pag',pgC,pagTxt(p),pgD,bPg);
   // no lugar dos quatro quadros (05/12/2026, decisão do dono): uma linha "Falta fazer", só quando há pendência; o resto está nos quadros abaixo
-  // curto: diz o que falta; o detalhe fica só no quadro correspondente, sem repetir
-  var pend=[], nDif=cfN&&!cfN.ok?(cfN.diverg||[]).length:0;
-  if(!canc){
-    if(bRec) pend.push(['Receita não anexada','']);
-    if(rasc||(!p.rec&&p.atraso>0)||/data-receber|data-itens/.test(bPed)) pend.push([rasc?'Rascunho ainda não enviado':(!p.rec&&p.atraso>0?plural(p.atraso,'dia','dias')+' além do prazo':'Pedido a completar'),bPed]);
-    else if(divPv) pend.push(['Diferença no pedido de venda',bPed]);
-    if(bNf||nDif) pend.push([nDif?plural(nDif,'diferença','diferenças')+' na nota fiscal':'Nota fiscal a ligar',bNf]);
-    if(bPg) pend.push([vencidas.length?plural(vencidas.length,'parcela vencida','parcelas vencidas'):'Pagamento pendente',bPg]);
-  }
-  if(pend.length) h+=qd(2,'sec-situacao','falta','<h3>Falta fazer</h3><div class="falta-lin">'+pend.map(function(x){return '<span class="falta-item"><span>'+x[0]+'</span>'+(x[1]?'<span class="bts">'+x[1]+'</span>':'')+'</span>'}).join('')+'</div>');
 
   // ----- QUADRO 3: receita, itens e notas
   var nomes={}; p.arq.forEach(function(a){nomes[a.nome]=1});
@@ -662,7 +652,7 @@ function ficha(d,hist){
   var campo=function(k,val){return '<div class="dc-campo"><span class="fraco">'+k+'</span><div>'+val+'</div></div>'};
   var arqs=function(l){return l.length?l.map(function(a){return '<div>'+arqNome(a)+(a.em?' <span class="fraco">enviado em '+ver(a.em)+'</span>':'')+'</div>'}).join(''):'<span class="vermelho">nenhum anexado</span>'};
   var quadroDoc=function(tit,l,tipo,rotNovo,campos){
-    var bt=botDoc(l.length?'Anexar outro':rotNovo,tipo);
+    var bt=(tipo==='pedido_venda'&&divPv&&!canc?'<button type="button" class="btn pri" data-div="'+esc(divPv.id)+'">Decidir diferenças</button> ':'')+botDoc(l.length?'Anexar outro':rotNovo,tipo);
     return '<div class="dc"><div class="dc-cab"><h3>'+tit+'</h3>'+tag(l.length?['Anexado','s']:['Falta anexar','d'])+'</div>'+campo('Arquivo',arqs(l))+campos+(bt?'<div class="dc-acao">'+bt+'</div>':'')+'</div>';
   };
   var recCampos=campo('Prescritor',presc?esc(presc):'<span class="fraco">não informado</span>')+campo('Registro',crbm?esc(crbm):'<span class="fraco">—</span>')+campo('Data da receita',dRec?ver(dRec):'<span class="fraco">—</span>')+
@@ -699,7 +689,7 @@ function ficha(d,hist){
   h+=qd(3,'sec-receita','fdoc',
     sDocs+
     '<div class="duo"><div class="col" id="sec-itens"><div class="sh2"><h3>Itens</h3><span class="q">'+plural(p.itens.length,'produto','produtos')+'</span>'+'</div>'+sItens+(ed?'<div class="ac-esq"><button type="button" class="btn" id="ed-itens">'+(p.itens.length?'Editar itens':'Completar itens')+'</button></div>':'')+'</div>'+
-    '<div class="col" id="sec-nf"><div class="sh2"><h3>Notas fiscais</h3><span class="q">'+plural(nfsOk.length,'nota','notas')+'</span>'+'</div>'+sNf+(!nfsOk.length?'':(cfN&&!cfN.ok&&(cfN.diverg||[]).length?'<ul class="difs">'+cfN.diverg.map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+'</ul>':(nfD?'<span class="nota">'+nfD+'</span>':'')))+(ed?'<div class="ac-esq"><button type="button" class="btn" id="nf-ligar">Ligar NF</button></div>':'')+'</div></div>');
+    '<div class="col" id="sec-nf"><div class="sh2"><h3>Notas fiscais</h3><span class="q">'+plural(nfsOk.length,'nota','notas')+'</span>'+(nfsOk.length&&cfN&&!cfN.ok&&(cfN.diverg||[]).length?tag([plural(cfN.diverg.length,'diferença','diferenças'),'d']):'')+'</div>'+sNf+(!nfsOk.length?'':(cfN&&!cfN.ok&&(cfN.diverg||[]).length?'<ul class="difs">'+cfN.diverg.map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+'</ul>':(nfD?'<span class="nota">'+nfD+'</span>':'')))+((divNf&&!canc)||ed?'<div class="ac-esq">'+(divNf&&!canc?'<button type="button" class="btn pri" data-div="'+esc(divNf.id)+'">Decidir diferença</button>':'')+(ed?'<button type="button" class="btn" id="nf-ligar">Ligar NF</button>':'')+'</div>':'')+'</div></div>');
 
   // ----- QUADRO 4: pagamento
   var livres=p.parc.filter(function(x){return x.livre>0});
@@ -742,8 +732,8 @@ function ficha(d,hist){
   var bolSoltos=arqPor(['boleto']).filter(function(a){return !bolVisto[a.id]});
   if(bolSoltos.length) sPag+='<span class="nota">Boletos sem parcela correspondente (não há parcela com a NF e o número de parcela do nome do arquivo)</span><ul class="arqs">'+bolSoltos.map(arqLi).join('')+'</ul>';
   if(p.parc.length){var origs={};p.parc.forEach(function(x){var o=String(x.orig||'');if(/omie/i.test(o))o='Omie';origs[o]=1});sPag+='<span class="nota">A parcela só finaliza com as 3 baixas: Omie, planilha do laboratório e nosso sistema. Origem das parcelas: '+esc(Object.keys(origs).join('; '))+'.</span>'}
-  var acPag=(ed?'<button type="button" class="btn" id="nova-parc">Lançar parcela</button>':'')+(pode&&livres.length?'<button type="button" class="btn" data-anexar-ped="1">Anexar comprovante</button>':'')+(temP?'<button type="button" class="btn" data-cob-ped="'+esc(p.id)+'">Mensagem ao laboratório</button>':'');
-  h+=qd(4,'sec-pag','fpag',cab2('Pagamento',juntar([R(cobrado)+' cobrados','pago '+R(Math.max(0,cobrado-falta)),lab.cond&&lab.cond!=='—'?'condição padrão: '+esc(lab.cond):'']))+sPag+(acPag?'<div class="ac-esq">'+acPag+'</div>':''));
+  var acPag=(ed?'<button type="button" class="btn" id="nova-parc">Lançar parcela</button>':'')+(pode&&livres.length?'<button type="button" class="btn" data-anexar-ped="1">Anexar comprovante</button>':'')+(temP&&!/data-cob-ped/.test(bPg)?'<button type="button" class="btn" data-cob-ped="'+esc(p.id)+'">Mensagem ao laboratório</button>':'');
+  h+=qd(4,'sec-pag','fpag',cab2('Pagamento',(vencidas.length&&!canc?tag([plural(vencidas.length,'parcela vencida','parcelas vencidas')+' · '+R(vencV),'d'])+' ':'')+juntar([R(cobrado)+' cobrados','pago '+R(Math.max(0,cobrado-falta)),lab.cond&&lab.cond!=='—'?'condição padrão: '+esc(lab.cond):'']))+sPag+(bPg||acPag?'<div class="ac-esq">'+bPg+acPag+'</div>':''));
 
   // ----- QUADRO 5: anexos, sistema antigo e histórico
   var outros=p.arq.filter(function(a){return !usados[a.id]});
