@@ -19,7 +19,7 @@ function filtrada(){
   var b=est.busca.trim().toLowerCase();
   return d.itens.filter(function(x){
     if(est.dono&&x.dono!==est.dono) return false;
-    if(b&&((x.num||'')+' '+(x.nfs||'')+' '+(x.numLab||'')+' '+x.un).toLowerCase().indexOf(b)<0) return false;
+    if(b&&D.acha&&!D.acha(b,x,'ped',x.num)) return false;
     return true});
 }
 function tela(){
@@ -28,7 +28,7 @@ function tela(){
   var l=filtrada();
   var h=D.titulo('Notas e pedido de venda',ac,d?D.plural(l.length,'item','itens')+(d.recalculado_em?' · conferência pedido × nota fiscal refeita em '+D.dtHora(d.recalculado_em):'')+(D.escopoTxt()?' · '+D.escopoTxt():''):'');
   h+='<div class="filtros">'+
-    D.campo('Buscar','<input class="busca" id="nt-busca" type="search" placeholder="Nº DH, nº do laboratório, NF ou unidade" value="'+esc(est.busca)+'">','c-busca')+
+    D.campo('Buscar','<input class="busca" id="nt-busca" type="search" placeholder="Número, NF, unidade, sócio, produto, valor…" value="'+esc(est.busca)+'">','c-busca')+
     D.campo('Tipo','<select class="sel" id="nt-tipo">'+D.opt('','Todos',est.tipo)+D.opt('nf','Nota fiscal',est.tipo)+(!d||d.ver_pv?D.opt('pv','Pedido de venda',est.tipo):'')+'</select>')+
     D.campo('Situação','<select class="sel" id="nt-st">'+D.opt('abertas','Abertas',est.status)+D.opt('aberta','Aguardando decisão',est.status)+D.opt('cobrar_lab','Cobrar o laboratório',est.status)+D.opt('aceita','Diferença aceita',est.status)+D.opt('corrigida','Corrigidas',est.status)+D.opt('resolvida','Resolvidas no recálculo',est.status)+D.opt('todas','Todas',est.status)+'</select>')+
     D.campo('Com quem','<select class="sel" id="nt-dono">'+D.opt('','Todos',est.dono)+D.opt('operacoes','Operações',est.dono)+D.opt('laboratorio','Laboratório',est.dono)+'</select>')+

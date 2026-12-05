@@ -19,7 +19,7 @@ var JUST='<label class="campo"><span>Justificativa <small>(obrigatória; fica no
 function telaUnidades(){
   var d=est.uni, h=D.titulo('Unidades','',d?D.plural(d.unidades.length,'unidade','unidades')+' · cadastro comum a todos os módulos':'');
   var ufs=d?[...new Set(d.unidades.map(function(u){return u.uf}).filter(Boolean))].sort():[];
-  h+='<div class="filtros">'+D.campo('Buscar','<input class="busca" id="u-busca" type="search" placeholder="Nome, cidade ou CNPJ" value="'+esc(est.ubusca)+'">','c-busca')+
+  h+='<div class="filtros">'+D.campo('Buscar','<input class="busca" id="u-busca" type="search" placeholder="Nome, cidade, CNPJ, sócio, responsável…" value="'+esc(est.ubusca)+'">','c-busca')+
     D.campo('Situação','<select class="sel" id="u-sit">'+D.opt('','Todas',est.uSit)+D.opt('ativa','Ativas',est.uSit)+D.opt('inativa','Inativas',est.uSit)+'</select>')+
     D.campo('UF','<select class="sel" id="u-uf">'+D.opt('','Todas',est.uUf)+ufs.map(function(x){return D.opt(x,x,est.uUf)}).join('')+'</select>')+
     D.campo('RT titular','<select class="sel" id="u-rt">'+D.opt('','Todas',est.uRt)+D.opt('com','Com RT titular',est.uRt)+D.opt('sem','Sem RT titular',est.uRt)+'</select>')+
@@ -32,7 +32,7 @@ function telaUnidades(){
     if(est.uUf&&u.uf!==est.uUf) return false;
     if(est.uRt&&(est.uRt==='com')!==!!u.rt) return false;
     if(est.uTermo&&(est.uTermo==='com')!==!!u.termo) return false;
-    return (!D.estado.unidade||u.id===D.estado.unidade)&&(!q||nrm(u.nome+' '+u.cidade+' '+u.uf).indexOf(q)>=0||(qd.length>3&&String(u.cnpj||'').indexOf(qd)>=0))});
+    return (!D.estado.unidade||u.id===D.estado.unidade)&&(!q||D.acha(q,u,'unidade',u.id))});
   h+='<div class="tabela cartoes lcad"><table><thead><tr><th>Unidade</th><th>Cidade</th><th>UF</th><th>Situação</th><th>CNPJ vigente</th><th>RT titular</th><th class="r">Substitutas</th><th>Sócio</th><th>Termo desde</th><th class="r">Pendências</th></tr></thead><tbody>';
   if(!l.length) h+='<tr><td colspan="10" class="vazio">Nenhuma unidade com esses filtros.</td></tr>';
   l.forEach(function(u){
@@ -147,7 +147,7 @@ function buscarPessoa(q){
 /* ---------- Pessoas ---------- */
 function telaPessoas(){
   var d=est.pes, h=D.titulo('Pessoas',(D.eu()&&(D.eu().permissoes||[]).indexOf('cad_editar')>=0)?'<button type="button" class="btn pri" data-nova-pessoa>Nova pessoa</button>':'',d?D.plural(d.pessoas.filter(function(p){return !p.juntada}).length,'pessoa','pessoas')+' com função (RT, prescritor, sócio) · nenhuma junção automática por nome':'');
-  h+='<div class="filtros">'+D.campo('Buscar','<input class="busca" id="p-busca" type="search" placeholder="Nome ou nº do registro" value="'+esc(est.pbusca)+'">','c-busca')+
+  h+='<div class="filtros">'+D.campo('Buscar','<input class="busca" id="p-busca" type="search" placeholder="Nome, registro, unidade, função, e-mail…" value="'+esc(est.pbusca)+'">','c-busca')+
     D.campo('Função','<select class="sel" id="p-papel">'+[['','Todas'],['RT','RT vigente'],['Prescritor','Prescritor'],['Sócio','Sócio'],['pend','Com pendência'],['juntada','Juntadas a outra']].map(function(o){return D.opt(o[0],o[1],est.ppapel)}).join('')+'</select>')+
     D.campo('Situação','<select class="sel" id="p-sit">'+D.opt('','Todas',est.pSit)+D.opt('ativa','Ativas',est.pSit)+D.opt('inativa','Inativas',est.pSit)+'</select>')+
     D.campo('Registro no conselho','<select class="sel" id="p-reg">'+D.opt('','Todos',est.pReg)+D.opt('com','Com registro',est.pReg)+D.opt('sem','Sem registro',est.pReg)+'</select>')+
@@ -163,7 +163,7 @@ function telaPessoas(){
     if(est.pReg&&(est.pReg==='com')!==!!p.registros.length) return false;
     if(est.pAc&&am&&(est.pAc==='com')!==!!am[p.id]) return false;
     if(un&&p.unidades.indexOf(un)<0) return false;
-    return !q||nrm(p.nome+' '+p.registros.join(' ')).indexOf(q)>=0});
+    return !q||D.acha(q,p,'pessoa',p.id)});
   h+='<div class="tabela cartoes lcad"><table><thead><tr><th>Nome</th><th>Situação</th>'+(am?'<th>Acesso</th>':'')+'<th>Função</th><th>Registro no conselho</th><th>Onde atua</th><th class="r">Pendências</th></tr></thead><tbody>';
   var nc=am?7:6;
   if(!l.length) h+='<tr><td colspan="'+nc+'" class="vazio">Ninguém com esses filtros.</td></tr>';

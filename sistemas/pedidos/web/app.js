@@ -365,9 +365,8 @@ function telaPedidos(d){
   // uma informação por coluna (para filtrar e ordenar): nada empilhado na mesma célula
   var nc=comUn?28:27;
   // uma informação por coluna, todos veem o mesmo (decisão do dono, 05/12/2026); Nº DH, unidade e "O que fazer" ficam fixos
-  var grupos=[['Pedido',comUn?2:1],['Identificação',4],['Laboratório',3],['Prazos',5],['Pagamento',10],['Nota fiscal',3],['Ação',1]];
   var tit=['Nº no lab.','NF','Pedido em','Valor total','Situação','Etapa no lab.','Obs. do lab.','Prazo','Nova previsão','Saída','Entrega','Atraso','Modalidade','Planilha','Data planilha','Omie','Data Omie','Dr. Hair','Data Dr. Hair','Parcelas','Próx. venc.','Falta pagar','NF na Omie','Arquivo NF','Conferência'];
-  h+='<div class="tabela cartoes t12 lped larga"><table><thead><tr class="grp">'+grupos.map(function(g,k){return '<th colspan="'+g[1]+'"'+(k===0?' class="fx1"':(k===grupos.length-1?' class="fxd"':''))+'>'+g[0]+'</th>'}).join('')+'</tr><tr><th class="fx1">Nº DH</th>'+(comUn?'<th class="fx2">Unidade</th>':'')+tit.map(function(t){return '<th>'+t+'</th>'}).join('')+'<th class="fxd">O que fazer</th></tr></thead><tbody>';
+  h+='<div class="tabela cartoes t12 lped larga"><table><thead><tr><th class="fx1">Nº DH</th>'+(comUn?'<th class="fx2">Unidade</th>':'')+tit.map(function(t){return '<th>'+t+'</th>'}).join('')+'<th class="fxd">O que fazer</th></tr></thead><tbody>';
   if(!d.itens.length) h+='<tr><td colspan="'+nc+'" class="vazio">Nenhum pedido com esses filtros.</td></tr>';
   var cel=function(rot,v,cls){return '<td class="cl'+(cls?' '+cls:'')+(v?'':' vz')+'"><span class="rot-m">'+rot+' </span>'+(v||'<span class="fraco">—</span>')+'</td>'};
   var col=function(rot,nome,id){return '<td class="cl"><span class="rot-m">'+rot+' </span><span data-c="'+nome+'" data-id="'+esc(id)+'">…</span></td>'};
@@ -447,14 +446,14 @@ function telaPagamentos(d){
     if(estado.gForma&&x.forma!==estado.gForma) return false;
     if(estado.gDe&&x.venc<estado.gDe) return false;
     if(estado.gAte&&x.venc>estado.gAte) return false;
-    if(bq&&(x.num+' '+(x.ant||'')+' '+(x.numLab||'')+' '+x.un).toLowerCase().indexOf(bq)<0) return false;
+    if(bq&&window.DH.acha&&!window.DH.acha(bq,x,'ped',x.num)) return false;
     if(!filtraBaixa(estado.gOmie,x.bOmie,x.exOmie)||!filtraBaixa(estado.gPlan,x.bPlan,x.exPlan)) return false;
     if(estado.gSis&&(estado.gSis==='falta'?x.nossa:(!x.nossa||(estado.gSis==='comp')!==comComp(x)))) return false;
     return true});
   var pode=d.pode_gravar;
   var h=titulo('Pagamentos','','Parcelas cobradas pelos laboratórios, agrupadas pelo que precisa ser feito'+(escopoTxt()?' ('+escopoTxt()+')':'')+'.'+(pode?' Marque as parcelas pagas com o mesmo comprovante e clique em “Anexar comprovante”.':''))+
    '<div class="filtros">'+
-   campo('Buscar','<input class="busca" id="g-busca" type="search" placeholder="Nº DH, nº do laboratório ou unidade" value="'+esc(estado.gBusca)+'">','c-busca')+
+   campo('Buscar','<input class="busca" id="g-busca" type="search" placeholder="Número, unidade, sócio, valor, vencimento…" value="'+esc(estado.gBusca)+'">','c-busca')+
    campo('Laboratório','<select class="sel" data-gf="gLab">'+opt('','Todos',estado.gLab)+opt('CP','Centro Paulista',estado.gLab)+opt('INJ','Injemed',estado.gLab)+'</select>')+
    campo('Forma','<select class="sel" data-gf="gForma">'+opt('','Todas',estado.gForma)+opt('boleto','Boleto',estado.gForma)+opt('pix','PIX',estado.gForma)+opt('cartao','Cartão',estado.gForma)+opt('outro','Outra',estado.gForma)+'</select>')+
    campo('Baixa na Omie','<select class="sel" data-gf="gOmie">'+opt('','Todas',estado.gOmie)+opt('feita','Feita',estado.gOmie)+opt('falta','Falta',estado.gOmie)+opt('na','Não se aplica',estado.gOmie)+'</select>')+
@@ -468,7 +467,7 @@ function telaPagamentos(d){
     var s=SIT_PC[g.id]||SIT_PC.A;
     var nome=g.nome||s[0], acao=g.acao||s[2], cor=g.cor||s[4];
     var l=base.filter(g.f).sort(function(a,b){return a.venc<b.venc?-1:a.venc>b.venc?1:0});
-    var aberto=estado.abertos[g.id]!==undefined?estado.abertos[g.id]:(estado.grupo?estado.grupo===g.id:(g.id==='V'||g.id==='A7'));
+    var aberto=bq&&l.length?true:estado.abertos[g.id]!==undefined?estado.abertos[g.id]:(estado.grupo?estado.grupo===g.id:(g.id==='V'||g.id==='A7'));
     var lim=estado.abertos['lim'+g.id]||25;
     var txt=g.id==='A7'?'Ainda não venceram, mas vencem até '+dt(d.h7)+'.':GRUPO_TXT[g.id];
     h+='<section class="gp'+(l.length?'':' vazio-g')+'" id="g-'+g.id+'" style="--c:var('+cor+')">'+
@@ -1425,7 +1424,7 @@ function linhas2(raiz){var tds=(raiz||document).querySelectorAll('.tabela table 
   addEventListener('resize',function(){if(!pend)pend=requestAnimationFrame(vai)})})();
 // célula de tabela cortada com "…": o texto inteiro aparece ao passar o mouse
 document.addEventListener('mouseover',function(e){var td=e.target&&e.target.closest&&e.target.closest('.tabela td');if(!td||td.title)return;var c=td.querySelector('.c2l')||td.querySelector('.corta')||td;if(c.scrollWidth>c.clientWidth+1||c.scrollHeight>c.clientHeight+1||td.scrollWidth>td.clientWidth+1)td.title=td.innerText.replace(/\s+/g,' ').trim()});
-window.DH={MOD:MOD,api:api,textoHist:textoHist,porHist:porHist,usuariosApi:SUPA_URL+'/functions/v1/usuarios-api',solApi:SOL_API,precosApi:SUPA_URL+'/functions/v1/precos-api',datasApi:SUPA_URL+'/functions/v1/datas-api',esc:esc,R:R,dt:dt,dtHora:dtHora,plural:plural,numBR:numBR,titulo:titulo,campo:campo,campoD:campoD,opt:opt,secao:secao,kvi:kvi,tag:tag,
+window.DH={SUPA_BUSCA:SUPA_URL+'/functions/v1/busca-api',MOD:MOD,api:api,textoHist:textoHist,porHist:porHist,usuariosApi:SUPA_URL+'/functions/v1/usuarios-api',solApi:SOL_API,precosApi:SUPA_URL+'/functions/v1/precos-api',datasApi:SUPA_URL+'/functions/v1/datas-api',esc:esc,R:R,dt:dt,dtHora:dtHora,plural:plural,numBR:numBR,titulo:titulo,campo:campo,campoD:campoD,opt:opt,secao:secao,kvi:kvi,tag:tag,
   abrirDlg:abrirDlg,fecharDlg:fecharDlg,erroDlg:erroDlg,avisar:avisar,navega:navega,rodapeDlg:rodapeDlg,inData:inData,marcaMenu:marcaMenu,ir:ir,
   abrirFicha:function(id){abrirFicha(id)},podeCriar:podeCriar,
   estado:estado,eu:function(){return EU},unidades:function(){return UNIDADES},nomeUnidade:nomeUnidade,escopoTxt:escopoTxt,hoje:function(){return HOJE}};

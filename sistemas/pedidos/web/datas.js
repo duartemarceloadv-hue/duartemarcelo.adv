@@ -97,17 +97,40 @@ function textoDe(td){var c=td.cloneNode(true);[].forEach.call(c.querySelectorAll
 // filtro no título de cada coluna (como no Excel): um botão pequeno abre a lista só quando clicado
 function valorCel(td){var c=td.cloneNode(true);[].forEach.call(c.querySelectorAll('.rot-m'),function(x){x.remove()});return c.textContent.replace(/\s+/g,' ').trim()}
 function fechaPop(){var p=document.getElementById('fc-pop');if(p)p.remove()}
+var guardados={};
+function daLista(t){return !!t.closest('.lped')}
+function chaveT(t){return location.hash.split('/')[0]+'|'+[].map.call(t.tHead.rows[t.tHead.rows.length-1].cells,function(c){return c.textContent.trim()}).join('|')}
+function filtrosDe(t){if(daLista(t))return D.estado.fc||(D.estado.fc={});var k=chaveT(t);return guardados[k]||(guardados[k]={})}
+function refiltra(t){if(daLista(t))filtra();else filtraTabela(t)}
+function linhasDe(t){return [].filter.call(t.tBodies[0].rows,function(tr){return tr.cells.length===t.tHead.rows[t.tHead.rows.length-1].cells.length})}
+function filtraTabela(t){
+  var fc=filtrosDe(t), ks=Object.keys(fc);
+  linhasDe(t).forEach(function(tr){
+    var ok=ks.every(function(k){if(!tr.cells[k])return true;var f=fc[k];return f.charAt(0)==='='?valorCel(tr.cells[k])===f.slice(1):casa(textoDe(tr.cells[k]),limpo(f))});
+    tr.style.display=ok?'':'none';
+  });
+  botoes(t);
+}
+// Pagamentos, Notas e Cadastros: coloca o botão de filtro em cada título e mantém a escolha quando a tela redesenha
+function ligaFiltros(){
+  var tela=document.getElementById('tela'); if(!tela||/^#(pedido|inicio|novo-pedido)/.test(location.hash)) return;
+  tela.querySelectorAll('.tabela table').forEach(function(t){
+    if(daLista(t)||!t.tHead||!t.tBodies[0]||t.dataset.funil||linhasDe(t).length<2) return;
+    t.dataset.funil='1'; filtraTabela(t);
+  });
+}
+new MutationObserver(function(){clearTimeout(ligaFiltros.t);ligaFiltros.t=setTimeout(ligaFiltros,150)}).observe(document.getElementById('tela'),{childList:true,subtree:true});
 function abrePop(t,k,bt){
   var ja=document.getElementById('fc-pop'); fechaPop(); if(ja&&ja.dataset.col===String(k)) return;
   var vals={};
-  [].forEach.call(t.tBodies[0].rows,function(tr){if(!tr.dataset.p||!tr.cells[k])return;var v=valorCel(tr.cells[k]);if(v&&v!=='…')vals[v]=(vals[v]||0)+1});
+  linhasDe(t).forEach(function(tr){if(!tr.cells[k])return;var v=valorCel(tr.cells[k]);if(v&&v!=='…')vals[v]=(vals[v]||0)+1});
   var l=Object.keys(vals).sort(function(a,b){return a.localeCompare(b,'pt-BR',{numeric:true})});
-  var atual=(D.estado.fc||{})[k]||'';
+  var atual=filtrosDe(t)[k]||'';
   var p=document.createElement('div'); p.id='fc-pop'; p.className='fc-pop'; p.dataset.col=k;
   p.innerHTML='<input type="search" class="ent" placeholder="Digite para filtrar" aria-label="Digite para filtrar"><div class="fc-lista"></div><button type="button" class="btn fc-limpa">Limpar filtro</button>';
   document.body.appendChild(p);
   var inp=p.querySelector('input'), lista=p.querySelector('.fc-lista');
-  var aplica=function(v){(D.estado.fc=D.estado.fc||{})[k]=v;if(!v)delete D.estado.fc[k];filtra()};
+  var aplica=function(v){var fc=filtrosDe(t);fc[k]=v;if(!v)delete fc[k];refiltra(t)};
   var desenha=function(){
     var q=limpo(inp.value);
     var m=l.filter(function(v){return !q||casa(limpo(v),q)});
@@ -129,14 +152,16 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')fechaPop()})
 window.addEventListener('hashchange',fechaPop);
 function botoes(t){
   var linhas=t.tHead.rows, tit=linhas[linhas.length-1];
+  var fc=filtrosDe(t);
   [].forEach.call(tit.cells,function(th,k){
+    if(!th.textContent.trim()) return;
     var b=th.querySelector('.funil');
     if(!b){
       b=document.createElement('button');b.type='button';b.className='funil';b.setAttribute('aria-label','Filtrar '+th.textContent.trim());b.title=b.getAttribute('aria-label');
       b.addEventListener('click',function(e){e.stopPropagation();e.preventDefault();abrePop(t,k,b)});
       th.appendChild(b);
     }
-    b.classList.toggle('on',!!(D.estado.fc||{})[k]);
+    b.classList.toggle('on',!!fc[k]);
   });
 }
 function filtra(){

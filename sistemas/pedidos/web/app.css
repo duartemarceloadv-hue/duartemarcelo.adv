@@ -877,7 +877,7 @@ input[type=file].ent::file-selector-button:hover{background:var(--surface-2)}
   .tabela.lped.larga th,.tabela.lped.larga td{white-space:nowrap;padding-left:8px;padding-right:8px;width:auto}
   .tabela.lped.larga td .c2l{white-space:nowrap}
   .tabela.lped.larga td.obs .c2l,.tabela.lped.larga td.obs .corta{display:block;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .tabela.lped.larga thead th{position:sticky!important;top:26px!important;z-index:3;background:var(--surface-2)}
+  .tabela.lped.larga thead th{position:sticky!important;top:0!important;z-index:3;background:var(--surface-2)}
   .tabela.lped.larga thead tr.grp th{top:0!important;height:26px;box-sizing:border-box;border-left:1px solid var(--line);font-size:var(--f4)}
   .tabela.lped.larga .fx1{position:sticky;left:0;z-index:2;background:var(--surface);min-width:112px;max-width:112px}
   .tabela.lped.larga .fx2{position:sticky;left:112px;z-index:2;background:var(--surface);min-width:130px;max-width:130px;overflow:hidden;text-overflow:ellipsis;box-shadow:1px 0 0 var(--line)}
@@ -888,7 +888,7 @@ input[type=file].ent::file-selector-button:hover{background:var(--surface-2)}
 
 /* filtro no título da coluna */
 .funil{margin-left:6px;width:16px;height:16px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--muted);cursor:pointer;vertical-align:middle;opacity:.55}
-.funil::before{content:"BE";font-size:11px;line-height:16px}
+.funil::before{content:"▾";font-size:12px;line-height:16px}
 .funil:hover,.funil.on{opacity:1;background:var(--line)}.funil.on{background:var(--primary);color:var(--primary-ink)}
 .fc-pop{position:fixed;z-index:60;width:260px;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:8px;display:flex;flex-direction:column;gap:6px}
 .fc-lista{max-height:240px;overflow:auto;display:flex;flex-direction:column}
@@ -910,3 +910,12 @@ input[type=file].ent::file-selector-button:hover{background:var(--surface-2)}
   .tabela.lped.larga table tbody td.nfl .c2l{display:block!important;-webkit-line-clamp:unset;max-height:39px;overflow:hidden}
   .tabela.lped.larga table tbody td.nfl .c2l>span:not(.rot-m){display:block;font-size:10.5px;line-height:13px}
 }
+
+/* lista de Pedidos: sem linhas verticais, mais respiro entre as colunas; filtros não ficam por cima do cabeçalho */
+@media (min-width:861px){
+  .tabela.lped.larga th,.tabela.lped.larga td{padding-left:14px!important;padding-right:14px!important;border-left:0!important;border-right:0!important}
+  .tabela.lped.larga .fx2,.tabela.lped.larga .fxd,.tabela.lped.larga thead tr.grp th{box-shadow:none!important}
+  .tabela.lped.larga .fx1{min-width:124px;max-width:124px}
+  .tabela.lped.larga .fx2{left:124px;min-width:140px;max-width:140px}
+}
+#tela:has(.lped.larga) .filtros{position:static!important}
