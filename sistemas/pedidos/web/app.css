@@ -990,3 +990,7 @@ button.sel.multi::after{content:" ▾";color:var(--muted)}button.sel.multi.ativo
   .tabela.lped.larga table tbody td:has([data-c=forma]){white-space:normal!important;padding-top:0!important;padding-bottom:0!important}
   .tabela.lped.larga table tbody td:has([data-c=forma]) .c2l{display:block!important;-webkit-line-clamp:unset;white-space:normal!important;max-height:39px;overflow:hidden;line-height:13px;font-size:10.5px}
 }
+
+/* colunas fixas com a mesma aparência das outras: linha igual sob todos os títulos e nada de sombra ou moldura */
+.tabela.lped.larga table thead tr th,.tabela.lped.larga table thead tr th.fx1,.tabela.lped.larga table thead tr th.fx2,.tabela.lped.larga table thead tr th.fxd{box-shadow:inset 0 -1px 0 var(--line)!important;border:0!important}
+.tabela.lped.larga table tbody tr td,.tabela.lped.larga table tbody tr td.fx1,.tabela.lped.larga table tbody tr td.fx2,.tabela.lped.larga table tbody tr td.fxd{box-shadow:none!important;border:0!important;border-bottom:1px solid var(--line)!important}
