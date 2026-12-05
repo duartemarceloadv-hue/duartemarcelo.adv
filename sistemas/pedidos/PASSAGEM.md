@@ -15,7 +15,7 @@ Leia isto primeiro ao abrir uma conversa nova (no computador ou na nuvem). Detal
 
 ## Situação em 05/12
 - Pronto e no ar: cargos e acessos (B41/B42), solicitação de pedido (B43), gerar receita sem criar pedido (B44), rastrear agora (B45), regra de pagamento (B46), cópia diária no banco (B48, rotina `pedidos-copia-diaria` 03:40).
-- Omie no novo (B47): função `omie` v6 recebe as notas e a sessão do portal (`conexao`). Falta o dono criar no computador a tarefa nova — texto modelo em `tarefas/sincronizar-omie-sistema-novo.md`. Depois da 1ª conexão ok: rotina no servidor que renova a sessão e lê o portal sozinha + alerta "Reconectar Portal Omie".
+- Omie no novo (B47): função `omie` v7 (05/12) sincroniza pelo servidor — pg_cron `omie-sync-abertura` / `omie-sync-operacoes` (3x/dia) chamam `pedidos_novo.chamar_omie(conta)`: renova o acesso, lê as notas, grava e baixa XML/DANFE/boletos que faltam. Resultado em `omie_conexao.ultimo_status/ultimo_resumo`. Testes 1 e 2 ok (222 e 215 notas). Falta: a sessão (`session_token`) de cada conta chegar pelo coletor (`conexao.sessao`) para abrir as notas (testes 3–6); mostrar status/resumo na tela de conectores. A tarefa do navegador vira reserva.
 - Troca (virada do antigo para o novo) — proposta para 05/12 (sábado). Antes de virar:
   1. Sincronização final (antigo mudou ~457 pedidos, 4 receitas, 2 NFs desde 02/12) — `troca_diferencas()` e roteiro §§.
   2. Logins: roteiro §4 (16 com a senha do antigo, 4 com senha temporária, Operações intacta).
