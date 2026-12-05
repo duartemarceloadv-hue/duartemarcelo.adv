@@ -836,3 +836,10 @@ body.vc-on{--vc:40px}
 .fq.falta{border-left:4px solid var(--d)}.fq.falta h3{margin:0;font-size:var(--f2)}
 .falta-lin{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:4px 0;border-top:1px solid var(--line)}
 .falta-lin .bts{display:inline-flex;gap:8px;flex-wrap:wrap}
+
+/* campo de arquivo no padrão do sistema: rótulo em cima, botão igual aos outros e nome do arquivo alinhado ao centro do botão */
+.campo:has(>input[type=file]),.campo:has(input[type=file]):not(.chk){display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:6px!important;grid-column:1/-1;height:auto!important}
+.campo:has(input[type=file])>span{white-space:normal}
+input[type=file].ent{display:block;width:100%!important;max-width:none!important;height:auto!important;min-height:var(--h);border:0!important;background:transparent!important;padding:0!important;line-height:var(--h);font-size:var(--f3);color:var(--muted);cursor:pointer}
+input[type=file].ent::file-selector-button{height:var(--h);margin:0 12px 0 0;padding:0 14px;border:1px solid var(--field);border-radius:6px;background:var(--surface);color:var(--fg);font:inherit;font-weight:600;line-height:1;cursor:pointer;vertical-align:top}
+input[type=file].ent::file-selector-button:hover{background:var(--surface-2)}
