@@ -49,7 +49,7 @@ async function api(acao,dados,url){
   if(!s){mostrarLogin();throw new ErroApi(401,{erro:'Entre com seu e-mail e senha.',codigo:'sem_sessao'})}
   var r;
   try{
-    r=await fetch(url||API,{method:'POST',headers:Object.assign({'Content-Type':'application/json','Authorization':'Bearer '+s.access_token,'apikey':SUPA_KEY},(VC&&(!url||url===API||url===SOL_API))?{'x-ver-como':VC}:{}),body:JSON.stringify(Object.assign({acao:acao},dados||{}))});
+    r=await fetch(url||API,{method:'POST',headers:Object.assign({'Content-Type':'application/json','Authorization':'Bearer '+s.access_token,'apikey':SUPA_KEY},(VC&&(!url||url===API||url===SOL_API||url===REC_API||url===FORN_API))?{'x-ver-como':VC}:{}),body:JSON.stringify(Object.assign({acao:acao},dados||{}))});
   }catch(e){throw new ErroApi(0,{erro:'Sem conexão com o servidor. Confira a internet e tente de novo.'})}
   var corpo=null; try{corpo=await r.json()}catch(e){}
   if(!r.ok){

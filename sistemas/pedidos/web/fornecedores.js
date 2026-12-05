@@ -33,7 +33,7 @@ function pintaFicha(){
 }
 async function carregaFicha(lab){
   var novo=!est.lab||est.lab.id!==lab.id; est.lab=lab; if(novo) est.f=null; else pintaFicha();
-  try{est.f=await api('ficha',{id:lab.id});pintaFicha()}catch(x){var a=$('#forn-extra');if(a)a.innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
+  try{var r=await api('ficha',{id:lab.id});if(est.lab.id!==lab.id)return;est.f=r;pintaFicha()}catch(x){var a=$('#forn-extra');if(a)a.innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
 }
 D.forn={lista:lista,ficha:function(l){if(l)carregaFicha(l)}};
 
@@ -45,10 +45,11 @@ M.cliques.push(function(b){
   return false;
 });
 function envia(acao,dados){
-  return api(acao,dados).then(function(r){D.fecharDlg();D.avisar(r.mensagem);est.resumo=null;carregaFicha(est.lab)}).catch(function(x){D.erroDlg(x)});
+  return api(acao,dados).then(function(r){D.fecharDlg();D.avisar(r.mensagem);est.resumo=null;carregaFicha(est.lab)}).catch(function(x){var b=document.querySelector('#dlg button[type=submit]');if(b)b.disabled=false;D.erroDlg(x)});
 }
 M.envios.push(function(e){
-  var f=e.target;
+  var f=e.target, bt=f.querySelector&&f.querySelector('button[type=submit]');
+  if(/^f-fo-/.test(f.id)){if(bt.disabled){e.preventDefault();return true}}
   if(f.id==='f-fo-ret'){e.preventDefault();envia('retirar',{doc_id:f.dataset.id});return true}
   if(f.id==='f-fo-dados'){e.preventDefault();var d={id:est.lab.id};[].forEach.call(f.querySelectorAll('[data-fo]'),function(i){d[i.dataset.fo]=i.value});envia('salvar_dados',d);return true}
   if(f.id==='f-fo-doc'){e.preventDefault();
@@ -58,6 +59,7 @@ M.envios.push(function(e){
     if(!a){D.erroDlg('Escolha o arquivo.');return true}
     if(a.size>10*1024*1024){D.erroDlg('O arquivo passa de 10 MB.');return true}
     var r=new FileReader(), emi=$('#fo-emi').value, val=$('#fo-val').value;
+    bt.disabled=true;
     r.onload=function(){envia('anexar',{id:est.lab.id,tipo:tipo,emissao:emi,validade:val,arquivo:{nome:a.name,base64:String(r.result).replace(/^data:[^,]*,/,'')}})};
     r.readAsDataURL(a); return true}
   return false;

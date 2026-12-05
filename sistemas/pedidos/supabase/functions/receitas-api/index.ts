@@ -104,8 +104,10 @@ async function assinante(tx: any, un: string, lab: string, data: string, escolhi
 async function abrirTermo(tx: any, c: Ctx, un: string, lab: string, rt: string) {
   const [j] = await tx`select num from pedidos_novo.termo_pedido where unidade_id = ${un} and laboratorio_id = ${lab} and rt_id = ${rt} and estado not in ('concluido', 'cancelado')`;
   if (j) return { num: j.num, novo: false };
-  const [n] = await tx`insert into pedidos_novo.termo_pedido (unidade_id, laboratorio_id, rt_id, aberto_por) values (${un}, ${lab}, ${rt}, ${c.email}) returning num`;
-  return { num: n.num, novo: true };
+  const [n] = await tx`insert into pedidos_novo.termo_pedido (unidade_id, laboratorio_id, rt_id, aberto_por) values (${un}, ${lab}, ${rt}, ${c.email}) on conflict do nothing returning num`;
+  if (n) return { num: n.num, novo: true };
+  const [o] = await tx`select num from pedidos_novo.termo_pedido where unidade_id = ${un} and laboratorio_id = ${lab} and rt_id = ${rt} and estado not in ('concluido', 'cancelado')`;
+  return { num: o.num, novo: false };
 }
 const numT = (n: number) => "TERMO-" + String(n).padStart(4, "0");
 
@@ -240,7 +242,7 @@ async function gerarPedido(tx: any, c: Ctx, s: { id: string; num: number; lab: s
   for (const i of itens) await tx`insert into pedidos_novo.pedido_item (pedido_id, produto_id, qtd, preco_unit) values (${p.id}, ${i.id}, ${i.qtd}, ${i.preco ?? 0})`;
   await tx`insert into pedidos_novo.pedido_arquivo (pedido_id, arquivo_id)
     select ${p.id}, x.arquivo_id from pedidos_novo.solicitacao_msg_arquivo x join pedidos_novo.solicitacao_msg m on m.id = x.msg_id
-    where m.solicitacao_id = ${s.id} and m.tipo in ('assinada', 'recebida') on conflict do nothing`;
+    where m.id = (select id from pedidos_novo.solicitacao_msg where solicitacao_id = ${s.id} and tipo in ('assinada', 'recebida') order by criado_em desc limit 1) on conflict do nothing`;
   await tx`update pedidos_novo.solicitacao set estado = 'pedido_criado', pedido_id = ${p.id}, atualizado_em = now() where id = ${s.id}`;
   await msg(tx, c, s.id, "pedido", "Pedido criado com os produtos da receita.");
   return p.id as string;
@@ -272,15 +274,17 @@ async function recSalvar(c: Ctx, b: any) {
       const rt = b.rt_id ? uuid(b.rt_id, "responsável técnico") : null;
       if (rt && !(await rtsDe(tx, unidade)).some((x: any) => x.id === rt)) throw new Erro(400, "Essa pessoa não é responsável técnica desta unidade.");
       const quem = await assinante(tx, unidade, lab, h, rt);
-      if (modo === "gerar" && !quem) throw new Erro(409, "A unidade não tem quem assine (termo com o laboratório ou RT titular). Cadastre antes de gerar.");
+      const sem = await tx`select descricao from pedidos_novo.produto p where p.id = any(${arr(itens.map((i: any) => i.id))}::uuid[])
+        and not exists (select 1 from pedidos_novo.preco x where x.produto_id = p.id and x.de <= ${h}::date)`;
+      if (modo !== "rascunho" && !quem) throw new Erro(409, "A unidade não tem quem assine (termo com o laboratório ou RT titular). Cadastre antes de gerar.");
       const status = modo === "rascunho" ? "rascunho" : "gerada";
       let rec = s?.receita_id as string | undefined;
       if (rec) {
         await tx`update pedidos_novo.receita set laboratorio_id = ${lab}, prescritor_id = ${quem?.id ?? null}, status = ${status}, emitida_em = ${status === "gerada" ? h : null}, atualizado_em = now() where id = ${rec}`;
         await tx`delete from pedidos_novo.receita_item where receita_id = ${rec}`;
       } else {
-        [{ id: rec }] = await tx`insert into pedidos_novo.receita (unidade_id, laboratorio_id, prescritor_id, tipo, status, emitida_em)
-          values (${unidade}, ${lab}, ${quem?.id ?? null}, 'avulsa', ${status}, ${status === "gerada" ? h : null}) returning id`;
+        [{ id: rec }] = await tx`insert into pedidos_novo.receita (unidade_id, laboratorio_id, prescritor_id, tipo, mes, status, emitida_em)
+          values (${unidade}, ${lab}, ${quem?.id ?? null}, 'mensal', date_trunc('month', ${h}::date)::date, ${status}, ${status === "gerada" ? h : null}) returning id`;
       }
       for (const i of itens) await tx`insert into pedidos_novo.receita_item (receita_id, produto_id, qtd) values (${rec!}, ${i.id}, ${i.qtd})`;
       const estado = modo === "rascunho" ? "rascunho" : "aguardando_assinatura";
@@ -294,7 +298,7 @@ async function recSalvar(c: Ctx, b: any) {
       if (modo !== "rascunho") await msg(tx, c, s.id, modo === "gerar" ? "abertura" : "assinada", null, arqs);
       let pedido: string | null = null;
       if (modo === "assinada") pedido = await gerarPedido(tx, c, { id: s.id, num: s.num, lab, unidade_id: unidade, receita_id: rec! });
-      return { ok: true, id: s.id, pedido_id: pedido, mensagem: (modo === "rascunho" ? `${num(s.num)} salva como rascunho.` : modo === "gerar" ? `${num(s.num)} gerada. O pré-pedido fica aguardando a receita assinada.` : `${num(s.num)}: pedido criado.`) + aviso };
+      return { ok: true, id: s.id, pedido_id: pedido, mensagem: (modo === "rascunho" ? `${num(s.num)} salva como rascunho.` : modo === "gerar" ? `${num(s.num)} gerada. O pré-pedido fica aguardando a receita assinada.` : `${num(s.num)}: pedido criado.`) + aviso + (sem.length ? ` Sem preço na tabela: ${sem.map((x: any) => x.descricao).join(", ")}.` : "") };
     });
   } catch (e) { await limpar(arqs); throw e; }
 }
@@ -315,9 +319,10 @@ async function recAcao(c: Ctx, b: any) {
         const [n] = await tx`select count(*)::int n from pedidos_novo.receita_item where receita_id = ${s.receita_id} and qtd > 0`;
         if (!n.n) throw new Erro(409, "Informe os produtos antes de anexar a receita assinada.");
         t = "assinada"; ok = "Receita assinada anexada. O pré-pedido virou pedido."; novo = "pedido_criado";
-        await tx`update pedidos_novo.receita set status = 'gerada' where id = ${s.receita_id}`;
+        await tx`update pedidos_novo.receita set status = 'gerada', emitida_em = coalesce(emitida_em, pedidos_novo.hoje()) where id = ${s.receita_id}`;
         const [rr] = await tx`select prescritor_id from pedidos_novo.receita where id = ${s.receita_id}`;
         const q = await assinante(tx, s.unidade_id, s.lab, await hoje(tx), rr?.prescritor_id);
+        if (!q) throw new Erro(409, "A receita não tem quem assine. Altere os produtos, escolha quem assina e anexe de novo.");
         if (s.lab === "CP" && q && !q.termo) await abrirTermo(tx, c, s.unidade_id, s.lab, q.id);
       } else if (tipo === "devolver") {
         if (!atende(c) || s.estado !== "pedido_criado") throw nega();
@@ -447,6 +452,7 @@ async function termoGravar(c: Ctx, b: any) {
   if (tipo === "abrir") {
     const un = uuid(b.unidade_id, "unidade"), rt = uuid(b.rt_id, "responsável");
     noEscopo(c, un);
+    if (!(await rtsDe(sql, un)).some((x: any) => x.id === rt)) throw new Erro(400, "Essa pessoa não é desta unidade. Para uma pessoa nova, use o cadastro.");
     return await comAuditoria(c, async (tx) => {
       const n = await abrirTermo(tx, c, un, "CP", rt);
       const [x] = await tx`select id from pedidos_novo.termo_pedido where num = ${n.num}`;
@@ -464,6 +470,15 @@ async function termoGravar(c: Ctx, b: any) {
       if (!TERMO_ABERTO.includes(t.estado)) throw new Erro(409, "Esta solicitação já foi encerrada.");
       const so = () => { if (!atende(c)) throw new Erro(403, "Só o Compras faz esta ação.", "sem_permissao"); };
       let estado = t.estado, motivo = t.motivo, ok = "Dados salvos.";
+      const unidadeEdita = t.estado === "documentos" || (atende(c) && t.estado === "compras");
+      const permitido: Record<string, boolean> = {
+        salvar: unidadeEdita, enviar: t.estado === "documentos", devolver: atende(c) && t.estado === "compras", enviado_lab: atende(c) && t.estado === "compras",
+        concluir: atende(c) && (t.estado === "compras" || t.estado === "laboratorio"), cancelar: atende(c),
+      };
+      if (!permitido[tipo]) throw new Erro(409, "Esta ação não é possível nesta situação.");
+      if ((b.dados && !unidadeEdita) || (grupos.some((g) => g[0] === "termo_assinado") && !atende(c)) || (grupos.some((g) => g[0] !== "termo_assinado") && !unidadeEdita)) {
+        throw new Erro(403, "Você não pode alterar estes dados ou arquivos agora.", "sem_permissao");
+      }
       for (const [k, l] of grupos) for (const a of l) await gravaDoc(tx, c, id, k, a);
       if (b.dados) await tx`update pedidos_novo.termo_pedido set dados = ${tx.json(dados)} where id = ${id}`;
       const tem = async (k: string) => (await tx`select a.id, a.nome from pedidos_novo.termo_pedido_arquivo x join pedidos_novo.arquivo a on a.id = x.arquivo_id where x.termo_pedido_id = ${id} and x.tipo = ${k} order by a.enviado_em desc limit 1`)[0];
@@ -533,13 +548,15 @@ async function novaRt(c: Ctx, b: any) {
   try {
   for (const [k] of DOCS_TERMO) if (b.arquivos?.[k]?.length) docs.push([k, await subir(b.arquivos[k])]);
   return await comAuditoria(c, async (tx) => {
-    const [dono] = await tx`select pessoa_id from nucleo.profissional where conselho = ${conselho} and registro = ${registro} and coalesce(uf, '') = ${uf}`;
+    const reg = registro.replace(/[.\s-]/g, "");
+    const [dono] = await tx`select x.pessoa_id, p.nome from nucleo.profissional x join nucleo.pessoa p on p.id = x.pessoa_id
+      where x.conselho = ${conselho} and regexp_replace(coalesce(x.registro, ''), '[.[:space:]-]', '', 'g') = ${reg} and coalesce(x.uf, ${uf}) = ${uf} limit 1`;
+    const igual = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+    if (dono && igual(dono.nome) !== igual(nome)) throw new Erro(409, "Esse número de inscrição já está cadastrado em outro nome. Confira o número ou fale com o Compras.");
     let id: string | undefined = dono?.pessoa_id;
     if (!id) {
-      const [p] = await tx`select id from nucleo.pessoa where lower(nome) = lower(${nome}) and ativo and juntada_em is null limit 1`;
-      id = p?.id;
-      if (!id) [{ id }] = await tx`insert into nucleo.pessoa (nome, email, telefone) values (${nome}, ${txt(b.email, 150)}, ${txt(b.celular, 40)}) returning id`;
-      await tx`insert into nucleo.profissional (pessoa_id, conselho, registro, uf) values (${id!}, ${conselho}, ${registro}, ${uf})`;
+      [{ id }] = await tx`insert into nucleo.pessoa (nome, email, telefone) values (${nome}, ${txt(b.email, 150)}, ${txt(b.celular, 40)}) returning id`;
+      await tx`insert into nucleo.profissional (pessoa_id, conselho, registro, uf) values (${id!}, ${conselho}, ${reg}, ${uf})`;
     }
     const t = await abrirTermo(tx, c, un, "CP", id!);
     const [x] = await tx`select id from pedidos_novo.termo_pedido where num = ${t.num}`;

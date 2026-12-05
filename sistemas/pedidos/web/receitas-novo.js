@@ -5,6 +5,9 @@
 "use strict";
 var D=window.DH, M=D.MOD, $=function(s,r){return (r||document).querySelector(s)}, esc=D.esc;
 function api(a,d){return D.api(a,d,D.recApi)}
+function fmtN(v){return Number(v||0).toLocaleString('pt-BR')}
+var ocupado=false;
+function pesa(inputs){var t=0;inputs.forEach(function(i){[].forEach.call((i&&i.files)||[],function(f){t+=f.size})});return t>20*1024*1024}
 var ST={rascunho:['Rascunho','n','Terminar e gerar a receita'],aguardando_assinatura:['Pré-pedido','a','Anexar a receita assinada ou cancelar'],devolvida:['Devolvida à unidade','d','Corrigir, assinar e anexar'],
   aberta:['Pré-pedido','a','Anexar a receita assinada ou cancelar'],assinada_recebida:['Pré-pedido','a','Anexar a receita assinada ou cancelar'],pedido_criado:['Pedido criado','s','—'],cancelada:['Cancelada','n','—']};
 var STT={documentos:['Falta enviar documentos','a','Unidade: preencher, anexar e enviar'],compras:['Com o Compras','i','Compras: aprovar o cadastro e fazer o termo'],laboratorio:['No laboratório','i','Compras: anexar o termo assinado'],concluido:['Concluído','s','—'],cancelado:['Cancelado','n','—']};
@@ -45,7 +48,7 @@ function telaLista(){
   if(!l.length) h+='<tr><td colspan="10" class="vazio">Nenhuma receita'+(est.so?' nesta situação':' ainda')+'.</td></tr>';
   l.forEach(function(x){var s=ST[x.estado]||[x.estado,'n','—'];
     h+='<tr class="lp" data-rc="'+esc(x.id)+'" tabindex="0"><td class="c1"><b class="dh">'+esc(x.numero)+'</b></td><td class="cl num">'+D.dt(x.aberta_em)+'</td><td class="cl">'+esc(x.un)+'</td><td class="cl">'+esc(x.por)+'</td><td class="cl">'+esc(x.lab)+'</td>'+
-      '<td class="cl" title="'+esc(x.produtos||'')+'"><span class="rc-corta">'+esc(x.produtos||'—')+'</span></td><td class="cl r num">'+D.numBR(x.qtd)+'</td><td class="cl">'+D.tag(s)+'</td><td class="cl">'+(x.pedido_id?esc(x.pedido_num||'rascunho'):'—')+'</td><td class="cl">'+esc(s[2])+'</td></tr>'});
+      '<td class="cl" title="'+esc(x.produtos||'')+'"><span class="rc-corta">'+esc(x.produtos||'—')+'</span></td><td class="cl r num">'+fmtN(x.qtd)+'</td><td class="cl">'+D.tag(s)+'</td><td class="cl">'+(x.pedido_id?esc(x.pedido_num||'rascunho'):'—')+'</td><td class="cl">'+esc(s[2])+'</td></tr>'});
   h+='</tbody></table></div>';
   var t=est.termos;
   if(t&&t.itens.length){
@@ -81,7 +84,7 @@ async function abrirForm(id){
 function totalForm(){
   var f=est.form,n=0,v=0;
   f.o.produtos.forEach(function(p){if(p.lab!==f.lab)return;var q=+f.q[p.id]||0;if(q>0){n+=q;v+=q*(p.preco||0)}});
-  var e=$('#rc-total'); if(e) e.textContent=D.numBR(n)+' unidades · '+D.R(v);
+  var e=$('#rc-total'); if(e) e.textContent=fmtN(n)+' unidades · '+D.R(v);
 }
 function pintaForm(){
   var f=est.form,o=f.o,u=o.unidade;
@@ -99,18 +102,20 @@ function pintaForm(){
   if(!f.un||!f.lab){tela().innerHTML=h;return}
   var tab='<div class="tabela sem-borda rc-prod"><table data-funil="nao"><thead><tr><th>Produto</th><th class="r">Média por mês (3 meses)</th><th class="r">Quantidade</th></tr></thead><tbody>'+
     o.produtos.filter(function(p){return p.lab===f.lab}).map(function(p){
-      return '<tr><td>'+esc(p.nome)+'</td><td class="r num">'+(u&&u.media[p.id]?u.media[p.id]:'—')+'</td><td class="r"><input class="ent rc-q" type="number" min="0" step="1" inputmode="numeric" data-p="'+esc(p.id)+'" value="'+esc(f.q[p.id]||'')+'" aria-label="Quantidade de '+esc(p.nome)+'"></td></tr>'}).join('')+'</tbody></table></div>';
+      return '<tr><td>'+esc(p.nome)+'</td><td class="r num">'+(u&&u.media[p.id]?u.media[p.id]:'—')+'</td><td class="r"><input class="ent rc-q" type="number" min="0" step="1" inputmode="numeric" data-rcq="'+esc(p.id)+'" value="'+esc(f.q[p.id]||'')+'" aria-label="Quantidade de '+esc(p.nome)+'"></td></tr>'}).join('')+'</tbody></table></div>';
   h+=caixa('Produtos',tab+'<p class="rc-tot">Total: <b id="rc-total"></b></p>');
   h+='<div class="acoes-f">'+bt('rc-gerar','Gerar receita (pré-pedido)','pri')+(!f.estado||f.estado==='rascunho'?bt('rc-rascunho','Salvar rascunho'):'')+bt('rc-assinada','Já está assinada: anexar e criar o pedido')+bt('rc-voltar','Voltar','rc-fim')+'</div>';
   tela().innerHTML=h; totalForm();
 }
 async function salvar(modo,arquivos,botao){
   var f=est.form, itens=Object.keys(f.q).filter(function(k){return +f.q[k]>0&&f.o.produtos.some(function(p){return p.id===k&&p.lab===f.lab})}).map(function(k){return {id:k,qtd:+f.q[k]}});
+  if(ocupado) return; ocupado=true;
   var rot=botao.textContent; botao.disabled=true; botao.textContent='Gravando…';
   try{
     var r=await api('salvar',{id:f.id,unidade_id:f.un,rt_id:f.rt||null,modo:modo,itens:itens,arquivos:arquivos});
     D.fecharDlg(); D.avisar(r.mensagem); abrirFicha(r.id);
   }catch(x){botao.disabled=false;botao.textContent=rot;if($('#dlg-erro'))D.erroDlg(x);else D.avisar(x.message)}
+  ocupado=false;
 }
 
 /* ---------- ficha ---------- */
@@ -134,8 +139,8 @@ function pintaFicha(){
   if(p.cancelar) ac+=bt('rc-cancelar',pre?'Cancelar pré-pedido':'Cancelar receita','perigo rc-fim');
   h+=caixa('Situação',topo+'<div class="acoes-f">'+ac+'</div>');
   var tot=0,n=0;
-  var linhas=f.itens.map(function(i){tot+=i.qtd*(i.preco||0);n+=i.qtd;return '<tr><td>'+esc(i.nome)+'</td><td class="r num">'+D.numBR(i.qtd)+'</td></tr>'}).join('');
-  h+=caixa('Produtos','<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Produto</th><th class="r">Quantidade</th></tr></thead><tbody>'+linhas+'</tbody></table></div><p class="rc-tot">Total: <b>'+D.numBR(n)+' unidades · '+D.R(tot)+'</b></p>');
+  var linhas=f.itens.map(function(i){tot+=i.qtd*(i.preco||0);n+=i.qtd;return '<tr><td>'+esc(i.nome)+'</td><td class="r num">'+fmtN(i.qtd)+'</td></tr>'}).join('');
+  h+=caixa('Produtos','<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Produto</th><th class="r">Quantidade</th></tr></thead><tbody>'+linhas+'</tbody></table></div><p class="rc-tot">Total: <b>'+fmtN(n)+' unidades · '+D.R(tot)+'</b></p>');
   var m=f.msgs.map(function(x){return '<div class="so-msg"><div class="so-cab"><b>'+esc(TIPO[x.tipo]||x.tipo)+'</b> · '+esc(x.autor)+' · '+D.dtHora(x.em)+'</div>'+(x.texto?'<p>'+esc(x.texto).replace(/\n/g,'<br>')+'</p>':'')+(x.arquivos.length?'<div class="acoes-f">'+x.arquivos.map(function(a){return ver(a.id,a.nome)}).join('')+'</div>':'')+'</div>'}).join('');
   h+=caixa('Conversa e arquivos',m||'<p class="fraco">Nada ainda.</p>');
   tela().innerHTML=h;
@@ -197,7 +202,9 @@ function pintaTermo(){
   tela().innerHTML=h;
 }
 async function gravaTermo(tipo,botao,motivo){
-  var rot=botao.textContent; botao.disabled=true;
+  var rot=botao.textContent; if(botao.disabled) return;
+  if(pesa(DOCS.map(function(d){return $('#tc-'+d[0])}))){D.avisar('Os arquivos somam mais de 20 MB. Anexe um ou dois por vez e use Salvar sem enviar.');return}
+  botao.disabled=true;
   try{
     var corpo={id:est.termo.termo.id,tipo:tipo,motivo:motivo,arquivos:{}};
     if(est.termo.pode.editar){corpo.dados={};[].forEach.call(document.querySelectorAll('[data-tc]'),function(e){corpo.dados[e.dataset.tc]=e.value})}
@@ -234,15 +241,18 @@ async function pessoaNova(un){
   return api('nova_rt',{unidade_id:un,nome:$('#nr-nome').value,conselho:$('#nr-cons').value,registro:$('#nr-reg').value,uf:$('#nr-uf').value,email:$('#nr-email').value,celular:$('#nr-cel').value,arquivos:arqs});
 }
 function enviaTermoNovo(){
+  var bt2=$('#f-tc-novo button[type=submit]'); if(bt2.disabled) return;
+  if(pesa(DOCS.slice(0,4).map(function(d){return $('#nr-'+d[0])}))){D.erroDlg('Os arquivos somam mais de 20 MB. Reduza o tamanho das fotos.');return}
   var un=$('#tn-un').value, rt=$('#tn-rt').value;
   if(!un){D.erroDlg('Escolha a unidade.');return}
+  bt2.disabled=true;
   var p=rt?api('termo',{tipo:'abrir',unidade_id:un,rt_id:rt}).then(function(r){return {termo_id:r.id,rt_id:rt,mensagem:r.mensagem}}):pessoaNova(un);
   p.then(function(r){
     D.fecharDlg(); D.avisar(r.mensagem);
     // dentro da receita: continua nela (não perde as quantidades), já com a pessoa escolhida
     if(daReceita&&est.form){est.form.rt=r.rt_id;return api('opcoes',{unidade_id:est.form.un}).then(function(o){est.form.o=o;pintaForm()})}
     abrirTermo(r.termo_id);
-  }).catch(function(x){D.erroDlg(x)});
+  }).catch(function(x){bt2.disabled=false;D.erroDlg(x)});
 }
 
 /* ---------- pré-pedidos na lista de Pedidos: linhas transparentes, fora dos totais ---------- */
@@ -317,7 +327,7 @@ document.addEventListener('click',function(e){if(D.estado.tela==='receitas'&&e.t
 M.envios.push(function(e){
   var f=e.target;
   if(f.id==='f-rc'){e.preventDefault();enviaAcao();return true}
-  if(f.id==='f-rc-ass'){e.preventDefault();var b=f.querySelector('button[type=submit]');lerArquivos($('#rc-arqs')).then(function(a){if(!a.length)return D.erroDlg('Anexe o arquivo.');salvar('assinada',a,b)}).catch(function(x){D.erroDlg(x)});return true}
+  if(f.id==='f-rc-ass'){e.preventDefault();var b=f.querySelector('button[type=submit]');if(b.disabled)return true;if(pesa([$('#rc-arqs')])){D.erroDlg('Os arquivos somam mais de 20 MB. Envie arquivos menores.');return true}lerArquivos($('#rc-arqs')).then(function(a){if(!a.length)return D.erroDlg('Anexe o arquivo.');salvar('assinada',a,b)}).catch(function(x){D.erroDlg(x)});return true}
   if(f.id==='f-tc-mot'){e.preventDefault();gravaTermo(f.dataset.t,f.querySelector('button[type=submit]'),$('#tc-motivo').value);return true}
   if(f.id==='f-tc-novo'){e.preventDefault();enviaTermoNovo();return true}
   return false;
@@ -333,7 +343,7 @@ M.mudancas.push(function(t){
 document.addEventListener('input',function(e){
   var t=e.target;
   if(t.id==='rc-busca'){est.busca=t.value;buscar()}
-  else if(t.classList&&t.classList.contains('rc-q')&&est.form){est.form.q[t.dataset.p]=t.value;totalForm()}
+  else if(t.classList&&t.classList.contains('rc-q')&&est.form){est.form.q[t.dataset.rcq]=t.value;totalForm()}
 });
 document.addEventListener('keydown',function(e){if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('tr.lp[data-rc],tr.lp[data-rc-termo]')){e.preventDefault();e.target.dataset.rc?abrirFicha(e.target.dataset.rc):abrirTermo(e.target.dataset.rcTermo)}});
 })();
