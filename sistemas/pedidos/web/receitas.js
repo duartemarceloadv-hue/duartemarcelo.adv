@@ -16,7 +16,7 @@ function labNome(id){var ls=(est.dados&&est.dados.labs)||[],l=ls.filter(function
 function labsLista(){var ls=(est.dados&&est.dados.labs)||[];return ls.length?ls:[{id:'CP',nome:'Centro Paulista'},{id:'INJ',nome:'Injemed'}]}
 function optsLab(cur){return labsLista().map(function(l){return D.opt(l.id,labNome(l.id),cur)}).join('')}
 var ARRED='Arredondamento sempre para cima: Centro Paulista de 50 em 50; Injemed até o inteiro (não existe fração de ampola).';
-var est={lab:'CP',mes:'',sit:'',orig:'',ass:'',marc:{},dados:null,ficha:null,termos:null,jan:3,modo:{},sim:null,gerando:false,tLab:'',tReg:''};
+var est={lab:'CP',mes:'',sit:'',orig:'',ass:'',marc:{},dados:null,ficha:null,termos:null,jan:3,modo:{},sim:null,gerando:false,tLab:'',tReg:'',tSit:'',tArq:'',tBusca:''};
 // quem assina: definido na receita, RT do termo (definido ao gerar) ou sem termo
 var ASS={definido:'Definido na receita',rt:'RT do termo (ao gerar)',semtermo:'Sem termo com o laboratório'};
 function assDe(r){return r.prescritor?'definido':(r.rt_termo?'rt':'semtermo')}
@@ -310,11 +310,13 @@ function telaTermos(){
   var d=est.termos;
   var h=D.titulo('Termos de responsabilidade','',d?D.plural(d.termos.length,'termo','termos')+' · '+D.plural(d.sem_termo.length,'unidade sem termo vigente','unidades sem termo vigente'):'');
   var labs={}; if(d) d.termos.forEach(function(t){labs[t.lab]=nomeLab(t)});
-  h+='<div class="filtros">'+D.campo('Laboratório','<select class="sel" id="t-lab">'+D.opt('','Todos',est.tLab)+Object.keys(labs).map(function(k){return D.opt(k,labs[k],est.tLab)}).join('')+'</select>')+
+  h+='<div class="filtros"><input class="sel" id="t-busca" type="search" placeholder="Buscar unidade, RT, registro, arquivo… (use ; para vários)" value="'+esc(est.tBusca)+'">'+D.campo('Laboratório','<select class="sel" id="t-lab">'+D.opt('','Todos',est.tLab)+Object.keys(labs).map(function(k){return D.opt(k,labs[k],est.tLab)}).join('')+'</select>')+
     D.campo('Registro do RT','<select class="sel" id="t-reg">'+D.opt('','Todos',est.tReg)+D.opt('com','Com registro',est.tReg)+D.opt('sem','Sem registro',est.tReg)+'</select>')+
-    ((est.tLab||est.tReg)?'<button type="button" class="botao sec mini" id="t-limpar">Limpar filtros</button>':'')+'</div>';
+    D.campo('Situação','<select class="sel" id="t-sit">'+D.opt('','Todos',est.tSit)+D.opt('vig','Vigente',est.tSit)+D.opt('enc','Encerrado',est.tSit)+'</select>')+
+    D.campo('Arquivo','<select class="sel" id="t-arqf">'+D.opt('','Todos',est.tArq)+D.opt('com','Com arquivo',est.tArq)+D.opt('sem','Sem arquivo',est.tArq)+'</select>')+'</div>';
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando os termos…</div></div>';
-  var l=d.termos.filter(function(t){return (!D.estado.unidade||t.unidade_id===D.estado.unidade)&&(!est.tLab||t.lab===est.tLab)&&(!est.tReg||(est.tReg==='com')===!!t.registro)});
+  var l=d.termos.filter(function(t){return (!D.estado.unidade||t.unidade_id===D.estado.unidade)&&(!est.tLab||t.lab===est.tLab)&&(!est.tReg||(est.tReg==='com')===!!t.registro)&&(!est.tSit||(est.tSit==='enc')===!!t.ate)&&(!est.tArq||(est.tArq==='com')===(t.arquivo_local==='sistema_novo'))&&
+    (!est.tBusca||D.acha([t.unidade,nomeLab(t),t.rt,t.registro,t.arquivo_nome,D.dt(t.de),t.ate?D.dt(t.ate):''].join(' '),est.tBusca))});
   h+='<div class="tabela cartoes ter"><table><thead><tr><th>Unidade</th><th>Laboratório</th><th>RT do termo</th><th>Registro</th><th>Desde</th><th>Até</th><th>Arquivo</th></tr></thead><tbody>';
   if(!l.length) h+='<tr><td colspan="7" class="vazio">Nenhum termo com esses filtros.</td></tr>';
   l.forEach(function(t){h+='<tr><td class="c1"><b>'+esc(t.unidade)+'</b></td><td class="c2">'+esc(nomeLab(t))+'</td>'+
@@ -378,10 +380,15 @@ M.mudancas.push(function(t){
   else if(t.id==='rec-ass'){est.ass=t.value;redesenha()}
   else if(t.dataset&&t.dataset.recSel){est.marc[t.dataset.recSel]=t.checked;redesenha()}
   else if(t.id==='rec-todas'){var mk=t.checked;[].forEach.call(document.querySelectorAll('input[data-rec-sel]'),function(i){est.marc[i.dataset.recSel]=mk});redesenha()}
+  else if(t.id==='t-sit'){est.tSit=t.value;$('#tela').innerHTML=telaTermos()}
+  else if(t.id==='t-arqf'){est.tArq=t.value;$('#tela').innerHTML=telaTermos()}
   else if(t.id==='t-lab'){est.tLab=t.value;$('#tela').innerHTML=telaTermos()}
   else if(t.id==='t-reg'){est.tReg=t.value;$('#tela').innerHTML=telaTermos()}
 });
 document.addEventListener('input',function(e){if(e.target.classList&&e.target.classList.contains('rq-q'))atualizaRq()});
 document.addEventListener('keydown',function(e){if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('tr.lp[data-rec]')){e.preventDefault();abrirFicha(e.target.dataset.rec)}});
 M.cliques.push(function(b){if(b.dataset.tArq){D.abrirArquivo(b.dataset.tArq,function(i){return D.api('arquivo',{termo_id:i},D.recApi)});return true}return false});
+// busca dos termos: redesenha e devolve o cursor
+document.addEventListener('input',function(e){if(e.target.id!=='t-busca')return;est.tBusca=e.target.value;var p=e.target.selectionStart;$('#tela').innerHTML=telaTermos();var c=$('#t-busca');c.focus();try{c.setSelectionRange(p,p)}catch(x){}});
+document.addEventListener('click',function(e){if(D.estado.tela==='termos'&&e.target.closest&&e.target.closest('#limpa-tudo')){est.tLab=est.tReg=est.tSit=est.tArq=est.tBusca='';setTimeout(function(){$('#tela').innerHTML=telaTermos()},0)}},true);
 })();
