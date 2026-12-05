@@ -59,3 +59,8 @@ Leia isto primeiro ao abrir uma conversa nova (no computador ou na nuvem). Detal
 
 ## 05/12/2026 — ficha: receita e pedido de venda em quadros separados
 - A verificar: DH-2026-0317 parcela 2/7 aparece como "Cobrar baixa Omie", mas o comprovante só deixa R$ 30 para ela (v_parcela diz "vencida").
+
+## 05/12/2026 — conferência com a planilha e avisos de origem
+- 0049 + função `conferencia-planilha` (diária 07:05): pedido a pedido, data do pedido, prazo, saída, NF e valor.
+- 449 pedidos CP: 384 na planilha. Datas e NFs sem divergência; 25 valores diferentes (21 com o valor do sistema igual à NF da Omie; 4 sem nota: 0339, 0359, 0396, 0408). 65 fora da planilha (60 com NF da Omie).
+- Avisos "sistema antigo" saem da ficha quando há confirmação.

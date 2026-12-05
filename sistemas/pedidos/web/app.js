@@ -270,7 +270,7 @@ function defCartoes(d){
     {acao:'Cobrar o laboratório — diferenças',det:'Diferenças marcadas para o laboratório corrigir. O valor é a nota menos o pedido.',c:'--blue',r:c.labDiv||{n:0,v:0},ir:['notas','lab']},
     {acao:'Cobrado acima da tabela — pedir ao laboratório',det:'Preço da nota maior que a tabela da data de emissão, marcado para cobrar o laboratório.',c:'--amber',r:c.precoAcima||{n:0,v:0},ir:['notas','lab'],oculto:!c.precoAcima}]},
    {g:'Cadastro',itens:[
-    {acao:'Completar itens — pedidos sem itens',det:'Sem produtos cadastrados; o total mostrado é o valor informado no sistema antigo, a validar com o pedido recebido e a nota.',c:'--gray',r:c.semitens,ir:['pedidos','semitens'],semValor:true},
+    {acao:'Completar itens — pedidos sem itens',det:'Sem produtos cadastrados; o total mostrado é um valor informado, a confirmar com o pedido recebido e a nota.',c:'--gray',r:c.semitens,ir:['pedidos','semitens'],semValor:true},
     {acao:'Confirmar recebimento',det:'O laboratório marcou como enviado, mas não temos data de envio nem de entrega.',c:'--amber',r:c.labEnviou,ir:['pedidos','labEnviou']}]}];
 }
 var FILTRO_NOME={atraso:'Prazo de entrega vencido',caminho:'A caminho há mais de 7 dias',semitens:'Pedidos sem itens',labEnviou:'Confirmar recebimento',pedirPag:'Solicitar pagamento (laboratório em finalização)',pagEspera:'Aguardando o financeiro pagar'};
@@ -317,7 +317,7 @@ function limpaFiltrosPed(){estado.sit='';estado.lab='';estado.acao=false;estado.
 // pedido sem itens: com valor informado (vindo do antigo) mostra o valor e a etiqueta "informado"; sem nada, "sem itens"
 function semItens(p){
   if(!p.inf) return '<span class="fraco">sem itens</span>';
-  return R(p.total)+' <span class="selo n" title="Valor'+(p.inf.qtd?' e quantidade ('+p.inf.qtd.toLocaleString('pt-BR')+' un.)':'')+' informados no sistema antigo. Serão validados quando o pedido e a nota chegarem.">informado</span>';
+  return R(p.total)+' <span class="selo n" title="Valor'+(p.inf.qtd?' e quantidade ('+p.inf.qtd.toLocaleString('pt-BR')+' un.)':'')+' informados sem itens e sem nota. Serão confirmados quando chegarem.">informado</span>';
 }
 function etapaTxt(e){e=String(e||'').toLowerCase();return e.charAt(0).toUpperCase()+e.slice(1)}
 // texto vindo da planilha do laboratório ou da Quality: tira símbolos (✔, 🚚) e, se estiver todo em maiúsculas, escreve em português formal
@@ -562,10 +562,10 @@ function ficha(d,hist){
   var diasAt=atrasou?(p.rec?diasEntre(p.prazo,p.rec):p.atraso):0;
   var depois=function(a,b){return a&&b&&diasEntre(a,b)>=0?plural(diasEntre(a,b),'dia','dias')+' depois':''};
   var passo=function(nome,data,notas,cls){return '<li class="'+(cls||'')+(data?'':' sem')+'"><span class="n">'+nome+'</span><b>'+ver(data)+'</b><small>'+juntar(notas)+'</small></li>'};
-  var passos=passo('Enviado',p.env,['ao laboratório',p.conf?'confirmado em '+ver(p.conf):''],p.env?'feito':'')+
-    passo('Prazo',p.prazo,[p.prev?'do laboratório':(p.env&&lab.prazo?lab.prazo+' dias corridos do envio':''),atrasou?'venceu':''],atrasou?'ruim':'')+
-    passo('Saiu',p.exp,[depois(p.env,p.exp),p.diasCaminho?'a caminho há '+plural(p.diasCaminho,'dia','dias'):'',!p.rec&&rastSit?esc(limpaTxt(rastSit)):''],p.exp?'feito':'')+
-    passo('Recebido',p.rec,[depois(p.exp,p.rec),p.rec&&p.recPor?esc(p.recPor):'',p.recObs?esc(p.recObs):''],p.rec?'bom':'');
+  var passos=passo('Pedido enviado ao laboratório',p.env,[p.conf?'confirmado em '+ver(p.conf):''],p.env?'feito':'')+
+    passo('Prazo de entrega do laboratório',p.prazo,[p.prev?'':(p.env&&lab.prazo?lab.prazo+' dias corridos depois do envio do pedido':''),atrasou?(p.rec?'o pedido chegou depois deste prazo':'prazo vencido'):''],atrasou?'ruim':'')+
+    passo('Saiu do laboratório',p.exp,[depois(p.env,p.exp)?depois(p.env,p.exp)+' do pedido enviado':'',p.diasCaminho?'a caminho há '+plural(p.diasCaminho,'dia','dias'):'',!p.rec&&rastSit?esc(limpaTxt(rastSit)):''],p.exp?'feito':'')+
+    passo('Recebido na unidade',p.rec,[depois(p.exp,p.rec)?depois(p.exp,p.rec)+' da saída do laboratório':'',p.rec&&p.recPor?esc(p.recPor):'',p.recObs?esc(p.recObs):''],p.rec?'bom':'');
   var q1='<div class="l1"><h1>'+esc(p.num)+'</h1>'+tag(SIT_P[p.sit]||SIT_P.E)+(atrasou&&diasAt>0?tag([plural(diasAt,'dia','dias')+' de atraso','d']):'')+(p.teste?tag(['Teste — não enviado ao laboratório','a']):'')+(p.tipo?'<span class="selo n">'+(p.tipo==='mae'?'Pedido mãe':'Remessa de pedido mãe')+'</span>':'')+(acs||btRast?'<div class="ac"'+(p.rastEm?' title="Rastreio consultado '+esc(dtHora(p.rastEm))+'"':'')+'>'+btRast+acs+'</div>':'')+'</div>'+
     '<dl class="kvf">'+kvi('Unidade',esc(p.un))+kvi('Laboratório',esc(lab.nomeLongo||lab.nome))+(p.numLab?kvi(lab.numNome||'Nº no laboratório',esc(p.numLab)):'')+(nfsOk.length?kvi(nfsOk.length>1?'Notas fiscais':'Nota fiscal',nfsOk.map(function(n){return esc(n.num)}).join(', ')):kvi('Nota fiscal','<span class="fraco">sem nota</span>'))+(p.ant?kvi('Nº anterior',esc(p.ant)):'')+(!p.rec&&!canc&&p.etapa?kvi('Etapa no laboratório',esc(etapaTxt(p.etapa))):'')+(!p.rec&&!canc&&obsLab?kvi('Observação do laboratório',esc(limpaTxt(obsLab))):'')+
       kvi('Valor total',p.sub===0&&!canc?semItens(p):R(p.total),'valor')+'</dl>'+
@@ -604,6 +604,10 @@ function ficha(d,hist){
   // notas fiscais
   var nfC='',nfD='',nfT=nfsOk.length?plural(nfsOk.length,'nota','notas'):'Sem nota fiscal';
   var grupoN=cfN&&(cfN.grupo||[]).length>1;
+  // o que a nota fiscal já confirmou não leva aviso de origem (pedido do dono, 05/12/2026): se a única diferença era o valor
+  // anotado antes e ela já foi decidida, o pedido confere
+  if(cfN&&!cfN.ok&&!divNf&&(cfN.diverg||[]).length&&cfN.diverg.every(function(t){return /^Valor informado no sistema antigo/.test(t)})) cfN=Object.assign({},cfN,{ok:true,diverg:[]});
+  if(cfN) cfN=Object.assign({},cfN,{diverg:(cfN.diverg||[]).map(function(t){return t.replace('Valor informado no sistema antigo','Valor anotado antes da nota (a confirmar)')})});
   if(!nfsOk.length) nfD='nenhuma nota ligada ao pedido';
   else if(cfN){
     nfC=cfN.ok?'ok':(grupoN?'at':'ru');
@@ -656,8 +660,8 @@ function ficha(d,hist){
   var sItens=(p.itens.length?'<div class="tabela cartoes sem-borda"><table class="ft"><thead><tr><th>Produto</th><th class="r">Qtd</th><th class="r">Preço</th><th class="r">Total</th></tr></thead><tbody>'+
      p.itens.map(function(it){return '<tr><td class="c1">'+esc(it.prod)+'</td><td class="cl r num"><span class="rot-m">Qtd </span>'+Number(it.qtd).toLocaleString('pt-BR')+'</td><td class="cl r num"><span class="rot-m">Preço </span>'+R(it.preco)+'</td><td class="c2 r num">'+R(it.total)+'</td></tr>'}).join('')+
      '</tbody><tfoot><tr><td colspan="3" class="c1">Produtos</td><td class="c2 r num">'+R(p.sub)+'</td></tr><tr><td colspan="3" class="c1">Frete</td><td class="c2 r num">'+R(p.frete)+'</td></tr><tr><td colspan="3" class="c1">Total do pedido</td><td class="c2 r num">'+R(p.total)+'</td></tr></tfoot></table></div>'
-    :'<span class="fraco">Nenhum item cadastrado. No sistema antigo este pedido não tinha os produtos lançados.</span>'+(p.frete?'<span>Frete: '+R(p.frete)+'</span>':''))+
-    '<span class="nota">Itens e preços '+(p.origem==='migracao'?'migrados do sistema antigo':'lançados no sistema')+' (preço congelado na data do pedido).</span>';
+    :'<span class="fraco">Nenhum item cadastrado.</span>'+(p.frete?'<span>Frete: '+R(p.frete)+'</span>':''))+
+    '<span class="nota">'+(!p.itens.length?'':(cfN&&cfN.ok?'Itens e preços conferidos com a nota fiscal. ':(p.origem==='migracao'?'Itens e preços ainda não confirmados pela nota fiscal. ':''))+'Preço da data do pedido.')+'</span>';
   var links=(H.tem&&H.links)||[], linkUsado={};
   p.nf.forEach(function(n){if(n.link)linkUsado[n.link]=1});
   var sNf='';
@@ -689,7 +693,7 @@ function ficha(d,hist){
   var temP=p.parc.some(function(x){return x.sit==='P'||x.sit==='B'});
   var compVisto={}, bolVisto={};
   var bPag=ed?[['solicitado','Marcar solicitado ao financeiro'],['link_enviado','Marcar link enviado'],['pendente','Voltar para pendente']].filter(function(x){return x[0]!==p.pagEf}).map(function(x){return '<button type="button" class="link" data-sitpag="'+x[0]+'">'+esc(x[1])+'</button>'}).join(' · '):'';
-  var sPag='<dl class="kvf">'+(p.pagAntigo?kvi('Marcação anterior','Marcado como pago no sistema antigo ou na planilha'+(p.pagAntigo.em?' em '+dt(p.pagAntigo.em):'')+(p.pagAntigo.forma?', '+esc(p.pagAntigo.forma):'')+' <span class="fraco">(só informação: vale a baixa na Omie ou o comprovante)</span>'):'')+(p.pagForma&&!p.pagAntigo?kvi('Forma (planilha do laboratório)',esc(p.pagForma)):'')+(p.pagSol&&p.pagEf!=='solicitado'?kvi('Solicitado em',dt(p.pagSol)):'')+(bPag?'<div><dt>Alterar situação</dt><dd>'+bPag+'</dd></div>':'')+'</dl>';
+  var sPag='<dl class="kvf">'+(p.pagAntigo&&!pcs.length?kvi('Pagamento a confirmar','Marcado como pago, sem confirmação da Omie nem comprovante'+(p.pagAntigo.em?' em '+dt(p.pagAntigo.em):'')+(p.pagAntigo.forma?', '+esc(p.pagAntigo.forma):'')+''):'')+(p.pagForma?kvi('Forma (planilha do laboratório)',esc(p.pagForma)):'')+(p.pagSol&&p.pagEf!=='solicitado'?kvi('Solicitado em',dt(p.pagSol)):'')+(bPag?'<div><dt>Alterar situação</dt><dd>'+bPag+'</dd></div>':'')+'</dl>';
   if(!p.parc.length) sPag+='<span class="fraco">Nenhuma parcela cadastrada.</span>';
   else{
     sPag+='<div class="tabela cartoes sem-borda"><table class="ft tparc"><thead><tr><th>Parcela</th><th>Vence</th><th class="r">Valor</th><th>Omie</th><th>Planilha</th><th>Nosso sistema</th><th>Boleto</th><th>Situação</th><th>Ações</th></tr></thead><tbody>'+p.parc.map(function(x){
@@ -747,7 +751,6 @@ function ficha(d,hist){
   var ev=(H.novos||[]).map(function(x){return {em:x.em,por:x.por,t:x.texto}}).concat(((H.tem&&H.historico)||[]).map(function(x){return {em:x.em,por:x.por+(x.auto&&x.auto!==x.por?' ('+x.auto+')':''),t:x.texto,ant:1}}));
   ev.sort(function(a,b){return (quando(b.em).getTime()||0)-(quando(a.em).getTime()||0)});
   var sHist=H.erro?'<span class="vermelho">'+esc(H.erro)+'</span>':(ev.length?'<div class="tabela cartoes sem-borda"><table class="ft hist-t"><tbody>'+ev.map(function(x){return '<tr><td class="c1 num">'+dtHora(x.em)+'</td><td class="cl w100">'+esc(x.t)+'</td><td class="cl fraco">'+esc(x.por||'?')+(x.ant?' · <span class="selo n">sistema antigo</span>':'')+'</td></tr>'}).join('')+'</tbody></table></div>':'<span class="fraco">Nenhuma alteração registrada.</span>');
-  sHist+='<span class="nota">A carga inicial vinda do sistema antigo não aparece como alteração.</span>';
   h+=qd(5,'sec-anexos','fout',
     cab2('Outros anexos',plural(outros.length,'arquivo','arquivos'))+sOut+
     (sAnt?'<div class="sep" id="sec-antigo">'+cab2('Do sistema antigo','nº '+esc(H.id)+' · somente leitura')+sAnt+'</div>':'')+
