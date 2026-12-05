@@ -373,6 +373,27 @@ async function recDocumento(c: Ctx, b: any) {
 }
 
 // ---------- solicitação de novo termo ----------
+// alvará sanitário (ou protocolo) em dia no sistema de documentos (schema public, só leitura)
+async function alvaraDe(tx: any, un: string) {
+  const [a] = await tx`select a.nome, a.path, i.status, i.validade::text validade, i.protocolo_num protocolo
+    from nucleo.unidade u join public.itens i on i.unidade_id = u.doc_unidade_id and i.item_key = 'licenca_sanitaria'
+    join public.arquivos a on a.unidade_id = i.unidade_id and a.item_key = i.item_key
+    where u.id = ${un} and (i.status = 'protocolo' or (i.status = 'enviado' and (i.validade is null or i.validade >= pedidos_novo.hoje())))
+    order by a.created_at desc limit 1`;
+  return a || null;
+}
+async function termoAlvara(c: Ctx, b: any) {
+  const un = uuid(b.unidade_id, "unidade");
+  noEscopo(c, un);
+  const a = await alvaraDe(sql, un);
+  return { alvara: a ? { nome: a.nome, validade: a.validade, protocolo: a.status === "protocolo" } : null };
+}
+const DOCS_TERMO: [string, string][] = [["carteira", "a carteira profissional"], ["crt", "a CRT (ou o protocolo) com o nome dela"], ["habilitacao", "a habilitação em Saúde Estética"], ["alvara", "o alvará sanitário (ou o protocolo)"]];
+const gravaDoc = async (tx: any, c: Ctx, termo: string, tipo: string, a: Subido) => {
+  const [r] = await tx`insert into pedidos_novo.arquivo (bucket, path, nome, tipo, tamanho, sha256, categoria, enviado_por)
+    values (${BUCKET}, ${a.path}, ${a.nome}, ${a.mime}, ${a.tamanho}, ${a.sha}, ${tipo === "termo_assinado" ? "termo" : "outro"}, ${c.email}) returning id`;
+  await tx`insert into pedidos_novo.termo_pedido_arquivo (termo_pedido_id, arquivo_id, tipo) values (${termo}, ${r.id}, ${tipo})`;
+};
 const CAMPOS = ["razao_social", "cnpj", "endereco", "rt_nome", "conselho", "numero", "uf", "email", "celular", "rt_endereco", "rt_endereco_tipo", "tel_comercial", "tel_particular"];
 const TERMO_ABERTO = ["documentos", "compras", "laboratorio"];
 async function termoAchar(tx: any, c: Ctx, id: string, travar = false) {
@@ -411,8 +432,11 @@ async function termoFicha(c: Ctx, b: any) {
   };
   const dados = Object.fromEntries(CAMPOS.map((k) => [k, t.dados?.[k] ?? cadastro[k] ?? ""]));
   const arquivos = await sql`select a.id, a.nome, x.tipo from pedidos_novo.termo_pedido_arquivo x join pedidos_novo.arquivo a on a.id = x.arquivo_id where x.termo_pedido_id = ${t.id} order by a.enviado_em`;
+  const al = await alvaraDe(sql, t.unidade_id);
+  const link = al ? (await admin.storage.from("documentos").createSignedUrl(al.path, 600, { download: al.nome })).data?.signedUrl ?? null : null;
   return {
     termo: { ...t, numero: numT(t.num), un: e.nome, rt: p.nome }, dados, arquivos,
+    alvara: al ? { nome: al.nome, validade: al.validade, protocolo: al.status === "protocolo", url: link } : null,
     pode: { editar: pode(c) && (t.estado === "documentos" || (atende(c) && t.estado === "compras")), devolver: atende(c) && t.estado === "compras",
       enviado_lab: atende(c) && t.estado === "compras", concluir: atende(c) && (t.estado === "laboratorio" || t.estado === "compras"), cancelar: atende(c) && TERMO_ABERTO.includes(t.estado) },
   };
@@ -435,22 +459,19 @@ async function termoGravar(c: Ctx, b: any) {
   const grupos: [string, Subido[]][] = [];
   const todos = () => grupos.flatMap((g) => g[1]);
   try {
-    for (const k of ["carteira", "habilitacao", "termo_assinado"]) if (b.arquivos?.[k]?.length) grupos.push([k, await subir(b.arquivos[k])]);
+    for (const k of ["carteira", "crt", "habilitacao", "alvara", "termo_assinado"]) if (b.arquivos?.[k]?.length) grupos.push([k, await subir(b.arquivos[k])]);
     return await comAuditoria(c, async (tx) => {
       const t = await termoAchar(tx, c, id, true);
       if (!TERMO_ABERTO.includes(t.estado)) throw new Erro(409, "Esta solicitação já foi encerrada.");
       const so = () => { if (!atende(c)) throw new Erro(403, "Só o Compras faz esta ação.", "sem_permissao"); };
       let estado = t.estado, motivo = t.motivo, ok = "Dados salvos.";
-      for (const [k, l] of grupos) for (const a of l) {
-        const [r] = await tx`insert into pedidos_novo.arquivo (bucket, path, nome, tipo, tamanho, sha256, categoria, enviado_por)
-          values (${BUCKET}, ${a.path}, ${a.nome}, ${a.mime}, ${a.tamanho}, ${a.sha}, ${k === "termo_assinado" ? "termo" : "outro"}, ${c.email}) returning id`;
-        await tx`insert into pedidos_novo.termo_pedido_arquivo (termo_pedido_id, arquivo_id, tipo) values (${id}, ${r.id}, ${k})`;
-      }
+      for (const [k, l] of grupos) for (const a of l) await gravaDoc(tx, c, id, k, a);
       if (b.dados) await tx`update pedidos_novo.termo_pedido set dados = ${tx.json(dados)} where id = ${id}`;
       const tem = async (k: string) => (await tx`select a.id, a.nome from pedidos_novo.termo_pedido_arquivo x join pedidos_novo.arquivo a on a.id = x.arquivo_id where x.termo_pedido_id = ${id} and x.tipo = ${k} order by a.enviado_em desc limit 1`)[0];
       if (tipo === "enviar") {
         if (CAMPOS.some((k) => !dados[k])) throw new Erro(400, "Preencha todos os campos antes de enviar.");
-        if (!(await tem("carteira")) || !(await tem("habilitacao"))) throw new Erro(400, "Anexe a carteira do conselho e a habilitação em Saúde Estética.");
+        const temAlvara = await alvaraDe(tx, t.unidade_id);
+        for (const [k, rot] of DOCS_TERMO) if (!(k === "alvara" && temAlvara) && !(await tem(k))) throw new Erro(400, `Anexe ${rot}.`);
         estado = "compras"; motivo = null; ok = "Dados e documentos enviados ao Compras.";
       } else if (tipo === "devolver") {
         so(); motivo = txt(b.motivo, 1000);
@@ -506,6 +527,12 @@ async function novaRt(c: Ctx, b: any) {
   if (nome.split(" ").length < 2) throw new Erro(400, "Escreva o nome completo.");
   if (!["CRBM", "CRM", "CRF", "COREN", "outro"].includes(conselho)) throw new Erro(400, "Escolha o conselho.");
   if (!registro || !/^[A-Z]{2}$/.test(uf)) throw new Erro(400, "Informe o número de inscrição e a UF do conselho.");
+  const docs: [string, Subido[]][] = [];
+  const todos = () => docs.flatMap((d) => d[1]);
+  const temAlvara = await alvaraDe(sql, un);
+  for (const [k, rot] of DOCS_TERMO) if (!(k === "alvara" && temAlvara) && !b.arquivos?.[k]?.length) throw new Erro(400, `Anexe ${rot}.`);
+  try {
+  for (const [k] of DOCS_TERMO) if (b.arquivos?.[k]?.length) docs.push([k, await subir(b.arquivos[k])]);
   return await comAuditoria(c, async (tx) => {
     const [dono] = await tx`select pessoa_id from nucleo.profissional where conselho = ${conselho} and registro = ${registro} and coalesce(uf, '') = ${uf}`;
     let id: string | undefined = dono?.pessoa_id;
@@ -517,8 +544,10 @@ async function novaRt(c: Ctx, b: any) {
     }
     const t = await abrirTermo(tx, c, un, "CP", id!);
     const [x] = await tx`select id from pedidos_novo.termo_pedido where num = ${t.num}`;
-    return { ok: true, rt_id: id, termo_id: x.id, mensagem: `${dono ? "Esse registro já existia no cadastro. " : ""}Solicitação ${numT(t.num)} aberta: envie os documentos para o Compras aprovar o cadastro e fazer o termo.` };
+    for (const [k, l] of docs) for (const a of l) await gravaDoc(tx, c, x.id, k, a);
+    return { ok: true, rt_id: id, termo_id: x.id, mensagem: `${dono ? "Esse registro já existia no cadastro. " : ""}Solicitação ${numT(t.num)} aberta: complete os dados e envie ao Compras.` };
   });
+  } catch (e) { await limpar(todos()); throw e; }
 }
 
 async function recArquivo(c: Ctx, b: any) {
@@ -540,7 +569,7 @@ async function recArquivo(c: Ctx, b: any) {
 }
 
 const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { opcoes: recOpcoes, lista: recLista, ficha: recFicha, documento: recDocumento, arquivo: recArquivo,
-  resumo: recResumo, termo_lista: termoLista, termo_ficha: termoFicha, termo_rts: termoRts, unidade_docs: unidadeDocs };
+  resumo: recResumo, termo_lista: termoLista, termo_ficha: termoFicha, termo_rts: termoRts, unidade_docs: unidadeDocs, termo_alvara: termoAlvara };
 const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { salvar: recSalvar, acao: recAcao, termo: termoGravar, nova_rt: novaRt };
 
 Deno.serve(async (req) => {

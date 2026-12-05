@@ -162,7 +162,7 @@ async function documento(fmt,botao){
 /* ---------- solicitação de novo termo ---------- */
 var CAMPOS=[['razao_social','Razão social'],['cnpj','CNPJ'],['endereco','Endereço com CEP'],['rt_nome','Nome completo do responsável técnico'],['conselho','Profissão e conselho'],['numero','Número de inscrição no conselho'],['uf','UF do conselho'],['email','E-mail'],['celular','Telefone celular']];
 var CONTATOS=[['rt_endereco','Endereço do responsável com CEP'],['rt_endereco_tipo','Esse endereço é'],['tel_comercial','Telefones comerciais (fixo e celular)'],['tel_particular','Telefones particulares (fixo e celular)']];
-var DOCS=[['carteira','Carteira do conselho (responsável pela prescrição)'],['habilitacao','Habilitação em Saúde Estética'],['termo_assinado','Termo assinado']];
+var DOCS=[['carteira','Carteira profissional dela'],['crt','CRT da unidade atualizada com o nome dela (pode ser o protocolo)'],['habilitacao','Habilitação em Saúde Estética'],['alvara','Alvará sanitário (ou o protocolo)'],['termo_assinado','Termo assinado']];
 async function abrirTermo(id,sem){
   entra('termo-ped','#termo/'+id,sem); tela().innerHTML='<p class="vazio">Carregando…</p>';
   try{est.termo=await api('termo_ficha',{id:id});pintaTermo()}catch(x){erroTela(x)}
@@ -175,8 +175,9 @@ function pintaTermo(){
   var arqs=function(k){return f.arquivos.filter(function(a){return a.tipo===k}).map(function(a){return ver(a.id,a.nome)}).join(' ')};
   var h=trilha(t.numero)+D.titulo('Novo termo '+t.numero,'',esc(t.un)+' · Centro Paulista · quem vai assinar: '+esc(t.rt));
   h+=caixa('Situação','<p>'+D.tag(s)+(s[2]!=='—'?' <b>'+esc(s[2])+'</b>':'')+'</p>'+(t.motivo?'<div class="alerta">'+esc(t.motivo)+'</div>':''));
+  if(f.alvara) h+=caixa('Alvará sanitário','<p>Já está no sistema de documentos'+(f.alvara.protocolo?' (protocolo)':'')+(f.alvara.validade?', válido até '+D.dt(f.alvara.validade):'')+'.</p>'+(f.alvara.url?'<div class="acoes-f"><a class="btn sm" href="'+esc(f.alvara.url)+'">Baixar '+esc(f.alvara.nome)+'</a></div>':''));
   h+=caixa('Dados do termo','<div class="rc-grade">'+CAMPOS.map(campo).join('')+'</div>');
-  h+=caixa('Documentos e contatos do responsável técnico','<div class="rc-grade">'+CONTATOS.map(campo).join('')+DOCS.filter(function(d){return d[0]!=='termo_assinado'}).map(function(d){return D.campoD(d[1],(p.editar?campoArq('tc-'+d[0]):'')+'<span class="acoes-f">'+(arqs(d[0])||(p.editar?'':'<span class="fraco">não anexado</span>'))+'</span>')}).join('')+'</div>');
+  h+=caixa('Documentos e contatos do responsável técnico','<div class="rc-grade">'+CONTATOS.map(campo).join('')+DOCS.filter(function(d){return d[0]!=='termo_assinado'&&!(d[0]==='alvara'&&f.alvara)}).map(function(d){return D.campoD(d[1],(p.editar?campoArq('tc-'+d[0]):'')+'<span class="acoes-f">'+(arqs(d[0])||(p.editar?'':'<span class="fraco">não anexado</span>'))+'</span>')}).join('')+'</div>');
   if(p.concluir||arqs('termo_assinado')) h+=caixa('Termo assinado',(p.concluir?campoArq('tc-termo_assinado'):'')+'<div class="acoes-f">'+arqs('termo_assinado')+'</div>');
   var ac='';
   if(p.editar&&t.estado==='documentos') ac+=bt('tc-enviar','Enviar ao Compras','pri');
@@ -204,21 +205,31 @@ async function novoTermo(naReceita){
   daReceita=!!naReceita;
   try{
     var o=await api('opcoes',{}), un=naReceita?est.form.un:(D.estado.unidade||'');
-    var novo=D.campoD('Nome completo','<input class="ent" id="nr-nome" maxlength="150">')+D.campoD('Conselho','<select class="ent" id="nr-cons">'+CONSELHOS.map(function(c){return D.opt(c[0],c[1],'')}).join('')+'</select>')+D.campoD('Número de inscrição','<input class="ent" id="nr-reg" maxlength="30">')+D.campoD('UF do conselho','<input class="ent" id="nr-uf" maxlength="2">')+D.campoD('E-mail','<input class="ent" id="nr-email" type="email" maxlength="150">')+D.campoD('Telefone celular','<input class="ent" id="nr-cel" maxlength="40">');
+    var novo=D.campoD('Nome completo','<input class="ent" id="nr-nome" maxlength="150">')+D.campoD('Conselho','<select class="ent" id="nr-cons">'+CONSELHOS.map(function(c){return D.opt(c[0],c[1],'')}).join('')+'</select>')+D.campoD('Número de inscrição','<input class="ent" id="nr-reg" maxlength="30">')+D.campoD('UF do conselho','<input class="ent" id="nr-uf" maxlength="2">')+D.campoD('E-mail','<input class="ent" id="nr-email" type="email" maxlength="150">')+D.campoD('Telefone celular','<input class="ent" id="nr-cel" maxlength="40">')+DOCS.slice(0,4).map(function(d){return '<div id="nr-c-'+d[0]+'">'+D.campoD(d[1],campoArq('nr-'+d[0]))+'</div>'}).join('')+'<p class="nota" id="nr-alvara"></p>';
     D.abrirDlg('Solicitar novo termo','<form id="f-tc-novo" novalidate><div class="dlg-corpo"><p class="nota">O Compras aprova o cadastro e a confecção do termo. O pedido não é bloqueado.</p>'+
       D.campoD('Unidade','<select class="ent" id="tn-un"'+(naReceita?' disabled':'')+'>'+D.opt('','— escolha —',un)+o.unidades.map(function(x){return D.opt(x.id,x.nome,un)}).join('')+'</select>')+
       D.campoD('Quem vai assinar','<select class="ent" id="tn-rt"><option value="">Pessoa nova (cadastrar)</option></select>')+'<div id="tn-novo">'+novo+'</div>'+D.rodapeDlg('Abrir solicitação'));
-    if(un) rts(un);
+    if(un){rts(un);alvaraDlg(un)}
   }catch(x){D.avisar(x.message)}
 }
 async function rts(un){
   var s=$('#tn-rt'); if(!s||!un) return;
   try{var r=await api('termo_rts',{unidade_id:un});s.innerHTML=D.opt('','Pessoa nova (cadastrar)','')+r.rts.map(function(p){return D.opt(p.id,p.nome,'')}).join('')}catch(x){D.erroDlg(x)}
 }
+// o alvará só é pedido quando não está em dia no sistema de documentos
+async function alvaraDlg(un){
+  var c=$('#nr-c-alvara'); if(!c||!un) return;
+  try{var r=await api('termo_alvara',{unidade_id:un});c.hidden=!!r.alvara;$('#nr-alvara').textContent=r.alvara?'Alvará sanitário: já está no sistema de documentos'+(r.alvara.protocolo?' (protocolo)':'')+', não precisa anexar.':''}catch(x){D.erroDlg(x)}
+}
+async function pessoaNova(un){
+  var arqs={};
+  for(var i=0;i<4;i++){var k=DOCS[i][0], inp=$('#nr-'+k); if(inp&&inp.files.length) arqs[k]=await lerArquivos(inp)}
+  return api('nova_rt',{unidade_id:un,nome:$('#nr-nome').value,conselho:$('#nr-cons').value,registro:$('#nr-reg').value,uf:$('#nr-uf').value,email:$('#nr-email').value,celular:$('#nr-cel').value,arquivos:arqs});
+}
 function enviaTermoNovo(){
   var un=$('#tn-un').value, rt=$('#tn-rt').value;
   if(!un){D.erroDlg('Escolha a unidade.');return}
-  var p=rt?api('termo',{tipo:'abrir',unidade_id:un,rt_id:rt}).then(function(r){return {termo_id:r.id,rt_id:rt,mensagem:r.mensagem}}):api('nova_rt',{unidade_id:un,nome:$('#nr-nome').value,conselho:$('#nr-cons').value,registro:$('#nr-reg').value,uf:$('#nr-uf').value,email:$('#nr-email').value,celular:$('#nr-cel').value});
+  var p=rt?api('termo',{tipo:'abrir',unidade_id:un,rt_id:rt}).then(function(r){return {termo_id:r.id,rt_id:rt,mensagem:r.mensagem}}):pessoaNova(un);
   p.then(function(r){
     D.fecharDlg(); D.avisar(r.mensagem);
     // dentro da receita: continua nela (não perde as quantidades), já com a pessoa escolhida
@@ -307,7 +318,7 @@ M.mudancas.push(function(t){
   if(t.id==='rc-rt'){est.form.rt=t.value;pintaForm()}
   else if(t.id==='rc-lab'){est.form.lab=t.value;est.form.q={};pintaForm()}
   else if(t.id==='rc-un'){est.form.un=t.value;api('opcoes',{unidade_id:t.value||null}).then(function(o){est.form.o=o;pintaForm()}).catch(function(x){D.avisar(x.message)})}
-  else if(t.id==='tn-un') rts(t.value);
+  else if(t.id==='tn-un'){rts(t.value);alvaraDlg(t.value)}
   else if(t.id==='tn-rt') $('#tn-novo').hidden=!!t.value;
 });
 document.addEventListener('input',function(e){
