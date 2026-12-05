@@ -1034,3 +1034,6 @@ button.sel.multi::after{content:" ▾";color:var(--muted)}button.sel.multi.ativo
 
 /* data da entrega embaixo da situação */
 @media (min-width:861px){.tabela.lped td .entregue{display:block;font-size:10px;line-height:13px;color:var(--muted);white-space:nowrap}}
+
+/* na tela que cabe não há rolagem lateral: o título não pode ser empurrado (deixava um vão entre Nº DH e Unidade) */
+@media (min-width:861px){#tela .tabela.lped.larga.cabe table thead tr th.fx1,#tela .tabela.lped.larga.cabe table thead tr th.fx2,#tela .tabela.lped.larga.cabe table thead tr th.fxd{left:auto!important;right:auto!important;min-width:0!important;max-width:none!important;box-shadow:none!important}}
