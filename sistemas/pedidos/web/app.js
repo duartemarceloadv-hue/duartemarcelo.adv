@@ -363,8 +363,8 @@ function telaPedidos(d){
    '</div>';
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando os pedidos…</div></div>';
   // uma informação por coluna (para filtrar e ordenar): nada empilhado na mesma célula
-  var nc=comUn?17:16;
-  h+='<div class="tabela cartoes t12 lped"><table><thead><tr><th class="w-dh">Nº DH</th>'+(comUn?'<th class="w-un">Unidade</th>':'')+'<th class="w-nl">Nº no lab.</th><th class="w-nf">NF</th><th class="w-dt">Pedido em</th><th class="w-dt c-pz">Prazo</th><th class="w-dt">Nova prev.</th><th class="w-dt">Saída</th><th class="w-dt">Entrega</th><th class="r w-at">Atraso</th><th class="w-sit">Situação</th><th class="w-et">Etapa no lab.</th><th class="w-obs">Obs. do lab.</th><th class="w-pag">Pagamento</th><th class="r w-val">Total</th><th class="r w-val">Falta pagar</th><th class="w-ac">Próxima ação</th></tr></thead><tbody>';
+  var nc=comUn?15:14;
+  h+='<div class="tabela cartoes t12 lped"><table><thead><tr><th class="w-dh">Nº DH</th>'+(comUn?'<th class="w-un">Unidade</th>':'')+'<th class="w-nl">Nº no lab.</th><th class="w-nf">NF</th><th class="w-dt">Pedido em</th><th class="w-dt c-pz">Prazo</th><th class="w-dt">Saída</th><th class="r w-at">Atraso</th><th class="w-sit">Situação</th><th class="w-et">Etapa no lab.</th><th class="w-obs">Obs. do lab.</th><th class="w-pag">Pagamento</th><th class="r w-val">Total</th><th class="r w-val">Falta pagar</th><th class="w-ac">Próxima ação</th></tr></thead><tbody>';
   if(!d.itens.length) h+='<tr><td colspan="'+nc+'" class="vazio">Nenhum pedido com esses filtros.</td></tr>';
   d.itens.forEach(function(p){
     var a=p.acoes[0], canc=p.sit==='X', aberto=!canc&&!p.rec;
@@ -379,11 +379,9 @@ function telaPedidos(d){
      '<td class="cl nf'+(nf?'':' vz')+'"><span class="rot-m">NF </span>'+(nf||'<span class="fraco">—</span>')+'</td>'+
      '<td class="cl num'+(p.env?'':' vz')+'"><span class="rot-m">Pedido em </span>'+dt(p.env)+'</td>'+
      '<td class="cl num c-pz'+(aberto&&p.prazo?'':' vz')+'"><span class="rot-m">Prazo </span>'+(p.prazo&&!canc?(aberto&&p.atraso>0?'<b class="vermelho">'+dt(p.prazo)+'</b>':dt(p.prazo)):'<span class="fraco">—</span>')+'</td>'+
-     '<td class="cl num"><span class="rot-m">Nova previsão </span><span data-dn="'+esc(p.id)+'">—</span></td>'+
      '<td class="cl num'+(p.exp?'':' vz')+'"><span class="rot-m">Saída </span><span data-ds="'+esc(p.id)+'">'+(p.exp?dt(p.exp):'—')+'</span></td>'+
-     '<td class="cl num'+(p.rec?'':' vz')+'"><span class="rot-m">Entrega </span><span data-de="'+esc(p.id)+'">'+(p.rec?dt(p.rec):'—')+'</span></td>'+
      '<td class="cl r num'+(aberto&&p.atraso>0?'':' vz')+'"><span class="rot-m">Dias de atraso </span>'+(aberto&&p.atraso>0?'<b class="vermelho">'+p.atraso+'</b>':'<span class="fraco">—</span>')+'</td>'+
-     '<td class="cl" title="'+esc(SIT_CURTA[p.sit]||'')+'"><span class="rot-m">Situação </span>'+tag([SIT_CURTA[p.sit]||'—',(SIT_P[p.sit]||SIT_P.E)[1]])+'</td>'+
+     '<td class="cl" title="'+esc(SIT_CURTA[p.sit]||'')+'"><span class="rot-m">Situação </span>'+tag([SIT_CURTA[p.sit]||'—',(SIT_P[p.sit]||SIT_P.E)[1]])+(p.rec?' <span class="fraco" title="Entregue em '+dt(p.rec)+'">'+dt(p.rec).slice(0,5)+'</span>':'')+'</td>'+
      '<td class="cl'+(et?'':' vz')+'"><span class="rot-m">Etapa no laboratório </span>'+(et||'<span class="fraco">—</span>')+'</td>'+
      '<td class="cl'+(ol?'':' vz')+'"><span class="rot-m">Observação do laboratório </span>'+(ol?'<span class="corta" title="'+ol+'">'+ol+'</span>':'<span class="fraco">—</span>')+'</td>'+
      '<td class="cl'+(canc?' vz':'')+'"><span class="rot-m">Pagamento </span>'+(canc?'<span class="fraco">—</span>':pagCurto(p))+'</td>'+

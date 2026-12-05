@@ -48,3 +48,7 @@ Leia isto primeiro ao abrir uma conversa nova (no computador ou na nuvem). Detal
 - 4 pares duplicados (rascunho interno + pedido criado pela planilha) juntados com `pedidos_novo.juntar_rascunho` (0048): fica o rascunho; o da planilha é cancelado com o motivo.
 - Pendente de conferência do dono: DH-2026-0489 x DH-2026-0485 (quantidade bate, valor não).
 - `datas-api` v3 marca rascunho parecido com pedido da planilha ("dup.?" na lista e aviso na ficha).
+
+## 05/12/2026 (tarde) — datas na tela, decisão do dono
+- Aba Pedidos: só Pedido em, Prazo, Saída (com "prev." enquanto não saiu) e Atraso; entrega ao lado da situação; cabe sem rolagem lateral no notebook.
+- Ficha: linha do tempo única; histórico recolhido.

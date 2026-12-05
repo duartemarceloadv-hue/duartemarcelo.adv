@@ -747,8 +747,24 @@ body.vc-on{--vc:40px}
   /* tela média: a lista rola para o lado em vez de cortar o texto das colunas */
   .tabela.lped table{min-width:1240px}.tabela.lcad table{min-width:1180px}}
 
-/* aba Pedidos com as colunas de datas (05/12/2026): rola para o lado quando não cabe, sem cortar */
-@media (min-width:861px) and (max-width:1899px){.tabela.lped{overflow-x:auto}.tabela.lped table{min-width:1560px}.tabela.lped thead th{position:static}}
-
-/* Datas do pedido: rótulo e data nunca quebram no meio */
-@media (min-width:861px){#sec-datas th,#sec-datas td.c1,#sec-datas td.num,#sec-datas td.c1 *,#sec-datas td.num *{white-space:nowrap}}
+/* aba Pedidos: cabe na largura do notebook, sem esconder colunas (datas: Pedido em, Prazo, Saída) */
+@media (min-width:861px) and (max-width:1899px){
+  .tabela.lped .w-dh{width:7%}.tabela.lped .w-un{width:6.5%}.tabela.lped .w-nl{width:4.8%}.tabela.lped .w-nf{width:6%}
+  .tabela.lped .w-dt{width:5.9%}.tabela.lped .w-at{width:3.4%}.tabela.lped .w-sit{width:7.8%}.tabela.lped .w-et{width:6.5%}
+  .tabela.lped .w-obs{width:6%}.tabela.lped .w-pag{width:7.2%}.tabela.lped .w-val{width:6.2%}.tabela.lped .w-ac{width:14.7%}
+}
+/* ficha: datas do pedido em linha do tempo */
+.linha-tempo{display:flex;list-style:none;margin:0;padding:8px 12px;text-align:center}
+.linha-tempo li{flex:1 1 0;min-width:0;border-top:3px solid var(--field);padding:6px 4px 0;display:flex;flex-direction:column;gap:2px}
+.linha-tempo li b{font-size:1.15em}
+.linha-tempo li small,.linha-tempo li .n{opacity:.75}
+.linha-tempo li.feito{border-top-color:var(--blue)}
+.linha-tempo li.bom{border-top-color:#2e7d32}
+.linha-tempo li.ruim{border-top-color:#b3261e}.linha-tempo li.ruim b{color:#b3261e}
+.linha-tempo li.prev,.linha-tempo li.sem{border-top-style:dashed}
+.lt-envios{list-style:none;margin:0;padding:4px 12px 8px}
+.lt-hist{padding:0 12px 10px}.lt-hist summary{cursor:pointer}
+@media (max-width:860px){.linha-tempo{flex-direction:column;text-align:left}.linha-tempo li{border-top:0;border-left:3px solid var(--field);padding:4px 0 4px 10px}.linha-tempo li.feito{border-left-color:var(--blue)}.linha-tempo li.bom{border-left-color:#2e7d32}.linha-tempo li.ruim{border-left-color:#b3261e}}
+/* ficha: preços e valores nunca quebram; nome de arquivo ganha largura */
+@media (min-width:861px){#tela .tabela table.ft tbody td.num,#tela .tabela table.ft tbody td.num *{white-space:nowrap;overflow-wrap:normal}
+  #tela table.docs td:nth-child(2){min-width:300px}#tela table.docs td:nth-child(1){white-space:nowrap}}
