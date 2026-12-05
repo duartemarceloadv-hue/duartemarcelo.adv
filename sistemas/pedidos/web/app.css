@@ -700,3 +700,21 @@ body.vc-on{--vc:40px}
 
 /* Solicitações de pedido */
 .so-msg{border-left:3px solid var(--line);padding:2px 0 2px 12px;margin:0 0 14px}.so-cab{font-size:var(--f4);color:var(--muted,inherit);margin-bottom:2px}.so-msg p{margin:4px 0}.so-arqs{margin-top:6px}
+
+/* ---- revisão de layout (05/12/2026) ---- */
+/* bloco de datas/valores direto na seção (ex.: Contratação e desligamento na ficha de pessoa) com o mesmo recuo das outras seções */
+.sec>.kv{padding:8px 12px}
+/* opções com descrição na mesma linha: separador entre o título e a descrição */
+.escolha small::before{content:" \2014  "}
+/* botões lado a lado com espaço entre eles */
+.bts{display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center}
+.linha-bts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+/* texto longo resumido em 2 linhas (o completo aparece ao passar o mouse) */
+.corta2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* lista de pedidos: o selo "informado" vai para baixo do valor, sem invadir a coluna ao lado */
+.tabela.lped td.r .selo{display:block;width:max-content;max-width:100%;margin:2px 0 0 auto}
+/* notebook: selos da lista em uma linha só (o texto inteiro aparece ao passar o mouse) */
+@media (min-width:861px) and (max-width:1899px){.tabela.lped td .selo{white-space:nowrap;padding:0 6px;max-width:100%;overflow:hidden;text-overflow:ellipsis}}
+/* cadastros em tela média: a tabela rola dentro do próprio cartão, e não a página inteira */
+@media (min-width:861px){.tabela.lcad:not(.fixa){overflow-x:auto}}
+@media (min-width:861px) and (max-width:1279px){.tabela.lcad td.w{min-width:130px}}

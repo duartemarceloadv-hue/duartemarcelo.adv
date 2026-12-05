@@ -703,13 +703,14 @@ function ficha(d,hist){
       }).join(' · ');
       var nos=x.nossa?(x.pago>=x.valor-0.01?'<span class="ok">comprovante</span>':'<span class="ok">sem comprovante, '+ver(x.bSis)+'</span>'+(x.bSisPor?' por '+esc(x.bSisPor):'')):'<span class="nao">falta</span>';
       var nosC=juntar([nos,comp||(x.bSis&&!(x.pagamentos||[]).length?'baixa sem comprovante (Omie conferida)':'')]);
+      if(x.sit==='X') nosC='<span class="corta2" title="'+esc(nosC.replace(/<[^>]+>/g,''))+'">'+nosC+'</span>';
       var bol=x.boleto?(porId[x.boleto]||null):null, lb=[];
       if(bol){if(bolVisto[bol.id]) lb.push('mesmo boleto da parcela '+bolVisto[bol.id]); else{lb.push(abre(bol,'PDF'));bolVisto[bol.id]=rot}}
       else if(x.forma==='boleto') lb.push('<span class="fraco">sem arquivo</span>');
       if(x.bolNum) lb.push('nº '+esc(x.bolNum));
       if(x.bolLinha) lb.push('<button type="button" class="link" data-copiar="'+esc(x.bolLinha)+'" title="Copiar a linha digitável: '+esc(x.bolLinha)+'">copiar linha</button>');
       var tg=x.prox7?['Vence em 7 dias','i']:[SIT_PC_CURTA[x.sit]||s[0],s[1]];
-      var sitC='<span title="'+esc(s[0])+'">'+tag(tg)+'</span>'+(x.bSisObs?' · Obs. da baixa: '+esc(x.bSisObs):'')+(x.cancMot?' · Cancelada: '+esc(x.cancMot):'');
+      var sitC='<span title="'+esc(s[0])+'">'+tag(tg)+'</span>'+(x.bSisObs?'<span class="fraco corta2" title="'+esc(x.bSisObs)+'">Obs. da baixa: '+esc(x.bSisObs)+'</span>':'')+(x.cancMot?'<span class="fraco corta2" title="'+esc(x.cancMot)+'">'+esc(x.cancMot)+'</span>':'');
       return '<tr class="'+(x.sit==='X'?'canc':'')+'"><td class="c1"><b>'+esc(rot)+'</b>'+(x.forma?' <span class="fraco">· '+esc(FORMA[x.forma]||x.forma)+'</span>':'')+'</td><td class="cl num"><span class="rot-m">Vence </span>'+ver(x.venc)+'</td><td class="c2 r num">'+R(x.valor)+'</td>'+
         '<td class="cl num"><span class="rot-m">Omie </span>'+omie+'</td><td class="cl num"><span class="rot-m">Planilha </span>'+plan+'</td>'+
         '<td class="cl"><span class="rot-m">Nosso sistema </span>'+nosC+'</td><td class="cl"><span class="rot-m">Boleto </span>'+(lb.join(' · ')||'—')+'</td><td class="cl">'+sitC+'</td><td class="cl ac-p"><div class="acs">'+bt2+'</div></td></tr>';
@@ -753,6 +754,7 @@ var seqFicha=0;
 async function abrirFicha(id,semHistorico){
   if(estado.tela!=='pedido') estado.voltar=({divergencia:'notas','novo-pedido':'pedidos',receita:'receitas'})[estado.tela]||estado.tela||'pedidos';
   var mesmo=estado.tela==='pedido'&&estado.fichaId===id, y=window.scrollY;
+  estado.menu=GRUPO_TELA[estado.voltar]?'':'pedidos'; // não herda a marcação do menu da tela anterior (ex.: Pessoas)
   estado.tela='pedido'; estado.fichaId=id; marcaMenu();
   if(!semHistorico) navega('#pedido/'+id);
   var meu=++seqFicha;
