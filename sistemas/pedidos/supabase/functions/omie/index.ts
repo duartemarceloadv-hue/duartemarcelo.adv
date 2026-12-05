@@ -343,7 +343,8 @@ async function sincronizar(conta: string) {
     if (!m) { res.erros.push(`NF ${nf}: sem link da página`); continue; }
     let pg: any;
     try {
-      const { status, j } = await getJ(PORTAL + `view?token=${encodeURIComponent(m[2])}&date=${m[1]}`, { ...H, "X-Session-Id": cx.sessao });
+      // a página da nota só responde com os cabeçalhos de origem do portal (sem eles: 400 bad_request) — autorizado pelo dono em 05/12/2026
+      const { status, j } = await getJ(PORTAL + `view?token=${encodeURIComponent(m[2])}&date=${m[1]}`, { ...H, "X-Session-Id": cx.sessao, Origin: "https://portal.omie.com.br", Referer: "https://portal.omie.com.br/" });
       if (j?.permission === false) continue;               // nota da outra conta
       pg = j?.data?.data;
       if (!pg) {
