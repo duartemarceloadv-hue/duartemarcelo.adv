@@ -1040,3 +1040,16 @@ button.sel.multi::after{content:" ▾";color:var(--muted)}button.sel.multi.ativo
 /* nome do fornecedor aparece inteiro */
 #tela .filtros .campo .sel#pr-lab{max-width:none!important;width:340px!important}
 #tela .filtros .campo:has(#pr-lab){width:auto!important;max-width:none!important;flex:0 0 auto!important}
+
+/* Receitas, novo termo e pré-pedido */
+.rc-fora{display:none!important}
+.rc-cp{display:block}
+.rc-cp>.acoes-f{margin-top:10px}
+.acoes-f .rc-fim{margin-left:auto}
+.rc-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.rc-grade .campo input[type=file]{width:100%}
+.rc-lab{font-size:var(--f3);margin:10px 0 4px}
+.rc-q{width:90px;text-align:right}
+.rc-tot{margin:10px 0 0}
+.rc-corta{display:block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tela .tabela tr.pre-ped td{opacity:.5;font-style:italic}

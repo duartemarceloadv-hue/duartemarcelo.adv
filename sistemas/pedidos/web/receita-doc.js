@@ -28,7 +28,7 @@ function modelo(D){
       .replace(/\s(De|Da|Do|Das|Dos|E)(?=\s)/g,function(m){return m.toLowerCase()}).replace(/\/([a-z]{2})$/,function(m,u){return '/'+u.toUpperCase()})};
   var l2=[titulo(D.endereco),limpo(D.cep)?'CEP '+limpo(D.cep):''].filter(Boolean).join(' · ');
   return {
-    numero:D.numero?'PEDIDO INTERNO '+limpo(D.numero):'', mes:'Receita de '+mesTxt(D.mes), titulo:limpo(D.titulo)||'PRESCRIÇÃO',
+    numero:D.referencia?limpo(D.referencia):(D.numero?'PEDIDO INTERNO '+limpo(D.numero):''), mes:D.mes?'Receita de '+mesTxt(D.mes):'', titulo:limpo(D.titulo)||'PRESCRIÇÃO',
     solicitante:limpo(D.razao_social)||limpo(D.unidade),
     itens:itens.map(function(x,i){return {n:String(i+1).padStart(2,'0'),nome:x.nome,qtd:undTxt(x.qtd)}}),
     total:undTxt(itens.reduce(function(t,x){return t+x.qtd},0)),

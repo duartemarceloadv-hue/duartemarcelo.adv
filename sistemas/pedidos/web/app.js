@@ -8,6 +8,7 @@ var SUPA_URL='https://xqxjmeioodmdhxhivyqu.supabase.co';
 var SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhxeGptZWlvb2RtZGh4aGl2eXF1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEyOTYwODYsImV4cCI6MjEwNjg3MjA4Nn0.0-Qpbo1xBIeh5vrfBiOe3vcCybuRrTclfNEKJ2VCa6M';
 var API=SUPA_URL+'/functions/v1/pedidos-api';
 var SOL_API=SUPA_URL+'/functions/v1/solicitacoes-api';
+var REC_API=SUPA_URL+'/functions/v1/receitas-api';
 var MAX_ARQ=10*1024*1024;
 
 var sb=window.supabase.createClient(SUPA_URL,SUPA_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'dh-pedidos-novo'}});
@@ -85,7 +86,7 @@ function montaUnidades(){
   s.innerHTML=opt('','Todas as unidades',estado.unidade)+UNIDADES.map(function(u){return opt(u.id,u.nome,estado.unidade)}).join('');
   box.hidden=false; box.classList.toggle('rest',!!estado.unidade);
 }
-var GRUPO_TELA={inicio:'lab',pedidos:'lab',pagamentos:'lab',notas:'lab',solicitacoes:'lab',solicitacao:'lab',receitas:'lab',termos:'lab',unidades:'cad',pessoas:'cad',pendencias:'cad',usuarios:'cad',usuario:'cad',precos:'cad',perfis:'cad',pessoa_nova:'cad'};
+var GRUPO_TELA={inicio:'lab',pedidos:'lab',pagamentos:'lab',notas:'lab',solicitacoes:'lab',solicitacao:'lab',rec:'lab','termo-ped':'lab',receitas:'lab',termos:'lab',unidades:'cad',pessoas:'cad',pendencias:'cad',usuarios:'cad',usuario:'cad',precos:'cad',perfis:'cad',pessoa_nova:'cad'};
 function marcaMenu(){
   var t=estado.menu||(estado.tela==='pedido'?estado.voltar:estado.tela), g=GRUPO_TELA[t]||'lab';
   document.querySelectorAll('.sub a[data-ir],.barinf a[data-ir]').forEach(function(a){var on=a.dataset.ir===t||!!(a.dataset.grupo&&a.dataset.grupo===g&&!document.querySelector('.barinf a[data-ir="'+t+'"]'));a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
@@ -249,11 +250,11 @@ function entraVC(){var s=$('#vc-sel');if(!s||!s.value)return;VC=s.value;try{sess
 /* ---------- Início ---------- */
 function defCartoes(d){
   var c=d.cartoes;
-  var sl=d.solic||{atender:0,minhas:0};
+  var sl=d.solic||{assinar:0,termos:0};
   return [
-   {g:'Solicitações de pedido',so:!!(sl.atender||sl.minhas),itens:[
-    {acao:'Solicitações para atender',det:'Abertas pela unidade ou com a receita assinada já recebida. Devolva para corrigir ou assinar, ou crie o pedido.',c:'--amber',r:{n:sl.atender,v:0},ir:['solicitacoes','atender'],semValor:'aguardam o Compras',oculto:!sl.atender},
-    {acao:'Devolvidas para a unidade',det:'O Compras devolveu para corrigir ou assinar. Responda na própria solicitação.',c:'--red',r:{n:sl.minhas,v:0},ir:['solicitacoes','minhas'],semValor:'aguardam a unidade',oculto:!sl.minhas}]},
+   {g:'Receitas',so:!!(sl.assinar||sl.termos),itens:[
+    {acao:'Pré-pedidos aguardando a receita assinada',det:'Anexar a receita assinada ou cancelar o pré-pedido.',c:'--amber',r:{n:sl.assinar,v:0},ir:['receitas','unidade'],semValor:'aguardam a unidade',oculto:!sl.assinar},
+    {acao:'Termos a regularizar',det:'Quem assina não tem termo: enviar dados e documentos. Não bloqueia o pedido.',c:'--blue',r:{n:sl.termos,v:0},ir:['receitas',''],semValor:'solicitações de termo',oculto:!sl.termos}]},
    {g:'Financeiro',itens:[
     {acao:'Solicitar pagamento ao financeiro',det:'O laboratório marcou FINALIZAÇÃO e o pagamento do pedido ainda está pendente.',c:'--blue',r:c.pedirPag||{n:0,v:0},ir:['pedidos','pedirPag']},
     {acao:'Aguardando o financeiro pagar',det:'Pagamento já solicitado (ou link enviado) e ainda não pago.',c:'--gray',r:c.pagEspera||{n:0,v:0},ir:['pedidos','pagEspera']},
@@ -1196,7 +1197,7 @@ async function copiar(id,bt){
   bt.textContent=ok?'Copiado':'Selecione o texto e copie (Ctrl+C)'; setTimeout(function(){bt.textContent='Copiar mensagem'},2500);
 }
 // ver o arquivo na própria tela, sem baixar; baixar só pelo botão (pedido do dono, 05/12/2026)
-async function abrirArquivo(id){
+async function abrirArquivo(id,busca){
   var v=document.createElement('dialog'); v.className='visor';
   v.innerHTML='<div class="visor-cab"><b class="visor-nome">Abrindo o arquivo…</b><span class="bts"><a class="btn pri visor-baixar" hidden>Baixar</a><button type="button" class="btn visor-fechar">Fechar</button></span></div><div class="visor-corpo"><p class="vazio">Carregando…</p></div>';
   var end='';
@@ -1204,7 +1205,7 @@ async function abrirArquivo(id){
   v.addEventListener('close',function(){if(end)URL.revokeObjectURL(end);v.remove()});
   document.body.appendChild(v); v.showModal();
   try{
-    var r=await api('abrir_arquivo',{arquivo_id:id});
+    var r=await (busca?busca(id):api('abrir_arquivo',{arquivo_id:id}));
     var nome=new URL(r.url).searchParams.get('download')||'arquivo';
     var resp=await fetch(r.url); if(!resp.ok) throw new Error('Não consegui ler o arquivo.');
     var b=await resp.blob(); if(!v.isConnected) return;
@@ -1247,7 +1248,7 @@ async function ir(t,recarregar){
   render(); if(!recarregar) window.scrollTo(0,0);
   if(t==='pedidos'){cache.pedidos=null;render();carregarPedidos()}
   else if(t==='pagamentos'){if(!cache.pag||recarregar)carregarPagamentos();else if(estado.grupo){var g=$('#g-'+estado.grupo);if(g)g.scrollIntoView({block:'start'})}}
-  else{try{var d=await api('inicio',{unidade_id:estado.unidade});if(EU&&((EU.permissoes||[]).indexOf('ped_solicitar')>=0||(EU.permissoes||[]).indexOf('ped_atender')>=0)){try{d.solic=await api('sol_resumo',{unidade_id:estado.unidade},SOL_API)}catch(e){d.solic=null}}if(EU&&!EU.ver_como){try{d.cartoes.precoAcima=await api('precos_cobrar',{unidade_id:estado.unidade},SUPA_URL+'/functions/v1/precos-api')}catch(e){}}cache.inicio=d;if(estado.tela==='inicio')render()}catch(x){if(estado.tela==='inicio'&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}}
+  else{try{var d=await api('inicio',{unidade_id:estado.unidade});if(EU&&((EU.permissoes||[]).indexOf('ped_solicitar')>=0||(EU.permissoes||[]).indexOf('ped_atender')>=0)){try{d.solic=await api('resumo',{unidade_id:estado.unidade},REC_API)}catch(e){d.solic=null}}if(EU&&!EU.ver_como){try{d.cartoes.precoAcima=await api('precos_cobrar',{unidade_id:estado.unidade},SUPA_URL+'/functions/v1/precos-api')}catch(e){}}cache.inicio=d;if(estado.tela==='inicio')render()}catch(x){if(estado.tela==='inicio'&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}}
 }
 function rota(){
   var h=(location.hash||'').slice(1), m=/^pedido\/([0-9a-f-]{36})$/i.exec(h);
@@ -1334,7 +1335,7 @@ document.addEventListener('click',function(e){
     else if(c[0]==='notas'){ // a tela "Notas e PV" saiu: o cartão abre Pedidos já filtrado pela ação
       var cat={nf:'Decidir diferença na nota',pv:'Decidir diferença no pedido de venda',lab:'Cobrar o laboratório pela diferença'}[c[1]];
       limpaFiltrosPed(); if(cat){estado.fc[estado.unidade?17:18]=[cat]} cache.pedidos=null; ir('pedidos')}
-    else if(c[0]==='solicitacoes'){estado.solFiltro=c[1];ir('solicitacoes')}
+    else if(c[0]==='receitas'){estado.solFiltro=c[1];ir('receitas')}
     else{estado.grupo=c[1];estado.abertos={};ir('pagamentos')}
     return}
   if(b.dataset.sit&&b.classList.contains('barra')){limpaFiltrosPed();estado.sit=b.dataset.sit;ir('pedidos');return}
@@ -1425,7 +1426,7 @@ function linhas2(raiz){var tds=(raiz||document).querySelectorAll('.tabela table 
   addEventListener('resize',function(){if(!pend)pend=requestAnimationFrame(vai)})})();
 // célula de tabela cortada com "…": o texto inteiro aparece ao passar o mouse
 document.addEventListener('mouseover',function(e){var td=e.target&&e.target.closest&&e.target.closest('.tabela td');if(!td||td.title)return;var c=td.querySelector('.c2l')||td.querySelector('.corta')||td;if(c.scrollWidth>c.clientWidth+1||c.scrollHeight>c.clientHeight+1||td.scrollWidth>td.clientWidth+1)td.title=td.innerText.replace(/\s+/g,' ').trim()});
-window.DH={SUPA_FILTROS:SUPA_URL+'/functions/v1/filtros-api',SUPA_BUSCA:SUPA_URL+'/functions/v1/busca-api',MOD:MOD,api:api,textoHist:textoHist,porHist:porHist,usuariosApi:SUPA_URL+'/functions/v1/usuarios-api',solApi:SOL_API,precosApi:SUPA_URL+'/functions/v1/precos-api',datasApi:SUPA_URL+'/functions/v1/datas-api',esc:esc,R:R,dt:dt,dtHora:dtHora,plural:plural,numBR:numBR,titulo:titulo,campo:campo,campoD:campoD,opt:opt,secao:secao,kvi:kvi,tag:tag,
+window.DH={SUPA_FILTROS:SUPA_URL+'/functions/v1/filtros-api',SUPA_BUSCA:SUPA_URL+'/functions/v1/busca-api',MOD:MOD,api:api,textoHist:textoHist,porHist:porHist,usuariosApi:SUPA_URL+'/functions/v1/usuarios-api',solApi:SOL_API,recApi:REC_API,abrirArquivo:abrirArquivo,ir:ir,nomeUnidade:nomeUnidade,precosApi:SUPA_URL+'/functions/v1/precos-api',datasApi:SUPA_URL+'/functions/v1/datas-api',esc:esc,R:R,dt:dt,dtHora:dtHora,plural:plural,numBR:numBR,titulo:titulo,campo:campo,campoD:campoD,opt:opt,secao:secao,kvi:kvi,tag:tag,
   abrirDlg:abrirDlg,fecharDlg:fecharDlg,erroDlg:erroDlg,avisar:avisar,navega:navega,rodapeDlg:rodapeDlg,inData:inData,marcaMenu:marcaMenu,ir:ir,
   abrirFicha:function(id){abrirFicha(id)},podeCriar:podeCriar,
   estado:estado,eu:function(){return EU},unidades:function(){return UNIDADES},nomeUnidade:nomeUnidade,escopoTxt:escopoTxt,hoje:function(){return HOJE}};

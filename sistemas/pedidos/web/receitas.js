@@ -315,19 +315,17 @@ function telaTermos(){
     ((est.tLab||est.tReg)?'<button type="button" class="botao sec mini" id="t-limpar">Limpar filtros</button>':'')+'</div>';
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando os termos…</div></div>';
   var l=d.termos.filter(function(t){return (!D.estado.unidade||t.unidade_id===D.estado.unidade)&&(!est.tLab||t.lab===est.tLab)&&(!est.tReg||(est.tReg==='com')===!!t.registro)});
-  h+='<div class="tabela cartoes ter"><table><thead><tr><th>Unidade</th><th>Laboratório</th><th>RT do termo</th><th>Registro</th><th>Desde</th><th>Até</th><th>Arquivo</th><th>Onde está o arquivo</th></tr></thead><tbody>';
-  if(!l.length) h+='<tr><td colspan="8" class="vazio">Nenhum termo com esses filtros.</td></tr>';
+  h+='<div class="tabela cartoes ter"><table><thead><tr><th>Unidade</th><th>Laboratório</th><th>RT do termo</th><th>Registro</th><th>Desde</th><th>Até</th><th>Arquivo</th></tr></thead><tbody>';
+  if(!l.length) h+='<tr><td colspan="7" class="vazio">Nenhum termo com esses filtros.</td></tr>';
   l.forEach(function(t){h+='<tr><td class="c1"><b>'+esc(t.unidade)+'</b></td><td class="c2">'+esc(nomeLab(t))+'</td>'+
     '<td class="cl"><span class="rot-m">RT </span>'+esc(t.rt)+'</td>'+
     '<td class="cl"><span class="rot-m">Registro </span>'+(t.registro?esc(t.registro):'<span class="nao">não informado</span>')+'</td>'+
     '<td class="cl num"><span class="rot-m">Desde </span>'+D.dt(t.de)+'</td>'+
     '<td class="cl num'+(t.ate?'':' vz')+'"><span class="rot-m">Até </span>'+(t.ate?D.dt(t.ate):'<span class="fraco">—</span>')+'</td>'+
-    '<td class="cl'+(t.arquivo_nome?'':' vz')+'"><span class="rot-m">Arquivo </span>'+(t.arquivo_nome?esc(t.arquivo_nome):'<span class="fraco">—</span>')+'</td>'+
-    '<td class="cl'+(t.arquivo_local?'':' vz')+'"><span class="rot-m">Onde está </span>'+(t.arquivo_local==='sistema_antigo'?'Sistema antigo':(t.arquivo_local?'Sistema novo':'<span class="fraco">—</span>'))+'</td></tr>'});
+    '<td class="cl"><span class="rot-m">Arquivo </span>'+(t.arquivo_local==='sistema_novo'?'<button type="button" class="btn sm" data-t-arq="'+esc(t.id)+'" title="'+esc(t.arquivo_nome)+'">Ver termo</button>':'<span class="fraco">—</span>')+'</td></tr>'});
   h+='</tbody></table></div>';
   var sem=d.sem_termo.filter(function(u){return !D.estado.unidade||u.id===D.estado.unidade});
   if(sem.length) h+='<section class="sec"><div class="sh"><h2>Unidades sem termo vigente</h2><span class="q">sem termo, a receita não tem quem assine</span></div><div class="cp"><span>'+sem.map(function(u){return esc(u.nome)}).join(', ')+'</span></div></section>';
-  h+='<p class="nota">Os arquivos dos termos continuam no sistema antigo até a cópia dos arquivos.</p>';
   return h;
 }
 async function carregarTermos(){
@@ -385,4 +383,5 @@ M.mudancas.push(function(t){
 });
 document.addEventListener('input',function(e){if(e.target.classList&&e.target.classList.contains('rq-q'))atualizaRq()});
 document.addEventListener('keydown',function(e){if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('tr.lp[data-rec]')){e.preventDefault();abrirFicha(e.target.dataset.rec)}});
+M.cliques.push(function(b){if(b.dataset.tArq){D.abrirArquivo(b.dataset.tArq,function(i){return D.api('arquivo',{termo_id:i},D.recApi)});return true}return false});
 })();
