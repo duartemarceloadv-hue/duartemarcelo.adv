@@ -57,5 +57,21 @@ async function avisaRascunho(){
   var alvo=document.getElementById('tela');
   if(x&&x.parecido&&alvo&&location.hash===m[0]&&!alvo.querySelector('.dup-av')) alvo.insertAdjacentHTML('afterbegin','<div class="alerta dup-av">'+esc(textoDup(x.parecido))+'</div>');
 }
-D.datas={avisaRascunho:avisaRascunho,lista:lista,ficha:ficha,preenche:preenche};
+// Início: cartão "Diferenças com a planilha"
+var NOME={pedido:'Data do pedido',prazo:'Prazo de entrega',saida:'Data de saída',nf:'Nota fiscal',valor:'Valor'};
+async function inicio(){
+  if(!podeLer()) return;
+  var r; try{r=await api({planilha:true})}catch(e){return}
+  var tela=document.getElementById('tela');
+  if(!tela||D.estado.tela!=='inicio'||document.getElementById('dif-plan')||!r.itens||!r.itens.length) return;
+  var decidir=function(x){return !x.decisao&&!x.nf_confirma};
+  var l=r.itens.slice().sort(function(a,b){return (decidir(b)?1:0)-(decidir(a)?1:0)}), n=l.filter(decidir).length;
+  var val=function(c,s){if(s==null||s==='') return '—'; if(c==='valor') return Number(s).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}); return c==='nf'?esc(s):v(s)};
+  var sit=function(x){return decidir(x)?'<span class="vermelho">falta decidir</span>':(x.decisao==='aceita'?'diferença já aceita':(x.decisao==='cobrar_lab'?'marcada para cobrar o laboratório':'a nota fiscal confirma o sistema'))};
+  tela.insertAdjacentHTML('beforeend','<details id="dif-plan" class="dif-plan"><summary><b>Diferenças com a planilha do laboratório</b> — '+D.plural(n,'pedido a decidir','pedidos a decidir')+' · '+(l.length-n)+' já resolvidas</summary>'+
+    '<div class="lt-rol"><table class="lt-tab"><thead><tr><th>Nº DH</th><th>Unidade</th><th>O que difere</th><th>No sistema</th><th>Na planilha</th><th>Situação</th></tr></thead><tbody>'+
+    l.map(function(x){return '<tr class="lp" data-p="'+esc(x.id)+'" tabindex="0"><td><b>'+esc(x.num)+'</b></td><td>'+esc(x.un)+'</td><td>'+(NOME[x.campo]||esc(x.campo))+'</td><td>'+val(x.campo,x.sistema)+'</td><td>'+val(x.campo,x.planilha)+'</td><td>'+sit(x)+'</td></tr>'}).join('')+
+    '</tbody></table></div><p class="nota">Conferência feita em '+D.dtHora(l[0].em)+'; repete todo dia às 07:05. Clique no pedido para abrir.</p></details>');
+}
+D.datas={inicio:inicio,avisaRascunho:avisaRascunho,lista:lista,ficha:ficha,preenche:preenche};
 })();

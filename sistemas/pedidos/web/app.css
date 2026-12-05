@@ -790,3 +790,7 @@ body.vc-on{--vc:40px}
 /* ficha: mais respiro entre os dados do cabeçalho */
 @media (min-width:861px){.fcab .kvf{column-gap:64px;row-gap:14px;margin-top:20px}
   .fcab .kvf dd{margin-top:4px}.fcab .obs-p{margin-top:16px}.fcab .linha-tempo{margin-top:18px;padding-top:16px}}
+
+/* Início: diferenças com a planilha */
+.dif-plan{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--a);border-radius:8px;padding:10px 14px;margin:12px 0}
+.dif-plan>summary{cursor:pointer}.dif-plan .lt-rol{margin-top:8px}.dif-plan tr.lp{cursor:pointer}

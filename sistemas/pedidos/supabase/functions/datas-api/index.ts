@@ -56,6 +56,19 @@ async function datas(un: string[] | null, ids: string[], comHistorico: boolean) 
   return { itens, historico: ev };
 }
 
+// diferenças com a planilha do laboratório (conferência diária); "decidir" = sem decisão registrada e sem nota que confirme
+async function planilha(un: string[] | null) {
+  const esc = un === null ? null : "{" + un.join(",") + "}";
+  const l = await sql`select p.id, p.num_interno num, u.nome un, c.campo, o.campos->c.campo->>1 sistema, o.campos->c.campo->>2 planilha, o.em::text em,
+      (select d.status from pedidos_novo.divergencia d where d.pedido_id = p.id and d.tipo = 'nf' and d.status in ('aceita', 'cobrar_lab') order by d.atualizado_em desc limit 1) decisao,
+      (c.campo = 'valor' and coalesce((select f.ok from pedidos_novo.conferencia_nf f where f.pedido_id = p.id), false)) nf_confirma
+    from pedidos_novo.conferencia_origem o join pedidos_novo.pedido p on p.id = o.pedido_id join pedidos_novo.unidade u on u.id = p.unidade_id
+    cross join (values ('pedido'), ('prazo'), ('saida'), ('nf'), ('valor')) c(campo)
+    where o.campos->c.campo->>0 = 'dif' and p.cancelado_em is null and ${esc === null ? sql`true` : sql`p.unidade_id = any(${esc}::uuid[])`}
+    order by p.num_interno`;
+  return { itens: l };
+}
+
 Deno.serve(async (req) => {
   const origem = req.headers.get("Origin") || "";
   const cors: Record<string, string> = { Vary: "Origin" };
@@ -72,6 +85,7 @@ Deno.serve(async (req) => {
   try {
     let b: any; try { b = await req.json(); } catch { throw new Erro(400, "Pedido inválido."); }
     const un = await unidades(req);
+    if (b.planilha === true) return resp(200, await planilha(un));
     const ids = (Array.isArray(b.ids) ? b.ids : []).filter((x: unknown) => typeof x === "string" && UUID.test(x)).slice(0, 2000) as string[];
     if (!ids.length) return resp(200, { itens: {} });
     return resp(200, await datas(un, ids, b.historico === true));

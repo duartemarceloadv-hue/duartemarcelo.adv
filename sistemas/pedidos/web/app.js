@@ -1203,7 +1203,7 @@ function render(){
   if(MOD.telas[t]){MOD.telas[t].render();return}
   if(t==='pedidos'){el.innerHTML=telaPedidos(cache.pedidos);marcaOmie();if(window.DH&&window.DH.datas)window.DH.datas.preenche()}
   else if(t==='pagamentos') el.innerHTML=telaPagamentos(cache.pag);
-  else el.innerHTML=telaInicio(cache.inicio);
+  else {el.innerHTML=telaInicio(cache.inicio);if(window.DH&&window.DH.datas)window.DH.datas.inicio()}
 }
 async function ir(t,recarregar){
   if(TELAS.indexOf(t)<0&&!MOD.telas[t]) t='inicio';
