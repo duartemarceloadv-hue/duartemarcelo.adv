@@ -1,0 +1,388 @@
+// receitas-api — área "Receitas" (05/12/2026): cada receita é o pedido de produtos de uma unidade.
+// Abre a unidade (ped_solicitar) ou o Compras (ped_atender). Estados (tabela solicitacao): rascunho → aguardando_assinatura
+// → assinada_recebida (conferência do Compras) → pedido_criado; devolvida (voltou à unidade) ou cancelada.
+// O pedido nasce com exatamente os produtos e quantidades da receita. verify_jwt = true.
+import postgres from "npm:postgres@3.4.4";
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+
+const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3, idle_timeout: 20 });
+const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
+const BUCKET = "pedidos-novo";
+const MAX_ARQ = 10 * 1024 * 1024;
+const ORIGENS = [
+  /^https:\/\/pedidos-novo-drhair\.netlify\.app$/,
+  /^https:\/\/[a-z0-9-]+--pedidos-novo-drhair\.netlify\.app$/,
+  /^https:\/\/operacoes-drhair\.pages\.dev$/,
+  /^https:\/\/[a-z0-9-]+\.operacoes-drhair\.pages\.dev$/,
+  /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
+];
+class Erro extends Error {
+  constructor(public status: number, msg: string, public codigo = "erro", public extra: Record<string, unknown> = {}) { super(msg); }
+}
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function uuid(v: unknown, campo = "item"): string {
+  if (typeof v !== "string" || !UUID.test(v)) throw new Erro(400, `Identificação de ${campo} inválida.`);
+  return v.toLowerCase();
+}
+const txt = (v: unknown, max = 500) => (v == null ? null : String(v).trim().slice(0, max) || null);
+const arr = (l: string[]) => "{" + l.join(",") + "}";
+const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b)).map((x) => x.toString(16).padStart(2, "0")).join("");
+function detectaTipo(bytes: Uint8Array, nome: string): { mime: string; ext: string } | null {
+  const ext = (nome.split(".").pop() || "").toLowerCase();
+  if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) return ext === "pdf" ? { mime: "application/pdf", ext } : null;
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return ext === "png" ? { mime: "image/png", ext } : null;
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return ext === "jpg" || ext === "jpeg" ? { mime: "image/jpeg", ext: "jpg" } : null;
+  return null;
+}
+function b64bytes(s: string): Uint8Array {
+  const limpo = s.replace(/^data:[^,]*,/, "").replace(/\s/g, "");
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(limpo)) throw new Erro(400, "O arquivo chegou corrompido. Tente anexar de novo.");
+  const bin = atob(limpo);
+  const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+
+// ---------- sessão / acesso (mesma regra do pedidos-api) ----------
+type Ctx = { uid: string; email: string; gravar: boolean; perm: string[]; unidades: string[]; todas: boolean; receitas: boolean; trocar: boolean; precisaMfa: boolean; aal: string; vc?: string };
+function payloadJwt(t: string): Record<string, unknown> {
+  try { const p = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(atob(p + "===".slice((p.length + 3) % 4))); } catch { return {}; }
+}
+async function sessao(req: Request): Promise<Ctx> {
+  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token) throw new Erro(401, "Entre com seu e-mail e senha.", "sem_sessao");
+  const { data, error } = await admin.auth.getUser(token);
+  if (error || !data?.user?.email) throw new Erro(401, "Sua sessão terminou. Entre de novo.", "sem_sessao");
+  const u = data.user, email = u.email!.toLowerCase();
+  const [usu] = await sql`select nucleo.acesso(u.email, 'laboratorios') a from nucleo.usuario u where u.email = ${email} and u.ativo`;
+  if (!usu || !usu.a?.ver) throw new Erro(403, "Este e-mail não tem acesso ao Sistema de Pedidos. Peça liberação ao administrador.", "sem_acesso");
+  const jwt = payloadJwt(token);
+  const alvo = (req.headers.get("x-ver-como") || "").trim().toLowerCase();
+  let acc = usu.a, vc: string | undefined, quem = email;
+  if (alvo && alvo !== email) {
+    if (!acc.permissoes?.includes("usr_vercomo") || jwt.aal !== "aal2") throw new Erro(403, "Você não pode ver o sistema como outra pessoa.", "sem_vercomo");
+    const [t] = await sql`select nucleo.acesso(u.email, 'laboratorios') a from nucleo.usuario u where u.email = ${alvo} and nucleo.usuario_ativo(u.email)`;
+    if (!t?.a?.ver) throw new Erro(404, "Essa pessoa não tem acesso ativo para ser visualizada.", "nao_encontrado");
+    acc = t.a; vc = email; quem = alvo;
+  }
+  const a = acc as { unidades: string[] | null; mfa: boolean; permissoes: string[]; gravar: boolean };
+  return { uid: u.id, email: quem, gravar: a.gravar === true, perm: a.permissoes || [], unidades: a.unidades || [], todas: a.unidades === null, receitas: (a.permissoes || []).includes("rec_ver"),
+    precisaMfa: a.mfa, aal: String(jwt.aal || "aal1"), trocar: (u.app_metadata as Record<string, unknown>)?.trocar_senha === true, vc };
+}
+const escopo = (c: Ctx): string[] | null => (c.todas ? null : c.unidades);
+async function comAuditoria<T>(c: Ctx, fn: (tx: postgres.TransactionSql) => Promise<T>, justificativa?: string): Promise<T> {
+  return await sql.begin(async (tx) => {
+    await tx`select set_config('request.jwt.claims', ${JSON.stringify({ email: c.email, sub: c.uid, role: "authenticated" })}, true),
+                    set_config('nucleo.origem', 'tela', true), set_config('nucleo.justificativa', ${justificativa || ""}, true)`;
+    return await fn(tx);
+  }) as T;
+}
+
+const num = (n: number) => "REC-" + String(n).padStart(4, "0");
+const VIVAS = ["rascunho", "aguardando_assinatura", "aberta", "devolvida", "assinada_recebida"];
+const EDITA = ["rascunho", "aguardando_assinatura", "devolvida"];
+const pode = (c: Ctx) => c.perm.includes("ped_solicitar") || c.perm.includes("ped_atender");
+const atende = (c: Ctx) => c.perm.includes("ped_atender");
+const filtro = (c: Ctx) => (c.todas ? sql`true` : sql`s.unidade_id = any(${arr(c.unidades)}::uuid[])`);
+const hoje = async (tx: any = sql) => (await tx`select pedidos_novo.hoje()::text h`)[0].h as string;
+const noEscopo = (c: Ctx, un: string) => { if (!c.todas && !c.unidades.includes(un)) throw new Erro(403, "Você não tem acesso a essa unidade."); };
+
+async function assinante(tx: any, un: string, lab: string, data: string) {
+  const [t] = await tx`select t.rt_id id, p.nome, true termo from pedidos_novo.termo t join nucleo.pessoa p on p.id = t.rt_id
+    where t.unidade_id = ${un} and t.laboratorio_id = ${lab} and t.de <= ${data}::date and (t.ate is null or t.ate >= ${data}::date) order by t.de desc limit 1`;
+  if (t) return t;
+  const [u] = await tx`select t.pessoa_id id, p.nome, false termo from nucleo.unidade_rt t join nucleo.pessoa p on p.id = t.pessoa_id
+    where t.unidade_id = ${un} and t.tipo = 'titular' and (t.de is null or t.de <= ${data}::date) and (t.ate is null or t.ate >= ${data}::date) order by t.de desc nulls last limit 1`;
+  return u || null;
+}
+async function empresa(tx: any, un: string, data: string) {
+  const [u] = await tx`select u.nome, u.cidade, u.uf, e.razao_social, e.cnpj, e.logradouro, e.numero, e.complemento, e.bairro, e.cep, e.municipio, e.uf uf_end
+    from nucleo.unidade u left join lateral (select em.* from nucleo.unidade_empresa ue join nucleo.empresa em on em.id = ue.empresa_id
+      where ue.unidade_id = u.id and (ue.de is null or ue.de <= ${data}::date) and (ue.ate is null or ue.ate >= ${data}::date) order by ue.de desc nulls last limit 1) e on true
+    where u.id = ${un}`;
+  const d = String(u?.cnpj || "").replace(/\D/g, "");
+  if (u) u.cnpj = d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5") : null;
+  return u;
+}
+
+// unidades, catálogo com o preço de hoje e, escolhida a unidade, a sugestão pelo consumo dos últimos 3 meses
+async function recOpcoes(c: Ctx, b: any) {
+  const h = await hoje();
+  const unidades = await sql`select id, nome from nucleo.unidade where ativo and ${c.todas ? sql`true` : sql`id = any(${arr(c.unidades)}::uuid[])`} order by nome`;
+  const produtos = await sql`select p.id, p.descricao nome, p.laboratorio_id lab, l.nome lab_nome,
+      (select valor::float8 from pedidos_novo.preco x where x.produto_id = p.id and x.de <= ${h}::date order by x.de desc limit 1) preco
+    from pedidos_novo.produto p join pedidos_novo.laboratorio l on l.id = p.laboratorio_id where p.ativo and l.ativo order by l.id = 'CP' desc, l.nome, p.descricao`;
+  let dados: any = null;
+  const un = b?.unidade_id ? uuid(b.unidade_id, "unidade") : "";
+  if (un) {
+    noEscopo(c, un);
+    const e = await empresa(sql, un, h);
+    const media = await sql`select i.produto_id id, round(sum(i.qtd) / 3.0)::int q from pedidos_novo.pedido p join pedidos_novo.pedido_item i on i.pedido_id = p.id
+      where p.unidade_id = ${un} and not p.rascunho and p.cancelado_em is null and p.enviado_em >= ${h}::date - 90 group by 1 having round(sum(i.qtd) / 3.0) > 0`;
+    const quem: Record<string, string | null> = {};
+    for (const l of new Set(produtos.map((p: any) => p.lab as string))) quem[l] = (await assinante(sql, un, l, h))?.nome ?? null;
+    dados = { cnpj: e?.cnpj ?? null, assinantes: quem, media: Object.fromEntries(media.map((m: any) => [m.id, m.q])) };
+  }
+  return { hoje: h, unidades, produtos, unidade: dados, pode_abrir: pode(c) };
+}
+
+async function recLista(c: Ctx, b: any) {
+  const un = b?.unidade_id ? uuid(b.unidade_id, "unidade") : null;
+  const l = await sql`select s.id, s.num, s.estado, u.nome un, s.aberta_por, s.aberta_em::text aberta_em, s.pedido_id, pe.num_interno pedido_num,
+      coalesce((select nome from nucleo.usuario where email = s.aberta_por), s.aberta_por) por,
+      (select nome from pedidos_novo.laboratorio where id = s.laboratorio_id) lab,
+      (select coalesce(sum(qtd), 0)::float8 from pedidos_novo.receita_item i where i.receita_id = s.receita_id) qtd,
+      (select string_agg(p.descricao, ' · ') from pedidos_novo.receita_item i join pedidos_novo.produto p on p.id = i.produto_id where i.receita_id = s.receita_id and i.qtd > 0) produtos
+    from pedidos_novo.solicitacao s join nucleo.unidade u on u.id = s.unidade_id left join pedidos_novo.pedido pe on pe.id = s.pedido_id
+    where ${filtro(c)} and ${un ? sql`s.unidade_id = ${un}` : sql`true`}
+    order by (s.estado = any(${arr(VIVAS)}::text[])) desc, s.num desc limit 500`;
+  return { pode_abrir: pode(c), atende: atende(c), itens: l.map((x: any) => ({ ...x, numero: num(x.num) })) };
+}
+
+async function achar(tx: any, c: Ctx, id: string, travar = false) {
+  const [s] = await tx`select s.id, s.num, s.estado, s.unidade_id, s.laboratorio_id lab, s.receita_id, s.obs, s.aberta_por, s.aberta_em::text aberta_em, s.pedido_id, s.cancelada_motivo
+    from pedidos_novo.solicitacao s where s.id = ${id} and ${filtro(c)} ${travar ? sql`for update of s` : sql``}`;
+  if (!s) throw new Erro(404, "Receita não encontrada (ou fora das suas unidades).", "nao_encontrado");
+  return s;
+}
+const itensDe = (tx: any, rec: string, data: string) => tx`select i.produto_id id, p.descricao nome, i.qtd::float8 qtd,
+    (select valor::float8 from pedidos_novo.preco x where x.produto_id = i.produto_id and x.de <= ${data}::date order by x.de desc limit 1) preco
+  from pedidos_novo.receita_item i join pedidos_novo.produto p on p.id = i.produto_id where i.receita_id = ${rec} and i.qtd > 0 order by p.descricao`;
+
+async function recFicha(c: Ctx, b: any) {
+  const s = await achar(sql, c, uuid(b.id, "receita"));
+  const h = await hoje();
+  const e = await empresa(sql, s.unidade_id, h);
+  const quem = await assinante(sql, s.unidade_id, s.lab, h);
+  const [x] = await sql`select (select nome from pedidos_novo.laboratorio where id = ${s.lab}) lab_nome, (select num_interno from pedidos_novo.pedido where id = ${s.pedido_id}) pedido_num,
+    coalesce((select nome from nucleo.usuario where email = ${s.aberta_por}), ${s.aberta_por}) por`;
+  const msgs = await sql`select m.tipo, coalesce((select nome from nucleo.usuario u where u.email = m.autor), m.autor) autor, m.texto, m.criado_em::text em,
+      coalesce((select json_agg(json_build_object('id', a.id, 'nome', a.nome) order by a.nome) from pedidos_novo.solicitacao_msg_arquivo y join pedidos_novo.arquivo a on a.id = y.arquivo_id where y.msg_id = m.id), '[]'::json) arquivos
+    from pedidos_novo.solicitacao_msg m where m.solicitacao_id = ${s.id} order by m.criado_em, m.id`;
+  const viva = VIVAS.includes(s.estado), ok = pode(c);
+  return {
+    receita: { ...s, numero: num(s.num), un: e?.nome, cnpj: e?.cnpj ?? null, assinante: quem?.nome ?? null, ...x },
+    itens: s.receita_id ? await itensDe(sql, s.receita_id, h) : [], msgs,
+    pode: {
+      editar: ok && EDITA.includes(s.estado), documento: !!s.receita_id && s.estado !== "rascunho" && s.estado !== "cancelada",
+      assinada: ok && EDITA.includes(s.estado), devolver: atende(c) && s.estado === "assinada_recebida",
+      criar_pedido: atende(c) && c.perm.includes("ped_criar") && s.estado === "assinada_recebida",
+      mensagem: ok && viva, cancelar: viva && (atende(c) || s.aberta_por === c.email),
+    },
+  };
+}
+
+// arquivos: valida e sobe antes de gravar; se a gravação falhar, remove
+type Subido = { path: string; nome: string; mime: string; tamanho: number; sha: string };
+const limpar = async (l: Subido[]) => { if (l.length) await admin.storage.from(BUCKET).remove(l.map((x) => x.path)).catch(() => {}); };
+async function subir(lista: unknown): Promise<Subido[]> {
+  const l = Array.isArray(lista) ? lista : [];
+  if (l.length > 5) throw new Erro(400, "Anexe no máximo 5 arquivos por envio.");
+  const out: Subido[] = [];
+  try {
+    for (const a of l as any[]) {
+      const nome = String(a?.nome || "").replace(/[\\/\u0000-\u001f]/g, "_").trim().slice(0, 200);
+      const bytes = b64bytes(String(a?.base64 || ""));
+      if (!nome || !bytes.length) throw new Erro(400, "Um dos arquivos veio vazio. Anexe de novo.");
+      if (bytes.length > MAX_ARQ) throw new Erro(400, `O arquivo ${nome} passa de 10 MB.`);
+      const tipo = detectaTipo(bytes, nome);
+      if (!tipo) throw new Erro(400, `Tipo de arquivo não aceito (${nome}). Envie PDF, JPG ou PNG.`);
+      const sha = hex(await crypto.subtle.digest("SHA-256", bytes));
+      const d = new Date();
+      const path = `solicitacoes/${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${crypto.randomUUID()}.${tipo.ext}`;
+      const up = await admin.storage.from(BUCKET).upload(path, bytes, { contentType: tipo.mime, upsert: false });
+      if (up.error) throw new Erro(502, "Não foi possível guardar o arquivo agora. Tente de novo.");
+      out.push({ path, nome, mime: tipo.mime, tamanho: bytes.length, sha });
+    }
+  } catch (e) { await limpar(out); throw e; }
+  return out;
+}
+async function msg(tx: any, c: Ctx, sol: string, tipo: string, texto: string | null, arqs: Subido[] = []) {
+  const [m] = await tx`insert into pedidos_novo.solicitacao_msg (solicitacao_id, tipo, autor, texto) values (${sol}, ${tipo}, ${c.email}, ${texto}) returning id`;
+  for (const a of arqs) {
+    const [r] = await tx`insert into pedidos_novo.arquivo (bucket, path, nome, tipo, tamanho, sha256, categoria, enviado_por)
+      values (${BUCKET}, ${a.path}, ${a.nome}, ${a.mime}, ${a.tamanho}, ${a.sha}, 'receita', ${c.email}) returning id`;
+    await tx`insert into pedidos_novo.solicitacao_msg_arquivo (msg_id, arquivo_id) values (${m.id}, ${r.id})`;
+  }
+}
+
+// cria ou altera a receita. modo: rascunho | gerar | assinada (já vem assinada, vai direto para a conferência)
+async function recSalvar(c: Ctx, b: any) {
+  if (!pode(c)) throw new Erro(403, "Você não tem permissão para fazer receita.", "sem_permissao");
+  const modo = String(b.modo || "");
+  if (!["rascunho", "gerar", "assinada"].includes(modo)) throw new Erro(400, "Ação desconhecida.");
+  const itens = (Array.isArray(b.itens) ? b.itens : []).map((i: any) => ({ id: uuid(i.id, "produto"), qtd: Number(i.qtd) })).filter((i: any) => i.qtd > 0);
+  if (!itens.length) throw new Erro(400, "Digite a quantidade de pelo menos um produto.");
+  if (itens.some((i: any) => !Number.isInteger(i.qtd) || i.qtd > 100000)) throw new Erro(400, "As quantidades devem ser números inteiros.");
+  const prods = await sql`select id, laboratorio_id lab from pedidos_novo.produto where ativo and id = any(${arr(itens.map((i: any) => i.id))}::uuid[])`;
+  if (prods.length !== itens.length) throw new Erro(400, "Há produto repetido ou que não está mais ativo.");
+  const lab = prods[0].lab as string;
+  if (prods.some((p: any) => p.lab !== lab)) throw new Erro(400, "Uma receita é de um laboratório só. Faça outra receita para os produtos do outro laboratório.");
+  const id = b.id ? uuid(b.id, "receita") : null;
+  const un = id ? "" : uuid(b.unidade_id, "unidade");
+  if (un) noEscopo(c, un);
+  const arqs = modo === "assinada" ? await subir(b.arquivos) : [];
+  if (modo === "assinada" && !arqs.length) throw new Erro(400, "Anexe a receita assinada.");
+  try {
+    return await comAuditoria(c, async (tx) => {
+      const h = await hoje(tx);
+      let s: any = id ? await achar(tx, c, id, true) : null;
+      if (s && !EDITA.includes(s.estado)) throw new Erro(409, "Esta receita não pode mais ser alterada.");
+      const unidade = s ? s.unidade_id : un;
+      const quem = await assinante(tx, unidade, lab, h);
+      if (modo === "gerar" && !quem) throw new Erro(409, "A unidade não tem quem assine (termo com o laboratório ou RT titular). Cadastre antes de gerar.");
+      const status = modo === "rascunho" ? "rascunho" : "gerada";
+      let rec = s?.receita_id as string | undefined;
+      if (rec) {
+        await tx`update pedidos_novo.receita set laboratorio_id = ${lab}, prescritor_id = ${quem?.id ?? null}, status = ${status}, emitida_em = ${status === "gerada" ? h : null}, atualizado_em = now() where id = ${rec}`;
+        await tx`delete from pedidos_novo.receita_item where receita_id = ${rec}`;
+      } else {
+        [{ id: rec }] = await tx`insert into pedidos_novo.receita (unidade_id, laboratorio_id, prescritor_id, tipo, status, emitida_em)
+          values (${unidade}, ${lab}, ${quem?.id ?? null}, 'avulsa', ${status}, ${status === "gerada" ? h : null}) returning id`;
+      }
+      for (const i of itens) await tx`insert into pedidos_novo.receita_item (receita_id, produto_id, qtd) values (${rec!}, ${i.id}, ${i.qtd})`;
+      const estado = modo === "rascunho" ? "rascunho" : modo === "gerar" ? "aguardando_assinatura" : "assinada_recebida";
+      if (s) await tx`update pedidos_novo.solicitacao set estado = ${estado}, laboratorio_id = ${lab}, receita_id = ${rec!}, atualizado_em = now() where id = ${s.id}`;
+      else [s] = await tx`insert into pedidos_novo.solicitacao (unidade_id, laboratorio_id, receita_id, estado, aberta_por) values (${unidade}, ${lab}, ${rec!}, ${estado}, ${c.email}) returning id, num`;
+      if (modo !== "rascunho") await msg(tx, c, s.id, modo === "gerar" ? "abertura" : "assinada", null, arqs);
+      return { ok: true, id: s.id, mensagem: modo === "rascunho" ? `${num(s.num)} salva como rascunho.` : modo === "gerar" ? `${num(s.num)} gerada. Falta a unidade assinar e anexar.` : `${num(s.num)} enviada para a conferência do Compras.` };
+    });
+  } catch (e) { await limpar(arqs); throw e; }
+}
+
+// assinada | devolver | mensagem | cancelar
+async function recAcao(c: Ctx, b: any) {
+  const id = uuid(b.id, "receita"), tipo = String(b.tipo || ""), texto = txt(b.texto, 2000);
+  const arqs = await subir(b.arquivos);
+  try {
+    return await comAuditoria(c, async (tx) => {
+      const s = await achar(tx, c, id, true);
+      if (!VIVAS.includes(s.estado)) throw new Erro(409, "Esta receita já foi encerrada.");
+      const nega = () => new Erro(403, "Você não pode fazer esta ação agora.", "sem_permissao");
+      let novo = s.estado, ok = "Mensagem registrada.", t = "mensagem";
+      if (tipo === "assinada") {
+        if (!pode(c) || !EDITA.includes(s.estado)) throw nega();
+        if (!arqs.length) throw new Erro(400, "Anexe a receita assinada.");
+        const [n] = await tx`select count(*)::int n from pedidos_novo.receita_item where receita_id = ${s.receita_id} and qtd > 0`;
+        if (!n.n) throw new Erro(409, "Informe os produtos antes de anexar a receita assinada.");
+        novo = "assinada_recebida"; t = "assinada"; ok = "Receita assinada anexada. Agora o Compras confere.";
+        await tx`update pedidos_novo.receita set status = 'gerada' where id = ${s.receita_id}`;
+      } else if (tipo === "devolver") {
+        if (!atende(c) || s.estado !== "assinada_recebida") throw nega();
+        if (!texto || texto.length < 3) throw new Erro(400, "Escreva o motivo da devolução.");
+        novo = "devolvida"; t = "devolucao"; ok = "Receita devolvida à unidade.";
+      } else if (tipo === "cancelar") {
+        if (!(atende(c) || s.aberta_por === c.email)) throw nega();
+        if (!texto || texto.length < 5) throw new Erro(400, "Escreva o motivo (pelo menos 5 letras).");
+        novo = "cancelada"; t = "cancelamento"; ok = "Receita cancelada.";
+        if (s.receita_id) await tx`update pedidos_novo.receita set status = 'cancelada', cancelada_motivo = ${texto} where id = ${s.receita_id}`;
+      } else if (tipo === "mensagem") {
+        if (!pode(c)) throw nega();
+        if (!texto && !arqs.length) throw new Erro(400, "Escreva a mensagem ou anexe um arquivo.");
+      } else throw new Erro(400, "Ação desconhecida.");
+      await msg(tx, c, id, t, texto, arqs);
+      await tx`update pedidos_novo.solicitacao set estado = ${novo}, cancelada_motivo = ${novo === "cancelada" ? texto : null}, atualizado_em = now() where id = ${id}`;
+      return { ok: true, mensagem: ok };
+    });
+  } catch (e) { await limpar(arqs); throw e; }
+}
+
+// pedido em rascunho com exatamente os produtos e quantidades da receita, preço da tabela de hoje
+async function recCriarPedido(c: Ctx, b: any) {
+  if (!atende(c) || !c.perm.includes("ped_criar")) throw new Erro(403, "Só o Compras cria o pedido.", "sem_permissao");
+  const id = uuid(b.id, "receita");
+  return await comAuditoria(c, async (tx) => {
+    const s = await achar(tx, c, id, true);
+    if (s.estado !== "assinada_recebida") throw new Erro(409, "O pedido só é criado depois que a receita assinada chega.");
+    const h = await hoje(tx);
+    const itens = await itensDe(tx, s.receita_id, h);
+    if (!itens.length) throw new Erro(409, "A receita não tem produtos.");
+    const sem = itens.filter((i: any) => i.preco == null).map((i: any) => i.nome);
+    const [pm] = await tx`select valor from pedidos_novo.parametro where chave = 'criar_pedido_teste'`;
+    const [p] = await tx`insert into pedidos_novo.pedido (laboratorio_id, unidade_id, rascunho, teste, origem, criado_por, frete, obs)
+      values (${s.lab}, ${s.unidade_id}, true, ${pm ? pm.valor !== false : true}, 'receita', ${c.email}, 0, ${"Criado a partir da receita " + num(s.num)}) returning id`;
+    await tx`insert into pedidos_novo.pedido_receita (pedido_id, receita_id) values (${p.id}, ${s.receita_id})`;
+    for (const i of itens) await tx`insert into pedidos_novo.pedido_item (pedido_id, produto_id, qtd, preco_unit) values (${p.id}, ${i.id}, ${i.qtd}, ${i.preco ?? 0})`;
+    await tx`insert into pedidos_novo.pedido_arquivo (pedido_id, arquivo_id)
+      select ${p.id}, x.arquivo_id from pedidos_novo.solicitacao_msg_arquivo x join pedidos_novo.solicitacao_msg m on m.id = x.msg_id
+      where m.solicitacao_id = ${id} and m.tipo in ('assinada', 'recebida') on conflict do nothing`;
+    await tx`update pedidos_novo.solicitacao set estado = 'pedido_criado', pedido_id = ${p.id}, atualizado_em = now() where id = ${id}`;
+    await msg(tx, c, id, "pedido", "Pedido criado a partir desta receita.");
+    return { ok: true, pedido_id: p.id, mensagem: "Pedido criado em rascunho com os produtos da receita." + (sem.length ? " Sem preço na tabela: " + sem.join(", ") + "." : "") };
+  });
+}
+
+// dados do documento para assinatura (Word/PDF montados no navegador por receita-doc.js)
+async function recDocumento(c: Ctx, b: any) {
+  const s = await achar(sql, c, uuid(b.id, "receita"));
+  if (!s.receita_id || s.estado === "rascunho" || s.estado === "cancelada") throw new Erro(409, "Gere a receita antes de baixar o documento.");
+  const [r] = await sql`select prescritor_id, coalesce(emitida_em, pedidos_novo.hoje())::text data from pedidos_novo.receita where id = ${s.receita_id}`;
+  const itens = await itensDe(sql, s.receita_id, r.data);
+  const u = await empresa(sql, s.unidade_id, r.data);
+  const quem = await assinante(sql, s.unidade_id, s.lab, r.data);
+  const presc = r.prescritor_id || quem?.id;
+  const [a] = await sql`select p.nome,
+      (select conselho from nucleo.profissional x where x.pessoa_id = p.id and x.ativo and x.registro is not null order by x.habilitado_prescrever desc limit 1) conselho,
+      (select registro || coalesce('-' || nullif(uf, ''), '') from nucleo.profissional x where x.pessoa_id = p.id and x.ativo and x.registro is not null order by x.habilitado_prescrever desc limit 1) registro,
+      (select cargo from nucleo.unidade_rt t where t.pessoa_id = p.id and t.unidade_id = ${s.unidade_id} and (t.ate is null or t.ate >= ${r.data}::date) order by (tipo = 'titular') desc, de desc nulls last limit 1) cargo
+    from nucleo.pessoa p where p.id = ${presc}`;
+  const [l] = await sql`select nullif(trim(ficha->'receita'->>'posologia'), '') posologia from pedidos_novo.laboratorio where id = ${s.lab}`;
+  const rua = [u.logradouro, [u.numero, u.complemento ? "(" + u.complemento + ")" : ""].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  const total = itens.reduce((t: number, x: any) => t + x.qtd, 0);
+  const cargo = a?.cargo ? String(a.cargo).trim() : null;
+  const tag = String(u.nome).normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  const [aa, mm, dd] = r.data.split("-");
+  return {
+    referencia: "RECEITA " + num(s.num), titulo: "PRESCRIÇÃO", data: r.data, posologia: l?.posologia ?? null,
+    unidade: u.nome, razao_social: u.razao_social, cnpj: u.cnpj, cidade: u.cidade, uf: u.uf,
+    endereco: [[rua, u.bairro].filter(Boolean).join(" – "), [u.municipio, u.uf_end].filter(Boolean).join("/")].filter(Boolean).join(", ") || null, cep: u.cep,
+    assinante: { nome: a?.nome, cargo, funcao: quem?.termo && quem.id === presc && !/respons[aá]vel t/i.test(cargo || "") ? "Responsável Técnico(a)" : null, conselho: a?.conselho, registro: a?.registro },
+    itens: itens.map((x: any) => ({ nome: x.nome, qtd: x.qtd })), nome_arquivo: `RECEITA_${num(s.num)}_${dd}-${mm}-${aa}_${tag}_${total}UN`,
+  };
+}
+
+async function recArquivo(c: Ctx, b: any) {
+  const id = uuid(b.arquivo_id, "arquivo");
+  const [a] = await sql`select a.bucket, a.path, a.nome from pedidos_novo.arquivo a where a.id = ${id} and exists (select 1 from pedidos_novo.solicitacao_msg_arquivo x
+    join pedidos_novo.solicitacao_msg m on m.id = x.msg_id join pedidos_novo.solicitacao s on s.id = m.solicitacao_id where x.arquivo_id = a.id and ${filtro(c)})`;
+  if (!a) throw new Erro(404, "Arquivo não encontrado.", "nao_encontrado");
+  const { data, error } = await admin.storage.from(a.bucket).createSignedUrl(a.path, 300, { download: a.nome });
+  if (error) throw new Erro(502, "Não foi possível abrir o arquivo agora.");
+  return { url: data.signedUrl };
+}
+
+const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { opcoes: recOpcoes, lista: recLista, ficha: recFicha, documento: recDocumento, arquivo: recArquivo };
+const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { salvar: recSalvar, acao: recAcao, criar_pedido: recCriarPedido };
+
+Deno.serve(async (req) => {
+  const origem = req.headers.get("Origin") || "";
+  const cors: Record<string, string> = { Vary: "Origin" };
+  if (ORIGENS.some((r) => r.test(origem))) {
+    cors["Access-Control-Allow-Origin"] = origem;
+    cors["Access-Control-Allow-Headers"] = "authorization, apikey, content-type, x-client-info, x-ver-como";
+    cors["Access-Control-Allow-Methods"] = "POST, OPTIONS";
+    cors["Access-Control-Max-Age"] = "600";
+  }
+  const resp = (s: number, d: unknown) => new Response(JSON.stringify(d), { status: s, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  if (origem && !cors["Access-Control-Allow-Origin"]) return resp(403, { erro: "Origem não autorizada." });
+  if (req.method !== "POST") return resp(405, { erro: "Use POST." });
+  try {
+    if (+(req.headers.get("content-length") || 0) > 30 * 1024 * 1024) throw new Erro(413, "O envio passa do limite (até 5 arquivos de 10 MB).");
+    let b: any;
+    try { b = await req.json(); } catch { throw new Erro(400, "Pedido inválido."); }
+    const c = await sessao(req);
+    if (c.trocar) throw new Erro(403, "Antes de continuar, troque a senha temporária.", "trocar_senha");
+    if (c.precisaMfa && c.aal !== "aal2") throw new Erro(403, "Confirme o código do aplicativo autenticador para continuar.", "mfa");
+    const acao = String(b?.acao || "");
+    const f = LEITURA[acao] || GRAVA[acao];
+    if (!f) throw new Erro(400, "Ação desconhecida.");
+    if (!c.perm.includes("ped_ver")) throw new Erro(403, "Você não tem permissão para esta ação.", "sem_permissao");
+    if (c.vc && GRAVA[acao]) throw new Erro(403, "Modo “Ver como outra pessoa”: só consulta, nada é gravado.", "so_vercomo");
+    return resp(200, await f(c, b));
+  } catch (e) {
+    if (e instanceof Erro) return resp(e.status, { erro: e.message, codigo: e.codigo, ...e.extra });
+    console.error(e);
+    return resp(500, { erro: "Erro inesperado no servidor. Tente de novo; se continuar, avise o suporte." });
+  }
+});
