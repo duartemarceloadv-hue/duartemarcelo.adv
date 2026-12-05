@@ -1,7 +1,8 @@
 // =====================================================================
 // omie — recebe os dados do Portal Omie (Centro Paulista) no Sistema de Pedidos (novo).
-// Quem chama: a tarefa "Sincronizar Portal Omie" (navegador do dono, já logado no portal), cabeçalho x-omie.
-// Mesmo formato de corpo do sistema atual (omie-sync): { docs[], mapa{}, anexar[], conf[], lote }.
+// Quem chama: (1) a tarefa do navegador do dono (cabeçalho x-omie), com { docs[], mapa{}, anexar[], conf[], lote } ou { conexao };
+// (2) o pg_cron via pedidos_novo.chamar_omie (cabeçalho x-cron), com { sincronizar: "<conta>" | "todas" } — o servidor
+// renova o acesso da conta, lê as notas no portal e baixa XML/DANFE/boletos sozinho (v7, 05/12/2026).
 // Grava: nota_fiscal (+ link, chave, situação), ligação NF↔pedido, parcelas do laboratório (baixa na Omie,
 // boleto), arquivos (DANFE/XML/boleto) e itens da NF. Tudo no registro de alterações (por = "integracao-omie").
 // Nada é apagado: NF cancelada marca a nota e cancela só parcelas sem pagamento.
@@ -26,16 +27,22 @@ const dig = (s: unknown) => String(s ?? "").replace(/\D/g, "");
 const nfNum = (s: unknown) => String(+dig(s) || "");
 const nrm = (s: unknown) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
 const r2 = (v: number) => Math.round(v * 100) / 100;
+const num = (v: unknown): number | null => { if (v === null || v === undefined || v === "") return null; const n = Number(v); return Number.isFinite(n) ? r2(n) : null; };
 function dia(s: unknown): string | null {
   const t = String(s ?? "").trim();
   let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return `${m[1]}-${m[2]}-${m[3]}`;
   m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
   return null;
 }
-async function autorizado(req: Request) {
+// x-cron = segredo pedidos_novo_cron_key do Vault (o mesmo da função conectores); só pode acionar "sincronizar".
+const CRON_SHA = "b79b93b08c8e00aab9a63a64cbda336c1073a9021a20ef2c9cb59327ad132d71";
+const sha = async (k: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(k)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+async function autorizado(req: Request): Promise<"omie" | "cron" | null> {
   const k = req.headers.get("x-omie") || "";
-  const h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(k)))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  return k.length > 0 && KEY_SHAS.includes(h);
+  if (k && KEY_SHAS.includes(await sha(k))) return "omie";
+  const c = req.headers.get("x-cron") || "";
+  if (c && (await sha(c)) === CRON_SHA) return "cron";
+  return null;
 }
 const tag = (s: string, t: string) => { const m = s.match(new RegExp("<" + t + ">([\\s\\S]*?)</" + t + ">")); return m ? m[1] : null; };
 function lerXML(x: string) {
@@ -101,6 +108,7 @@ async function processaNF(d: any, mapa: Record<string, string>, res: R) {
   const parcelas = (d.data.parcelas || []).map((p: any) => ({
     venc: dia(p.vencimento || p.data_vencimento), valor: +(p.valor?.titulo ?? 0), pagoEm: dia(p.data_pagamento), sit: SIT[String(p.situacao)] || String(p.situacao || ""),
     tipo: String(p.type || ""), num: +(p.parcela?.numero || 0), de: +(p.parcela?.total || 0), linha: p.codigo_barras || p.data?.codigo_barras || null, nBoleto: p.numero_boleto ? String(p.numero_boleto) : null,
+    pago: num(p.valor?.pago ?? p.valor_pago), juros: num(p.juros), multa: num(p.multa), desconto: num(p.desconto), liq: dia(p.data_liquidacao),
   }));
   await tx(async (t) => {
     const notaId = await upsertNota(t, nf, { emissao, total: d.data.valor_total ?? null, cancelada, link, chave_acesso: d.data.chave_acesso || null, situacao_omie: status, destinatario: dest, omie_em: new Date().toISOString() });
@@ -144,6 +152,12 @@ async function processaNF(d: any, mapa: Record<string, string>, res: R) {
       if (q.linha) dados.boleto_linha = q.linha;
       if (q.nBoleto) dados.boleto_numero = q.nBoleto;
       if (q.pagoEm && q.pagoEm !== pa?.b) { dados.baixa_omie_em = q.pagoEm; res.baixas++; }
+      // dados do pagamento: só grava o que veio, para não apagar o que já está gravado
+      if (q.pago !== null) dados.valor_pago_omie = q.pago;
+      if (q.juros !== null) dados.juros_omie = q.juros;
+      if (q.multa !== null) dados.multa_omie = q.multa;
+      if (q.desconto !== null) dados.desconto_omie = q.desconto;
+      if (q.liq) dados.liquidacao_omie_em = q.liq;
       if (pa) {
         if (pa.cancelada_motivo) continue;
         await t`update pedidos_novo.parcela set ${t(dados)} where id = ${pa.id}`;
@@ -160,7 +174,7 @@ async function processaNF(d: any, mapa: Record<string, string>, res: R) {
 
 async function anexa(f: any, res: R) {
   const nf = nfNum(f.nf);
-  const bytes = b64bytes(String(f.b64 || ""));
+  const bytes: Uint8Array = f.bytes instanceof Uint8Array ? f.bytes : b64bytes(String(f.b64 || ""));
   if (!nf || !bytes.length) { res.erros.push(`anexo NF ${f.nf}: arquivo vazio`); return; }
   const nome = String(f.nome || `NF ${nf}`).replace(/[\\/\u0000-\u001f]/g, "_").slice(0, 200);
   const ehXml = /xml/i.test(f.tipo || "") || /\.xml$/i.test(nome);
@@ -206,44 +220,202 @@ async function gravaItens(t: postgres.TransactionSql, notaId: string, itens: any
   }
 }
 
-// ---------- conexão do Portal Omie (teste da sincronização direta, sem o navegador) ----------
-// A tarefa diária envia, de cada conta logada, a sessão (access_token) e a chave de renovação (refresh_token).
-// Aqui só se guarda e se testa UMA leitura do histórico com a sessão recebida. Nada é renovado neste passo:
-// renovar troca a chave e poderia derrubar a sessão do navegador.
-const PORTAL = "https://portalapi.omie.com.br/api/portal/omie/history/";
+// ---------- Portal Omie pelo servidor: conexão da conta e sincronização ----------
+// A tarefa do navegador envia, de cada conta logada, o access_token, o refresh_token e o session_token (sessao).
+// A partir daí o servidor trabalha sozinho (ramo "sincronizar", acionado pelo pg_cron com x-cron):
+// renova o acesso (não derruba o navegador — testado em 04/12/2026), lê a lista de notas, grava tudo (processaNF)
+// e abre só as notas que ainda precisam de arquivo (página da nota com X-Session-Id), entregando cada arquivo a anexa.
+// NUNCA escrever token, refresh_token ou sessão em log, resposta ou resumo.
+const PORTAL = "https://portalapi.omie.com.br/api/portal/";
+const RENOVA = "https://app.omie.com.br/api/portal/users/refresh-token/";
+const FILTRO = { filter: "", fornecedor: { logo_url: "", cnpj_cpf: "26.896.460/0001-33", razao_social: "FARMACIA DE MANIPULAÇÃO DE SOROCABA LTDA" }, destinatario: null, data_emissao: "any", data_inicial: "", data_final: "", origem: "todas", status_nota: [] };
+const docsUrl = (o: number, l: number) => PORTAL + `omie/history/docs?offset=${o}&limit=${l}&orderBy=${encodeURIComponent('{"field":"status_nota","sort":"desc"}')}&filter=${encodeURIComponent(JSON.stringify(FILTRO))}&version=v2`;
+const LIM_ARQ = 60;        // arquivos por chamada; o que sobrar fica para a próxima rodada
+const TEMPO = 105_000;     // ms; a função tem ~150 s, sobra margem para gravar o resumo
+const msg = (e: unknown) => String((e as Error)?.message || e).slice(0, 160);
 function jwtExp(t: string): string | null {
   try { const p = JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); return p.exp ? new Date(p.exp * 1000).toISOString() : null; } catch { return null; }
 }
+async function getJ(url: string, headers: Record<string, string>, ms = 25_000) {
+  const r = await fetch(url, { headers, signal: AbortSignal.timeout(ms) });
+  return { status: r.status, j: await r.json().catch(() => null) as any };
+}
+async function baixa(url: string) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+  if (!r.ok) throw new Error(`download HTTP ${r.status}`);
+  return new Uint8Array(await r.arrayBuffer());
+}
+async function carregaCC() {
+  const [fl] = await sql`select coalesce(ficha->'cartas_correcao', '{}'::jsonb) cc from pedidos_novo.laboratorio where id = ${LAB}`;
+  CC = {};
+  for (const [k, v] of Object.entries(fl?.cc || {})) CC[nfNum(k)] = dig(v);
+}
+
 async function recebeConexao(c: any) {
   const conta = String(c?.email || "").trim().toLowerCase().slice(0, 120);
   const token = String(c?.token || ""), refresh = String(c?.refresh_token || "");
+  const sessao = String(c?.sessao || "").trim() || null;
   if (!conta || token.split(".").length !== 3 || refresh.length < 10) return { ok: false, erro: "conexão incompleta (email, token e refresh_token)" };
   const exp = jwtExp(token);
-  const F = { filter: "", fornecedor: { logo_url: "", cnpj_cpf: "26.896.460/0001-33", razao_social: "FARMACIA DE MANIPULAÇÃO DE SOROCABA LTDA" }, destinatario: null, data_emissao: "any", data_inicial: "", data_final: "", origem: "todas", status_nota: [] };
   let status = "", lidos = 0;
   try {
-    const u = PORTAL + "docs?offset=0&limit=5&orderBy=" + encodeURIComponent('{"field":"status_nota","sort":"desc"}') + "&filter=" + encodeURIComponent(JSON.stringify(F)) + "&version=v2";
-    const r = await fetch(u, { headers: { Authorization: "Bearer " + token } });
-    const j = await r.json().catch(() => null);
-    status = String(r.status); lidos = Array.isArray(j?.data) ? j.data.length : 0;
-  } catch (e) { status = "falha: " + (e as Error).message.slice(0, 120); }
-  await sql`insert into pedidos_novo.omie_conexao (conta, token, refresh_token, token_exp, recebido_em, ultimo_status, ultimo_erro)
-    values (${conta}, ${token}, ${refresh}, ${exp}, now(), ${"leitura " + status}, null)
+    const { status: s, j } = await getJ(docsUrl(0, 5), { Authorization: "Bearer " + token });
+    status = String(s); lidos = Array.isArray(j?.data) ? j.data.length : 0;
+  } catch (e) { status = "falha: " + msg(e); }
+  // sem sessão nova, mantém a anterior
+  await sql`insert into pedidos_novo.omie_conexao (conta, token, refresh_token, token_exp, recebido_em, ultimo_status, ultimo_erro, sessao)
+    values (${conta}, ${token}, ${refresh}, ${exp}, now(), ${"leitura " + status}, null, ${sessao})
     on conflict (conta) do update set token = excluded.token, refresh_token = excluded.refresh_token, token_exp = excluded.token_exp,
-      recebido_em = now(), ultimo_status = excluded.ultimo_status`;
-  return { ok: status === "200" && lidos > 0, conta, token_exp: exp, leitura: status, lidos };
+      recebido_em = now(), ultimo_status = excluded.ultimo_status, sessao = coalesce(excluded.sessao, pedidos_novo.omie_conexao.sessao)`;
+  return { ok: status === "200" && lidos > 0, conta, token_exp: exp, leitura: status, lidos, sessao: sessao ? "recebida" : "não veio" };
+}
+
+async function sincronizar(conta: string) {
+  const t0 = Date.now();
+  const [cx] = await sql`select token, refresh_token, sessao, token_exp from pedidos_novo.omie_conexao where conta = ${conta}`;
+  if (!cx) return { conta, status: "sem conexão", erro: "a conta ainda não enviou a sessão (rodar o coletor nela)" };
+  const avisos: string[] = [];
+  let token: string = cx.token;
+  let exp: string | null = jwtExp(token) || (cx.token_exp ? new Date(cx.token_exp).toISOString() : null);
+  const fim = async (status: string, erro: string | null, resumo: Record<string, unknown>) => {
+    await sql`update pedidos_novo.omie_conexao set usado_em = now(), ultimo_status = ${status}, ultimo_erro = ${erro}, ultimo_resumo = ${sql.json(resumo)} where conta = ${conta}`;
+    return { conta, status, erro, ...resumo };
+  };
+
+  // 1. renovar o acesso (grava na hora; o par antigo continua valendo no navegador)
+  try {
+    const r = await fetch(RENOVA, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ token, refresh_token: cx.refresh_token }), signal: AbortSignal.timeout(20_000) });
+    const j: any = await r.json().catch(() => null);
+    if (r.ok && typeof j?.token === "string" && j.token.split(".").length === 3 && typeof j?.refresh_token === "string" && j.refresh_token.length >= 10) {
+      token = j.token; exp = jwtExp(token);
+      await sql`update pedidos_novo.omie_conexao set token = ${token}, refresh_token = ${j.refresh_token}, token_exp = ${exp}, renovado_em = now() where conta = ${conta}`;
+    } else avisos.push(`renovação recusada (HTTP ${r.status})`);
+  } catch (e) { avisos.push("renovação falhou: " + msg(e)); }
+  if (avisos.length && (!exp || Date.parse(exp) < Date.now() + 60_000)) return fim("precisa de login", avisos.join("; "), { avisos, token_exp: exp });
+
+  // 2. lista de notas do fornecedor (mesmo filtro do coletor), sem repetidas
+  const H = { Authorization: "Bearer " + token };
+  let all: any[] = [];
+  try {
+    for (let o = 0; o < 3000; o += 50) {
+      const { status, j } = await getJ(docsUrl(o, 50), H);
+      if (!Array.isArray(j?.data)) return fim("precisa de login", `lista de notas recusada (HTTP ${status})`, { avisos, token_exp: exp });
+      all.push(...j.data);
+      if (j.data.length < 50) break;
+    }
+  } catch (e) { return fim("erro", "lista de notas: " + msg(e), { avisos, token_exp: exp }); }
+  const visto = new Set<string>();
+  all = all.filter((x) => { const k = x.type + x.data?.numero_nota + x.data?.data_emissao; if (visto.has(k)) return false; visto.add(k); return true; });
+  const docs = all.filter((d) => d?.type === "nfe" && d?.data?.numero_nota);
+
+  // 3. grava notas, parcelas, baixas e cancelamentos
+  const lote = "servidor-" + conta;
+  const res: R = { recebidos: docs.length, notas: 0, ligadas: [], criados: [], semPedido: [], canceladas: [], parcelas: 0, baixas: 0, novas: [], anexados: [], erros: [] };
+  const [ex] = await sql`insert into pedidos_novo.execucao_conector (conector, laboratorio_id) values ('omie', ${LAB}) returning id`;
+  for (const d of docs) { try { await processaNF(d, {}, res); } catch (e) { res.erros.push(`NF ${d.data.numero_nota}: ${msg(e)}`); } }
+
+  // 4. notas desta conta que ainda precisam de arquivo: boleto em aberto sem PDF, sem XML/DANFE, ou sem pedido (o XML traz o xPed)
+  const porNf = new Map(docs.map((d) => [nfNum(d.data.numero_nota), d]));
+  const nums = [...porNf.keys()];
+  const alvo = nums.length ? await sql`
+    select n.numero::text nf, n.xml_id is null sem_xml, n.danfe_id is null sem_pdf,
+      not exists (select 1 from pedidos_novo.nota_pedido np where np.nota_id = n.id) sem_pedido,
+      coalesce((select json_agg(pa.chave_omie) from pedidos_novo.parcela pa where pa.nota_id = n.id and pa.forma = 'boleto'
+        and pa.cancelada_motivo is null and pa.baixa_omie_em is null and pa.boleto_arquivo_id is null and pa.chave_omie is not null), '[]'::json) boletos
+    from pedidos_novo.nota_fiscal n
+    where n.laboratorio_id = ${LAB} and n.numero::text = any(${sql.array(nums)}::text[]) and not coalesce(n.cancelada, false)` : [];
+  // sem pedido: só tenta pelo XML enquanto ele não foi lido e a nota é recente (as antigas sem pedido não mudam)
+  const recente = (nf: string) => (dia(porNf.get(nf)?.data?.data_emissao) || "") >= new Date(Date.now() - 180 * 864e5).toISOString().slice(0, 10);
+  const fila = alvo
+    .map((a: any) => ({ ...a, bol: (a.boletos as string[]) || [] }))
+    .filter((a: any) => a.bol.length || (!a.sem_pedido && (a.sem_xml || a.sem_pdf)) || (a.sem_pedido && a.sem_xml && recente(a.nf)))
+    .sort((a: any, b: any) => (b.bol.length - a.bol.length) || (+a.sem_pedido - +b.sem_pedido));
+
+  // 5. abre cada nota e baixa o que falta
+  let abertas = 0, arquivos = 0, recusas = 0, sucessos = 0;
+  const pendentes: string[] = [];
+  if (fila.length && !cx.sessao) avisos.push("sem sessão da conta (session_token): rodar o coletor nesta conta para abrir as notas");
+  for (const a of (cx.sessao ? fila : [])) {
+    if (arquivos >= LIM_ARQ || Date.now() - t0 > TEMPO) { pendentes.push(a.nf); continue; }
+    const nf: string = a.nf, d = porNf.get(nf);
+    const m = String(d?.link_view || "").match(/^(\d{4}-\d{2})\/(.+)$/);
+    if (!m) { res.erros.push(`NF ${nf}: sem link da página`); continue; }
+    let pg: any;
+    try {
+      const { status, j } = await getJ(PORTAL + `view?token=${encodeURIComponent(m[2])}&date=${m[1]}`, { ...H, "X-Session-Id": cx.sessao });
+      if (j?.permission === false) continue;               // nota da outra conta
+      pg = j?.data?.data;
+      if (!pg) {
+        res.erros.push(`NF ${nf}: página não carregou (HTTP ${status})`);
+        if (!sucessos && ++recusas >= 3) { avisos.push(`sessão (session_token) recusada pelo portal (HTTP ${status}): rodar o coletor nesta conta`); break; }
+        continue;
+      }
+    } catch (e) { res.erros.push(`NF ${nf}: página: ${msg(e)}`); continue; }
+    sucessos++; abertas++;
+    const chave = String(d.data?.chave_acesso || pg.chave_acesso || "");
+    const anexos: any[] = (Array.isArray(pg.anexos) ? pg.anexos : []).filter((x: any) => typeof x?.url === "string");
+    const nomeDe = (x: any) => String(x.nome || x.name || x.filename || x.file_name || "") + " " + x.url.split("?")[0];
+    const acha = (re: RegExp) => anexos.filter((x) => re.test(nomeDe(x))).sort((p, q) => +(chave && nomeDe(q).includes(chave)) - +(chave && nomeDe(p).includes(chave)))[0];
+    const arqs: any[] = [];
+    try {
+      if (a.sem_xml) {
+        const x = acha(/\.xml\b/i);
+        if (!x) res.erros.push(`NF ${nf}: XML não está na página`);
+        else { const bytes = await baixa(x.url); const t = new TextDecoder().decode(bytes);
+          if (nfNum(tag(t, "nNF")) !== nf) res.erros.push(`NF ${nf}: XML não confere`); else arqs.push({ nf, nome: `NF-e ${nf} - XML.xml`, tipo: "application/xml", bytes }); }
+      }
+      if (a.sem_pdf) {
+        const x = acha(/\.pdf\b/i);
+        if (!x) res.erros.push(`NF ${nf}: DANFE não está na página`);
+        else { const bytes = await baixa(x.url); if (bytes.length > 1000) arqs.push({ nf, nome: `NF-e ${nf} - DANFE.pdf`, tipo: "application/pdf", bytes }); else res.erros.push(`NF ${nf}: DANFE vazia`); }
+      }
+      if (a.bol.length) {
+        for (const p of (Array.isArray(pg.parcelas) ? pg.parcelas : [])) {
+          if (String(p?.type) !== "boleto" || !["1", "3"].includes(String(p.situacao)) || p.data_pagamento || typeof p.url !== "string") continue;
+          const n = +(p.parcela_numero || 0), t = +(p.parcela_total || 0), v = dia(p.data_vencimento);
+          if (!a.bol.includes(`NF${nf}:${n}/${t}`)) continue;
+          const bytes = await baixa(p.url);
+          if (bytes.length > 1000) arqs.push({ nf, nome: `Boleto NF ${nf} - parcela ${n}-${t} - venc ${v ? v.split("-").reverse().join(".") : "?"}.pdf`, tipo: "application/pdf", bytes });
+          else res.erros.push(`NF ${nf}: boleto ${n}/${t} vazio`);
+        }
+      }
+    } catch (e) { res.erros.push(`NF ${nf}: ${msg(e)}`); }
+    for (const f of arqs) { try { await anexa(f, res); arquivos++; } catch (e) { res.erros.push(`anexo NF ${nf}: ${msg(e)}`); } }
+  }
+
+  // 6. resultado
+  const status = res.erros.length || avisos.length ? "parcial" : "ok";
+  const resumo = { lote, lidos: docs.length, notas: res.notas, baixas: res.baixas, parcelas: res.parcelas, parcelas_novas: res.novas.length,
+    notas_para_abrir: fila.length, abertas, arquivos_anexados: res.anexados.length, pendentes_proxima: pendentes.length,
+    sem_pedido: res.semPedido.slice(0, 100), ligadas: res.ligadas.slice(0, 100), criados: res.criados, canceladas: res.canceladas,
+    novas: res.novas.slice(0, 100), anexados: res.anexados.slice(0, 100), erros: res.erros.slice(0, 100), avisos, token_exp: exp, segundos: Math.round((Date.now() - t0) / 1000) };
+  await sql`update pedidos_novo.execucao_conector set fim = now(), status = ${status}, lidos = ${docs.length},
+    aplicados = ${res.parcelas + res.anexados.length + res.ligadas.length}, erros = ${sql.json(res.erros.slice(0, 100))}, resumo = ${sql.json(resumo)} where id = ${ex.id}`;
+  return fim(status, res.erros.length || avisos.length ? [...avisos, ...res.erros].slice(0, 5).join("; ").slice(0, 500) : null, resumo);
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return J({ erro: "Use POST." }, 405);
-  if (!(await autorizado(req))) return J({ erro: "não autorizado" }, 403);
+  const quem = await autorizado(req);
+  if (!quem) return J({ erro: "não autorizado" }, 403);
   const b = await req.json().catch(() => ({}));
+  if (b.sincronizar) {
+    const alvo = String(b.sincronizar).trim().toLowerCase();
+    if (alvo === "todas") {  // uma chamada por conta, para caber no tempo da função
+      const l = await sql`select conta from pedidos_novo.omie_conexao order by conta`;
+      for (const x of l) await sql`select pedidos_novo.chamar_omie(${x.conta})`;
+      return J({ acionadas: l.map((x) => x.conta) });
+    }
+    SIMULAR = false;
+    await carregaCC();
+    try { return J(await sincronizar(alvo)); } catch (e) { return J({ conta: alvo, status: "erro", erro: msg(e) }, 500); }
+  }
+  if (quem === "cron") return J({ erro: "x-cron só aciona sincronizar" }, 403);
   if (b.conexao) return J(await recebeConexao(b.conexao));
   SIMULAR = b.simular === true;
-  const [fl] = await sql`select coalesce(ficha->'cartas_correcao', '{}'::jsonb) cc from pedidos_novo.laboratorio where id = ${LAB}`;
-  CC = {};
-  for (const [k, v] of Object.entries(fl?.cc || {})) CC[nfNum(k)] = dig(v);
+  await carregaCC();
   if (SIMULAR && Array.isArray(b.anexar) && b.anexar.length) return J({ erro: "simulação não aceita anexos" }, 400);
   const docs = (b.docs || []).filter((d: any) => d?.type === "nfe" && d?.data?.numero_nota);
   const res: R = { recebidos: docs.length, notas: 0, ligadas: [], criados: [], semPedido: [], canceladas: [], parcelas: 0, baixas: 0, novas: [], anexados: [], erros: [] };

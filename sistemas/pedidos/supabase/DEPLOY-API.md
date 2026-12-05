@@ -25,3 +25,8 @@ Função própria, verify_jwt true, arquivo único `functions/solicitacoes-api/i
 Mudanças: receitas.ts (receita_gerar só cria pedido rascunho se c.perm tem ped_criar; sem pedido, numero/nome do arquivo saem sem número), novopedido.ts (PEDE inclui compras), index.ts (ORDEM_PAPEL). Build: esbuild --minify --drop:console --charset=utf8 --format=esm + `\n\s*` -> espaço; 5 arquivos somam ~125,5 KB.
 
 v29 (preparada 02/12): regra de pagamento B46 — sitParcela() no index.ts (Q paga pela Omie/comprovante, P cobrar baixa na Omie), pagEf novo (cobrar_omie, aguardando_omie, sem_parcela), pagQtd/pagAntigo na linha do pedido, sit_pagamento recusa "pago". Build em out15 (5 arquivos, 125.873 bytes). A web só pode ir ao ar depois desta versão.
+
+## omie v7 (05/12/2026): sincronização pelo servidor
+Arquivo único `functions/omie/index.ts`, verify_jwt false, publicado compacto:
+`esbuild index.ts --loader:.ts=ts --format=esm --target=esnext --minify --charset=utf8 --legal-comments=none` (~30 KB → ~19 KB; conferir com `node --check`).
+Novidades: cabeçalho `x-cron` (só aciona `sincronizar`), `{ sincronizar: "<conta>" | "todas" }` (renova o acesso, lê as notas, grava e baixa XML/DANFE/boletos que faltam; até 60 arquivos/105 s por chamada), `conexao.sessao` (session_token, exigido para abrir a nota), dados de pagamento da Omie na parcela, `anexa` aceita bytes. Migrações 0037 e 0038. Agendamento: `pedidos_novo.chamar_omie(conta)` pelo pg_cron (ver PASSAGEM.md).
