@@ -575,7 +575,7 @@ function ficha(d,hist){
   var blocoTr='<div class="lt-bloco"><div class="lt-cab"><h3>Transporte</h3><span class="nota">'+juntar([p.rast?'rastreio '+esc(p.rast):'',p.rastEm?'consultado '+dtHora(p.rastEm):''])+'</span>'+btRast+'</div>'+
     '<div id="lt-transp">'+(rastSit?'<p class="nota">'+esc(limpaTxt(rastSit))+'</p>':(temNfRast?'':'<p class="nota">Ainda sem nota fiscal para rastrear.</p>'))+'</div></div>';
   var q1='<div class="l1"><h1>'+esc(p.num)+'</h1>'+tag(SIT_P[p.sit]||SIT_P.E)+(atrasou&&diasAt>0?tag([plural(diasAt,'dia','dias')+' de atraso','d']):'')+(p.teste?tag(['Teste — não enviado ao laboratório','a']):'')+(p.tipo?'<span class="selo n">'+(p.tipo==='mae'?'Pedido mãe':'Remessa de pedido mãe')+'</span>':'')+(acs?'<div class="ac">'+acs+'</div>':'')+'</div>'+
-    '<dl class="kvf">'+kvi('Unidade',esc(p.un))+kvi('Laboratório',esc(lab.nomeLongo||lab.nome))+(p.numLab?kvi(lab.numNome||'Nº no laboratório',esc(p.numLab)):'')+(p.ant?kvi('Nº anterior',esc(p.ant)):'')+
+    '<dl class="kvf">'+kvi('Unidade',esc(p.un))+kvi('Laboratório',esc(lab.nomeLongo||lab.nome))+(p.numLab?kvi(lab.numNome||'Nº no laboratório',esc(p.numLab)):'')+(nfsOk.length?kvi(nfsOk.length>1?'Notas fiscais':'Nota fiscal',nfsOk.map(function(n){return esc(n.num)}).join(', ')):kvi('Nota fiscal','<span class="fraco">sem nota</span>'))+(p.ant?kvi('Nº anterior',esc(p.ant)):'')+
       kvi('Valor total',p.sub===0&&!canc?semItens(p):R(p.total),'valor')+'</dl>'+
     (rasc?'<div class="alerta">Este pedido ainda é rascunho: não foi enviado ao laboratório.</div>':'')+
     (canc?'<div class="cancelado">Cancelado: '+esc(p.cancMot||'motivo não informado')+'</div>':'')+

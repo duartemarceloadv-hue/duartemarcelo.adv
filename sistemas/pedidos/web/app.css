@@ -777,3 +777,7 @@ body.vc-on{--vc:40px}
 .dc{border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-width:0;overflow-wrap:anywhere}
 .dc-cab{display:flex;justify-content:space-between;align-items:center;gap:8px}.dc-cab h3{margin:0;font-size:var(--f2)}
 .dc-acao{margin-top:auto}.dc-acao .btn{min-width:128px}
+
+/* ficha: unidade, laboratório, nº do pedido e nota fiscal em destaque */
+.fcab .kvf{column-gap:32px;row-gap:8px;margin-top:10px}
+.fcab .kvf dd{font-size:var(--f1);font-weight:700;line-height:1.25}
