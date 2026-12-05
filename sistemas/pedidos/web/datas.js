@@ -229,6 +229,23 @@ function botoes(t){
 // filtros que não são coluna: sócio, responsável técnico, prescritor e produto
 var EXTRAS=[['socio','Sócio'],['rt','RT'],['prescritor','Prescritor'],['produto','Produto']], valores=null, pedindoX=false;
 function fx(){return D.estado.fx||(D.estado.fx={})}
+// o que saiu das colunas vira filtro: baixas que faltam e situação da nota
+var CALC=[['baixas','Baixas',function(x){var l=[];if(x.omie_t&&x.omie_n<x.omie_t)l.push('falta na Omie');if(x.plan_t&&x.plan_n<x.plan_t)l.push('falta na planilha');if(x.total&&x.dh_n<x.total)l.push('falta na Dr. Hair');if(x.total&&!l.length)l.push('todas dadas');return l}],
+  ['nota','Nota',function(x){if(!x.nfs)return ['sem nota'];var l=[];if(x.nf_omie<x.nfs)l.push('não está na Omie');if(x.nf_arq<x.nfs)l.push('sem arquivo');if(!l.length)l.push('completa');return l}]];
+function calculado(k,id){var c=CALC.filter(function(z){return z[0]===k})[0], x=cols[id];return c?(x?c[2](x):null):undefined}
+function montaCalculados(){
+  var barra=document.querySelector('#tela .filtros.extras'); if(!barra||!Object.keys(cols).length||barra.querySelector('[data-fx=baixas]')) return;
+  var antes=barra.querySelector('.chk');
+  CALC.forEach(function(e){
+    var b=document.createElement('button'); b.type='button'; b.className='sel multi campo'; b.dataset.fx=e[0];
+    var nome=function(){var s=fx()[e[0]]||[];b.textContent=e[1]+(s.length?': '+(s.length===1?s[0]:s.length+' marcados'):'');b.classList.toggle('ativo',!!s.length)};
+    nome(); b._nome=nome;
+    b.addEventListener('click',function(ev){ev.stopPropagation();
+      var vals={}; for(var id in cols) e[2](cols[id]).forEach(function(v){vals[v]=(vals[v]||0)+1});
+      popOpcoes(b,'fx'+e[0],vals,fx()[e[0]]||[],'',function(sel){if(sel.length)fx()[e[0]]=sel;else delete fx()[e[0]];nome();filtra()})});
+    barra.insertBefore(b,antes);
+  });
+}
 function montaExtras(){
   var barra=document.querySelector('#tela .filtros.extras'); if(!barra) return;
   if(!valores){
@@ -260,7 +277,7 @@ function alturaLista(){
 }
 window.addEventListener('resize',alturaLista);
 // largura de cada coluna pelo que ela mostra (não pelo tamanho do título)
-var LARG={'Nº DH':112,'Unidade':104,'Nº lab.':64,'NF':58,'Valor total':96,'Parc.':50,'Valor pago':96,'Falta pagar':96,'Pedido em':80,'Prazo':80,'Nova previsão':80,'Saída':80,'Entrega':80,'Atraso':56,'Situação':112,'Etapa no lab.':112,'Obs. do lab.':200,
+var LARG={'Parcelas':76,'Nº DH':112,'Unidade':104,'Nº lab.':64,'NF':58,'Valor total':96,'Parc.':50,'Valor pago':96,'Falta pagar':96,'Pedido em':80,'Prazo':80,'Nova previsão':80,'Saída':80,'Entrega':80,'Atraso':56,'Situação':112,'Etapa no lab.':112,'Obs. do lab.':200,
   'Modalidade':104,'Planilha':72,'Data planilha':80,'Omie':72,'Data Omie':80,'Dr. Hair':72,'Data Dr. Hair':80,'Pagas':60,'Próx. venc.':80,'NF na Omie':60,'Arquivo NF':62,'Conferência':92,'O que fazer':250};
 function larguras(){
   var t=document.querySelector('#tela .tabela.lped.larga table'); if(!t||!t.tHead) return;
@@ -274,7 +291,7 @@ function larguras(){
   t.style.setProperty('width',total+'px','important');
 }
 function filtra(){
-  larguras();
+  larguras(); montaCalculados();
   montaExtras();
   var t=document.querySelector('.tabela.lped table'); if(!t||!t.tBodies[0]) return;
   var palavras=limpo(D.estado.busca).split(' ').filter(Boolean), fc=D.estado.fc||{};
@@ -284,7 +301,7 @@ function filtra(){
     if(!tr.dataset.p) return; total++;
     var txt=[].map.call(tr.cells,textoDe), tudo=txt.join(' | ')+' | '+(extra[tr.dataset.p]||'');
     var num=tr.querySelector('.dh'), v1=valores&&num?valores.itens[num.textContent.trim()]:null, f1=D.estado.fx||{};
-    var ok=Object.keys(f1).every(function(k){return !valores||(v1&&(v1[k]||[]).some(function(v){return f1[k].indexOf(v)>=0}))})&&achaTexto(tudo,D.estado.busca)&&cols.every(function(k){if(txt[k]===undefined)return false;var f=fc[k];return categorias(t,+k,tr.cells[k]).some(function(c){return f.indexOf(c)>=0})});
+    var ok=Object.keys(f1).every(function(k){var c=calculado(k,tr.dataset.p);if(c!==undefined)return !c||c.some(function(v){return f1[k].indexOf(v)>=0});return !valores||(v1&&(v1[k]||[]).some(function(v){return f1[k].indexOf(v)>=0}))})&&achaTexto(tudo,D.estado.busca)&&cols.every(function(k){if(txt[k]===undefined)return false;var f=fc[k];return categorias(t,+k,tr.cells[k]).some(function(c){return f.indexOf(c)>=0})});
     tr.style.display=ok?'':'none'; if(ok) vis++;
   });
   botoes(t);

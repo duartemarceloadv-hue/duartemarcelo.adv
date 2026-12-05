@@ -83,3 +83,7 @@ Leia isto primeiro ao abrir uma conversa nova (no computador ou na nuvem). Detal
 
 ## 05/12/2026 — busca e filtros em todas as listas
 - `busca-api` v1 (sócio, responsável, prescritor, produto etc.) para Pagamentos, Notas e Cadastros; filtro no título de cada coluna; botão único "Limpar filtros".
+
+## 05/12/2026 — critério da lista (dono)
+- A lista mostra o que serve para decidir; detalhe fica no pedido ou vira filtro. Saíram Omie, planilha, Dr. Hair, NF na Omie e arquivo (filtros "Baixas" e "Nota"). 21 colunas.
+- Filtros aceitam várias opções.
