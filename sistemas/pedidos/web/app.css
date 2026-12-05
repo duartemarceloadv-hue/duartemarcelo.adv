@@ -955,3 +955,7 @@ input[type=file].ent::file-selector-button:hover{background:var(--surface-2)}
 
 /* lista de Pedidos: sem selo no valor (a pendência já está em "O que fazer") */
 .tabela.lped.larga td.r .selo{display:none!important}
+
+/* lista de Pedidos: a mesma linha sob todos os títulos (inclusive nas colunas fixas) e o destaque do mouse na linha inteira */
+.tabela.lped.larga table thead th{border-bottom:0!important;box-shadow:inset 0 -1px 0 var(--line)!important}
+.tabela.lped.larga table tbody tr.lp:hover td,.tabela.lped.larga table tbody tr.lp:hover td.fx1,.tabela.lped.larga table tbody tr.lp:hover td.fx2,.tabela.lped.larga table tbody tr.lp:hover td.fxd{background:var(--surface-2)!important}
