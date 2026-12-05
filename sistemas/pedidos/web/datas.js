@@ -9,8 +9,14 @@ function v(s){return s?D.dt(String(s).slice(0,10)):'—'}
 function atrasoTransp(e){return !!e.programada&&(e.entrega?e.entrega>e.programada:!!e.entrada&&e.programada<D.hoje())}
 function podeLer(){var e=D.eu();return !!e&&!e.ver_como}
 
+function textoDup(d){return 'Pode já ter sido enviado: a planilha tem o pedido '+d.lab+' ('+d.dh+', '+v(d.enviado)+') da mesma unidade e quantidade. Confira antes de enviar.'}
+
 // aba Pedidos: completa as células marcadas, sem redesenhar a tela (não tira o foco da busca)
 function preenche(){
+  document.querySelectorAll('tr[data-p]').forEach(function(tr){
+    var x=cache[tr.dataset.p], c=tr.querySelector('.c1 .c2l'); if(!x||!x.parecido||!c||c.querySelector('.dup')) return;
+    c.insertAdjacentHTML('beforeend',' <span class="vermelho dup" title="'+esc(textoDup(x.parecido))+'">dup.?</span>');
+  });
   document.querySelectorAll('[data-de]').forEach(function(s){
     var x=cache[s.dataset.de]; if(!x||s.querySelector('.tr-at')||!(x.envios||[]).some(atrasoTransp)) return;
     s.insertAdjacentHTML('beforeend',' <span class="vermelho tr-at" title="A transportadora passou da data programada">transp.</span>');
@@ -37,6 +43,7 @@ async function ficha(id){
   var x=r.itens[id], alvo=document.getElementById('sec-pedido');
   if(!x||!alvo||D.estado.fichaId!==id||document.getElementById('sec-datas')) return;
   var atrasou=x.prazo&&(x.entrega?x.entrega>x.prazo:x.prazo<D.hoje());
+  if(x.parecido) alvo.insertAdjacentHTML('beforebegin','<div class="alerta">'+esc(textoDup(x.parecido))+'</div>');
   var h='<section class="sec" id="sec-datas"><div class="sh"><h2>Datas do pedido</h2></div><div class="tabela cartoes sem-borda"><table class="ft"><thead><tr><th>Etapa</th><th>Data</th><th>De onde vem</th></tr></thead><tbody>'+
     linha('Pedido em',v(x.pedido),'data do pedido ao laboratório')+
     linha('Prazo oficial de entrega',v(x.prazo),x.prazo?'previsão de entrega informada na planilha':'sem previsão: conta o prazo do fornecedor',atrasou?(x.entrega?'entregue depois do prazo':'prazo vencido'):'')+

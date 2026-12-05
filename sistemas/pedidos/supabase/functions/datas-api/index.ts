@@ -35,7 +35,14 @@ async function datas(un: string[] | null, ids: string[], comHistorico: boolean) 
          from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id and not n.cancelada
          left join pedidos_novo.nf_programada g on g.nota_id = n.id
          left join lateral (select y x from jsonb_array_elements(coalesce(p.rastreio_detalhe->'nfs', '[]'::jsonb)) y where y->>'nf' = n.numero limit 1) r on true
-        where np.pedido_id = p.id), '[]'::json) envios
+        where np.pedido_id = p.id), '[]'::json) envios,
+      -- rascunho que parece já enviado: pedido criado pela planilha, mesma unidade, sem itens e com a mesma quantidade
+      case when p.rascunho and p.cancelado_em is null then (select json_build_object('dh', q.num_interno, 'lab', q.num_lab, 'enviado', q.enviado_em)
+         from pedidos_novo.pedido q where q.origem = 'planilha' and q.cancelado_em is null and q.num_lab is not null and q.unidade_id = p.unidade_id
+          and q.enviado_em >= p.criado_em::date - 5 and not exists (select 1 from pedidos_novo.pedido_item i where i.pedido_id = q.id)
+          and q.qtd_informada in (select case when min(i.qtd) = max(i.qtd) then min(i.qtd) end from pedidos_novo.pedido_item i where i.pedido_id = p.id
+             union all select sum(i.qtd) from pedidos_novo.pedido_item i where i.pedido_id = p.id)
+        order by q.enviado_em limit 1) end parecido
     from pedidos_novo.pedido p where p.id = any(${arr}::uuid[]) and ${esc === null ? sql`true` : sql`p.unidade_id = any(${esc}::uuid[])`}`;
   const itens: Record<string, unknown> = {};
   for (const x of l) itens[x.id] = x;
