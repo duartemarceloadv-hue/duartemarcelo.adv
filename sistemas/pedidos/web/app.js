@@ -363,9 +363,9 @@ function telaPedidos(d){
    '</div>';
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando os pedidos…</div></div>';
   // uma informação por coluna (para filtrar e ordenar): nada empilhado na mesma célula
-  var nc=comUn?28:27;
+  var nc=comUn?29:28;
   // uma informação por coluna, todos veem o mesmo (decisão do dono, 05/12/2026); Nº DH, unidade e "O que fazer" ficam fixos
-  var tit=['Nº no lab.','NF','Valor total','Pedido em','Prazo','Nova previsão','Saída','Entrega','Atraso','Situação','Etapa no lab.','Obs. do lab.','Modalidade','Planilha','Data planilha','Omie','Data Omie','Dr. Hair','Data Dr. Hair','Parcelas','Próx. venc.','Falta pagar','NF na Omie','Arquivo NF','Conferência'];
+  var tit=['Nº no lab.','NF','Valor total','Pedido em','Prazo','Nova previsão','Saída','Entrega','Atraso','Situação','Etapa no lab.','Obs. do lab.','Modalidade','Planilha','Data planilha','Omie','Data Omie','Dr. Hair','Data Dr. Hair','Parcelas','Próx. venc.','Valor pago','Falta pagar','NF na Omie','Arquivo NF','Conferência'];
   h+='<div class="tabela cartoes t12 lped larga"><table><thead><tr><th class="fx1">Nº DH</th>'+(comUn?'<th class="fx2">Unidade</th>':'')+tit.map(function(t){return '<th>'+t+'</th>'}).join('')+'<th class="fxd">O que fazer</th></tr></thead><tbody>';
   if(!d.itens.length) h+='<tr><td colspan="'+nc+'" class="vazio">Nenhum pedido com esses filtros.</td></tr>';
   var cel=function(rot,v,cls){return '<td class="cl'+(cls?' '+cls:'')+(v?'':' vz')+'"><span class="rot-m">'+rot+' </span>'+(v||'<span class="fraco">—</span>')+'</td>'};
@@ -380,7 +380,7 @@ function telaPedidos(d){
     var falta=!canc&&p.parc.n&&p.parc.falta>0?R(p.parc.falta):'';
     h+='<tr class="lp'+(canc?' canc':'')+'" data-p="'+esc(p.id)+'"'+(p.sit==='D'?' data-rasc="1"':'')+' tabindex="0">'+
      '<td class="c1 fx1"><b class="dh">'+esc(p.num)+'</b></td>'+
-     (comUn?'<td class="cl fx2"><span class="rot-m">Unidade </span>'+esc(p.un)+'</td>':'')+
+     (comUn?'<td class="cl fx2 quebra3"><span class="rot-m">Unidade </span>'+esc(p.un)+'</td>':'')+
      cel('Nº no laboratório',p.numLab?esc(p.numLab):'')+
      cel('NF',nf,'nfl')+
      cel('Valor total',p.sub===0&&!canc?semItens(p):R(p.total),'r')+
@@ -391,11 +391,12 @@ function telaPedidos(d){
      cel('Entrega',p.rec?dt(p.rec):'')+
      cel('Dias de atraso',atr>0?(aberto?'<b class="vermelho">'+atr+'</b>':'<span title="Chegou '+plural(atr,'dia','dias')+' depois do prazo">'+atr+'</span>'):'','r')+
      '<td class="cl" title="'+esc(SIT_CURTA[p.sit]||'')+'"><span class="rot-m">Situação </span>'+tag([SIT_CURTA[p.sit]||'—',(SIT_P[p.sit]||SIT_P.E)[1]])+'</td>'+
-     cel('Etapa no laboratório',p.etapa?esc(etapaTxt(p.etapa)):'')+
+     cel('Etapa no laboratório',p.etapa?esc(etapaTxt(p.etapa)):'','quebra3 etapa')+
      cel('Observação do laboratório',p.obsLab?'<span class="corta" title="'+esc(limpaTxt(p.obsLab))+'">'+esc(limpaTxt(p.obsLab))+'</span>':'','obs')+
      col('Modalidade','forma',p.id)+col('Baixa na planilha','plan',p.id)+col('Data na planilha','plan_d',p.id)+
      col('Baixa na Omie','omie',p.id)+col('Data na Omie','omie_d',p.id)+col('Baixa Dr. Hair','dh',p.id)+col('Data Dr. Hair','dh_d',p.id)+
      col('Parcelas','parc',p.id)+col('Próximo vencimento','prox',p.id)+
+     cel('Valor pago',!canc&&p.parc.n&&p.parc.valor-p.parc.falta>0.009?R(p.parc.valor-p.parc.falta):'','r')+
      cel('Falta pagar',falta,'r')+
      col('NF na Omie','nf_omie',p.id)+col('Arquivo da NF','nf_arq',p.id)+col('Conferência','conf',p.id)+
      '<td class="cl acao fxd">'+(a?'<span class="acoes3" title="'+esc(p.acoes.map(function(z){return z.txt}).join(' | '))+'">'+p.acoes.slice(0,3).map(function(z,k){return '<span style="--c:var('+z.cor+')"><b style="--c:var('+z.cor+')">'+esc(z.txt).replace(/R\$ /g,'R$ ')+'</b>'+(k===2&&p.acoes.length>3?' <span class="fraco">+'+(p.acoes.length-3)+'</span>':'')+'</span>'}).join('')+'</span>':'<span class="fraco">nada a fazer</span>')+'</td>'+
