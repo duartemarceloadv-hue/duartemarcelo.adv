@@ -364,7 +364,7 @@ function telaPedidos(d){
   // uma informação por coluna (para filtrar e ordenar): nada empilhado na mesma célula
   var nc=comUn?20:19;
   // uma informação por coluna, todos veem o mesmo (decisão do dono, 05/12/2026); Nº DH, unidade e "O que fazer" ficam fixos
-  var tit=['Nº lab.','NF','Valor total','Parcelas','Valor pago','Falta pagar','Próx. venc.','Modalidade','Pedido em','Prazo','Nova previsão','Saída','Entrega','Atraso','Situação','Etapa no lab.','Obs. do lab.'];
+  var tit=['Nº lab.','NF','Valor total','Parcelas','Valor pago','Falta pagar','Próx. venc.','Modalidade','Pedido','Prazo','Nova prev.','Saída','Entrega','Atraso','Situação','Etapa no lab.','Obs. do lab.'];
   h+='<div class="tabela cartoes t12 lped larga"><table><thead><tr><th class="fx1">Nº DH</th>'+(comUn?'<th class="fx2">Unidade</th>':'')+tit.map(function(t){return '<th>'+t+'</th>'}).join('')+'<th class="fxd">O que fazer</th></tr></thead><tbody>';
   if(!d.itens.length) h+='<tr><td colspan="'+nc+'" class="vazio">Nenhum pedido com esses filtros.</td></tr>';
   var cel=function(rot,v,cls){return '<td class="cl'+(cls?' '+cls:'')+(v?'':' vz')+'"><span class="rot-m">'+rot+' </span>'+(v||'<span class="fraco">—</span>')+'</td>'};

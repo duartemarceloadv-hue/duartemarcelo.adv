@@ -277,8 +277,10 @@ function alturaLista(){
 }
 window.addEventListener('resize',alturaLista);
 // largura de cada coluna pelo que ela mostra (não pelo tamanho do título)
-var LARG={'Parcelas':76,'Nº DH':112,'Unidade':104,'Nº lab.':64,'NF':58,'Valor total':96,'Parc.':50,'Valor pago':96,'Falta pagar':96,'Pedido em':80,'Prazo':80,'Nova previsão':80,'Saída':80,'Entrega':80,'Atraso':56,'Situação':112,'Etapa no lab.':112,'Obs. do lab.':200,
-  'Modalidade':104,'Planilha':72,'Data planilha':80,'Omie':72,'Data Omie':80,'Dr. Hair':72,'Data Dr. Hair':80,'Pagas':60,'Próx. venc.':80,'NF na Omie':60,'Arquivo NF':62,'Conferência':92,'O que fazer':250};
+// mesmo tipo de dado, mesma largura: valores 108, datas 100
+var VAL=108, DATA=100;
+var LARG={'Nº DH':112,'Unidade':116,'Nº lab.':80,'NF':68,'Valor total':VAL,'Parcelas':92,'Valor pago':VAL,'Falta pagar':VAL,'Próx. venc.':DATA+8,'Modalidade':112,
+  'Pedido':DATA,'Prazo':DATA,'Nova prev.':DATA,'Saída':DATA,'Entrega':DATA,'Atraso':80,'Situação':112,'Etapa no lab.':128,'Obs. do lab.':200,'O que fazer':250};
 function larguras(){
   var t=document.querySelector('#tela .tabela.lped.larga table'); if(!t||!t.tHead) return;
   var total=0;
@@ -286,7 +288,7 @@ function larguras(){
   var m=document.createElement('canvas').getContext('2d');
   [].forEach.call(t.tHead.rows[0].cells,function(th){
     var txt=th.textContent.trim(), cs=getComputedStyle(th); m.font=cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily;
-    var w=Math.max(LARG[txt]||90,Math.ceil(m.measureText(txt).width*1.12)+46); th.style.width=w+'px'; total+=w;
+    var w=LARG[txt]||Math.max(90,Math.ceil(m.measureText(txt).width*1.12)+46); th.style.width=w+'px'; total+=w;
   });
   t.style.setProperty('width',total+'px','important');
 }
