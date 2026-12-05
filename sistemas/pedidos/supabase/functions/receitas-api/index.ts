@@ -388,7 +388,7 @@ async function termoAlvara(c: Ctx, b: any) {
   const a = await alvaraDe(sql, un);
   return { alvara: a ? { nome: a.nome, validade: a.validade, protocolo: a.status === "protocolo" } : null };
 }
-const DOCS_TERMO: [string, string][] = [["carteira", "a carteira profissional"], ["crt", "a CRT (ou o protocolo) com o nome dela"], ["habilitacao", "a habilitação em Saúde Estética"], ["alvara", "o alvará sanitário (ou o protocolo)"]];
+const DOCS_TERMO: [string, string][] = [["carteira", "a carteira profissional"], ["crt", "o CRT da unidade (ou o protocolo) com o nome dela"], ["crt_prof", "o CRT da profissional (comprova a habilitação em Saúde Estética)"], ["alvara", "o alvará sanitário (ou o protocolo)"]];
 const gravaDoc = async (tx: any, c: Ctx, termo: string, tipo: string, a: Subido) => {
   const [r] = await tx`insert into pedidos_novo.arquivo (bucket, path, nome, tipo, tamanho, sha256, categoria, enviado_por)
     values (${BUCKET}, ${a.path}, ${a.nome}, ${a.mime}, ${a.tamanho}, ${a.sha}, ${tipo === "termo_assinado" ? "termo" : "outro"}, ${c.email}) returning id`;
@@ -459,7 +459,7 @@ async function termoGravar(c: Ctx, b: any) {
   const grupos: [string, Subido[]][] = [];
   const todos = () => grupos.flatMap((g) => g[1]);
   try {
-    for (const k of ["carteira", "crt", "habilitacao", "alvara", "termo_assinado"]) if (b.arquivos?.[k]?.length) grupos.push([k, await subir(b.arquivos[k])]);
+    for (const k of ["carteira", "crt", "crt_prof", "alvara", "termo_assinado"]) if (b.arquivos?.[k]?.length) grupos.push([k, await subir(b.arquivos[k])]);
     return await comAuditoria(c, async (tx) => {
       const t = await termoAchar(tx, c, id, true);
       if (!TERMO_ABERTO.includes(t.estado)) throw new Erro(409, "Esta solicitação já foi encerrada.");

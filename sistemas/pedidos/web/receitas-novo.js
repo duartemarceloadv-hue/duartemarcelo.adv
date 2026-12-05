@@ -162,7 +162,7 @@ async function documento(fmt,botao){
 /* ---------- solicitação de novo termo ---------- */
 var CAMPOS=[['razao_social','Razão social'],['cnpj','CNPJ'],['endereco','Endereço com CEP'],['rt_nome','Nome completo do responsável técnico'],['conselho','Profissão e conselho'],['numero','Número de inscrição no conselho'],['uf','UF do conselho'],['email','E-mail'],['celular','Telefone celular']];
 var CONTATOS=[['rt_endereco','Endereço do responsável com CEP'],['rt_endereco_tipo','Esse endereço é'],['tel_comercial','Telefones comerciais (fixo e celular)'],['tel_particular','Telefones particulares (fixo e celular)']];
-var DOCS=[['carteira','Carteira profissional dela'],['crt','CRT da unidade atualizada com o nome dela (pode ser o protocolo)'],['habilitacao','Habilitação em Saúde Estética'],['alvara','Alvará sanitário (ou o protocolo)'],['termo_assinado','Termo assinado']];
+var DOCS=[['carteira','Carteira profissional dela'],['crt','CRT da unidade com o nome dela, emitido no acesso da unidade no CRBM (pode ser o protocolo)'],['crt_prof','CRT da profissional, emitido no acesso dela no CRBM (comprova a habilitação em Saúde Estética)'],['alvara','Alvará sanitário (ou o protocolo)'],['termo_assinado','Termo assinado']];
 async function abrirTermo(id,sem){
   entra('termo-ped','#termo/'+id,sem); tela().innerHTML='<p class="vazio">Carregando…</p>';
   try{est.termo=await api('termo_ficha',{id:id});pintaTermo()}catch(x){erroTela(x)}
