@@ -69,6 +69,32 @@ async function planilha(un: string[] | null) {
   return { itens: l };
 }
 
+// colunas da aba Pedidos (05/12/2026, lista completa por coluna): modalidade, três baixas com data, parcelas e nota
+async function colunas(un: string[] | null, ids: string[]) {
+  const arr = "{" + ids.join(",") + "}";
+  const esc = un === null ? null : "{" + un.join(",") + "}";
+  const l = await sql`with p as (select id, pag_forma from pedidos_novo.pedido
+        where id = any(${arr}::uuid[]) and ${esc === null ? sql`true` : sql`unidade_id = any(${esc}::uuid[])`}),
+      pc as (select v.pedido_id, count(*)::int total, count(*) filter (where v.situacao = 'quitada')::int pagas,
+          min(v.vencimento) filter (where v.situacao <> 'quitada')::text prox,
+          count(*) filter (where v.exige_omie)::int omie_t, count(v.baixa_omie_em) filter (where v.exige_omie)::int omie_n, max(v.baixa_omie_em)::text omie_d,
+          count(*) filter (where v.exige_planilha)::int plan_t, count(v.baixa_planilha_em) filter (where v.exige_planilha)::int plan_n, max(v.baixa_planilha_em)::text plan_d,
+          count(*) filter (where v.baixa_nossa)::int dh_n,
+          greatest(max(v.baixa_sistema_em::date), max((select max(g.pago_em) from pedidos_novo.pagamento_parcela x join pedidos_novo.pagamento g on g.id = x.pagamento_id where x.parcela_id = v.id)))::text dh_d
+        from pedidos_novo.v_parcela v join p on p.id = v.pedido_id where v.situacao <> 'cancelada' group by v.pedido_id),
+      nf as (select np.pedido_id, count(*)::int n, count(n.omie_em)::int omie, count(*) filter (where n.danfe_id is not null or n.xml_id is not null)::int arq
+        from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id and not n.cancelada join p on p.id = np.pedido_id group by np.pedido_id)
+    select p.id, p.pag_forma forma, pc.total, pc.pagas, pc.prox, pc.omie_t, pc.omie_n, pc.omie_d, pc.plan_t, pc.plan_n, pc.plan_d, pc.dh_n, pc.dh_d,
+      nf.n nfs, nf.omie nf_omie, nf.arq nf_arq,
+      (select e.previsao::text from pedidos_novo.etapa_lab e where e.pedido_id = p.id and e.previsao is not null order by e.em desc, e.id desc limit 1) nova,
+      (select c.ok from pedidos_novo.conferencia_nf c where c.pedido_id = p.id) conf,
+      (select d.status from pedidos_novo.divergencia d where d.pedido_id = p.id and d.tipo = 'nf' order by d.atualizado_em desc limit 1) decisao
+    from p left join pc on pc.pedido_id = p.id left join nf on nf.pedido_id = p.id`;
+  const itens: Record<string, unknown> = {};
+  for (const x of l) itens[x.id] = x;
+  return { itens };
+}
+
 Deno.serve(async (req) => {
   const origem = req.headers.get("Origin") || "";
   const cors: Record<string, string> = { Vary: "Origin" };
@@ -88,6 +114,7 @@ Deno.serve(async (req) => {
     if (b.planilha === true) return resp(200, await planilha(un));
     const ids = (Array.isArray(b.ids) ? b.ids : []).filter((x: unknown) => typeof x === "string" && UUID.test(x)).slice(0, 2000) as string[];
     if (!ids.length) return resp(200, { itens: {} });
+    if (b.colunas === true) return resp(200, await colunas(un, ids));
     return resp(200, await datas(un, ids, b.historico === true));
   } catch (e) {
     if (e instanceof Erro) return resp(e.status, { erro: e.message });

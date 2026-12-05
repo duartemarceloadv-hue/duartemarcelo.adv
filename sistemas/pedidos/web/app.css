@@ -868,3 +868,20 @@ input[type=file].ent::file-selector-button:hover{background:var(--surface-2)}
 
 /* cancelar/excluir o pedido: sozinho no canto direito, para não ser clicado por engano (os "cancelar" de linha de tabela ficam na linha) */
 #tela .ac-esq>.btn.perigo,#dlg .dlg-pe>.perigo{margin-left:auto!important}
+
+/* aba Pedidos: uma informação por coluna, com rolagem para o lado; Nº DH, unidade, "O que fazer" e os títulos ficam fixos */
+.verde{color:var(--s)}
+@media (min-width:861px){
+  .tabela.lped.larga{overflow:auto!important;max-height:calc(100vh - 190px);min-height:320px}
+  .tabela.lped.larga table{table-layout:auto!important;width:max-content!important;min-width:100%!important;border-collapse:separate;border-spacing:0}
+  .tabela.lped.larga th,.tabela.lped.larga td{white-space:nowrap;padding-left:8px;padding-right:8px;width:auto}
+  .tabela.lped.larga td .c2l{white-space:nowrap}
+  .tabela.lped.larga td.obs .c2l,.tabela.lped.larga td.obs .corta{display:block;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tabela.lped.larga thead th{position:sticky!important;top:26px!important;z-index:3;background:var(--surface-2)}
+  .tabela.lped.larga thead tr.grp th{top:0!important;height:26px;box-sizing:border-box;border-left:1px solid var(--line);font-size:var(--f4)}
+  .tabela.lped.larga .fx1{position:sticky;left:0;z-index:2;background:var(--surface);min-width:112px;max-width:112px}
+  .tabela.lped.larga .fx2{position:sticky;left:112px;z-index:2;background:var(--surface);min-width:130px;max-width:130px;overflow:hidden;text-overflow:ellipsis;box-shadow:1px 0 0 var(--line)}
+  .tabela.lped.larga .fxd{position:sticky;right:0;z-index:2;background:var(--surface);min-width:250px;max-width:250px;box-shadow:-1px 0 0 var(--line)}
+  .tabela.lped.larga td.fxd,.tabela.lped.larga td.fxd .c2l{white-space:normal!important}
+  .tabela.lped.larga thead th.fx1,.tabela.lped.larga thead th.fx2,.tabela.lped.larga thead th.fxd{z-index:5;background:var(--surface-2)}
+}

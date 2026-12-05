@@ -363,9 +363,14 @@ function telaPedidos(d){
    '</div>';
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando os pedidos…</div></div>';
   // uma informação por coluna (para filtrar e ordenar): nada empilhado na mesma célula
-  var nc=comUn?15:14;
-  h+='<div class="tabela cartoes t12 lped"><table><thead><tr><th class="w-dh">Nº DH</th>'+(comUn?'<th class="w-un">Unidade</th>':'')+'<th class="w-nl">Nº no lab.</th><th class="w-nf">NF</th><th class="w-dt">Pedido em</th><th class="w-dt c-pz">Prazo</th><th class="w-dt">Saída</th><th class="r w-at">Atraso</th><th class="w-sit">Situação</th><th class="w-et">Etapa no lab.</th><th class="w-obs">Obs. do lab.</th><th class="w-pag">Pagamento</th><th class="r w-val">Total</th><th class="r w-val">Falta pagar</th><th class="w-ac">Próxima ação</th></tr></thead><tbody>';
+  var nc=comUn?28:27;
+  // uma informação por coluna, todos veem o mesmo (decisão do dono, 05/12/2026); Nº DH, unidade e "O que fazer" ficam fixos
+  var grupos=[['Pedido',comUn?2:1],['Identificação',4],['Laboratório',3],['Prazos',5],['Pagamento',10],['Nota fiscal',3],['Ação',1]];
+  var tit=['Nº no lab.','NF','Pedido em','Valor total','Situação','Etapa no lab.','Obs. do lab.','Prazo','Nova previsão','Saída','Entrega','Atraso','Modalidade','Planilha','Data planilha','Omie','Data Omie','Dr. Hair','Data Dr. Hair','Parcelas','Próx. venc.','Falta pagar','NF na Omie','Arquivo NF','Conferência'];
+  h+='<div class="tabela cartoes t12 lped larga"><table><thead><tr class="grp">'+grupos.map(function(g,k){return '<th colspan="'+g[1]+'"'+(k===0?' class="fx1"':(k===grupos.length-1?' class="fxd"':''))+'>'+g[0]+'</th>'}).join('')+'</tr><tr><th class="fx1">Nº DH</th>'+(comUn?'<th class="fx2">Unidade</th>':'')+tit.map(function(t){return '<th>'+t+'</th>'}).join('')+'<th class="fxd">O que fazer</th></tr></thead><tbody>';
   if(!d.itens.length) h+='<tr><td colspan="'+nc+'" class="vazio">Nenhum pedido com esses filtros.</td></tr>';
+  var cel=function(rot,v,cls){return '<td class="cl'+(cls?' '+cls:'')+(v?'':' vz')+'"><span class="rot-m">'+rot+' </span>'+(v||'<span class="fraco">—</span>')+'</td>'};
+  var col=function(rot,nome,id){return '<td class="cl"><span class="rot-m">'+rot+' </span><span data-c="'+nome+'" data-id="'+esc(id)+'">…</span></td>'};
   d.itens.forEach(function(p){
     var a=p.acoes[0], canc=p.sit==='X', aberto=!canc&&!p.rec;
     // atraso: em aberto, o que o sistema conta; recebido, quantos dias chegou depois do prazo (continua visível)
@@ -375,21 +380,26 @@ function telaPedidos(d){
     var ol=p.obsLab&&aberto?esc(limpaTxt(p.obsLab)):'';
     var falta=!canc&&p.parc.n&&p.parc.falta>0?R(p.parc.falta):'';
     h+='<tr class="lp'+(canc?' canc':'')+'" data-p="'+esc(p.id)+'"'+(p.sit==='D'?' data-rasc="1"':'')+' tabindex="0">'+
-     '<td class="c1"><b class="dh">'+esc(p.num)+'</b></td>'+
-     (comUn?'<td class="cl"><span class="rot-m">Unidade </span><span class="corta" title="'+esc(p.un)+'">'+esc(p.un)+'</span></td>':'')+
-     '<td class="cl num'+(p.numLab?'':' vz')+'"><span class="rot-m">Nº no laboratório </span>'+esc(p.numLab||'—')+'</td>'+
-     '<td class="cl nf'+(nf?'':' vz')+'"><span class="rot-m">NF </span>'+(nf||'<span class="fraco">—</span>')+'</td>'+
-     '<td class="cl num'+(p.env?'':' vz')+'"><span class="rot-m">Pedido em </span>'+dt(p.env)+'</td>'+
-     '<td class="cl num c-pz'+(aberto&&p.prazo?'':' vz')+'"><span class="rot-m">Prazo </span>'+(p.prazo&&!canc?(aberto&&p.atraso>0?'<b class="vermelho">'+dt(p.prazo)+'</b>':dt(p.prazo)):'<span class="fraco">—</span>')+'</td>'+
-     '<td class="cl num'+(p.exp?'':' vz')+'"><span class="rot-m">Saída </span><span data-ds="'+esc(p.id)+'">'+(p.exp?dt(p.exp):'—')+'</span></td>'+
-     '<td class="cl r num'+(atr>0?'':' vz')+'"><span class="rot-m">Dias de atraso </span>'+(atr>0?(aberto?'<b class="vermelho">'+atr+'</b>':'<span title="Chegou '+plural(atr,'dia','dias')+' depois do prazo">'+atr+'</span>'):'<span class="fraco">—</span>')+'</td>'+
-     '<td class="cl" title="'+esc(SIT_CURTA[p.sit]||'')+'"><span class="rot-m">Situação </span>'+tag([SIT_CURTA[p.sit]||'—',(SIT_P[p.sit]||SIT_P.E)[1]])+(p.rec?' <span class="fraco" title="Entregue em '+dt(p.rec)+'">'+dt(p.rec).slice(0,5)+'</span>':'')+'</td>'+
-     '<td class="cl'+(et?'':' vz')+'"><span class="rot-m">Etapa no laboratório </span>'+(et||'<span class="fraco">—</span>')+'</td>'+
-     '<td class="cl'+(ol?'':' vz')+'"><span class="rot-m">Observação do laboratório </span>'+(ol?'<span class="corta" title="'+ol+'">'+ol+'</span>':'<span class="fraco">—</span>')+'</td>'+
-     '<td class="cl'+(canc?' vz':'')+'"><span class="rot-m">Pagamento </span>'+(canc?'<span class="fraco">—</span>':pagCurto(p))+'</td>'+
-     '<td class="c2 r num">'+(p.sub===0&&!canc?semItens(p):R(p.total))+'</td>'+
-     '<td class="cl r num'+(falta?'':' vz')+'"><span class="rot-m">Falta pagar </span>'+(falta||'<span class="fraco">—</span>')+'</td>'+
-     '<td class="cl acao">'+(a?'<span class="acoes3" title="'+esc(p.acoes.map(function(z){return z.txt}).join(' | '))+'">'+p.acoes.slice(0,3).map(function(z,k){return '<span style="--c:var('+z.cor+')"><b style="--c:var('+z.cor+')">'+esc(z.txt).replace(/R\$ /g,'R$ ')+'</b>'+(k===2&&p.acoes.length>3?' <span class="fraco">+'+(p.acoes.length-3)+'</span>':'')+'</span>'}).join('')+'</span>':'<span class="fraco">nada a fazer</span>')+'</td>'+
+     '<td class="c1 fx1"><b class="dh">'+esc(p.num)+'</b></td>'+
+     (comUn?'<td class="cl fx2"><span class="rot-m">Unidade </span>'+esc(p.un)+'</td>':'')+
+     cel('Nº no laboratório',p.numLab?esc(p.numLab):'')+
+     cel('NF',nf)+
+     cel('Pedido em',p.env?dt(p.env):'')+
+     cel('Valor total',p.sub===0&&!canc?semItens(p):R(p.total),'r')+
+     '<td class="cl" title="'+esc(SIT_CURTA[p.sit]||'')+'"><span class="rot-m">Situação </span>'+tag([SIT_CURTA[p.sit]||'—',(SIT_P[p.sit]||SIT_P.E)[1]])+'</td>'+
+     cel('Etapa no laboratório',p.etapa?esc(etapaTxt(p.etapa)):'')+
+     cel('Observação do laboratório',p.obsLab?'<span class="corta" title="'+esc(limpaTxt(p.obsLab))+'">'+esc(limpaTxt(p.obsLab))+'</span>':'','obs')+
+     cel('Prazo',p.prazo&&!canc?(aberto&&p.atraso>0?'<b class="vermelho">'+dt(p.prazo)+'</b>':dt(p.prazo)):'')+
+     col('Nova previsão','nova',p.id)+
+     cel('Saída',p.exp?dt(p.exp):'')+
+     cel('Entrega',p.rec?dt(p.rec):'')+
+     cel('Dias de atraso',atr>0?(aberto?'<b class="vermelho">'+atr+'</b>':'<span title="Chegou '+plural(atr,'dia','dias')+' depois do prazo">'+atr+'</span>'):'','r')+
+     col('Modalidade','forma',p.id)+col('Baixa na planilha','plan',p.id)+col('Data na planilha','plan_d',p.id)+
+     col('Baixa na Omie','omie',p.id)+col('Data na Omie','omie_d',p.id)+col('Baixa Dr. Hair','dh',p.id)+col('Data Dr. Hair','dh_d',p.id)+
+     col('Parcelas','parc',p.id)+col('Próximo vencimento','prox',p.id)+
+     cel('Falta pagar',falta,'r')+
+     col('NF na Omie','nf_omie',p.id)+col('Arquivo da NF','nf_arq',p.id)+col('Conferência','conf',p.id)+
+     '<td class="cl acao fxd">'+(a?'<span class="acoes3" title="'+esc(p.acoes.map(function(z){return z.txt}).join(' | '))+'">'+p.acoes.slice(0,3).map(function(z,k){return '<span style="--c:var('+z.cor+')"><b style="--c:var('+z.cor+')">'+esc(z.txt).replace(/R\$ /g,'R$ ')+'</b>'+(k===2&&p.acoes.length>3?' <span class="fraco">+'+(p.acoes.length-3)+'</span>':'')+'</span>'}).join('')+'</span>':'<span class="fraco">nada a fazer</span>')+'</td>'+
      '</tr>';
   });
   h+='</tbody></table></div>';

@@ -2,7 +2,21 @@
    saída pelo rastreio (a que vale) e entrega. Preenche as colunas da aba Pedidos e monta a linha do tempo da ficha. Só leitura. */
 (function(){
 "use strict";
-var D=window.DH, esc=D.esc, cache={};
+var D=window.DH, esc=D.esc, cache={}, cols={};
+var traco='<span class="fraco">—</span>';
+function baixa(n,t){if(!t) return traco; return n>=t?'<span class="verde">baixado</span>':(n?n+' de '+t:'<span class="vermelho">falta</span>')}
+var CEL={
+  nova:function(x){return x.nova?v(x.nova):traco},
+  forma:function(x){return x.forma?esc(x.forma):traco},
+  plan:function(x){return baixa(x.plan_n,x.plan_t)}, plan_d:function(x){return x.plan_d?v(x.plan_d):traco},
+  omie:function(x){return baixa(x.omie_n,x.omie_t)}, omie_d:function(x){return x.omie_d?v(x.omie_d):traco},
+  dh:function(x){return baixa(x.dh_n,x.total)}, dh_d:function(x){return x.dh_d?v(x.dh_d):traco},
+  parc:function(x){return x.total?x.pagas+' de '+x.total+' pagas':traco},
+  prox:function(x){return x.prox?(x.prox<D.hoje()?'<b class="vermelho">'+v(x.prox)+'</b>':v(x.prox)):traco},
+  nf_omie:function(x){return !x.nfs?traco:(x.nf_omie>=x.nfs?'sim':(x.nf_omie?x.nf_omie+' de '+x.nfs:'<span class="vermelho">não</span>'))},
+  nf_arq:function(x){return !x.nfs?traco:(x.nf_arq>=x.nfs?'sim':(x.nf_arq?x.nf_arq+' de '+x.nfs:'<span class="vermelho">não</span>'))},
+  conf:function(x){if(!x.nfs) return 'sem nota'; if(x.conf===true||x.decisao==='aceita') return '<span class="verde">'+(x.conf===true?'bate':'aceita')+'</span>'; if(x.conf===false) return '<span class="vermelho">não bate</span>'; return 'não conferida'}
+};
 function api(d){return D.api('datas',d,D.datasApi)}
 function v(s){return s?D.dt(String(s).slice(0,10)):'—'}
 // atraso da transportadora: envio que chegou depois da Data Programada (ou ainda não chegou e ela já passou)
@@ -17,15 +31,12 @@ function preenche(){
     var x=cache[tr.dataset.p], c=tr.querySelector('.c1 .c2l')||tr.querySelector('.c1'); if(!x||!x.parecido||!c||c.querySelector('.dup')) return;
     c.insertAdjacentHTML('beforeend',' <span class="vermelho dup" title="'+esc(textoDup(x.parecido))+'">dup.?</span>');
   });
-  // coluna Saída: enquanto não saiu, mostra a nova previsão de envio em cinza
-  document.querySelectorAll('[data-ds]').forEach(function(s){
-    var x=cache[s.dataset.ds]; if(!x) return;
-    if(x.saida) s.textContent=v(x.saida);
-    else if(x.nova) s.innerHTML='<span class="fraco" title="Nova previsão de envio (departamento técnico)">prev. '+v(x.nova).slice(0,5)+'</span>';
-  });
+  // colunas completadas depois (lista por coluna)
+  document.querySelectorAll('[data-c]').forEach(function(el){var x=cols[el.dataset.id];if(x)el.innerHTML=CEL[el.dataset.c](x)});
 }
 async function lista(ids){
   if(!podeLer()||!ids.length) return;
+  api({ids:ids,colunas:true}).then(function(c){for(var k in c.itens) cols[k]=c.itens[k];preenche()}).catch(function(){document.querySelectorAll('[data-c]').forEach(function(el){if(el.textContent==='…')el.textContent='—'})});
   try{var r=await api({ids:ids});for(var k in r.itens) cache[k]=r.itens[k];preenche()}catch(e){}
 }
 
