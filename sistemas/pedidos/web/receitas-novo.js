@@ -88,7 +88,7 @@ function pintaForm(){
   if(!f.un){tela().innerHTML=h;return}
   var labs=[]; o.produtos.forEach(function(p){if(labs.indexOf(p.lab_nome)<0)labs.push(p.lab_nome)});
   var tab=labs.map(function(l){
-    return '<h3 class="rc-lab">'+esc(l)+'</h3><div class="tabela sem-borda rc-prod"><table><thead><tr><th>Produto</th><th class="r">Média por mês (3 meses)</th><th class="r">Preço de hoje</th><th class="r">Quantidade</th></tr></thead><tbody>'+
+    return '<h3 class="rc-lab">'+esc(l)+'</h3><div class="tabela sem-borda rc-prod"><table data-funil="nao"><thead><tr><th>Produto</th><th class="r">Média por mês (3 meses)</th><th class="r">Preço de hoje</th><th class="r">Quantidade</th></tr></thead><tbody>'+
       o.produtos.filter(function(p){return p.lab_nome===l}).map(function(p){
         return '<tr><td>'+esc(p.nome)+'</td><td class="r num">'+(u&&u.media[p.id]?u.media[p.id]:'—')+'</td><td class="r num">'+(p.preco==null?'sem preço':D.R(p.preco))+'</td><td class="r"><input class="ent rc-q" type="number" min="0" step="1" inputmode="numeric" data-p="'+esc(p.id)+'" value="'+esc(f.q[p.id]||'')+'" aria-label="Quantidade de '+esc(p.nome)+'"></td></tr>'}).join('')+'</tbody></table></div>';
   }).join('');
@@ -127,7 +127,7 @@ function pintaFicha(){
   h+=caixa('Situação',topo+'<div class="acoes-f">'+ac+'</div>');
   var tot=0,n=0;
   var linhas=f.itens.map(function(i){var v=i.qtd*(i.preco||0);tot+=v;n+=i.qtd;return '<tr><td>'+esc(i.nome)+'</td><td class="r num">'+D.numBR(i.qtd)+'</td><td class="r num">'+(i.preco==null?'sem preço':D.R(i.preco))+'</td><td class="r num">'+D.R(v)+'</td></tr>'}).join('');
-  h+=caixa('Produtos','<div class="tabela sem-borda"><table><thead><tr><th>Produto</th><th class="r">Quantidade</th><th class="r">Preço de hoje</th><th class="r">Total</th></tr></thead><tbody>'+linhas+'</tbody></table></div><p class="rc-tot">Total: <b>'+D.numBR(n)+' unidades · '+D.R(tot)+'</b></p>');
+  h+=caixa('Produtos','<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Produto</th><th class="r">Quantidade</th><th class="r">Preço de hoje</th><th class="r">Total</th></tr></thead><tbody>'+linhas+'</tbody></table></div><p class="rc-tot">Total: <b>'+D.numBR(n)+' unidades · '+D.R(tot)+'</b></p>');
   var m=f.msgs.map(function(x){return '<div class="so-msg"><div class="so-cab"><b>'+esc(TIPO[x.tipo]||x.tipo)+'</b> · '+esc(x.autor)+' · '+D.dtHora(x.em)+'</div>'+(x.texto?'<p>'+esc(x.texto).replace(/\n/g,'<br>')+'</p>':'')+(x.arquivos.length?'<div class="acoes-f">'+x.arquivos.map(function(a){return ver(a.id,a.nome)}).join('')+'</div>':'')+'</div>'}).join('');
   h+=caixa('Conversa e arquivos',m||'<p class="fraco">Nada ainda.</p>');
   tela().innerHTML=h;
@@ -237,7 +237,7 @@ function marcaDocs(){
   s.innerHTML='<div class="sh"><h2>Documentos da unidade</h2></div><div class="cp">Carregando…</div>';
   alvo.parentNode.insertBefore(s,alvo);
   api('unidade_docs',{unidade_id:m[1]}).then(function(r){
-    s.querySelector('.cp').outerHTML=r.docs.length?'<div class="tabela sem-borda"><table><thead><tr><th>Documento</th><th>Arquivo</th><th>Emissão</th><th>Validade</th></tr></thead><tbody>'+r.docs.map(function(d){
+    s.querySelector('.cp').outerHTML=r.docs.length?'<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Documento</th><th>Arquivo</th><th>Emissão</th><th>Validade</th></tr></thead><tbody>'+r.docs.map(function(d){
       return '<tr><td>'+esc(d.nome)+(d.anterior?' (versão anterior)':'')+'</td><td>'+ver(d.arquivo_id,'Ver arquivo')+' <span class="fraco">'+esc(d.arquivo)+'</span></td><td class="num">'+(d.emissao?D.dt(d.emissao):'—')+'</td><td class="num">'+(d.validade?D.dt(d.validade):'—')+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="cp"><span class="nao">Nenhum documento anexado.</span></div>';
   }).catch(function(x){s.querySelector('.cp').textContent=x.message});
 }
