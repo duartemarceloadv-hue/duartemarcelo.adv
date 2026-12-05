@@ -794,3 +794,14 @@ body.vc-on{--vc:40px}
 /* Início: diferenças com a planilha */
 .dif-plan{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--a);border-radius:8px;padding:10px 14px;margin:12px 0}
 .dif-plan>summary{cursor:pointer}.dif-plan .lt-rol{margin-top:8px}.dif-plan tr.lp{cursor:pointer}
+
+/* visor de arquivos */
+.visor{width:min(1100px,94vw);height:92vh;max-width:94vw;max-height:92vh;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--fg);flex-direction:column}
+.visor[open]{display:flex}.visor::backdrop{background:rgba(0,0,0,.55)}
+.visor-cab{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.visor-nome{overflow-wrap:anywhere}.visor-cab .btn{min-width:110px}
+.visor-corpo{flex:1;min-height:0;overflow:auto}
+.visor-corpo iframe{width:100%;height:100%;border:0;display:block}
+.visor-corpo img{max-width:100%;display:block;margin:0 auto}
+.visor-corpo pre{margin:0;padding:12px 14px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+.kvf dd.bts .btn{height:var(--h);min-height:var(--h)}

@@ -1185,8 +1185,32 @@ async function copiar(id,bt){
   try{await navigator.clipboard.writeText(t.value);ok=true}catch(e){try{t.focus();t.select();ok=document.execCommand('copy')}catch(e2){}}
   bt.textContent=ok?'Copiado':'Selecione o texto e copie (Ctrl+C)'; setTimeout(function(){bt.textContent='Copiar mensagem'},2500);
 }
+// ver o arquivo na própria tela, sem baixar; baixar só pelo botão (pedido do dono, 05/12/2026)
 async function abrirArquivo(id){
-  try{var r=await api('abrir_arquivo',{arquivo_id:id});window.open(r.url,'_blank','noopener')}catch(x){avisar(x.message)}
+  var v=document.createElement('dialog'); v.className='visor';
+  v.innerHTML='<div class="visor-cab"><b class="visor-nome">Abrindo o arquivo…</b><span class="bts"><a class="btn pri visor-baixar" hidden>Baixar</a><button type="button" class="btn visor-fechar">Fechar</button></span></div><div class="visor-corpo"><p class="vazio">Carregando…</p></div>';
+  var end='';
+  v.querySelector('.visor-fechar').onclick=function(){v.close()};
+  v.addEventListener('close',function(){if(end)URL.revokeObjectURL(end);v.remove()});
+  document.body.appendChild(v); v.showModal();
+  try{
+    var r=await api('abrir_arquivo',{arquivo_id:id});
+    var nome=new URL(r.url).searchParams.get('download')||'arquivo';
+    var resp=await fetch(r.url); if(!resp.ok) throw new Error('Não consegui ler o arquivo.');
+    var b=await resp.blob(); if(!v.isConnected) return;
+    var ext=(nome.split('.').pop()||'').toLowerCase();
+    var tipo=ext==='pdf'?'application/pdf':(ext==='png'?'image/png':(ext==='jpg'||ext==='jpeg'?'image/jpeg':b.type));
+    end=URL.createObjectURL(new Blob([b],{type:tipo}));
+    v.querySelector('.visor-nome').textContent=nome;
+    var bx=v.querySelector('.visor-baixar'); bx.href=end; bx.setAttribute('download',nome); bx.hidden=false;
+    var corpo=v.querySelector('.visor-corpo'); corpo.innerHTML='';
+    var el;
+    if(tipo==='application/pdf'){el=document.createElement('iframe');el.title=nome;el.src=end}
+    else if(/^image\//.test(tipo)){el=document.createElement('img');el.alt=nome;el.src=end}
+    else if(ext==='xml'||/^text\/|xml/.test(tipo)){el=document.createElement('pre');el.textContent=(await b.text()).replace(/></g,'>\n<')}
+    else {el=document.createElement('p');el.className='vazio';el.textContent='Este tipo de arquivo não abre na tela. Use o botão Baixar.'}
+    corpo.appendChild(el);
+  }catch(x){var c=v.querySelector('.visor-corpo');if(c)c.innerHTML='<div class="erro">'+esc(x.message)+'</div>'}
 }
 
 /* ---------- navegação ---------- */
