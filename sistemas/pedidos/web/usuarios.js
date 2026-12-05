@@ -112,7 +112,7 @@ function blocoAcesso(){
     (pg&&u.email!==f.eu?'<div class="cp"><div class="duas">'+D.campoD('Justificativa da mudança','<input class="ent" id="us-just" maxlength="500" placeholder="Ex.: sócio acompanha também o financeiro da rede">','obrigatória (mínimo de 5 letras)')+'</div><button type="button" class="botao" id="us-salvar">Salvar acesso</button> <span class="nota" id="us-msg"></span></div>':'');
   h+=D.secao('us-perms','Permissões desta pessoa',lblPerm(),'',sP);
   var ev=f.historico||[];
-  h+=D.secao('us-hist','Histórico',D.plural(ev.length,'registro','registros'),'',ev.length?'<ul class="hist">'+ev.map(function(x){return '<li><span class="q">'+D.dtHora(x.em)+'</span><span class="t">'+esc(x.texto)+(x.justificativa?' · <span class="fraco">'+esc(x.justificativa)+'</span>':'')+'</span><span class="o">'+esc(x.por||'')+'</span></li>'}).join('')+'</ul>':'<div class="cp"><span class="fraco">Nenhuma alteração registrada.</span></div>');
+  h+=D.secao('us-hist','Histórico',D.plural(ev.length,'registro','registros'),'',ev.length?'<ul class="hist">'+ev.map(function(x){return '<li><span class="q">'+D.dtHora(x.em)+'</span><span class="t">'+esc(D.textoHist(x.texto))+(x.justificativa?' · <span class="fraco">'+esc(x.justificativa)+'</span>':'')+'</span><span class="o">'+esc(D.porHist(x.por||''))+'</span></li>'}).join('')+'</ul>':'<div class="cp"><span class="fraco">Nenhuma alteração registrada.</span></div>');
   return h;
 }
 async function abrirUsuario(email,sem){

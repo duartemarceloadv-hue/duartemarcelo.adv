@@ -7,6 +7,7 @@
 // escopo de unidades — tudo lido do núcleo (nucleo.acesso(email, 'laboratorios')) desde 27/11/2026.
 // v4 (27/11/2026): justificativa das correções, rascunho/envio, receita ligada e decisões da fila Notas e PV.
 // v6 (28/11/2026): origens do Cloudflare Pages (operacoes-drhair) no CORS; nada mais muda.
+// v8 (05/12/2026): não mostra a renumeração automática de parcelas (só nº/total mudou, feita por rotina).
 // Resposta compatível com a versão anterior (dados, links, conf, historico); acrescenta "campos" e "novos".
 import postgres from "npm:postgres@3.4.4";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -111,7 +112,11 @@ async function eventosNovos(pid: string) {
     } else if (e.tabela === "parcela") {
       const q = parc[r.id] || "Parcela";
       if (e.acao === "insert") t = `${q} lançada: ${R(r.valor)}, vence ${val(r.vencimento, "d", uns)}`;
-      else { const l = difs("parcela", a, d, uns); if (l.length) t = `${q}: ${l.join(" · ")}`; }
+      else {
+        // renumeração feita por rotina (Omie, planilha): só muda nº/total da parcela — não é informação para quem lê
+        const soNumero = !/@/.test(String(e.por || "")) && Object.keys(ROT.parcela).every((k) => k === "n" || k === "de" || JSON.stringify(a?.[k] ?? null) === JSON.stringify(d?.[k] ?? null));
+        const l = soNumero ? [] : difs("parcela", a, d, uns); if (l.length) t = `${q}: ${l.join(" · ")}`;
+      }
     } else if (e.tabela === "nota_fiscal") {
       const l = difs("nota_fiscal", a, d, uns); if (l.length) t = `${nota[r.id] || "Nota fiscal"}: ${l.join(" · ")}`;
     } else if (e.tabela === "pagamento_parcela") {

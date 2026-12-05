@@ -9,7 +9,7 @@ var fmtCnpj=function(s){return String(s||'').replace(/^(\d{2})(\d{3})(\d{3})(\d{
 var periodo=function(de,ate){return (de?D.dt(de):'início não informado')+(ate?' a '+D.dt(ate):' até hoje')};
 var nrm=function(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase()};
 function hist(ev){
-  return ev.length?'<ul class="hist">'+ev.map(function(x){return '<li><span class="q">'+D.dtHora(x.em)+'</span><span class="t">'+esc(x.texto)+(x.justificativa?' · <span class="fraco">Justificativa: '+esc(x.justificativa)+'</span>':'')+'</span><span class="o">'+esc(x.por)+'</span></li>'}).join('')+'</ul>'
+  return ev.length?'<ul class="hist">'+ev.map(function(x){return '<li><span class="q">'+D.dtHora(x.em)+'</span><span class="t">'+esc(D.textoHist(x.texto))+(x.justificativa?' · <span class="fraco">Justificativa: '+esc(x.justificativa)+'</span>':'')+'</span><span class="o">'+esc(D.porHist(x.por))+'</span></li>'}).join('')+'</ul>'
     :'<div class="cp"><span class="fraco">Nenhuma alteração registrada.</span></div>';
 }
 function erroTela(x,tela){if(D.estado.tela===tela&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}

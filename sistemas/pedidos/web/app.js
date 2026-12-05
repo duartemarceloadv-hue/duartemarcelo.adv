@@ -1323,7 +1323,28 @@ if(window.matchMedia){var mmTam=window.matchMedia('(max-width:860px)');if(mmTam.
 
 sb.auth.onAuthStateChange(function(ev){if(ev==='SIGNED_OUT'){EU=null;topoUsuario()}});
 /* o que os módulos usam da casca */
-window.DH={MOD:MOD,api:api,usuariosApi:SUPA_URL+'/functions/v1/usuarios-api',solApi:SOL_API,esc:esc,R:R,dt:dt,dtHora:dtHora,plural:plural,numBR:numBR,titulo:titulo,campo:campo,campoD:campoD,opt:opt,secao:secao,kvi:kvi,tag:tag,
+// histórico de cadastros e acessos: traduz nomes técnicos do registro de alterações (tabelas, campos e autores de rotinas)
+var HIST_TAB={usuario_papel:['Acesso ao sistema (cargo e unidade)','o'],usuario:['Login','o'],usuario_permissao:['Permissão individual','a'],cargo:['Cargo','o'],perfil:['Perfil','o'],perfil_permissao:['Permissão do perfil','a'],ver_como:['Modo "ver como"','o']};
+var HIST_CAMPO={email:'E-mail',modulo:'Módulo',papel:'Cargo',perfil_id:'Perfil',unidade_id:'Unidade',ativo:'Ativo',cargo_id:'Cargo',pessoa_id:'Pessoa',nome:'Nome',efeito:'Efeito',permissao:'Permissão',justificativa:'Justificativa',descricao:'Descrição',chave:'Código',sistema:'Do sistema',de:'Início',ate:'Fim',cnpj:'CNPJ',razao_social:'Razão social',cidade:'Cidade',uf:'UF',tipo:'Tipo',registro:'Registro',conselho:'Conselho',telefone:'Telefone',obs:'Observação',contratado_em:'Contratação',desligado_em:'Desligamento',empresa_id:'Empresa'};
+function textoHist(t){
+  t=String(t||'');
+  var m=/^([a-z_]+)( incluído| removido| alterado|: )([\s\S]*)$/.exec(t);
+  if(m&&HIST_TAB[m[1]]){var r=HIST_TAB[m[1]];t=r[0]+(m[2]===': '?': '+m[3]:(r[1]==='a'?m[2].replace(/o$/,'a'):m[2])+m[3])}
+  return t.replace(/(^|: | · )([a-z_]+)(?=: )/g,function(x,a,k){return HIST_CAMPO[k]?a+HIST_CAMPO[k]:(k.indexOf('_')>=0?a+k.replace(/_/g,' '):x)})
+    .replace(/: true → false/g,': sim → não').replace(/: false → true/g,': não → sim').replace(/: — → true/g,': — → sim').replace(/: true → —/g,': sim → —')
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,'(registro)');
+}
+function porHist(p){
+  p=String(p||'');
+  if(p==='postgres') return 'rotina do sistema';
+  if(p==='carga-inicial-nucleo'||p==='carga inicial') return 'carga inicial';
+  if(p==='ajuste-claude') return 'ajuste técnico';
+  if(/@teste\.drhair\.invalid$/.test(p)) return 'teste técnico';
+  return p;
+}
+// célula de tabela cortada com "…" (linhas de altura única): o texto inteiro aparece ao passar o mouse
+document.addEventListener('mouseover',function(e){var td=e.target&&e.target.closest&&e.target.closest('.tabela td');if(!td||td.title)return;var c=td.querySelector('.corta')||td;if(c.scrollWidth>c.clientWidth+1||td.scrollWidth>td.clientWidth+1)td.title=td.innerText.replace(/\s+/g,' ').trim()});
+window.DH={MOD:MOD,api:api,textoHist:textoHist,porHist:porHist,usuariosApi:SUPA_URL+'/functions/v1/usuarios-api',solApi:SOL_API,esc:esc,R:R,dt:dt,dtHora:dtHora,plural:plural,numBR:numBR,titulo:titulo,campo:campo,campoD:campoD,opt:opt,secao:secao,kvi:kvi,tag:tag,
   abrirDlg:abrirDlg,fecharDlg:fecharDlg,erroDlg:erroDlg,avisar:avisar,navega:navega,rodapeDlg:rodapeDlg,inData:inData,marcaMenu:marcaMenu,ir:ir,
   abrirFicha:function(id){abrirFicha(id)},podeCriar:podeCriar,
   estado:estado,eu:function(){return EU},unidades:function(){return UNIDADES},nomeUnidade:nomeUnidade,escopoTxt:escopoTxt,hoje:function(){return HOJE}};
