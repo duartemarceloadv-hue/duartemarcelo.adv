@@ -1342,8 +1342,17 @@ function porHist(p){
   if(/@teste\.drhair\.invalid$/.test(p)) return 'teste técnico';
   return p;
 }
-// célula de tabela cortada com "…" (linhas de altura única): o texto inteiro aparece ao passar o mouse
-document.addEventListener('mouseover',function(e){var td=e.target&&e.target.closest&&e.target.closest('.tabela td');if(!td||td.title)return;var c=td.querySelector('.corta')||td;if(c.scrollWidth>c.clientWidth+1||td.scrollWidth>td.clientWidth+1)td.title=td.innerText.replace(/\s+/g,' ').trim()});
+// linhas de altura igual (app.css): o conteúdo de cada célula vai num .c2l de até 2 linhas; células com seletor, campo ou
+// botão de ação ficam como estão. Roda a cada vez que a tela é redesenhada.
+function linhas2(raiz){var tds=(raiz||document).querySelectorAll('.tabela table tbody td');for(var i=0;i<tds.length;i++){var td=tds[i];
+  if(td.firstElementChild&&td.firstElementChild.classList.contains('c2l')&&td.childNodes.length===1)continue;
+  if(!td.textContent.trim()||td.querySelector('select,input,textarea,.btn,.botao,.acs,.sel,table'))continue;
+  var d=document.createElement('div');d.className='c2l';while(td.firstChild)d.appendChild(td.firstChild);td.appendChild(d)}}
+(function(){var pend=0;function vai(){pend=0;if(innerWidth>860)linhas2()}
+  new MutationObserver(function(){if(!pend)pend=requestAnimationFrame(vai)}).observe(document.documentElement,{childList:true,subtree:true});
+  addEventListener('resize',function(){if(!pend)pend=requestAnimationFrame(vai)})})();
+// célula de tabela cortada com "…": o texto inteiro aparece ao passar o mouse
+document.addEventListener('mouseover',function(e){var td=e.target&&e.target.closest&&e.target.closest('.tabela td');if(!td||td.title)return;var c=td.querySelector('.c2l')||td.querySelector('.corta')||td;if(c.scrollWidth>c.clientWidth+1||c.scrollHeight>c.clientHeight+1||td.scrollWidth>td.clientWidth+1)td.title=td.innerText.replace(/\s+/g,' ').trim()});
 window.DH={MOD:MOD,api:api,textoHist:textoHist,porHist:porHist,usuariosApi:SUPA_URL+'/functions/v1/usuarios-api',solApi:SOL_API,esc:esc,R:R,dt:dt,dtHora:dtHora,plural:plural,numBR:numBR,titulo:titulo,campo:campo,campoD:campoD,opt:opt,secao:secao,kvi:kvi,tag:tag,
   abrirDlg:abrirDlg,fecharDlg:fecharDlg,erroDlg:erroDlg,avisar:avisar,navega:navega,rodapeDlg:rodapeDlg,inData:inData,marcaMenu:marcaMenu,ir:ir,
   abrirFicha:function(id){abrirFicha(id)},podeCriar:podeCriar,

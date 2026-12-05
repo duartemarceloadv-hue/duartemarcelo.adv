@@ -719,22 +719,21 @@ body.vc-on{--vc:40px}
 @media (min-width:861px){.tabela.lcad:not(.fixa){overflow-x:auto}}
 @media (min-width:861px) and (max-width:1279px){.tabela.lcad td.w{min-width:130px}}
 
-/* ---- altura única das linhas das tabelas no computador (05/12/2026) ----
-   Toda linha de tabela tem 28 px: cada célula fica numa linha só; o texto que não cabe termina em "…" e aparece inteiro
-   ao passar o mouse (app.js põe o texto completo no title). Células com botão ou seletor não são cortadas.
-   Em telas de 861 a 1279 px a tabela rola para o lado dentro do próprio cartão. No celular nada muda (cartões). */
+/* ---- altura igual das linhas das tabelas no computador (05/12/2026, revisto a pedido do dono) ----
+   Toda linha de tabela tem a MESMA altura (40 px = até 2 linhas de texto), em vez de cortar tudo numa linha só:
+   o texto quebra em até 2 linhas e quase nada é cortado; o que ainda passar de 2 linhas termina em "…" e aparece
+   inteiro ao passar o mouse (app.js embrulha o conteúdo em .c2l e põe o texto completo no title).
+   Tabelas com botões de ação na linha (parcelas da ficha) têm 52 px em todas as linhas. No celular nada muda (cartões). */
 @media (min-width:861px){
-  .tabela table tbody tr{height:28px}
-  .tabela table tbody td{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:14em;padding-top:2px!important;padding-bottom:2px!important;vertical-align:middle!important;line-height:18px}
-  .tabela.com-sel table tbody td{max-width:11em}
-  .tabela table tbody td.w100{max-width:0;width:100%}
-  .tabela table tbody td:has(.botao,.btn,select,input:not([type=checkbox])){overflow:visible;max-width:none;text-overflow:clip}
-  .tabela table tbody td br{display:none}
-  .tabela table tbody td .corta{-webkit-line-clamp:1!important;white-space:nowrap;display:block;overflow:hidden;text-overflow:ellipsis}
-  .tabela.lped td.nf,.tabela.lped td.acao,.tabela.lcad td.w{white-space:nowrap!important;overflow-wrap:normal!important}
-  .tabela tbody td .corta2{display:inline;-webkit-line-clamp:unset}
+  .tabela table tbody tr{height:40px}
+  .tabela table:has(td.ac-p) tbody tr{height:52px}
+  .tabela table tbody td{vertical-align:middle!important;line-height:16px;padding-top:3px!important;padding-bottom:3px!important}
+  .tabela table tbody td .c2l{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;overflow-wrap:anywhere}
+  .tabela table tbody td .c2l .corta,.tabela table tbody td .c2l .corta2{display:inline;-webkit-line-clamp:unset;white-space:normal;overflow:visible}
+  .tabela table tbody td .c2l br{display:none}
   .tabela tbody td .corta2::before{content:" \00B7  "}
-  .tabela tbody td .botao,.tabela tbody td .btn,.tabela tbody td .sel,.tabela tbody td select,.tabela tbody td input.ent{height:22px;min-height:22px;line-height:20px;padding-top:0;padding-bottom:0}
+  .tabela.lped td.nf,.tabela.lped td.acao,.tabela.lcad td.w{white-space:nowrap!important;overflow-wrap:normal!important}
+  .tabela tbody td .botao,.tabela tbody td .btn,.tabela tbody td .sel,.tabela tbody td select,.tabela tbody td input.ent{height:24px;min-height:24px;line-height:22px;padding-top:0;padding-bottom:0}
   .tabela tbody td input[type=checkbox]{margin:0}
   .tabela tbody td .selo,.tabela tbody td .tag{line-height:18px;min-height:18px}
   .tabela td.ac-p .acs{flex-direction:row;flex-wrap:nowrap;align-items:center;gap:6px}
@@ -742,4 +741,8 @@ body.vc-on{--vc:40px}
   /* "informado" (valor informado no sistema antigo): bolinha ao lado do valor; a explicação aparece ao passar o mouse */
   .tabela.lped td.r .selo{display:inline-block;font-size:0;width:8px;height:8px;min-height:0;padding:0;border-radius:50%;margin:0 0 0 4px;vertical-align:middle;background:var(--n)}
 }
-@media (min-width:861px) and (max-width:1279px){.tabela{overflow-x:auto}}
+/* notebook: colunas da lista de pedidos redistribuídas para caber em 2 linhas */
+@media (min-width:861px) and (max-width:1899px){.tabela.lped .w-pag{width:8.4%}.tabela.lped .w-dh{width:7%}.tabela.lped .w-ac{width:13.6%}.tabela.lped .w-sit{width:7.6%}.tabela.lped .w-obs{width:7.4%}.tabela.lped .w-et{width:7%}}
+@media (min-width:861px) and (max-width:1279px){.tabela{overflow-x:auto}
+  /* tela média: a lista rola para o lado em vez de cortar o texto das colunas */
+  .tabela.lped table{min-width:1240px}.tabela.lcad table{min-width:1180px}}
