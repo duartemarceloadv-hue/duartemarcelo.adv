@@ -4,7 +4,7 @@
 "use strict";
 var D=window.DH, M=D.MOD, $=function(s){return document.querySelector(s)}, esc=D.esc;
 function api(a,d){return D.api(a,d,D.precosApi)}
-var est={d:null,hist:null,lab:'CP',aberto:'',dlg:null,modo:'geral'};
+var est={d:null,hist:null,lab:'CP',aberto:'',dlg:null,modo:'geral',filtro:''};
 var TELAS={precos:'geral',fornecedores:'lista',fornecedor:'ficha'};
 function pinta(){var m=TELAS[D.estado.tela];if(!m)return;est.modo=m;$('#tela').innerHTML=m==='lista'?D.forn.lista(est.d):tela();if(m==='ficha'&&est.d)D.forn.ficha(forn(est.lab))}
 
@@ -22,19 +22,21 @@ function tela(){
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando…</div></div>';
   var f=forn(est.lab)||d.labs[0]; est.lab=f.id;
   if(naFicha) h+='<div id="forn-extra"></div><h2>Produtos e preços</h2>';
-  else h+='<div class="filtros">'+D.campo('Fornecedor','<select class="sel" id="pr-lab">'+d.labs.map(function(l){return D.opt(l.id,l.nome+(l.ativo?'':' (inativo)'),est.lab)}).join('')+'</select>')+'</div>';
-  var l=d.produtos.filter(function(p){return p.lab===est.lab});
-  h+='<div class="tabela cartoes"><table><thead><tr><th>Produto</th><th class="r">Preço atual</th><th>Vale desde</th><th>Próximo preço</th><th>Situação</th><th class="r">Ações</th></tr></thead><tbody>';
-  if(!l.length) h+='<tr><td colspan="6" class="vazio">Nenhum produto cadastrado neste fornecedor.</td></tr>';
+  else h+='<div class="filtros">'+D.campo('Fornecedor','<select class="sel" id="pr-lab">'+D.opt('','Todos os fornecedores',est.filtro)+d.labs.map(function(l){return D.opt(l.id,l.nome+(l.ativo?'':' (inativo)'),est.filtro)}).join('')+'</select>')+'</div>';
+  var qual=naFicha?est.lab:est.filtro, comForn=!naFicha&&!qual, nc=comForn?7:6;
+  var l=d.produtos.filter(function(p){return !qual||p.lab===qual});
+  if(comForn) l=l.slice().sort(function(a,b){return a.descricao.localeCompare(b.descricao,'pt-BR')});
+  h+='<div class="tabela cartoes"><table><thead><tr><th>Produto</th>'+(comForn?'<th>Fornecedor</th>':'')+'<th class="r">Preço atual</th><th>Vale desde</th><th>Próximo preço</th><th>Situação</th><th class="r">Ações</th></tr></thead><tbody>';
+  if(!l.length) h+='<tr><td colspan="'+nc+'" class="vazio">Nenhum produto cadastrado.</td></tr>';
   l.forEach(function(p){
     var v=vigente(p), n=futuro(p);
-    h+='<tr><td class="c1"><b>'+esc(p.descricao)+'</b></td>'+
+    h+='<tr><td class="c1"><b>'+esc(p.descricao)+'</b></td>'+(comForn?'<td class="cl"><span class="rot-m">Fornecedor </span>'+esc((forn(p.lab)||{}).nome||p.lab)+'</td>':'')+
       '<td class="cl r num"><span class="rot-m">Preço atual </span>'+(v?D.R(Number(v.valor)):'<span class="vermelho">sem preço</span>')+'</td>'+
       '<td class="cl num"><span class="rot-m">Vale desde </span>'+(v?D.dt(v.de):'—')+'</td>'+
       '<td class="cl"><span class="rot-m">Próximo </span>'+(n?D.R(Number(n.valor))+' em '+D.dt(n.de):'—')+'</td>'+
       '<td class="cl"><span class="rot-m">Situação </span>'+(p.ativo?'Ativo':'<span class="fraco">Inativo</span>')+'</td>'+
       '<td class="c2 r">'+btn(est.aberto===p.id?'Fechar':'Preços ('+p.precos.length+')','data-pr-ver="'+esc(p.id)+'"',true)+(ed?' '+btn('Novo preço','data-pr-preco="'+esc(p.id)+'"')+' '+btn('Editar','data-pr-prod="'+esc(p.id)+'"',true):'')+'</td></tr>';
-    if(est.aberto===p.id) h+='<tr><td colspan="6">'+(p.precos.length?p.precos.map(function(x){
+    if(est.aberto===p.id) h+='<tr><td colspan="'+nc+'">'+(p.precos.length?p.precos.map(function(x){
       return '<div>'+D.dt(x.de)+' · <b>'+D.R(Number(x.valor))+'</b> · '+esc(x.obs||'sem observação')+(x.por?' · lançado por '+esc(x.por):'')+(ed?' '+btn('Retirar','data-pr-del="'+esc(x.id)+'"',true):'')+'</div>'}).join(''):'<span class="fraco">Nenhum preço cadastrado.</span>')+'</td></tr>';
   });
   h+='</tbody></table></div>';
@@ -78,7 +80,7 @@ M.telas.fornecedores={render:pinta,abrir:function(){pinta();carrega()}};
 M.telas.fornecedor={render:pinta,abrir:function(){carrega()}};
 function abrirForn(id,sem){est.lab=id;est.aberto='';D.estado.tela='fornecedor';D.estado.menu='fornecedores';D.marcaMenu();if(!sem)D.navega('#fornecedor/'+id);window.scrollTo(0,0);$('#tela').innerHTML='<p class="vazio">Carregando…</p>';carrega()}
 M.rotas.push([/^fornecedor\/([A-Za-z0-9]{2,10})$/,function(m,sem){abrirForn(m[1],sem)}]);
-M.mudancas.push(function(t){if(t.id==='pr-lab'){est.lab=t.value;est.aberto='';pinta()}});
+M.mudancas.push(function(t){if(t.id==='pr-lab'){est.filtro=t.value;est.aberto='';pinta()}});
 M.cliques.push(function(b){
   var ds=b.dataset;
   if(ds.forn!==undefined){abrirForn(ds.forn);return true}
