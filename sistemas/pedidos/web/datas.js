@@ -33,29 +33,26 @@ var CAMPO={enviado_em:'Pedido em',previsao_envio:'Prazo de entrega',expedido_em:
 function passo(nome,data,nota,classe){
   return '<li class="'+(classe||'')+(data?'':' sem')+'"><span class="n">'+nome+'</span><b>'+v(data)+'</b><small>'+nota+'</small></li>';
 }
+// ficha: completa o quadro de andamento desenhado pelo app.js
 async function ficha(id){
   if(!podeLer()) return;
   var r; try{r=await api({ids:[id],historico:true})}catch(e){return}
-  var x=r.itens[id], alvo=document.getElementById('sec-pedido');
-  if(!x||!alvo||D.estado.fichaId!==id||document.getElementById('sec-datas')) return;
-  var atrasou=x.prazo&&(x.entrega?x.entrega>x.prazo:x.prazo<D.hoje());
-  var dias=atrasou?Math.round((Date.parse(x.entrega||D.hoje())-Date.parse(x.prazo))/864e5):0;
+  var x=r.itens[id], quadro=document.getElementById('sec-pedido'), ol=document.getElementById('lt-passos');
+  if(!x||!quadro||!ol||D.estado.fichaId!==id||ol.dataset.pronto) return;
+  ol.dataset.pronto='1';
+  if(x.parecido) quadro.insertAdjacentHTML('beforebegin','<div class="alerta">'+esc(textoDup(x.parecido))+'</div>');
   var en=(x.envios||[]).filter(function(e){return e.entrada||e.programada});
-  var diverge=x.informada&&x.informada!==x.saida;
-  var passos=[
-    [x.pedido,passo('Pedido',x.pedido,'ao laboratório','feito')],
-    [x.prazo,passo('Prazo oficial',x.prazo,x.prazo?(atrasou?'venceu':'do laboratório'):'não informado',atrasou?'ruim':'')],
-    [x.saida,passo('Saída',x.saida,x.saida?(x.rast_saida?'entrada na transportadora':'informada pelo laboratório')+(diverge?'<br>planilha: '+v(x.informada):''):'ainda não saiu',x.saida?'feito':'')],
-    [x.entrega,passo('Entrega',x.entrega,x.entrega?esc(x.recebido_por||'registrada'):(en.length===1&&en[0].programada?'programada '+v(en[0].programada):'ainda não confirmada'),x.entrega?'bom':'')]];
-  if(x.nova) passos.splice(2,0,[x.nova,passo('Nova previsão',x.nova,'departamento técnico','prev')]);
-  // em ordem de data; etapas sem data ficam no fim
-  passos.sort(function(a,b){return !a[0]&&!b[0]?0:!a[0]?1:!b[0]?-1:a[0]<b[0]?-1:a[0]>b[0]?1:0});
-  var h='<section class="sec" id="sec-datas"><div class="sh"><h2>Datas do pedido</h2>'+(atrasou?'<span class="vermelho">'+(x.entrega?'Entregue ':'Atrasado ')+D.plural(dias,'dia','dias')+(x.entrega?' depois do prazo':' além do prazo')+'</span>':'')+'</div>'+
-    '<ol class="linha-tempo">'+passos.map(function(p){return p[1]}).join('')+'</ol>';
-  if(en.length) h+='<ul class="lt-envios">'+en.map(function(e){return '<li><b>NF '+esc(e.nf)+'</b> entrada '+v(e.entrada)+' · programada '+v(e.programada)+' · entrega '+v(e.entrega)+(atrasoTransp(e)?' · <span class="vermelho">transporte atrasou</span>':(e.programada&&e.entrega?' · transporte no prazo':''))+'</li>'}).join('')+'</ul>';
-  var hi=r.historico||[];
-  if(hi.length) h+='<details class="lt-hist"><summary>Mudanças nas datas ('+hi.length+')</summary><ul class="arqs">'+hi.map(function(e){return '<li><span class="nm">'+esc(CAMPO[e.campo]||e.campo)+': '+v(e.de)+' → '+v(e.para)+' <small class="fraco">'+D.dtHora(e.em)+' · '+esc(D.porHist(e.por)||e.por||'—')+(e.justificativa?' · '+esc(e.justificativa):'')+'</small></span></li>'}).join('')+'</ul></details>';
-  alvo.insertAdjacentHTML('afterend',h+'</section>');
+  var prog=en.map(function(e){return e.programada}).filter(Boolean).sort().pop();
+  var li=ol.children;
+  // saída: de onde vem a data e se a planilha diz outra coisa
+  if(x.saida){var s=li[2].querySelector('small');s.innerHTML=[s.innerHTML,x.rast_saida?'entrada na transportadora':'informada pelo laboratório',x.informada&&x.informada!==x.saida?'planilha: '+v(x.informada):''].filter(Boolean).join(' · ')}
+  if(x.nova) li[1].insertAdjacentHTML('afterend',passo('Nova previsão',x.nova,'depto. técnico','prev'));
+  if(prog) ol.insertAdjacentHTML('beforeend',passo('Programada',prog,'transportadora','prev'));
+  var t=document.getElementById('lt-transp');
+  if(en.length&&t) t.innerHTML='<div class="lt-rol"><table class="lt-tab"><thead><tr><th>NF</th><th>Entrada</th><th>Programada</th><th>Entrega</th><th>Situação</th></tr></thead><tbody>'+
+    en.map(function(e){return '<tr><td><b>'+esc(e.nf)+'</b></td><td>'+v(e.entrada)+'</td><td>'+v(e.programada)+'</td><td>'+v(e.entrega)+'</td><td>'+(atrasoTransp(e)?'<span class="vermelho">transporte atrasou</span>':(e.programada&&e.entrega?'no prazo':(e.entrega?'entregue':'a caminho')))+'</td></tr>'}).join('')+'</tbody></table></div>';
+  var hi=r.historico||[], h=document.getElementById('lt-hist');
+  if(hi.length&&h) h.className='lt-bloco', h.innerHTML='<div class="lt-cab"><h3>Mudanças nas datas</h3></div><ul class="arqs">'+hi.map(function(e){return '<li><span class="nm">'+esc(CAMPO[e.campo]||e.campo)+': '+v(e.de)+' → '+v(e.para)+' <small class="fraco">'+D.dtHora(e.em)+' · '+esc(D.porHist(e.por)||e.por||'—')+(e.justificativa?' · '+esc(e.justificativa):'')+'</small></span></li>'}).join('')+'</ul>';
 }
 // rascunho aberto na tela de pedido: o aviso de possível duplicidade aparece no topo (novo-pedido.js chama ao desenhar)
 async function avisaRascunho(){

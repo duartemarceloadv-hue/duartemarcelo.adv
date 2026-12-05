@@ -553,33 +553,37 @@ function ficha(d,hist){
   var acs=(ed?'<button type="button" class="btn" id="ed-pedido">Editar dados</button><button type="button" class="btn perigo" id="canc-pedido">Cancelar pedido</button>':'')+(canc&&!p.env&&pode?'<button type="button" class="btn perigo" id="excl-pedido">Excluir pedido</button>':'')+(canc&&d.pode_admin?'<button type="button" class="btn" id="reabrir-pedido">Reabrir pedido</button>':'');
   var evo=(p.etapas||[]).filter(function(x){return x.etapa||x.obs});
   var atual=evo.length?evo[evo.length-1]:null, antes=evo.slice(0,-1).reverse();
-  var rastSit=p.rastSit||(ant.quality?ant.quality+' (sistema antigo)':'');
-  var linhaEtapa=function(x){return juntar([x.origem==='migracao'?'sistema antigo':dtHora(x.em),x.etapa?esc(etapaTxt(x.etapa)):'',x.previsao?'previsão '+ver(x.previsao):'',x.obs?esc(x.obs):''])};
+  var rastSit=p.rastSit||ant.quality||'';
+  // andamento (05/12/2026, desenho aprovado pelo dono): um quadro só com cabeçalho, linha do tempo, laboratório e transporte.
+  // datas.js completa depois a linha (nova previsão e data programada), a tabela de notas e as mudanças de datas.
   var obsLab=p.obsLab||(atual&&atual.obs)||'';
-  var passoLab=(function(){
-    var partes=[];
-    if(p.conf) partes.push('confirmado pelo laboratório em '+ver(p.conf));
-    if(atual) partes.push(atual.origem==='migracao'?'lida no sistema antigo':'lida em '+dtHora(atual.em));
-    return '<span class="v">'+(p.etapa?esc(etapaTxt(p.etapa)):(p.conf?ver(p.conf):'—'))+'</span>'+(partes.length?'<span class="e">'+partes.join(' · ')+'</span>':'')+
-      (obsLab?'<span class="e">Observação do laboratório: '+esc(limpaTxt(obsLab))+'</span>':'')+
-      (antes.length?'<span class="hist"><span class="k">Etapas anteriores</span>'+antes.map(function(x){return '<span>'+linhaEtapa(x)+'</span>'}).join('')+'</span>':'');
-  })();
-  var et=[
-    {k:'Enviado ao laboratório',h:'<span class="v">'+ver(p.env)+'</span>',c:p.env?'ok':''},
-    {k:'No laboratório'+(p.etapa?' · etapa atual':''),h:passoLab,c:p.exp||p.rec?'ok':(p.conf||p.etapa?'at':'')},
-    {k:'Prazo de entrega',h:'<span class="v">'+ver(p.prazo)+'</span>'+(function(){var e=juntar([p.atraso>0?'':(p.prev?'informada pelo laboratório':(p.env&&lab.prazo?lab.prazo+' dias corridos do envio':'')),p.etapaPrev&&p.etapaPrev!==p.prev?'planilha: '+ver(p.etapaPrev):'']);return e?'<span class="e">'+e+'</span>':''})(),c:p.atraso>0?'ru':(p.exp||p.rec?'ok':'')},
-    {k:'Saiu do laboratório',h:'<span class="v">'+ver(p.exp)+'</span>'+(function(){var e=juntar([p.rast?'rastreio '+esc(p.rast):'',rastSit?esc(limpaTxt(rastSit)):'',p.rastEm?'consultado '+dtHora(p.rastEm):'',p.diasCaminho?'há '+plural(p.diasCaminho,'dia','dias'):'']);return e?'<span class="e">'+e+'</span>':''})()+btRast,c:p.exp?(p.diasCaminho>7?'at':'ok'):''},
-    {k:'Recebido na unidade',h:'<span class="v">'+ver(p.rec)+'</span>'+(function(){var e=juntar([p.rec&&p.recPor?'confirmado por '+esc(p.recPor):'',p.recObs?esc(p.recObs):'']);return e?'<span class="e">'+e+'</span>':''})()+(podeReceber?'<span class="bts"><button type="button" class="btn pri" id="b-receber">Receber</button></span>':''),c:p.rec?'ok':''}];
-  if(canc) et.forEach(function(x){if(x.c!=='ok')x.c='x'});
-  var q1='<div class="l1"><h1>'+esc(p.num)+'</h1>'+tag(SIT_P[p.sit]||SIT_P.E)+(p.teste?tag(['Teste — não enviado ao laboratório','a']):'')+(p.tipo?'<span class="selo n">'+(p.tipo==='mae'?'Pedido mãe':'Remessa de pedido mãe')+'</span>':'')+(acs?'<div class="ac">'+acs+'</div>':'')+'</div>'+
+  var atrasou=!canc&&!rasc&&p.prazo&&(p.rec?String(p.rec).slice(0,10)>String(p.prazo).slice(0,10):p.atraso>0);
+  var diasEntre=function(a,b){return Math.round((Date.parse(String(b).slice(0,10))-Date.parse(String(a).slice(0,10)))/864e5)};
+  var diasAt=atrasou?(p.rec?diasEntre(p.prazo,p.rec):p.atraso):0;
+  var depois=function(a,b){return a&&b&&diasEntre(a,b)>=0?plural(diasEntre(a,b),'dia','dias')+' depois':''};
+  var passo=function(nome,data,notas,cls){return '<li class="'+(cls||'')+(data?'':' sem')+'"><span class="n">'+nome+'</span><b>'+ver(data)+'</b><small>'+juntar(notas)+'</small></li>'};
+  var passos=passo('Enviado',p.env,['ao laboratório',p.conf?'confirmado em '+ver(p.conf):''],p.env?'feito':'')+
+    passo('Prazo',p.prazo,[p.prev?'do laboratório':(p.env&&lab.prazo?lab.prazo+' dias corridos do envio':''),atrasou?'venceu':''],atrasou?'ruim':'')+
+    passo('Saiu',p.exp,[depois(p.env,p.exp),p.diasCaminho?'a caminho há '+plural(p.diasCaminho,'dia','dias'):''],p.exp?'feito':'')+
+    passo('Recebido',p.rec,[depois(p.exp,p.rec),p.rec&&p.recPor?esc(p.recPor):'',p.recObs?esc(p.recObs):''],p.rec?'bom':'');
+  var linhas=evo.slice().reverse().map(function(x,i){
+    var obs=i===0?obsLab:x.obs;
+    return '<tr><td><b>'+(x.etapa?esc(etapaTxt(x.etapa)):'—')+'</b>'+(i===0?' <span class="selo n">atual</span>':'')+'</td><td>'+(x.previsao?ver(x.previsao):'—')+'</td><td>'+(obs?esc(limpaTxt(obs)):'—')+'</td><td class="fraco">'+(x.origem==='migracao'?'—':dtHora(x.em))+'</td></tr>';
+  }).join('');
+  if(!linhas&&obsLab) linhas='<tr><td>—</td><td>—</td><td>'+esc(limpaTxt(obsLab))+'</td><td class="fraco">—</td></tr>';
+  var blocoLab='<div class="lt-bloco"><div class="lt-cab"><h3>Laboratório</h3></div>'+(linhas?'<div class="lt-rol"><table class="lt-tab"><thead><tr><th>Etapa</th><th>Previsão informada</th><th>Observação do laboratório</th><th>Registrado no sistema</th></tr></thead><tbody>'+linhas+'</tbody></table></div>':'<p class="nota">Nenhuma etapa informada pelo laboratório.</p>')+'</div>';
+  var blocoTr='<div class="lt-bloco"><div class="lt-cab"><h3>Transporte</h3><span class="nota">'+juntar([p.rast?'rastreio '+esc(p.rast):'',p.rastEm?'consultado '+dtHora(p.rastEm):''])+'</span>'+btRast+'</div>'+
+    '<div id="lt-transp">'+(rastSit?'<p class="nota">'+esc(limpaTxt(rastSit))+'</p>':(temNfRast?'':'<p class="nota">Ainda sem nota fiscal para rastrear.</p>'))+'</div></div>';
+  var q1='<div class="l1"><h1>'+esc(p.num)+'</h1>'+tag(SIT_P[p.sit]||SIT_P.E)+(atrasou&&diasAt>0?tag([plural(diasAt,'dia','dias')+' de atraso','r']):'')+(p.teste?tag(['Teste — não enviado ao laboratório','a']):'')+(p.tipo?'<span class="selo n">'+(p.tipo==='mae'?'Pedido mãe':'Remessa de pedido mãe')+'</span>':'')+(acs?'<div class="ac">'+acs+'</div>':'')+'</div>'+
     '<dl class="kvf">'+kvi('Unidade',esc(p.un))+kvi('Laboratório',esc(lab.nomeLongo||lab.nome))+(p.numLab?kvi(lab.numNome||'Nº no laboratório',esc(p.numLab)):'')+(p.ant?kvi('Nº anterior',esc(p.ant)):'')+
       kvi('Valor total',p.sub===0&&!canc?semItens(p):R(p.total),'valor')+'</dl>'+
     (rasc?'<div class="alerta">Este pedido ainda é rascunho: não foi enviado ao laboratório.</div>':'')+
     (canc?'<div class="cancelado">Cancelado: '+esc(p.cancMot||'motivo não informado')+'</div>':'')+
     (p.obs?'<div class="obs-p"><span class="nota">Observação</span> '+esc(p.obs)+'</div>':'')+
-    '<ol class="etapas tl5">'+et.map(function(x){return '<li class="'+x.c+'"><span class="k">'+esc(x.k)+'</span>'+x.h+'</li>'}).join('')+'</ol>'+
-    '<div id="f-receber-box"></div>'+
-    '<span class="nota">'+(p.origem==='migracao'?'Datas migradas do sistema antigo':'Datas lançadas no sistema')+(p.etapa||p.prev?'; etapa e previsão vêm da planilha do laboratório':'')+'; rastreio consultado na Quality pelo robô diário ou pelo botão Rastrear agora.</span>';
+    '<ol class="linha-tempo" id="lt-passos">'+passos+'</ol>'+
+    (podeReceber?'<div class="lt-bloco"><span class="bts"><button type="button" class="btn pri" id="b-receber">Receber</button></span></div>':'')+
+    '<div id="f-receber-box"></div>'+blocoLab+blocoTr+
+    '<div id="lt-hist"></div>';
   h=migalha+qd(1,'sec-pedido','fcab',q1);
 
   // ----- QUADRO 2: situação e ações de cada frente

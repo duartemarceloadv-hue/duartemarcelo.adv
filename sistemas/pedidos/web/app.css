@@ -762,8 +762,11 @@ body.vc-on{--vc:40px}
 .linha-tempo li.bom{border-top-color:#2e7d32}
 .linha-tempo li.ruim{border-top-color:#b3261e}.linha-tempo li.ruim b{color:#b3261e}
 .linha-tempo li.prev,.linha-tempo li.sem{border-top-style:dashed}
-.lt-envios{list-style:none;margin:0;padding:4px 12px 8px}
-.lt-hist{padding:0 12px 10px}.lt-hist summary{cursor:pointer}
+.fcab .linha-tempo{border-top:1px solid var(--line);margin-top:10px;padding:12px 0 4px}
+.lt-bloco{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+.lt-cab{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px}.lt-cab h3{margin:0;font-size:var(--f2)}.lt-cab .bts{margin-left:auto}
+.lt-rol{overflow-x:auto}.lt-tab{width:100%;border-collapse:collapse}.lt-tab th,.lt-tab td{text-align:left;padding:5px 10px 5px 0;border-top:1px solid var(--line);vertical-align:top}.lt-tab th{color:var(--muted);font-weight:400}
+.fcab .btn{min-width:128px}
 @media (max-width:860px){.linha-tempo{flex-direction:column;text-align:left}.linha-tempo li{border-top:0;border-left:3px solid var(--field);padding:4px 0 4px 10px}.linha-tempo li.feito{border-left-color:var(--blue)}.linha-tempo li.bom{border-left-color:#2e7d32}.linha-tempo li.ruim{border-left-color:#b3261e}}
 /* ficha: preços e valores nunca quebram; nome de arquivo ganha largura */
 @media (min-width:861px){#tela .tabela table.ft tbody td.num,#tela .tabela table.ft tbody td.num *{white-space:nowrap;overflow-wrap:normal}

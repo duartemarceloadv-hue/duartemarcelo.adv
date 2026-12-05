@@ -52,3 +52,7 @@ Leia isto primeiro ao abrir uma conversa nova (no computador ou na nuvem). Detal
 ## 05/12/2026 (tarde) — datas na tela, decisão do dono
 - Aba Pedidos: só Pedido em, Prazo, Saída (com "prev." enquanto não saiu) e Atraso; entrega ao lado da situação; cabe sem rolagem lateral no notebook.
 - Ficha: linha do tempo única; histórico recolhido.
+
+## 05/12/2026 — ficha: quadro único de andamento
+- Cabeçalho + linha do tempo + tabela do laboratório + tabela de transporte num quadro só (desenho aprovado pelo dono). Sem rótulos "sistema antigo" nesse quadro.
+- Pendente: o cartão Notas fiscais e a seção inferior ainda citam o sistema antigo; conferência pedido a pedido com a planilha (data do pedido não é comparada pelo robô).
