@@ -820,3 +820,10 @@ body.vc-on{--vc:40px}
 .fdoc .docs2{gap:12px;margin:0}
 .fdoc .docs2 .dc,.fdoc .duo .col{background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:10px 14px}
 .fdoc .duo{border-top:0;margin:0;padding:0;gap:12px}
+
+/* padrão único de botão no sistema (pedido do dono, 05/12/2026): mesma altura, canto, letra e respiro em todas as telas */
+#tela .btn:not(.lnk),#tela .botao,#dlg .btn:not(.lnk),#dlg .botao,.visor .btn{height:var(--h)!important;min-height:var(--h)!important;line-height:1;border-radius:6px!important;font-weight:600!important;font-size:var(--f3)!important;padding:0 14px!important}
+#tela .botao.grande{height:40px!important}
+#tela .fq .btn:not(.lnk){min-width:128px}
+#tela .tabela table:has(.btn) tbody tr{height:auto}
+#tela td .bts,#tela .tparc .acs{gap:6px}

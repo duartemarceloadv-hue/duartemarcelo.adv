@@ -677,7 +677,7 @@ function ficha(d,hist){
       if(pdf) arqs.push(pdf.abre?'<button type="button" class="link" data-abrir="'+esc(pdf.id)+'">DANFE</button>':'DANFE <span class="fraco">(no sistema antigo)</span>'), usados[pdf.id]=1;
       if(xml) arqs.push(xml.abre?'<button type="button" class="link" data-abrir="'+esc(xml.id)+'">XML</button>':'XML <span class="fraco">(no sistema antigo)</span>'), usados[xml.id]=1;
       if(lk) arqs.push('<a class="link" href="'+esc(lk)+'" target="_blank" rel="noopener noreferrer">Portal Omie</a>');
-      if(ed) arqs.push('<button type="button" class="link" data-nf-desligar="'+esc(n.num)+'">desligar</button>');
+      if(ed) arqs.push('<button type="button" class="btn" data-nf-desligar="'+esc(n.num)+'">desligar</button>');
       return '<tr class="'+(n.canc?'canc':'')+'"><td class="c1"><b>NF '+esc(n.num)+'</b>'+(n.canc?' '+tag(['Cancelada','n']):'')+(n.sit_omie?' <span class="fraco">· '+esc(n.sit_omie)+'</span>':'')+'</td><td class="cl num"><span class="rot-m">Emissão </span>'+ver(n.emis)+'</td><td class="cl r num"><span class="rot-m">Frete </span>'+R(n.frete)+'</td><td class="c2 r num">'+R(n.total)+'</td><td class="cl">'+(arqs.join(' · ')||'—')+'</td></tr>'}).join('')+'</tbody>'+
       (nfsOk.length>1?'<tfoot><tr><td colspan="2" class="c1">Total das notas</td><td class="cl r num"><span class="rot-m">Frete </span>'+R(nfsOk.reduce(function(t,n){return t+(n.frete||0)},0))+'</td><td class="c2 r num">'+R(totNf)+'</td><td></td></tr></tfoot>':'')+'</table></div>';
   } else sNf+='<span class="fraco">Nenhuma nota fiscal ligada a este pedido.</span>';
@@ -701,9 +701,9 @@ function ficha(d,hist){
     sPag+='<div class="tabela cartoes sem-borda"><table class="ft tparc"><thead><tr><th>Parcela</th><th>Vence</th><th class="r">Valor</th><th>Omie</th><th>Planilha</th><th>Nosso sistema</th><th>Boleto</th><th>Situação</th><th>Ações</th></tr></thead><tbody>'+p.parc.map(function(x){
       var s=SIT_PC[x.sit]||SIT_PC.A, rot=x.n+'/'+x.de, bt2='';
       if(pode&&x.livre>0) bt2+='<button type="button" class="btn'+(x.sit==='V'||x.sit==='N'?' pri':'')+'" data-anexar-parc="'+esc(x.id)+'">'+(x.sit==='V'||x.sit==='A'?'Pagar '+R(x.livre):'Anexar comprovante')+'</button>';
-      if(pode&&!x.nossa&&x.bOmie&&x.sit!=='X') bt2+='<button type="button" class="link" data-baixa-parc="'+esc(x.id)+'">baixar sem comprovante</button>';
-      if(pode&&x.nossa&&x.sit!=='X') bt2+='<button type="button" class="link perigo" data-desfaz-parc="'+esc(x.id)+'">desfazer baixa</button>';
-      if(ed&&x.sit!=='X') bt2+='<button type="button" class="link" data-ed-parc="'+esc(x.id)+'">editar</button><button type="button" class="link perigo" data-canc-parc="'+esc(x.id)+'">cancelar</button>';
+      if(pode&&!x.nossa&&x.bOmie&&x.sit!=='X') bt2+='<button type="button" class="btn" data-baixa-parc="'+esc(x.id)+'">baixar sem comprovante</button>';
+      if(pode&&x.nossa&&x.sit!=='X') bt2+='<button type="button" class="btn perigo" data-desfaz-parc="'+esc(x.id)+'">desfazer baixa</button>';
+      if(ed&&x.sit!=='X') bt2+='<button type="button" class="btn" data-ed-parc="'+esc(x.id)+'">editar</button><button type="button" class="btn perigo" data-canc-parc="'+esc(x.id)+'">cancelar</button>';
       var omie=x.exOmie===false?'<span class="fraco">não se aplica</span>':(x.bOmie?'<span class="ok">'+ver(x.bOmie)+'</span>':'<span class="nao">falta</span>');
       var plan=x.exPlan===false?'<span class="fraco">não se aplica</span>':(x.bPlan?'<span class="ok">'+ver(x.bPlan)+'</span>':'<span class="nao">falta</span>');
       var comp=(x.pagamentos||[]).map(function(g){
@@ -718,7 +718,7 @@ function ficha(d,hist){
       if(bol){if(bolVisto[bol.id]) lb.push('mesmo boleto da parcela '+bolVisto[bol.id]); else{lb.push(abre(bol,'PDF'));bolVisto[bol.id]=rot}}
       else if(x.forma==='boleto') lb.push('<span class="fraco">sem arquivo</span>');
       if(x.bolNum) lb.push('nº '+esc(x.bolNum));
-      if(x.bolLinha) lb.push('<button type="button" class="link" data-copiar="'+esc(x.bolLinha)+'" title="Copiar a linha digitável: '+esc(x.bolLinha)+'">copiar linha</button>');
+      if(x.bolLinha) lb.push('<button type="button" class="btn" data-copiar="'+esc(x.bolLinha)+'" title="Copiar a linha digitável: '+esc(x.bolLinha)+'">copiar linha</button>');
       var tg=x.prox7?['Vence em 7 dias','i']:[SIT_PC_CURTA[x.sit]||s[0],s[1]];
       var sitC='<span title="'+esc(s[0])+'">'+tag(tg)+'</span>'+(x.bSisObs?'<span class="fraco corta2" title="'+esc(x.bSisObs)+'">Obs. da baixa: '+esc(x.bSisObs)+'</span>':'')+(x.cancMot?'<span class="fraco corta2" title="'+esc(x.cancMot)+'">'+esc(x.cancMot)+'</span>':'');
       return '<tr class="'+(x.sit==='X'?'canc':'')+'"><td class="c1"><b>'+esc(rot)+'</b>'+(x.forma?' <span class="fraco">· '+esc(FORMA[x.forma]||x.forma)+'</span>':'')+'</td><td class="cl num"><span class="rot-m">Vence </span>'+ver(x.venc)+'</td><td class="c2 r num">'+R(x.valor)+'</td>'+
