@@ -121,7 +121,7 @@ function linhasDe(t){return [].filter.call(t.tBodies[0].rows,function(tr){return
 var ANTIGOS='#limpar-filtros,#limpar-g,#nt-limpar,#u-limpar,#p-limpar';
 function temFiltro(){
   var h=location.hash.split('/')[0]+'|';
-  if(h==='#pedidos|'&&Object.keys(D.estado.fc||{}).length) return true;
+  if(h==='#pedidos|'&&(Object.keys(D.estado.fc||{}).length||Object.keys(D.estado.fx||{}).length)) return true;
   if(Object.keys(guardados).some(function(k){return k.indexOf(h)===0&&Object.keys(guardados[k]).length})) return true;
   var tela=document.getElementById('tela');
   return [].some.call(tela.querySelectorAll('.filtros input[type=search]'),function(i){return i.value})||!!tela.querySelector(ANTIGOS);
@@ -136,7 +136,7 @@ function botaoLimpar(){
   b.addEventListener('click',function(e){
     e.stopPropagation(); fechaPop();
     var h=location.hash.split('/')[0]+'|';
-    if(h==='#pedidos|') D.estado.fc={};
+    if(h==='#pedidos|'){D.estado.fc={};D.estado.fx={};document.querySelectorAll('#tela [data-fx]').forEach(function(x){x.value=''})}
     Object.keys(guardados).forEach(function(k){if(k.indexOf(h)===0) guardados[k]={}});
     document.querySelectorAll('#tela .filtros input[type=search]').forEach(function(i){if(i.value){i.value='';i.dispatchEvent(new Event('input',{bubbles:true}))}});
     setTimeout(function(){
@@ -212,7 +212,37 @@ function botoes(t){
     b.classList.toggle('on',!!fc[k]);
   });
 }
+// filtros que não são coluna: sócio, responsável técnico, prescritor e produto
+var EXTRAS=[['socio','Sócio'],['rt','Resp. técnico'],['prescritor','Prescritor'],['produto','Produto']], valores=null, pedindoX=false;
+function fx(){return D.estado.fx||(D.estado.fx={})}
+function montaExtras(){
+  var barra=document.querySelector('#tela .filtros.extras'); if(!barra) return;
+  if(!valores){
+    if(!pedindoX){pedindoX=true;D.api('filtros',{},D.SUPA_FILTROS).then(function(r){valores=r;montaExtras();filtra()}).catch(function(){pedindoX=false})}
+    return;
+  }
+  if(barra.querySelector('[data-fx]')) return;
+  var antes=barra.querySelector('.chk');
+  EXTRAS.forEach(function(e){
+    var set={}; for(var n in valores.itens) (valores.itens[n][e[0]]||[]).forEach(function(v){set[v]=1});
+    var l=Object.keys(set).sort(function(a,b){return a.localeCompare(b,'pt-BR')}); if(!l.length) return;
+    var lb=document.createElement('label'); lb.className='campo';
+    lb.innerHTML='<span>'+e[1]+'</span><select class="sel" data-fx="'+e[0]+'"><option value="">Todos</option>'+l.map(function(v){return '<option value="'+esc(v)+'"'+(fx()[e[0]]===v?' selected':'')+'>'+esc(v.length>45?v.slice(0,45)+'…':v)+'</option>'}).join('')+'</select>';
+    barra.insertBefore(lb,antes);
+  });
+  alturaLista();
+}
+document.addEventListener('change',function(e){var k=e.target.dataset&&e.target.dataset.fx;if(!k)return;if(e.target.value)fx()[k]=e.target.value;else delete fx()[k];filtra()});
+// a lista ocupa exatamente o resto da tela: só ela rola, a página não
+function alturaLista(){
+  var q=document.querySelector('#tela .tabela.lped.larga'); if(!q) return;
+  if(window.innerWidth<861){q.style.maxHeight='';return}
+  var topo=q.getBoundingClientRect().top+window.scrollY, sobra=window.innerHeight-topo-14;
+  q.style.setProperty('max-height',Math.max(320,sobra)+'px','important');
+}
+window.addEventListener('resize',alturaLista);
 function filtra(){
+  montaExtras();
   var t=document.querySelector('.tabela.lped table'); if(!t||!t.tBodies[0]) return;
   var palavras=limpo(D.estado.busca).split(' ').filter(Boolean), fc=D.estado.fc||{};
   var cols=Object.keys(fc).filter(function(k){return limpo(fc[k])});
@@ -220,13 +250,15 @@ function filtra(){
   [].forEach.call(t.tBodies[0].rows,function(tr){
     if(!tr.dataset.p) return; total++;
     var txt=[].map.call(tr.cells,textoDe), tudo=txt.join(' | ')+' | '+(extra[tr.dataset.p]||'');
-    var ok=palavras.every(function(p){return casa(tudo,p)})&&cols.every(function(k){if(txt[k]===undefined)return false;var f=fc[k];return f.charAt(0)==='='?categorias(t,+k,tr.cells[k]).indexOf(f.slice(1))>=0:casa(txt[k],limpo(f))});
+    var num=tr.querySelector('.dh'), v1=valores&&num?valores.itens[num.textContent.trim()]:null, f1=D.estado.fx||{};
+    var ok=Object.keys(f1).every(function(k){return !valores||(v1&&(v1[k]||[]).indexOf(f1[k])>=0)})&&palavras.every(function(p){return casa(tudo,p)})&&cols.every(function(k){if(txt[k]===undefined)return false;var f=fc[k];return f.charAt(0)==='='?categorias(t,+k,tr.cells[k]).indexOf(f.slice(1))>=0:casa(txt[k],limpo(f))});
     tr.style.display=ok?'':'none'; if(ok) vis++;
   });
   botoes(t);
   var q=document.querySelector('.tabela.lped'), a=document.getElementById('cont-filtro');
   if(!a&&q){a=document.createElement('p');a.id='cont-filtro';a.className='nota';q.parentNode.insertBefore(a,q)}
-  if(a) a.textContent=(palavras.length||cols.length)?'Mostrando '+vis+' de '+total+' pedidos':'';
+  alturaLista();
+  if(a) a.textContent=(palavras.length||cols.length||Object.keys(D.estado.fx||{}).length)?'Mostrando '+vis+' de '+total+' pedidos':'';
   botaoLimpar();
 }
 D.datas={filtra:filtra,inicio:inicio,avisaRascunho:avisaRascunho,lista:lista,ficha:ficha,preenche:preenche};
