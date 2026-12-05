@@ -167,7 +167,7 @@ function filtraTabela(t){
 function ligaFiltros(){
   var tela=document.getElementById('tela'); if(!tela||/^#(pedido|inicio|novo-pedido)/.test(location.hash)) return;
   tela.querySelectorAll('.tabela table').forEach(function(t){
-    if(daLista(t)||!t.tHead||!t.tBodies[0]||t.dataset.funil||linhasDe(t).length<2) return;
+    if(daLista(t)||!t.tHead||!t.tBodies[0]||t.dataset.funil||(linhasDe(t).length<2&&!t.closest('.rc-lista'))) return;  // Receitas: o filtro do título aparece mesmo com a lista vazia
     t.dataset.funil='1'; filtraTabela(t);
   });
   botaoLimpar();
