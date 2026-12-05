@@ -119,7 +119,7 @@ async function planilha(c: Ctx) {
     break;
   }
   if (hi < 0) throw new Error("Não encontrei o cabeçalho da planilha (coluna do nº do pedido).");
-  const peds = await sql`select p.id, regexp_replace(coalesce(p.num_lab,''),'\D','','g') num, p.num_interno, p.obs, p.expedido_em::text exp,
+  const peds = await sql`select p.id, regexp_replace(coalesce(p.num_lab,''),'\\D','','g') num, p.num_interno, p.obs, p.expedido_em::text exp,
       p.previsao_envio::text prev, p.cancelado_em, p.obs_lab, p.pag_situacao, p.pag_forma, u.nome un,
       (select coalesce(sum(i.qtd), 0)::float8 from pedidos_novo.pedido_item i where i.pedido_id = p.id) itens_qtd, p.valor_informado::float8 vinf, p.qtd_informada::float8 qinf,
       (select e.etapa from pedidos_novo.etapa_lab e where e.pedido_id = p.id order by e.em desc, e.id desc limit 1) etapa,
@@ -181,7 +181,12 @@ async function planilha(c: Ctx) {
         // previsão: vale só a informada pelo laboratório na planilha (nunca inventada); copia sempre que houver data
         if (prev && prev !== p.prev) { mud.push(`previsão: ${p.prev || "—"} → ${prev}`); if (!c.simular) await tx`update pedidos_novo.pedido set previsao_envio = ${prev} where id = ${p.id}`; }
         const env = data(g("envio"));
-        if (env && env <= HOJE && !p.exp) { mud.push(`saída do laboratório: ${env}`); if (!c.simular) await tx`update pedidos_novo.pedido set expedido_em = ${env} where id = ${p.id} and expedido_em is null`; }
+        // data de saída (decisão do dono, 05/12/2026): se o laboratório corrigir a data na planilha, o sistema acompanha; a anterior fica no histórico.
+        // Datas com ano digitado errado (antes de 2025) ou no futuro são ignoradas.
+        if (env && env <= HOJE && env >= "2025-01-01" && env !== (p.exp ? String(p.exp).slice(0, 10) : null)) {
+          mud.push(p.exp ? `saída do laboratório corrigida: ${String(p.exp).slice(0, 10)} → ${env}` : `saída do laboratório: ${env}`);
+          if (!c.simular) await tx`update pedidos_novo.pedido set expedido_em = ${env} where id = ${p.id}`;
+        }
         const obs = limpa(g("obs"));
         if (obs && !p.obs) { mud.push(`observação: ${obs}`); if (!c.simular) await tx`update pedidos_novo.pedido set obs = ${obs} where id = ${p.id} and obs is null`; }
         for (const n of nfs(g("nf"))) {
@@ -248,7 +253,7 @@ async function seguiuJunto(x: any, unidadeId: string, res: any[]) {
       join pedidos_novo.nota_pedido np2 on np2.nota_id = n2.id join pedidos_novo.pedido p2 on p2.id = np2.pedido_id
      where n2.id <> ${x.id} and not n2.cancelada and n2.emissao = ${x.emissao}::date and p2.unidade_id = ${unidadeId}
        and p2.cancelado_em is null and p2.recebido_em is not null
-     order by abs(coalesce(nullif(regexp_replace(n2.numero, '\D', '', 'g'), '')::bigint, 0) - ${String(+x.nf || 0)}::bigint), n2.numero desc, p2.recebido_em limit 1`;
+     order by abs(coalesce(nullif(regexp_replace(n2.numero, '\\D', '', 'g'), '')::bigint, 0) - ${String(+x.nf || 0)}::bigint), n2.numero desc, p2.recebido_em limit 1`;
   return o ? { nf: o.nf, entrega: o.entrega } : null;
 }
 // pedidos do Centro Paulista com o necessário para consultar a Quality (filtro decide quais)
@@ -256,7 +261,7 @@ function pedidosRastreio(HOJE: string, filtro: any) {
   return sql`select p.id, p.num_interno, p.unidade_id, p.laboratorio_id lab, p.cancelado_em is not null cancelado, p.rascunho,
       p.enviado_em::text env, p.expedido_em::text exp, p.recebido_em::text rec,
       p.rastreio_situacao sit, p.rastreio_em > now() - interval '1 minute' recente, u.nome un,
-      (select regexp_replace(c.cnpj,'\D','','g') from pedidos_novo.unidade_cnpj c where c.unidade_id = p.unidade_id and (c.ate is null or c.ate >= ${HOJE}::date) order by c.de desc limit 1) cnpj,
+      (select regexp_replace(c.cnpj,'\\D','','g') from pedidos_novo.unidade_cnpj c where c.unidade_id = p.unidade_id and (c.ate is null or c.ate >= ${HOJE}::date) order by c.de desc limit 1) cnpj,
       (select e.etapa from pedidos_novo.etapa_lab e where e.pedido_id = p.id order by e.em desc, e.id desc limit 1) etapa,
       (select json_agg(json_build_object('id', n.id, 'nf', n.numero, 'emissao', n.emissao, 'frete', n.frete)) from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id
          where np.pedido_id = p.id and not n.cancelada) nfs
