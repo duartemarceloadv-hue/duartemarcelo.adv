@@ -142,7 +142,7 @@ async function salvar(depois){
 function abrirEnvio(exced){
   var d=est.d, p=d.pedido, hoje=d.hoje;
   D.abrirDlg('Confirmar envio do pedido','<form id="f-np-env" novalidate><div class="dlg-corpo">'+
-    '<p style="margin:0 0 10px">Ao confirmar, o sistema grava a data de envio ('+D.dt(hoje)+'), gera o número'+(d.teste?' de teste (TST)':' DH')+' e registra no histórico. A previsão de saída fica em branco até o laboratório informar.</p>'+
+    '<p style="margin:0 0 10px">Ao confirmar, o sistema grava a data de envio ('+D.dt(hoje)+'), gera o número'+(d.teste?' de teste (TST)':' DH')+' e registra no histórico. O prazo de entrega fica em branco até o laboratório informar.</p>'+
     (exced&&exced.length?'<div class="alerta"><b>Passa do saldo da receita:</b><ul class="lista-simples">'+exced.map(function(x){return '<li>'+esc(x.texto)+'</li>'}).join('')+'</ul></div><label class="campo chk"><input type="checkbox" id="np-ciente"><span>Estou ciente e quero enviar assim mesmo</span></label>':'')+
     D.rodapeDlg('Confirmar envio'));
 }

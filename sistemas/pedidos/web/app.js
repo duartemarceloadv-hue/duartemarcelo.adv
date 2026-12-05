@@ -261,7 +261,7 @@ function defCartoes(d){
     {acao:'Pagar — vencidas',det:'Venceram sem pagamento: sem baixa na Omie (Centro Paulista) ou sem comprovante (Injemed).',c:'--red',r:c.V,ir:['pagamentos','V']},
     {acao:'Pagar — vencem nos próximos 7 dias',det:'Vencem até '+dt(d.h7)+'.',c:'--blue',r:c.A7,ir:['pagamentos','A7']}]},
    {g:'Laboratório',itens:[
-    {acao:'Cobrar laboratório — passou do prazo de 30 dias',det:'Ainda não saíram do laboratório e já passou o prazo.',c:'--red',r:c.atraso,ir:['pedidos','atraso']},
+    {acao:'Cobrar laboratório — prazo de entrega vencido',det:'Ainda não chegaram à unidade e o prazo oficial de entrega já passou.',c:'--red',r:c.atraso,ir:['pedidos','atraso']},
     {acao:'Confirmar entrega — a caminho há mais de 7 dias',det:'Saíram do laboratório há mais de uma semana e ninguém confirmou a chegada.',c:'--amber',r:c.caminho,ir:['pedidos','caminho']},
     {acao:'Confirmar o envio — pedidos em rascunho',det:'Criados no sistema novo e ainda não enviados ao laboratório.',c:'--blue',r:c.rasc||{n:0,v:0},ir:['pedidos','D'],oculto:!c.rasc||!c.rasc.n}]},
    {g:'Notas e pedido de venda',so:!!c.nfDiv,itens:[
@@ -273,7 +273,7 @@ function defCartoes(d){
     {acao:'Completar itens — pedidos sem itens',det:'Sem produtos cadastrados; o total mostrado é o valor informado no sistema antigo, a validar com o pedido recebido e a nota.',c:'--gray',r:c.semitens,ir:['pedidos','semitens'],semValor:true},
     {acao:'Confirmar recebimento',det:'O laboratório marcou como enviado, mas não temos data de envio nem de entrega.',c:'--amber',r:c.labEnviou,ir:['pedidos','labEnviou']}]}];
 }
-var FILTRO_NOME={atraso:'Passou do prazo de 30 dias',caminho:'A caminho há mais de 7 dias',semitens:'Pedidos sem itens',labEnviou:'Confirmar recebimento',pedirPag:'Solicitar pagamento (laboratório em finalização)',pagEspera:'Aguardando o financeiro pagar'};
+var FILTRO_NOME={atraso:'Prazo de entrega vencido',caminho:'A caminho há mais de 7 dias',semitens:'Pedidos sem itens',labEnviou:'Confirmar recebimento',pedirPag:'Solicitar pagamento (laboratório em finalização)',pagEspera:'Aguardando o financeiro pagar'};
 function titulo(t,ac,linha){return '<div class="tit"><h1>'+esc(t)+'</h1>'+(ac?'<div class="ac">'+ac+'</div>':'')+'</div>'+(linha?'<p class="atual">'+linha+'</p>':'')}
 function escopoTxt(){return estado.unidade?esc(nomeUnidade(estado.unidade)):(UNIDADES.length>1?'todas as unidades':'')}
 function telaInicio(d){
@@ -296,7 +296,7 @@ function telaInicio(d){
   ordem.forEach(function(s){
     h+='<button type="button" class="barra" data-sit="'+s+'" style="--c:var('+cor[s]+')"><span>'+esc(SIT_P[s][0])+'</span><span class="trilho"><span class="ench" style="width:'+(o[s]/max*100)+'%"></span></span><span class="n">'+o[s]+'</span></button>';
   });
-  h+='</div><p class="nota-rodape">'+o.abertos+' pedidos em aberto, dos quais '+o.atrasados+' já passaram do prazo do laboratório. Recebidos: '+o.recebidos+' · Cancelados: '+o.cancelados+'.</p></div></section>';
+  h+='</div><p class="nota-rodape">'+o.abertos+' pedidos em aberto, dos quais '+o.atrasados+' já passaram do prazo de entrega. Recebidos: '+o.recebidos+' · Cancelados: '+o.cancelados+'.</p></div></section>';
   var etp=o.etapas||[];
   if(etp.length){
     var mx=Math.max.apply(null,etp.map(function(x){return x.n}).concat([1]));
@@ -566,7 +566,7 @@ function ficha(d,hist){
   var et=[
     {k:'Enviado ao laboratório',h:'<span class="v">'+ver(p.env)+'</span>',c:p.env?'ok':''},
     {k:'No laboratório'+(p.etapa?' · etapa atual':''),h:passoLab,c:p.exp||p.rec?'ok':(p.conf||p.etapa?'at':'')},
-    {k:p.prev?'Previsão de saída':'Prazo do laboratório',h:'<span class="v">'+ver(p.prazo)+'</span>'+(function(){var e=juntar([p.atraso>0?'':(p.prev?'informada pelo laboratório':(p.env&&lab.prazo?lab.prazo+' dias corridos do envio':'')),p.etapaPrev&&p.etapaPrev!==p.prev?'planilha: '+ver(p.etapaPrev):'']);return e?'<span class="e">'+e+'</span>':''})(),c:p.atraso>0?'ru':(p.exp||p.rec?'ok':'')},
+    {k:'Prazo de entrega',h:'<span class="v">'+ver(p.prazo)+'</span>'+(function(){var e=juntar([p.atraso>0?'':(p.prev?'informada pelo laboratório':(p.env&&lab.prazo?lab.prazo+' dias corridos do envio':'')),p.etapaPrev&&p.etapaPrev!==p.prev?'planilha: '+ver(p.etapaPrev):'']);return e?'<span class="e">'+e+'</span>':''})(),c:p.atraso>0?'ru':(p.exp||p.rec?'ok':'')},
     {k:'Saiu do laboratório',h:'<span class="v">'+ver(p.exp)+'</span>'+(function(){var e=juntar([p.rast?'rastreio '+esc(p.rast):'',rastSit?esc(limpaTxt(rastSit)):'',p.rastEm?'consultado '+dtHora(p.rastEm):'',p.diasCaminho?'há '+plural(p.diasCaminho,'dia','dias'):'']);return e?'<span class="e">'+e+'</span>':''})()+btRast,c:p.exp?(p.diasCaminho>7?'at':'ok'):''},
     {k:'Recebido na unidade',h:'<span class="v">'+ver(p.rec)+'</span>'+(function(){var e=juntar([p.rec&&p.recPor?'confirmado por '+esc(p.recPor):'',p.recObs?esc(p.recObs):'']);return e?'<span class="e">'+e+'</span>':''})()+(podeReceber?'<span class="bts"><button type="button" class="btn pri" id="b-receber">Receber</button></span>':''),c:p.rec?'ok':''}];
   if(canc) et.forEach(function(x){if(x.c!=='ok')x.c='x'});
@@ -974,7 +974,7 @@ function abrirEditarPedido(){
    '<div class="duas">'+campoD(d.lab.numNome,'<input class="ent" id="e-numlab" maxlength="40" value="'+esc(p.numLab||'')+'">')+
    campoD('Unidade','<select class="ent" id="e-un">'+d.unidades.map(function(u){return '<option value="'+esc(u.id)+'"'+(u.id===p.unidade_id?' selected':'')+'>'+esc(u.nome)+'</option>'}).join('')+'</select>')+'</div>'+
    '<div class="duas">'+campoD('Enviado ao laboratório',inData('e-env',p.env,h))+campoD('Confirmado pelo laboratório',inData('e-conf',p.conf,h),'opcional')+'</div>'+
-   '<div class="duas">'+campoD('Previsão de saída do laboratório',inData('e-prev',p.prev),'opcional')+campoD('Saiu do laboratório',inData('e-exp',p.exp,h),'opcional')+'</div>'+
+   '<div class="duas">'+campoD('Prazo de entrega ao cliente',inData('e-prev',p.prev),'opcional')+campoD('Saiu do laboratório',inData('e-exp',p.exp,h),'opcional')+'</div>'+
    '<div class="duas">'+campoD('Recebido na unidade',inData('e-rec',p.rec,h),'opcional')+campoD('Rastreio','<input class="ent" id="e-rast" maxlength="80" value="'+esc(p.rast||'')+'">','opcional')+'</div>'+
    '<div class="duas">'+campoD('Frete (R$)','<input class="ent num" id="e-frete" inputmode="decimal" value="'+esc(valBR(p.frete||0))+'">')+'<span></span></div>'+
    campoD('Observação','<textarea class="ent" id="e-obs" maxlength="1000">'+esc(p.obs||'')+'</textarea>','opcional')+campoJust()+rodapeDlg('Salvar alterações');
