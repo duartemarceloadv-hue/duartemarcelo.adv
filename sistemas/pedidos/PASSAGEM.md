@@ -94,3 +94,6 @@ Leia isto primeiro ao abrir uma conversa nova (no computador ou na nuvem). Detal
 
 ## 05/12/2026 — regra do que conta como pago (0050)
 - Comprovante total ou baixa nossa; planilha vale para a entrada (cartão: pedido todo); comprovante parcial não paga. Ação "pedir comprovante ao financeiro" quando falta o documento.
+
+## 05/12/2026 — "Notas e PV" saiu do menu
+- Diferença com motivo em "O que fazer" (nota e pedido de venda; a do PV some quando há nota); cartões do Início abrem Pedidos filtrado. `filtros-api` v3.

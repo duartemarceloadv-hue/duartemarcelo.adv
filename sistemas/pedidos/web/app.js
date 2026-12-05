@@ -542,7 +542,7 @@ function ficha(d,hist){
   var vencidas=pcs.filter(function(x){return x.sit==='V'}), vencV=vencidas.reduce(function(t,x){return t+(x.livre||0)},0);
   var prox=pcs.filter(function(x){return x.livre>0&&x.sit!=='V'}).sort(function(a,b){return a.venc<b.venc?-1:1})[0];
   var nfsOk=p.nf.filter(function(n){return !n.canc}), totNf=nfsOk.reduce(function(t,n){return t+(n.total||0)},0);
-  var cfN=p.confNova, divNf=(p.divergencias||[]).filter(function(x){return x.tipo==='nf'})[0], divPv=(p.divergencias||[]).filter(function(x){return x.tipo==='pv'})[0];
+  var cfN=p.confNova, divNf=(p.divergencias||[]).filter(function(x){return x.tipo==='nf'})[0], divPv=(p.nf||[]).length?null:(p.divergencias||[]).filter(function(x){return x.tipo==='pv'})[0];
   var cf=!cfN&&H.tem&&H.conf;
   var presc=(p.receita&&p.receita.prescritor)||ant.prescritor||ant.presReceita, crbm=ant.crbm||ant.crbmReceita, dRec=ant.dataReceita;
   var recArqs=p.arq.filter(function(a){return a.cod==='receita'});
@@ -770,7 +770,7 @@ function ficha(d,hist){
 }
 var seqFicha=0;
 async function abrirFicha(id,semHistorico){
-  if(estado.tela!=='pedido') estado.voltar=({divergencia:'notas','novo-pedido':'pedidos',receita:'receitas'})[estado.tela]||estado.tela||'pedidos';
+  if(estado.tela!=='pedido') estado.voltar=({divergencia:'pedidos','novo-pedido':'pedidos',receita:'receitas'})[estado.tela]||estado.tela||'pedidos';
   var mesmo=estado.tela==='pedido'&&estado.fichaId===id, y=window.scrollY;
   estado.menu=GRUPO_TELA[estado.voltar]?'':'pedidos'; // não herda a marcação do menu da tela anterior (ex.: Pessoas)
   estado.tela='pedido'; estado.fichaId=id; marcaMenu();
@@ -1241,6 +1241,7 @@ function render(){
   else {el.innerHTML=telaInicio(cache.inicio);if(window.DH&&window.DH.datas)window.DH.datas.inicio()}
 }
 async function ir(t,recarregar){
+  if(t==='notas') t='pedidos';  // tela retirada do menu (05/12/2026); as diferenças são decididas dentro do pedido
   if(TELAS.indexOf(t)<0&&!MOD.telas[t]) t='inicio';
   estado.menu=''; estado.tela=t; fichaAtual=null; navega('#'+t);
   if(MOD.telas[t]){marcaMenu();if(!recarregar)window.scrollTo(0,0);MOD.telas[t].abrir(recarregar);return}
@@ -1331,7 +1332,9 @@ document.addEventListener('click',function(e){
   if(b.dataset.card){var c=b.dataset.card.split(':');
     if(c[0]==='pedidos'&&c[1]==='D'){limpaFiltrosPed();estado.sit='D';ir('pedidos')}
     else if(c[0]==='pedidos'){limpaFiltrosPed();estado.especial=c[1];ir('pedidos')}
-    else if(c[0]==='notas'){estado.notasFiltro=c[1];ir('notas')}
+    else if(c[0]==='notas'){ // a tela "Notas e PV" saiu: o cartão abre Pedidos já filtrado pela ação
+      var cat={nf:'Decidir diferença na nota',pv:'Decidir diferença no pedido de venda',lab:'Cobrar o laboratório pela diferença'}[c[1]];
+      limpaFiltrosPed(); if(cat){estado.fc[estado.unidade?18:19]=[cat]} cache.pedidos=null; ir('pedidos')}
     else if(c[0]==='solicitacoes'){estado.solFiltro=c[1];ir('solicitacoes')}
     else{estado.grupo=c[1];estado.abertos={};ir('pagamentos')}
     return}

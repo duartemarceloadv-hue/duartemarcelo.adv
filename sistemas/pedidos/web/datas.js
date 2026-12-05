@@ -252,7 +252,7 @@ function montaExtras(){
     if(!pedindoX){pedindoX=true;D.api('filtros',{},D.SUPA_FILTROS).then(function(r){valores=r;montaExtras();filtra()}).catch(function(){pedindoX=false})}
     return;
   }
-  if(barra.querySelector('[data-fx]')) return;
+  if(barra.querySelector('[data-fx=socio],[data-fx=produto]')) return;
   var antes=barra.querySelector('.chk');
   EXTRAS.forEach(function(e){
     var vals={}; for(var n in valores.itens) (valores.itens[n][e[0]]||[]).forEach(function(v){vals[v]=(vals[v]||0)+1});
@@ -282,10 +282,10 @@ var VAL=108, DATA=100;
 var LARG={'Nº DH':112,'Unidade':116,'Nº lab.':80,'NF':68,'Valor total':VAL,'Parcelas':92,'Valor pago':VAL,'Falta pagar':VAL,'Próx. venc.':DATA+8,'Modalidade':112,
   'Pedido':DATA,'Prazo':DATA,'Nova prev.':DATA,'Saída':DATA,'Entrega':DATA,'Atraso':80,'Situação':112,'Etapa no lab.':128,'Obs. do lab.':200,'O que fazer':250};
 // tela larga o bastante: todas as colunas cabem, sem rolagem para o lado (pedido do dono, 05/12/2026); pesos = espaço que cada dado precisa
-var PESO={'Nº DH':82,'Unidade':70,'Nº lab.':56,'NF':42,'Valor total':72,'Parcelas':58,'Valor pago':72,'Falta pagar':72,'Próx. venc.':66,'Modalidade':72,
-  'Pedido':64,'Prazo':64,'Nova prev.':64,'Saída':64,'Entrega':64,'Atraso':50,'Situação':72,'Etapa no lab.':84,'Obs. do lab.':88,'O que fazer':166};
+var PESO={'Nº DH':84,'Unidade':72,'Nº lab.':64,'NF':44,'Valor total':80,'Parcelas':70,'Valor pago':78,'Falta pagar':82,'Próx. venc.':84,'Modalidade':80,
+  'Pedido':62,'Prazo':60,'Nova prev.':78,'Saída':58,'Entrega':64,'Atraso':60,'Situação':72,'Etapa no lab.':92,'Obs. do lab.':88,'O que fazer':160};
 function cabeTudo(t){
-  var q=t.closest('.lped'), larg=q.clientWidth, cabe=larg>=1150;
+  var q=t.closest('.lped'), larg=q.clientWidth, cabe=larg>=1350;
   q.classList.toggle('cabe',cabe); if(!cabe) return false;
   var cels=[].slice.call(t.tHead.rows[0].cells), soma=cels.reduce(function(s,th){return s+(PESO[th.textContent.trim()]||60)},0);
   cels.forEach(function(th){th.style.width=((PESO[th.textContent.trim()]||60)/soma*100).toFixed(3)+'%'});
@@ -304,18 +304,28 @@ function larguras(){
   });
   t.style.setProperty('width',total+'px','important');
 }
-// diferença na nota ainda sem solução entra em "O que fazer" (no lugar da antiga coluna Conferência)
+// diferença ainda sem solução entra em "O que fazer" já com o motivo (no lugar da tela "Notas e PV")
+function motivo(l){
+  var a=Array.isArray(l)?l:[]; if(!a.length) return '';
+  var t=String(a[0]).replace(/\s+/g,' '); if(t.length>70) t=t.slice(0,70)+'…';
+  return t+(a.length>1?' (+'+(a.length-1)+')':'');
+}
 function acoesDaNota(){
+  if(!valores) return;
   document.querySelectorAll('#tela .tabela.lped tbody tr[data-p]').forEach(function(tr){
-    var x=cols[tr.dataset.p]; if(!x||tr.dataset.dif) return;
-    var txt=x.decisao==='aberta'?'Decidir diferença na nota fiscal':(x.decisao==='cobrar_lab'?'Cobrar o laboratório pela diferença na nota':'');
-    if(!txt) return;
+    var n=tr.querySelector('.dh'); if(!n||tr.dataset.dif) return;
+    var difs=(valores.itens[n.textContent.trim()]||{}).dif||[]; if(!difs.length) return;
     var td=tr.querySelector('td.acao'); if(!td) return;
     var onde=td.querySelector('.c2l')||td, lista=onde.querySelector('.acoes3');
     if(!lista){onde.innerHTML='<span class="acoes3" title=""></span>';lista=onde.firstChild}
-    var s=document.createElement('span'); s.style.setProperty('--c','var(--d)');
-    s.innerHTML='<b style="--c:var(--d)">'+txt+'</b>'; lista.insertBefore(s,lista.firstChild);
-    lista.title=txt+(lista.title?' | '+lista.title:'');
+    var primeiro=lista.firstChild;
+    difs.forEach(function(x){
+      var nome=x.status==='cobrar_lab'?'Cobrar o laboratório pela diferença':(x.tipo==='pv'?'Decidir diferença no pedido de venda':'Decidir diferença na nota');
+      var txt=nome+' — '+motivo(x.itens);
+      var s=document.createElement('span'); s.style.setProperty('--c','var(--d)');
+      var b=document.createElement('b'); b.style.setProperty('--c','var(--d)'); b.textContent=txt; s.appendChild(b); lista.insertBefore(s,primeiro);
+      lista.title=txt.replace(/\|/g,'/')+(lista.title?' | '+lista.title:'');
+    });
     tr.dataset.dif='1';
   });
 }

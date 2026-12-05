@@ -34,10 +34,13 @@ async function listas(un: string[] | null, cadastro: boolean) {
       (select nullif(upper(trim(coalesce(nullif(d.data->>'presReceita', ''), d.data->>'prescritor'))), '') from pedidos_novo.legado_doc d where 'cp:' || d.id = p.legado_ref limit 1) prescritor,
       exists(select 1 from pedidos_novo.v_parcela v where v.pedido_id = p.id and v.situacao <> 'cancelada' and v.exige_omie and v.baixa_omie_em is null
           and (v.baixa_planilha_em is not null or v.baixa_sistema_em is not null) and v.pago_por_nos < v.valor - 0.01) sem_comprovante,
+      -- diferenças em aberto, com o motivo; a do pedido de venda deixa de contar quando a nota já chegou
+      (select json_agg(json_build_object('tipo', d.tipo, 'status', d.status, 'itens', d.itens) order by d.tipo) from pedidos_novo.divergencia d
+         where d.pedido_id = p.id and d.status in ('aberta', 'cobrar_lab') and (d.tipo = 'nf' or not exists (select 1 from pedidos_novo.nota_pedido np where np.pedido_id = p.id))) dif,
       (select array_agg(distinct pr.descricao) from pedidos_novo.pedido_item i join pedidos_novo.produto pr on pr.id = i.produto_id where i.pedido_id = p.id) produto
     from pedidos_novo.pedido p where ${esc === null ? sql`true` : sql`p.unidade_id = any(${esc}::uuid[])`}`;
   const itens: Record<string, unknown> = {};
-  for (const x of l) itens[x.num] = { socio: x.socio || [], rt: x.rt || [], prescritor: x.prescritor ? [x.prescritor] : [], produto: x.produto || [], semComprovante: x.sem_comprovante === true };
+  for (const x of l) itens[x.num] = { socio: x.socio || [], rt: x.rt || [], prescritor: x.prescritor ? [x.prescritor] : [], produto: x.produto || [], semComprovante: x.sem_comprovante === true, dif: x.dif || [] };
   return { itens, cadastro };
 }
 
