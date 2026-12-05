@@ -746,3 +746,6 @@ body.vc-on{--vc:40px}
 @media (min-width:861px) and (max-width:1279px){.tabela{overflow-x:auto}
   /* tela média: a lista rola para o lado em vez de cortar o texto das colunas */
   .tabela.lped table{min-width:1240px}.tabela.lcad table{min-width:1180px}}
+
+/* aba Pedidos com as colunas de datas (05/12/2026): rola para o lado quando não cabe, sem cortar */
+@media (min-width:861px) and (max-width:1899px){.tabela.lped{overflow-x:auto}.tabela.lped table{min-width:1560px}.tabela.lped thead th{position:static}}

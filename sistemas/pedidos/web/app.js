@@ -363,8 +363,8 @@ function telaPedidos(d){
    '</div>';
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando os pedidos…</div></div>';
   // uma informação por coluna (para filtrar e ordenar): nada empilhado na mesma célula
-  var nc=comUn?15:14;
-  h+='<div class="tabela cartoes t12 lped"><table><thead><tr><th class="w-dh">Nº DH</th>'+(comUn?'<th class="w-un">Unidade</th>':'')+'<th class="w-lab c-lab">Lab.</th><th class="w-nl">Nº no lab.</th><th class="w-nf">NF</th><th class="w-dt">Enviado</th><th class="w-dt c-pz">Prazo</th><th class="r w-at">Atraso</th><th class="w-sit">Situação</th><th class="w-et">Etapa no lab.</th><th class="w-obs">Obs. do lab.</th><th class="w-pag">Pagamento</th><th class="r w-val">Total</th><th class="r w-val">Falta pagar</th><th class="w-ac">Próxima ação</th></tr></thead><tbody>';
+  var nc=comUn?17:16;
+  h+='<div class="tabela cartoes t12 lped"><table><thead><tr><th class="w-dh">Nº DH</th>'+(comUn?'<th class="w-un">Unidade</th>':'')+'<th class="w-nl">Nº no lab.</th><th class="w-nf">NF</th><th class="w-dt">Pedido em</th><th class="w-dt c-pz">Prazo</th><th class="w-dt">Nova prev.</th><th class="w-dt">Saída</th><th class="w-dt">Entrega</th><th class="r w-at">Atraso</th><th class="w-sit">Situação</th><th class="w-et">Etapa no lab.</th><th class="w-obs">Obs. do lab.</th><th class="w-pag">Pagamento</th><th class="r w-val">Total</th><th class="r w-val">Falta pagar</th><th class="w-ac">Próxima ação</th></tr></thead><tbody>';
   if(!d.itens.length) h+='<tr><td colspan="'+nc+'" class="vazio">Nenhum pedido com esses filtros.</td></tr>';
   d.itens.forEach(function(p){
     var a=p.acoes[0], canc=p.sit==='X', aberto=!canc&&!p.rec;
@@ -375,11 +375,13 @@ function telaPedidos(d){
     h+='<tr class="lp'+(canc?' canc':'')+'" data-p="'+esc(p.id)+'"'+(p.sit==='D'?' data-rasc="1"':'')+' tabindex="0">'+
      '<td class="c1"><b class="dh">'+esc(p.num)+'</b></td>'+
      (comUn?'<td class="cl"><span class="rot-m">Unidade </span><span class="corta" title="'+esc(p.un)+'">'+esc(p.un)+'</span></td>':'')+
-     '<td class="cl c-lab"><span class="rot-m">Laboratório </span><span title="'+esc(p.labNome)+'">'+esc(p.lab==='CP'?'CP':(p.lab==='INJ'?'INJ':p.labNome))+'</span></td>'+
      '<td class="cl num'+(p.numLab?'':' vz')+'"><span class="rot-m">Nº no laboratório </span>'+esc(p.numLab||'—')+'</td>'+
      '<td class="cl nf'+(nf?'':' vz')+'"><span class="rot-m">NF </span>'+(nf||'<span class="fraco">—</span>')+'</td>'+
-     '<td class="cl num'+(p.env?'':' vz')+'"><span class="rot-m">Enviado </span>'+dt(p.env)+'</td>'+
-     '<td class="cl num c-pz'+(aberto&&p.prazo?'':' vz')+'"><span class="rot-m">Prazo </span>'+(aberto&&p.prazo?(p.atraso>0?'<b class="vermelho">'+dt(p.prazo)+'</b>':dt(p.prazo)):'<span class="fraco">—</span>')+'</td>'+
+     '<td class="cl num'+(p.env?'':' vz')+'"><span class="rot-m">Pedido em </span>'+dt(p.env)+'</td>'+
+     '<td class="cl num c-pz'+(aberto&&p.prazo?'':' vz')+'"><span class="rot-m">Prazo </span>'+(p.prazo&&!canc?(aberto&&p.atraso>0?'<b class="vermelho">'+dt(p.prazo)+'</b>':dt(p.prazo)):'<span class="fraco">—</span>')+'</td>'+
+     '<td class="cl num"><span class="rot-m">Nova previsão </span><span data-dn="'+esc(p.id)+'">—</span></td>'+
+     '<td class="cl num'+(p.exp?'':' vz')+'"><span class="rot-m">Saída </span><span data-ds="'+esc(p.id)+'">'+(p.exp?dt(p.exp):'—')+'</span></td>'+
+     '<td class="cl num'+(p.rec?'':' vz')+'"><span class="rot-m">Entrega </span>'+(p.rec?dt(p.rec):'—')+'</td>'+
      '<td class="cl r num'+(aberto&&p.atraso>0?'':' vz')+'"><span class="rot-m">Dias de atraso </span>'+(aberto&&p.atraso>0?'<b class="vermelho">'+p.atraso+'</b>':'<span class="fraco">—</span>')+'</td>'+
      '<td class="cl" title="'+esc(SIT_CURTA[p.sit]||'')+'"><span class="rot-m">Situação </span>'+tag([SIT_CURTA[p.sit]||'—',(SIT_P[p.sit]||SIT_P.E)[1]])+'</td>'+
      '<td class="cl'+(et?'':' vz')+'"><span class="rot-m">Etapa no laboratório </span>'+(et||'<span class="fraco">—</span>')+'</td>'+
@@ -402,6 +404,7 @@ async function carregarPedidos(anexar){
   try{
     var d=await api('pedidos',Object.assign({inicio:ini,limite:2000},f));
     if(meu!==seqPed) return;
+    setTimeout(function(){if(window.DH.datas&&cache.pedidos&&estado.tela==='pedidos')window.DH.datas.lista(cache.pedidos.itens.map(function(x){return x.id}))},0);
     if(anexar&&cache.pedidos){cache.pedidos.itens=cache.pedidos.itens.concat(d.itens);cache.pedidos.qtd=d.qtd;cache.pedidos.total=d.total}
     else cache.pedidos=d;
     if(estado.tela==='pedidos') render();
@@ -765,7 +768,7 @@ async function abrirFicha(id,semHistorico){
     var r=await Promise.all([api('pedido',{pedido_id:id}),api('historico',{pedido_id:id},API_HIST).catch(function(x){return {erro:'Histórico indisponível: '+x.message}})]);
     if(meu!==seqFicha||estado.tela!=='pedido') return;
     fichaAtual=r[0];
-    $('#tela').innerHTML=ficha(r[0],r[1]);
+    $('#tela').innerHTML=ficha(r[0],r[1]); if(window.DH.datas)window.DH.datas.ficha(id);
     if(mesmo) window.scrollTo(0,y); else {var h=$('#tela h1');if(h){h.setAttribute('tabindex','-1');h.focus({preventScroll:true})}}
   }catch(x){if(meu===seqFicha&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
 }
@@ -1196,7 +1199,7 @@ function render(){
   marcaMenu();
   if(t==='pedido') return;
   if(MOD.telas[t]){MOD.telas[t].render();return}
-  if(t==='pedidos'){el.innerHTML=telaPedidos(cache.pedidos);marcaOmie()}
+  if(t==='pedidos'){el.innerHTML=telaPedidos(cache.pedidos);marcaOmie();if(window.DH&&window.DH.datas)window.DH.datas.preenche()}
   else if(t==='pagamentos') el.innerHTML=telaPagamentos(cache.pag);
   else el.innerHTML=telaInicio(cache.inicio);
 }
@@ -1383,7 +1386,7 @@ function linhas2(raiz){var tds=(raiz||document).querySelectorAll('.tabela table 
   addEventListener('resize',function(){if(!pend)pend=requestAnimationFrame(vai)})})();
 // célula de tabela cortada com "…": o texto inteiro aparece ao passar o mouse
 document.addEventListener('mouseover',function(e){var td=e.target&&e.target.closest&&e.target.closest('.tabela td');if(!td||td.title)return;var c=td.querySelector('.c2l')||td.querySelector('.corta')||td;if(c.scrollWidth>c.clientWidth+1||c.scrollHeight>c.clientHeight+1||td.scrollWidth>td.clientWidth+1)td.title=td.innerText.replace(/\s+/g,' ').trim()});
-window.DH={MOD:MOD,api:api,textoHist:textoHist,porHist:porHist,usuariosApi:SUPA_URL+'/functions/v1/usuarios-api',solApi:SOL_API,precosApi:SUPA_URL+'/functions/v1/precos-api',esc:esc,R:R,dt:dt,dtHora:dtHora,plural:plural,numBR:numBR,titulo:titulo,campo:campo,campoD:campoD,opt:opt,secao:secao,kvi:kvi,tag:tag,
+window.DH={MOD:MOD,api:api,textoHist:textoHist,porHist:porHist,usuariosApi:SUPA_URL+'/functions/v1/usuarios-api',solApi:SOL_API,precosApi:SUPA_URL+'/functions/v1/precos-api',datasApi:SUPA_URL+'/functions/v1/datas-api',esc:esc,R:R,dt:dt,dtHora:dtHora,plural:plural,numBR:numBR,titulo:titulo,campo:campo,campoD:campoD,opt:opt,secao:secao,kvi:kvi,tag:tag,
   abrirDlg:abrirDlg,fecharDlg:fecharDlg,erroDlg:erroDlg,avisar:avisar,navega:navega,rodapeDlg:rodapeDlg,inData:inData,marcaMenu:marcaMenu,ir:ir,
   abrirFicha:function(id){abrirFicha(id)},podeCriar:podeCriar,
   estado:estado,eu:function(){return EU},unidades:function(){return UNIDADES},nomeUnidade:nomeUnidade,escopoTxt:escopoTxt,hoje:function(){return HOJE}};

@@ -1,0 +1,72 @@
+// datas-api — datas de cada pedido para a lista e a linha do tempo (05/12/2026). Só leitura. verify_jwt true.
+// Mesma regra de acesso das outras funções: acesso ao módulo, permissão ped_ver, escopo por unidade.
+import postgres from "npm:postgres@3.4.4";
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3, idle_timeout: 20 });
+const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
+const ORIGENS = [/^https:\/\/pedidos-novo-drhair\.netlify\.app$/, /^https:\/\/[a-z0-9-]+--pedidos-novo-drhair\.netlify\.app$/, /^https:\/\/operacoes-drhair\.pages\.dev$/, /^https:\/\/[a-z0-9-]+\.operacoes-drhair\.pages\.dev$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
+class Erro extends Error { constructor(public status: number, msg: string) { super(msg); } }
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function unidades(req: Request): Promise<string[] | null> {
+  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token) throw new Erro(401, "Entre com seu e-mail e senha.");
+  const { data, error } = await admin.auth.getUser(token);
+  if (error || !data?.user?.email) throw new Erro(401, "Sua sessão terminou. Entre de novo.");
+  const u = data.user, email = u.email!.toLowerCase();
+  const [usu] = await sql`select nucleo.acesso(u.email, 'laboratorios') a from nucleo.usuario u where u.email = ${email} and u.ativo`;
+  const a = usu?.a;
+  if (!a?.ver || !(a.permissoes || []).includes("ped_ver")) throw new Erro(403, "Seu acesso não inclui os pedidos.");
+  if ((u.app_metadata as Record<string, unknown>)?.trocar_senha === true) throw new Erro(403, "Antes de continuar, troque a senha temporária.");
+  let aal = "aal1";
+  try { const p = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); aal = JSON.parse(atob(p + "===".slice((p.length + 3) % 4))).aal || "aal1"; } catch { /* sem aal */ }
+  if (a.mfa && aal !== "aal2") throw new Erro(403, "Confirme o código do aplicativo autenticador para continuar.");
+  return a.unidades ?? null;
+}
+
+async function datas(un: string[] | null, ids: string[], comHistorico: boolean) {
+  const arr = "{" + ids.join(",") + "}";
+  const esc = un === null ? null : "{" + un.join(",") + "}";
+  const l = await sql`select p.id, p.enviado_em::text pedido, p.previsao_envio::text prazo, p.expedido_em::text saida, p.saida_informada_em::text informada,
+      p.recebido_em::text entrega, p.recebido_por,
+      (select e.previsao::text from pedidos_novo.etapa_lab e where e.pedido_id = p.id and e.previsao is not null order by e.em desc, e.id desc limit 1) nova,
+      (select min(x->>'entrada') from jsonb_array_elements(coalesce(p.rastreio_detalhe->'nfs', '[]'::jsonb)) x where x->>'entrada' is not null) rast_saida,
+      (select max(x->>'entrega') from jsonb_array_elements(coalesce(p.rastreio_detalhe->'nfs', '[]'::jsonb)) x where x->>'entrega' is not null) rast_entrega
+    from pedidos_novo.pedido p where p.id = any(${arr}::uuid[]) and ${esc === null ? sql`true` : sql`p.unidade_id = any(${esc}::uuid[])`}`;
+  const itens: Record<string, unknown> = {};
+  for (const x of l) itens[x.id] = x;
+  if (!comHistorico || l.length !== 1) return { itens };
+  const ev = await sql`select e.em::text em, coalesce(u.nome, e.por) por, e.justificativa, c.campo, e.antes->>c.campo de, e.depois->>c.campo para
+    from pedidos_novo.evento e
+    cross join (values ('enviado_em'), ('previsao_envio'), ('expedido_em'), ('saida_informada_em'), ('recebido_em')) c(campo)
+    left join nucleo.usuario u on u.email = e.por
+    where e.tabela = 'pedido' and e.registro_id = ${l[0].id}::text and e.acao = 'update' and e.antes->>c.campo is distinct from e.depois->>c.campo
+    order by e.em desc, e.id desc limit 40`;
+  return { itens, historico: ev };
+}
+
+Deno.serve(async (req) => {
+  const origem = req.headers.get("Origin") || "";
+  const cors: Record<string, string> = { Vary: "Origin" };
+  if (ORIGENS.some((r) => r.test(origem))) {
+    cors["Access-Control-Allow-Origin"] = origem;
+    cors["Access-Control-Allow-Headers"] = "authorization, apikey, content-type, x-client-info";
+    cors["Access-Control-Allow-Methods"] = "POST, OPTIONS";
+    cors["Access-Control-Max-Age"] = "600";
+  }
+  const resp = (s: number, d: unknown) => new Response(JSON.stringify(d), { status: s, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  if (origem && !cors["Access-Control-Allow-Origin"]) return resp(403, { erro: "Origem não autorizada." });
+  if (req.method !== "POST") return resp(405, { erro: "Use POST." });
+  try {
+    let b: any; try { b = await req.json(); } catch { throw new Erro(400, "Pedido inválido."); }
+    const un = await unidades(req);
+    const ids = (Array.isArray(b.ids) ? b.ids : []).filter((x: unknown) => typeof x === "string" && UUID.test(x)).slice(0, 2000) as string[];
+    if (!ids.length) return resp(200, { itens: {} });
+    return resp(200, await datas(un, ids, b.historico === true));
+  } catch (e) {
+    if (e instanceof Erro) return resp(e.status, { erro: e.message });
+    console.error(e);
+    return resp(500, { erro: "Não foi possível ler as datas agora." });
+  }
+});
