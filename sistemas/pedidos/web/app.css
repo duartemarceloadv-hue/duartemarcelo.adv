@@ -771,3 +771,9 @@ body.vc-on{--vc:40px}
 /* ficha: preços e valores nunca quebram; nome de arquivo ganha largura */
 @media (min-width:861px){#tela .tabela table.ft tbody td.num,#tela .tabela table.ft tbody td.num *{white-space:nowrap;overflow-wrap:normal}
   #tela table.docs td:nth-child(2){min-width:300px}#tela table.docs td:nth-child(1){white-space:nowrap}}
+
+/* ficha: receita e pedido de venda lado a lado */
+.docs2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-bottom:10px}
+.dc{border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-width:0;overflow-wrap:anywhere}
+.dc-cab{display:flex;justify-content:space-between;align-items:center;gap:8px}.dc-cab h3{margin:0;font-size:var(--f2)}
+.dc-acao{margin-top:auto}.dc-acao .btn{min-width:128px}

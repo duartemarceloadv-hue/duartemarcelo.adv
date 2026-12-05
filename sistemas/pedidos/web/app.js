@@ -574,7 +574,7 @@ function ficha(d,hist){
   var blocoLab='<div class="lt-bloco"><div class="lt-cab"><h3>Laboratório</h3></div>'+(linhas?'<div class="lt-rol"><table class="lt-tab"><thead><tr><th>Etapa</th><th>Previsão informada</th><th>Observação do laboratório</th><th>Registrado no sistema</th></tr></thead><tbody>'+linhas+'</tbody></table></div>':'<p class="nota">Nenhuma etapa informada pelo laboratório.</p>')+'</div>';
   var blocoTr='<div class="lt-bloco"><div class="lt-cab"><h3>Transporte</h3><span class="nota">'+juntar([p.rast?'rastreio '+esc(p.rast):'',p.rastEm?'consultado '+dtHora(p.rastEm):''])+'</span>'+btRast+'</div>'+
     '<div id="lt-transp">'+(rastSit?'<p class="nota">'+esc(limpaTxt(rastSit))+'</p>':(temNfRast?'':'<p class="nota">Ainda sem nota fiscal para rastrear.</p>'))+'</div></div>';
-  var q1='<div class="l1"><h1>'+esc(p.num)+'</h1>'+tag(SIT_P[p.sit]||SIT_P.E)+(atrasou&&diasAt>0?tag([plural(diasAt,'dia','dias')+' de atraso','r']):'')+(p.teste?tag(['Teste — não enviado ao laboratório','a']):'')+(p.tipo?'<span class="selo n">'+(p.tipo==='mae'?'Pedido mãe':'Remessa de pedido mãe')+'</span>':'')+(acs?'<div class="ac">'+acs+'</div>':'')+'</div>'+
+  var q1='<div class="l1"><h1>'+esc(p.num)+'</h1>'+tag(SIT_P[p.sit]||SIT_P.E)+(atrasou&&diasAt>0?tag([plural(diasAt,'dia','dias')+' de atraso','d']):'')+(p.teste?tag(['Teste — não enviado ao laboratório','a']):'')+(p.tipo?'<span class="selo n">'+(p.tipo==='mae'?'Pedido mãe':'Remessa de pedido mãe')+'</span>':'')+(acs?'<div class="ac">'+acs+'</div>':'')+'</div>'+
     '<dl class="kvf">'+kvi('Unidade',esc(p.un))+kvi('Laboratório',esc(lab.nomeLongo||lab.nome))+(p.numLab?kvi(lab.numNome||'Nº no laboratório',esc(p.numLab)):'')+(p.ant?kvi('Nº anterior',esc(p.ant)):'')+
       kvi('Valor total',p.sub===0&&!canc?semItens(p):R(p.total),'valor')+'</dl>'+
     (rasc?'<div class="alerta">Este pedido ainda é rascunho: não foi enviado ao laboratório.</div>':'')+
@@ -650,12 +650,18 @@ function ficha(d,hist){
   if(H.tem&&v(ant.pedidoVenda)&&!nomes[ant.pedidoVenda]&&!temPV) pvLin.push('Pedido de venda: '+esc(ant.pedidoVenda));
   if(H.tem&&v(ant.pendPV)&&!p.pvNaFila){var pv=ant.pendPV;pvLin.push('Pendência no pedido de venda: '+(typeof pv==='object'?esc((pv.itens||[]).join('; ')||'sim')+(pv.em&&!datas[String(pv.em).slice(0,10)]?' (em '+ver(pv.em)+')':''):esc(pv)))}
   var botDoc=function(rot,tipo){return (!canc&&pode)?'<button type="button" class="btn'+(rot==='Anexar outro'?'':' pri')+'" data-anexar-doc="'+tipo+'">'+rot+'</button>':''};
-  var docLin=function(nome,l,tipo,rotNovo,quarta){
-    if(!l.length) return '<tr><td class="c1"><b>'+nome+'</b></td><td class="cl"><span class="rot-m">Arquivo </span><span class="vermelho">nenhum anexado</span></td><td class="cl"><span class="rot-m">Enviado em </span>—</td><td class="cl w100">'+quarta+'</td><td class="c2 r">'+botDoc(rotNovo,tipo)+'</td></tr>';
-    return l.map(function(a,i){return '<tr><td class="c1">'+(i?'':'<b>'+nome+'</b>')+'</td><td class="cl"><span class="rot-m">Arquivo </span>'+arqNome(a)+'</td><td class="cl num"><span class="rot-m">Enviado em </span>'+(a.em?ver(a.em):'—')+'</td><td class="cl w100">'+(i?'':quarta)+'</td><td class="c2 r">'+(i?'':botDoc('Anexar outro',tipo))+'</td></tr>'}).join('');
+  // receita e pedido de venda em quadros separados (05/12/2026, desenho aprovado pelo dono)
+  var campo=function(k,val){return '<div class="dc-campo"><span class="fraco">'+k+'</span><div>'+val+'</div></div>'};
+  var arqs=function(l){return l.length?l.map(function(a){return '<div>'+arqNome(a)+(a.em?' <span class="fraco">enviado em '+ver(a.em)+'</span>':'')+'</div>'}).join(''):'<span class="vermelho">nenhum anexado</span>'};
+  var quadroDoc=function(tit,l,tipo,rotNovo,campos){
+    var bt=botDoc(l.length?'Anexar outro':rotNovo,tipo);
+    return '<div class="dc"><div class="dc-cab"><h3>'+tit+'</h3>'+tag(l.length?['Anexado','s']:['Falta anexar','d'])+'</div>'+campo('Arquivo',arqs(l))+campos+(bt?'<div class="dc-acao">'+bt+'</div>':'')+'</div>';
   };
-  var sDocs='<div class="tabela cartoes sem-borda"><table class="ft docs"><thead><tr><th>Documento</th><th>Arquivo</th><th>Enviado em</th><th class="w100">Prescritor · CRBM · data da receita</th><th class="r">Ação</th></tr></thead><tbody>'+
-    docLin('Receita',recL,'receita','Anexar receita',presTxt)+docLin('Pedido de venda',pvArq,'pedido_venda','Anexar pedido de venda',pvLin.map(function(t){return '<span>'+t+'</span>'}).join(' · '))+'</tbody></table></div>';
+  var recCampos=campo('Prescritor',presc?esc(presc):'<span class="fraco">não informado</span>')+campo('Registro',crbm?esc(crbm):'<span class="fraco">—</span>')+campo('Data da receita',dRec?ver(dRec):'<span class="fraco">—</span>')+
+    (p.receita?campo('Receita do mês','<button type="button" class="link" data-rec="'+esc(p.receita.id)+'">'+esc(nomeMesR(p.receita.mes))+'</button>'):'');
+  var pvCampos=(divPv?campo('Conferência com o pedido','<span class="vermelho">com diferenças a decidir</span>'):(p.pvNaFila?campo('Conferência com o pedido','sem diferenças pendentes'):''))+
+    (pvLin.length?campo('Do sistema antigo',pvLin.join('<br>')):'');
+  var sDocs='<div class="docs2">'+quadroDoc('Receita',recL,'receita','Anexar receita',recCampos)+quadroDoc('Pedido de venda do laboratório',pvArq,'pedido_venda','Anexar pedido de venda',pvCampos)+'</div>';
   var sItens=(p.itens.length?'<div class="tabela cartoes sem-borda"><table class="ft"><thead><tr><th>Produto</th><th class="r">Qtd</th><th class="r">Preço</th><th class="r">Total</th></tr></thead><tbody>'+
      p.itens.map(function(it){return '<tr><td class="c1">'+esc(it.prod)+'</td><td class="cl r num"><span class="rot-m">Qtd </span>'+Number(it.qtd).toLocaleString('pt-BR')+'</td><td class="cl r num"><span class="rot-m">Preço </span>'+R(it.preco)+'</td><td class="c2 r num">'+R(it.total)+'</td></tr>'}).join('')+
      '</tbody><tfoot><tr><td colspan="3" class="c1">Produtos</td><td class="c2 r num">'+R(p.sub)+'</td></tr><tr><td colspan="3" class="c1">Frete</td><td class="c2 r num">'+R(p.frete)+'</td></tr><tr><td colspan="3" class="c1">Total do pedido</td><td class="c2 r num">'+R(p.total)+'</td></tr></tfoot></table></div>'
@@ -683,7 +689,7 @@ function ficha(d,hist){
   var linksSoltos=links.filter(function(l){return !linkUsado[l.url]});
   if(linksSoltos.length) sNf+='<span class="nota">Portal Omie</span><ul class="arqs">'+linksSoltos.map(function(l){return '<li><span class="nm">'+esc(l.rotulo)+'</span><a class="link" href="'+esc(l.url)+'" target="_blank" rel="noopener noreferrer">abrir</a></li>'}).join('')+'</ul>';
   h+=qd(3,'sec-receita','fdoc',
-    '<div class="sh2" id="sec-itens-topo"><h3>Receita e pedido de venda</h3></div>'+sDocs+
+    sDocs+
     '<div class="duo"><div class="col" id="sec-itens"><div class="sh2"><h3>Itens</h3><span class="q">'+plural(p.itens.length,'produto','produtos')+'</span>'+(ed?'<button type="button" class="btn" id="ed-itens">'+(p.itens.length?'Editar itens':'Completar itens')+'</button>':'')+'</div>'+sItens+'</div>'+
     '<div class="col" id="sec-nf"><div class="sh2"><h3>Notas fiscais</h3><span class="q">'+plural(nfsOk.length,'nota','notas')+'</span>'+(ed?'<button type="button" class="btn" id="nf-ligar">Ligar NF</button>':'')+'</div>'+sNf+'</div></div>');
 

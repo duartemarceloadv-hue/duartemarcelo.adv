@@ -56,3 +56,6 @@ Leia isto primeiro ao abrir uma conversa nova (no computador ou na nuvem). Detal
 ## 05/12/2026 — ficha: quadro único de andamento
 - Cabeçalho + linha do tempo + tabela do laboratório + tabela de transporte num quadro só (desenho aprovado pelo dono). Sem rótulos "sistema antigo" nesse quadro.
 - Pendente: o cartão Notas fiscais e a seção inferior ainda citam o sistema antigo; conferência pedido a pedido com a planilha (data do pedido não é comparada pelo robô).
+
+## 05/12/2026 — ficha: receita e pedido de venda em quadros separados
+- A verificar: DH-2026-0317 parcela 2/7 aparece como "Cobrar baixa Omie", mas o comprovante só deixa R$ 30 para ela (v_parcela diz "vencida").
