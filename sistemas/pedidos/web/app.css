@@ -922,7 +922,7 @@ input[type=file].ent::file-selector-button:hover{background:var(--surface-2)}
 
 /* o botão único substitui os antigos 'Limpar filtros' de cada tela */
 #tela:has(#limpa-tudo) :is(#limpar-filtros,#limpar-g,#nt-limpar,#u-limpar,#p-limpar){display:none}
-#limpa-tudo{border-color:var(--primary);color:var(--primary)}
+#limpa-tudo{margin-left:auto}#limpa-tudo.ativo{background:var(--primary);border-color:var(--primary);color:var(--primary-ink)}
 
 /* lista de Pedidos: mesmo alinhamento e mesmo espaço em todas as colunas */
 @media (min-width:861px){

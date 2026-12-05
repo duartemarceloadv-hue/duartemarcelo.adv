@@ -127,11 +127,11 @@ function temFiltro(){
   return [].some.call(tela.querySelectorAll('.filtros input[type=search]'),function(i){return i.value})||!!tela.querySelector(ANTIGOS);
 }
 function botaoLimpar(){
-  var tela=document.getElementById('tela'); if(!tela) return;
-  var b=document.getElementById('limpa-tudo'), f=tela.querySelector('.filtros input[type=search]'), tem=tela.querySelector('.funil,.filtros')&&temFiltro();
-  if(!tem){if(b)b.remove();return}
-  if(b) return;
-  var onde=f?f.closest('.filtros'):tela.querySelector('.filtros,.tabela'); if(!onde) return;
+  var tela=document.getElementById('tela'); if(!tela||/^#(pedido|inicio|novo-pedido)/.test(location.hash)) return;
+  // sempre à vista nas telas com filtro; fica destacado quando há algo filtrando
+  var b=document.getElementById('limpa-tudo'), f=tela.querySelector('.filtros input[type=search]');
+  if(b){b.classList.toggle('ativo',!!temFiltro());return}
+  var onde=tela.querySelector('.filtros.extras')||(f?f.closest('.filtros'):tela.querySelector('.filtros,.tabela')); if(!onde||!tela.querySelector('.filtros,.funil')) return;
   b=document.createElement('button'); b.type='button'; b.id='limpa-tudo'; b.className='btn'; b.textContent='Limpar filtros';
   b.addEventListener('click',function(e){
     e.stopPropagation(); fechaPop();
@@ -144,9 +144,9 @@ function botaoLimpar(){
       document.querySelectorAll('#tela .tabela table').forEach(function(t){if(t.tHead&&t.tBodies[0]) refiltra(t)});
       botaoLimpar();
     },350);
-    b.remove();
   });
   if(onde.classList.contains('filtros')) onde.appendChild(b); else onde.parentNode.insertBefore(b,onde);
+  b.classList.toggle('ativo',!!temFiltro());
 }
 document.addEventListener('input',function(){setTimeout(botaoLimpar,400)});
 document.addEventListener('change',function(){setTimeout(botaoLimpar,600)});
@@ -239,6 +239,8 @@ function alturaLista(){
   if(window.innerWidth<861){q.style.maxHeight='';return}
   var topo=q.getBoundingClientRect().top+window.scrollY, sobra=window.innerHeight-topo-14;
   q.style.setProperty('max-height',Math.max(320,sobra)+'px','important');
+  var passa=document.documentElement.scrollHeight-window.innerHeight;
+  if(passa>0) q.style.setProperty('max-height',Math.max(300,Math.max(320,sobra)-passa)+'px','important');
 }
 window.addEventListener('resize',alturaLista);
 function filtra(){
