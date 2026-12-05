@@ -859,3 +859,8 @@ input[type=file].ent::file-selector-button:hover{background:var(--surface-2)}
 .falta-lin{border-top:0!important;gap:8px 28px!important}
 .falta-item{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap}
 .difs{margin:6px 0 0;padding-left:16px;color:var(--d);font-size:var(--f4)}.difs li{margin:3px 0}
+
+/* receita e pedido de venda compactos: campos lado a lado */
+.dc-campos{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:flex-start}
+.dc-campos .dc-campo{min-width:0;max-width:100%}.dc-campos .dc-campo:first-child{flex:0 1 260px}
+.fdoc .docs2 .dc{gap:8px}.dc .dc-acao{margin-top:auto}

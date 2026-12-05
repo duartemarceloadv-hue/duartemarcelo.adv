@@ -653,7 +653,7 @@ function ficha(d,hist){
   var arqs=function(l){return l.length?l.map(function(a){return '<div>'+arqNome(a)+(a.em?' <span class="fraco">enviado em '+ver(a.em)+'</span>':'')+'</div>'}).join(''):'<span class="vermelho">nenhum anexado</span>'};
   var quadroDoc=function(tit,l,tipo,rotNovo,campos){
     var bt=(tipo==='pedido_venda'&&divPv&&!canc?'<button type="button" class="btn pri" data-div="'+esc(divPv.id)+'">Decidir diferenças</button> ':'')+botDoc(l.length?'Anexar outro':rotNovo,tipo);
-    return '<div class="dc"><div class="dc-cab"><h3>'+tit+'</h3>'+tag(l.length?['Anexado','s']:['Falta anexar','d'])+'</div>'+campo('Arquivo',arqs(l))+campos+(bt?'<div class="dc-acao">'+bt+'</div>':'')+'</div>';
+    return '<div class="dc"><div class="dc-cab"><h3>'+tit+'</h3>'+tag(l.length?['Anexado','s']:['Falta anexar','d'])+'</div><div class="dc-campos">'+campo('Arquivo',arqs(l))+campos+'</div>'+(bt?'<div class="dc-acao">'+bt+'</div>':'')+'</div>';
   };
   var recCampos=campo('Prescritor',presc?esc(presc):'<span class="fraco">não informado</span>')+campo('Registro',crbm?esc(crbm):'<span class="fraco">—</span>')+campo('Data da receita',dRec?ver(dRec):'<span class="fraco">—</span>')+
     (p.receita?campo('Receita do mês','<button type="button" class="link" data-rec="'+esc(p.receita.id)+'">'+esc(nomeMesR(p.receita.mes))+'</button>'):'');
