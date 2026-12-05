@@ -104,7 +104,7 @@ function telaRascunho(){
       '<div id="np-erro"></div><div class="acoes-f"><button type="button" class="botao" id="np-salvar">Salvar rascunho</button></div></div>':'')+'</section>';
   return h;
 }
-function desenha(){var y=window.scrollY;$('#tela').innerHTML=est.d?telaRascunho():telaEscolha();window.scrollTo(0,y)}
+function desenha(){var y=window.scrollY;$('#tela').innerHTML=est.d?telaRascunho():telaEscolha();window.scrollTo(0,y);if(D.datas)D.datas.avisaRascunho()}
 async function abrirRascunho(id,sem){
   D.estado.tela='novo-pedido'; D.estado.menu='pedidos'; D.estado.fichaId=id; D.marcaMenu();
   if(!sem) D.navega('#novo-pedido/'+id);
@@ -116,7 +116,7 @@ async function abrirRascunho(id,sem){
     est.linhas=est.d.itens.map(function(i){return {produto_id:i.produto_id,qtd:i.qtd}});
     est.rec=null;
     if(est.d.ver_receitas){try{est.rec=(await D.api('np_receitas',{unidade_id:est.d.pedido.unidade_id,laboratorio_id:est.d.pedido.lab})).receitas||[]}catch(x){est.rec=[]}}
-    if(D.estado.tela==='novo-pedido') $('#tela').innerHTML=telaRascunho();
+    if(D.estado.tela==='novo-pedido'){$('#tela').innerHTML=telaRascunho();if(D.datas)D.datas.avisaRascunho()}
   }catch(x){if(x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
 }
 function corpoSalvar(){
