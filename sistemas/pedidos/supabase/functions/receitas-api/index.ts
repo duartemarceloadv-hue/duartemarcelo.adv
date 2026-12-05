@@ -121,7 +121,8 @@ async function empresa(tx: any, un: string, data: string) {
 
 const rtsDe = (tx: any, un: string) => tx`select p.id, p.nome from nucleo.pessoa p where
     exists (select 1 from nucleo.unidade_rt r where r.unidade_id = ${un} and r.pessoa_id = p.id and (r.ate is null or r.ate >= pedidos_novo.hoje()))
-    or exists (select 1 from pedidos_novo.termo t where t.unidade_id = ${un} and t.rt_id = p.id and t.ate is null) order by p.nome`;
+    or exists (select 1 from pedidos_novo.termo t where t.unidade_id = ${un} and t.rt_id = p.id and t.ate is null)
+    or exists (select 1 from pedidos_novo.termo_pedido q where q.unidade_id = ${un} and q.rt_id = p.id and q.estado not in ('concluido', 'cancelado')) order by p.nome`;
 
 // unidades, catálogo com o preço de hoje e, escolhida a unidade, a sugestão pelo consumo dos últimos 3 meses
 async function recOpcoes(c: Ctx, b: any) {
@@ -380,6 +381,10 @@ async function termoAchar(tx: any, c: Ctx, id: string, travar = false) {
   if (!t) throw new Erro(404, "Solicitação de termo não encontrada.", "nao_encontrado");
   return t;
 }
+async function ligaRt(tx: any, un: string, pessoa: string) {
+  const [ja] = await tx`select 1 from nucleo.unidade_rt where unidade_id = ${un} and pessoa_id = ${pessoa} and (ate is null or ate >= pedidos_novo.hoje())`;
+  if (!ja) await tx`insert into nucleo.unidade_rt (unidade_id, pessoa_id, de, fonte) values (${un}, ${pessoa}, pedidos_novo.hoje(), 'aprovada pelo Compras na solicitação de termo')`;
+}
 async function termoLista(c: Ctx, b: any) {
   const un = b?.unidade_id ? uuid(b.unidade_id, "unidade") : null;
   const l = await sql`select s.id, s.num, s.estado, u.nome un, p.nome rt, s.aberto_em::text aberto_em from pedidos_novo.termo_pedido s
@@ -451,7 +456,7 @@ async function termoGravar(c: Ctx, b: any) {
         so(); motivo = txt(b.motivo, 1000);
         if (!motivo) throw new Erro(400, "Escreva o que falta ou está errado.");
         estado = "documentos"; ok = "Devolvida à unidade.";
-      } else if (tipo === "enviado_lab") { so(); estado = "laboratorio"; ok = "Marcada como enviada ao laboratório."; }
+      } else if (tipo === "enviado_lab") { so(); await ligaRt(tx, t.unidade_id, t.rt_id); estado = "laboratorio"; ok = "Cadastro aprovado. Termo em confecção no laboratório."; }
       else if (tipo === "cancelar") {
         so(); motivo = txt(b.motivo, 1000);
         if (!motivo) throw new Erro(400, "Escreva o motivo.");
@@ -461,6 +466,7 @@ async function termoGravar(c: Ctx, b: any) {
         const a = await tem("termo_assinado");
         if (!a) throw new Erro(400, "Anexe o termo assinado.");
         const h = await hoje(tx);
+        await ligaRt(tx, t.unidade_id, t.rt_id);
         await tx`update pedidos_novo.termo set ate = greatest(de, ${h}::date - 1) where unidade_id = ${t.unidade_id} and laboratorio_id = ${t.lab} and ate is null`;
         await tx`insert into pedidos_novo.termo (unidade_id, laboratorio_id, rt_id, de, arquivo_id, arquivo_nome, arquivo_local) values (${t.unidade_id}, ${t.lab}, ${t.rt_id}, ${h}, ${a.id}, ${a.nome}, 'sistema_novo')`;
         estado = "concluido"; ok = "Termo assinado registrado. Pendência encerrada.";
@@ -490,7 +496,7 @@ async function unidadeDocs(c: Ctx, b: any) {
     from pedidos_novo.unidade_documento d join pedidos_novo.arquivo a on a.id = d.arquivo_id where d.unidade_id = ${un} order by d.nome, d.anterior` };
 }
 
-// cadastra uma nova responsável técnica na unidade (a partir da receita)
+// pessoa nova: cadastra e abre a solicitação de termo; o vínculo de RT com a unidade só nasce na aprovação do Compras
 async function novaRt(c: Ctx, b: any) {
   if (!pode(c)) throw new Erro(403, "Você não tem permissão para cadastrar.", "sem_permissao");
   const un = uuid(b.unidade_id, "unidade");
@@ -509,9 +515,9 @@ async function novaRt(c: Ctx, b: any) {
       if (!id) [{ id }] = await tx`insert into nucleo.pessoa (nome, email, telefone) values (${nome}, ${txt(b.email, 150)}, ${txt(b.celular, 40)}) returning id`;
       await tx`insert into nucleo.profissional (pessoa_id, conselho, registro, uf) values (${id!}, ${conselho}, ${registro}, ${uf})`;
     }
-    const [ja] = await tx`select 1 from nucleo.unidade_rt where unidade_id = ${un} and pessoa_id = ${id!} and (ate is null or ate >= pedidos_novo.hoje())`;
-    if (!ja) await tx`insert into nucleo.unidade_rt (unidade_id, pessoa_id, de, fonte) values (${un}, ${id!}, pedidos_novo.hoje(), 'cadastrada pela receita')`;
-    return { ok: true, rt_id: id, mensagem: dono ? "Esse registro já estava cadastrado; a pessoa foi ligada à unidade." : `${nome} cadastrada como responsável técnica da unidade.` };
+    const t = await abrirTermo(tx, c, un, "CP", id!);
+    const [x] = await tx`select id from pedidos_novo.termo_pedido where num = ${t.num}`;
+    return { ok: true, rt_id: id, termo_id: x.id, mensagem: `${dono ? "Esse registro já existia no cadastro. " : ""}Solicitação ${numT(t.num)} aberta: envie os documentos para o Compras aprovar o cadastro e fazer o termo.` };
   });
 }
 
