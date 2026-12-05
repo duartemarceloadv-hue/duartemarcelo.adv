@@ -88,11 +88,15 @@ const hoje = async (tx: any = sql) => (await tx`select pedidos_novo.hoje()::text
 const noEscopo = (c: Ctx, un: string) => { if (!c.todas && !c.unidades.includes(un)) throw new Erro(403, "Você não tem acesso a essa unidade."); };
 
 // Quem assina: o RT titular atual da unidade; sem titular, o RT do termo. termo=true quando o termo vigente é dessa pessoa.
-async function assinante(tx: any, un: string, lab: string, data: string) {
+async function assinante(tx: any, un: string, lab: string, data: string, escolhido?: string | null) {
   const [t] = await tx`select t.rt_id id, p.nome from pedidos_novo.termo t join nucleo.pessoa p on p.id = t.rt_id
     where t.unidade_id = ${un} and t.laboratorio_id = ${lab} and t.de <= ${data}::date and (t.ate is null or t.ate >= ${data}::date) order by t.de desc limit 1`;
   const [u] = await tx`select t.pessoa_id id, p.nome from nucleo.unidade_rt t join nucleo.pessoa p on p.id = t.pessoa_id
     where t.unidade_id = ${un} and t.tipo = 'titular' and (t.de is null or t.de <= ${data}::date) and (t.ate is null or t.ate >= ${data}::date) order by t.de desc nulls last limit 1`;
+  if (escolhido) {
+    const [p] = await tx`select id, nome from nucleo.pessoa where id = ${escolhido}`;
+    return p ? { id: p.id as string, nome: p.nome as string, termo: !!t && t.id === p.id } : null;
+  }
   const q = u || t;
   return q ? { id: q.id as string, nome: q.nome as string, termo: !!t && t.id === q.id } : null;
 }
@@ -115,6 +119,10 @@ async function empresa(tx: any, un: string, data: string) {
   return u;
 }
 
+const rtsDe = (tx: any, un: string) => tx`select p.id, p.nome from nucleo.pessoa p where
+    exists (select 1 from nucleo.unidade_rt r where r.unidade_id = ${un} and r.pessoa_id = p.id and (r.ate is null or r.ate >= pedidos_novo.hoje()))
+    or exists (select 1 from pedidos_novo.termo t where t.unidade_id = ${un} and t.rt_id = p.id and t.ate is null) order by p.nome`;
+
 // unidades, catálogo com o preço de hoje e, escolhida a unidade, a sugestão pelo consumo dos últimos 3 meses
 async function recOpcoes(c: Ctx, b: any) {
   const h = await hoje();
@@ -130,8 +138,10 @@ async function recOpcoes(c: Ctx, b: any) {
     const media = await sql`select i.produto_id id, round(sum(i.qtd) / 3.0)::int q from pedidos_novo.pedido p join pedidos_novo.pedido_item i on i.pedido_id = p.id
       where p.unidade_id = ${un} and not p.rascunho and p.cancelado_em is null and p.enviado_em >= ${h}::date - 90 group by 1 having round(sum(i.qtd) / 3.0) > 0`;
     const quem: Record<string, string | null> = {};
-    for (const l of new Set(produtos.map((p: any) => p.lab as string))) quem[l] = (await assinante(sql, un, l, h))?.nome ?? null;
-    dados = { cnpj: e?.cnpj ?? null, assinantes: quem, media: Object.fromEntries(media.map((m: any) => [m.id, m.q])) };
+    const padrao: Record<string, string | null> = {};
+    for (const l of new Set(produtos.map((p: any) => p.lab as string))) { const q = await assinante(sql, un, l, h); quem[l] = q?.nome ?? null; padrao[l] = q?.id ?? null; }
+    const termo = await sql`select rt_id from pedidos_novo.termo where unidade_id = ${un} and laboratorio_id = 'CP' and ate is null`;
+    dados = { cnpj: e?.cnpj ?? null, assinantes: quem, padrao, rts: await rtsDe(sql, un), com_termo: termo.map((x: any) => x.rt_id), media: Object.fromEntries(media.map((m: any) => [m.id, m.q])) };
   }
   return { hoje: h, unidades, produtos, unidade: dados, pode_abrir: pode(c) };
 }
@@ -165,7 +175,8 @@ async function recFicha(c: Ctx, b: any) {
   const s = await achar(sql, c, uuid(b.id, "receita"));
   const h = await hoje();
   const e = await empresa(sql, s.unidade_id, h);
-  const quem = await assinante(sql, s.unidade_id, s.lab, h);
+  const [rg] = await sql`select prescritor_id from pedidos_novo.receita where id = ${s.receita_id}`;
+  const quem = await assinante(sql, s.unidade_id, s.lab, h, rg?.prescritor_id);
   const [x] = await sql`select (select nome from pedidos_novo.laboratorio where id = ${s.lab}) lab_nome, (select num_interno from pedidos_novo.pedido where id = ${s.pedido_id}) pedido_num,
     coalesce((select nome from nucleo.usuario where email = ${s.aberta_por}), ${s.aberta_por}) por`;
   const msgs = await sql`select m.tipo, coalesce((select nome from nucleo.usuario u where u.email = m.autor), m.autor) autor, m.texto, m.criado_em::text em,
@@ -174,7 +185,7 @@ async function recFicha(c: Ctx, b: any) {
   const viva = VIVAS.includes(s.estado), ok = pode(c);
   const [pd] = await sql`select rascunho and cancelado_em is null r from pedidos_novo.pedido where id = ${s.pedido_id}`;
   return {
-    receita: { ...s, numero: num(s.num), un: e?.nome, cnpj: e?.cnpj ?? null, assinante: quem?.nome ?? null, ...x },
+    receita: { ...s, numero: num(s.num), un: e?.nome, cnpj: e?.cnpj ?? null, assinante: quem?.nome ?? null, rt_id: rg?.prescritor_id ?? null, ...x },
     itens: s.receita_id ? await itensDe(sql, s.receita_id, h) : [], msgs,
     pode: {
       editar: ok && EDITA.includes(s.estado), documento: !!s.receita_id && s.estado !== "rascunho" && s.estado !== "cancelada",
@@ -258,7 +269,9 @@ async function recSalvar(c: Ctx, b: any) {
       let s: any = id ? await achar(tx, c, id, true) : null;
       if (s && !EDITA.includes(s.estado)) throw new Erro(409, "Esta receita não pode mais ser alterada.");
       const unidade = s ? s.unidade_id : un;
-      const quem = await assinante(tx, unidade, lab, h);
+      const rt = b.rt_id ? uuid(b.rt_id, "responsável técnico") : null;
+      if (rt && !(await rtsDe(tx, unidade)).some((x: any) => x.id === rt)) throw new Erro(400, "Essa pessoa não é responsável técnica desta unidade.");
+      const quem = await assinante(tx, unidade, lab, h, rt);
       if (modo === "gerar" && !quem) throw new Erro(409, "A unidade não tem quem assine (termo com o laboratório ou RT titular). Cadastre antes de gerar.");
       const status = modo === "rascunho" ? "rascunho" : "gerada";
       let rec = s?.receita_id as string | undefined;
@@ -303,7 +316,8 @@ async function recAcao(c: Ctx, b: any) {
         if (!n.n) throw new Erro(409, "Informe os produtos antes de anexar a receita assinada.");
         t = "assinada"; ok = "Receita assinada anexada. O pré-pedido virou pedido."; novo = "pedido_criado";
         await tx`update pedidos_novo.receita set status = 'gerada' where id = ${s.receita_id}`;
-        const q = await assinante(tx, s.unidade_id, s.lab, await hoje(tx));
+        const [rr] = await tx`select prescritor_id from pedidos_novo.receita where id = ${s.receita_id}`;
+        const q = await assinante(tx, s.unidade_id, s.lab, await hoje(tx), rr?.prescritor_id);
         if (s.lab === "CP" && q && !q.termo) await abrirTermo(tx, c, s.unidade_id, s.lab, q.id);
       } else if (tipo === "devolver") {
         if (!atende(c) || s.estado !== "pedido_criado") throw nega();
@@ -335,7 +349,7 @@ async function recDocumento(c: Ctx, b: any) {
   const [r] = await sql`select prescritor_id, coalesce(emitida_em, pedidos_novo.hoje())::text data from pedidos_novo.receita where id = ${s.receita_id}`;
   const itens = await itensDe(sql, s.receita_id, r.data);
   const u = await empresa(sql, s.unidade_id, r.data);
-  const quem = await assinante(sql, s.unidade_id, s.lab, r.data);
+  const quem = await assinante(sql, s.unidade_id, s.lab, r.data, r.prescritor_id);
   const presc = r.prescritor_id || quem?.id;
   const [a] = await sql`select p.nome,
       (select conselho from nucleo.profissional x where x.pessoa_id = p.id and x.ativo and x.registro is not null order by x.habilitado_prescrever desc limit 1) conselho,
@@ -476,6 +490,31 @@ async function unidadeDocs(c: Ctx, b: any) {
     from pedidos_novo.unidade_documento d join pedidos_novo.arquivo a on a.id = d.arquivo_id where d.unidade_id = ${un} order by d.nome, d.anterior` };
 }
 
+// cadastra uma nova responsável técnica na unidade (a partir da receita)
+async function novaRt(c: Ctx, b: any) {
+  if (!pode(c)) throw new Erro(403, "Você não tem permissão para cadastrar.", "sem_permissao");
+  const un = uuid(b.unidade_id, "unidade");
+  noEscopo(c, un);
+  const nome = (txt(b.nome, 150) || "").replace(/\s+/g, " ");
+  const conselho = String(b.conselho || ""), registro = txt(b.registro, 30), uf = String(b.uf || "").trim().toUpperCase();
+  if (nome.split(" ").length < 2) throw new Erro(400, "Escreva o nome completo.");
+  if (!["CRBM", "CRM", "CRF", "COREN", "outro"].includes(conselho)) throw new Erro(400, "Escolha o conselho.");
+  if (!registro || !/^[A-Z]{2}$/.test(uf)) throw new Erro(400, "Informe o número de inscrição e a UF do conselho.");
+  return await comAuditoria(c, async (tx) => {
+    const [dono] = await tx`select pessoa_id from nucleo.profissional where conselho = ${conselho} and registro = ${registro} and coalesce(uf, '') = ${uf}`;
+    let id: string | undefined = dono?.pessoa_id;
+    if (!id) {
+      const [p] = await tx`select id from nucleo.pessoa where lower(nome) = lower(${nome}) and ativo and juntada_em is null limit 1`;
+      id = p?.id;
+      if (!id) [{ id }] = await tx`insert into nucleo.pessoa (nome, email, telefone) values (${nome}, ${txt(b.email, 150)}, ${txt(b.celular, 40)}) returning id`;
+      await tx`insert into nucleo.profissional (pessoa_id, conselho, registro, uf) values (${id!}, ${conselho}, ${registro}, ${uf})`;
+    }
+    const [ja] = await tx`select 1 from nucleo.unidade_rt where unidade_id = ${un} and pessoa_id = ${id!} and (ate is null or ate >= pedidos_novo.hoje())`;
+    if (!ja) await tx`insert into nucleo.unidade_rt (unidade_id, pessoa_id, de, fonte) values (${un}, ${id!}, pedidos_novo.hoje(), 'cadastrada pela receita')`;
+    return { ok: true, rt_id: id, mensagem: dono ? "Esse registro já estava cadastrado; a pessoa foi ligada à unidade." : `${nome} cadastrada como responsável técnica da unidade.` };
+  });
+}
+
 async function recArquivo(c: Ctx, b: any) {
   if (b.termo_id) {
     const [t] = await sql`select s.arquivo_id from pedidos_novo.termo s where s.id = ${uuid(b.termo_id, "termo")} and ${filtro(c)}`;
@@ -496,7 +535,7 @@ async function recArquivo(c: Ctx, b: any) {
 
 const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { opcoes: recOpcoes, lista: recLista, ficha: recFicha, documento: recDocumento, arquivo: recArquivo,
   resumo: recResumo, termo_lista: termoLista, termo_ficha: termoFicha, termo_rts: termoRts, unidade_docs: unidadeDocs };
-const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { salvar: recSalvar, acao: recAcao, termo: termoGravar };
+const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { salvar: recSalvar, acao: recAcao, termo: termoGravar, nova_rt: novaRt };
 
 Deno.serve(async (req) => {
   const origem = req.headers.get("Origin") || "";

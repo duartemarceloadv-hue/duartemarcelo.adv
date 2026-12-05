@@ -68,7 +68,7 @@ async function abrirForm(id){
     var o=await api('opcoes',{unidade_id:un||null});
     if(!un&&o.unidades.length===1){un=o.unidades[0].id;o=await api('opcoes',{unidade_id:un})}
     var q={}; if(f) f.itens.forEach(function(i){q[i.id]=i.qtd});
-    est.form={id:id||null,un:un,lab:f?f.receita.lab:'',o:o,q:q,numero:f?f.receita.numero:'',estado:f?f.receita.estado:''}; pintaForm();
+    est.form={id:id||null,un:un,lab:f?f.receita.lab:'',rt:f?(f.receita.rt_id||''):'',o:o,q:q,numero:f?f.receita.numero:'',estado:f?f.receita.estado:''}; pintaForm();
   }catch(x){erroTela(x)}
 }
 function totalForm(){
@@ -82,8 +82,13 @@ function pintaForm(){
   var cab=D.campoD('Unidade','<select class="ent" id="rc-un"'+(f.id?' disabled':'')+'>'+D.opt('','— escolha —',f.un)+o.unidades.map(function(x){return D.opt(x.id,x.nome,f.un)}).join('')+'</select>');
   var labs=[]; o.produtos.forEach(function(p){if(!labs.some(function(l){return l.id===p.lab}))labs.push({id:p.lab,nome:p.lab_nome})});
   cab+=D.campoD('Laboratório','<select class="ent" id="rc-lab">'+D.opt('','— escolha —',f.lab)+labs.map(function(l){return D.opt(l.id,l.nome,f.lab)}).join('')+'</select>');
-  if(u) cab+='<dl class="kv kv3">'+D.kvi('CNPJ',esc(u.cnpj||'não cadastrado'))+(f.lab?D.kvi('Quem assina',esc(u.assinantes[f.lab]||'ninguém cadastrado')):'')+D.kvi('Data',D.dt(o.hoje))+'</dl>';
-  h+=caixa('Unidade e laboratório',cab);
+  if(u) cab+='<dl class="kv kv3">'+D.kvi('CNPJ',esc(u.cnpj||'não cadastrado'))+D.kvi('Data',D.dt(o.hoje))+'</dl>';
+  if(u&&f.lab){
+    if(!u.rts.some(function(r){return r.id===f.rt})) f.rt=u.padrao[f.lab]||'';
+    cab+=D.campoD('Quem assina (responsável técnica)','<select class="ent" id="rc-rt">'+D.opt('','— escolha —',f.rt)+u.rts.map(function(r){return D.opt(r.id,r.nome,f.rt)}).join('')+'</select>')+'<div class="acoes-f">'+bt('rc-nova-rt','Cadastrar nova RT')+'</div>';
+    if(f.lab==='CP'&&f.rt) cab+=u.com_termo.indexOf(f.rt)>=0?'<p>'+D.tag(['Tem termo desta unidade','s'])+'</p>':'<p>'+D.tag(['Sem termo','a'])+' Ao gerar, abre a solicitação de novo termo. O pedido não é bloqueado.</p>';
+  }
+  h+=caixa('Unidade, laboratório e quem assina',cab);
   if(!f.un||!f.lab){tela().innerHTML=h;return}
   var tab='<div class="tabela sem-borda rc-prod"><table data-funil="nao"><thead><tr><th>Produto</th><th class="r">Média por mês (3 meses)</th><th class="r">Quantidade</th></tr></thead><tbody>'+
     o.produtos.filter(function(p){return p.lab===f.lab}).map(function(p){
@@ -96,7 +101,7 @@ async function salvar(modo,arquivos,botao){
   var f=est.form, itens=Object.keys(f.q).filter(function(k){return +f.q[k]>0&&f.o.produtos.some(function(p){return p.id===k&&p.lab===f.lab})}).map(function(k){return {id:k,qtd:+f.q[k]}});
   var rot=botao.textContent; botao.disabled=true; botao.textContent='Gravando…';
   try{
-    var r=await api('salvar',{id:f.id,unidade_id:f.un,modo:modo,itens:itens,arquivos:arquivos});
+    var r=await api('salvar',{id:f.id,unidade_id:f.un,rt_id:f.rt||null,modo:modo,itens:itens,arquivos:arquivos});
     D.fecharDlg(); D.avisar(r.mensagem); abrirFicha(r.id);
   }catch(x){botao.disabled=false;botao.textContent=rot;if($('#dlg-erro'))D.erroDlg(x);else D.avisar(x.message)}
 }
@@ -257,6 +262,7 @@ M.cliques.push(function(b){
   if(id==='rc-gerar'){salvar('gerar',[],b);return true}
   if(id==='rc-rascunho'){salvar('rascunho',[],b);return true}
   if(id==='rc-assinada'){D.abrirDlg('Receita já assinada','<form id="f-rc-ass" novalidate><div class="dlg-corpo"><p class="nota">Os produtos e quantidades digitados precisam ser iguais aos da receita anexada.</p>'+D.campoD('Receita assinada',campoArq('rc-arqs'))+D.rodapeDlg('Criar o pedido'));return true}
+  if(id==='rc-nova-rt'){D.abrirDlg('Cadastrar nova RT','<form id="f-rc-rt" novalidate><div class="dlg-corpo">'+D.campoD('Nome completo','<input class="ent" id="nr-nome" maxlength="150">')+D.campoD('Conselho','<select class="ent" id="nr-cons">'+[['','— escolha —'],['CRBM','Biomédica (CRBM)'],['CRM','Médica (CRM)'],['CRF','Farmacêutica (CRF)'],['COREN','Enfermeira (COREN)'],['outro','Outro']].map(function(o){return D.opt(o[0],o[1],'')}).join('')+'</select>')+D.campoD('Número de inscrição','<input class="ent" id="nr-reg" maxlength="30">')+D.campoD('UF do conselho','<input class="ent" id="nr-uf" maxlength="2">')+D.campoD('E-mail','<input class="ent" id="nr-email" type="email" maxlength="150">')+D.campoD('Telefone celular','<input class="ent" id="nr-cel" maxlength="40">')+D.rodapeDlg('Cadastrar'));return true}
   if(id==='rc-voltar'){D.ir('receitas');return true}
   if(id==='rc-editar'){abrirForm(est.ficha.receita.id);return true}
   if(id==='rc-anexar'){dialogo('assinada');return true}
@@ -274,6 +280,8 @@ M.cliques.push(function(b){
 document.addEventListener('click',function(e){var tr=e.target.closest&&e.target.closest('tr.pre-ped');if(tr){e.stopPropagation();abrirFicha(tr.dataset.rc)}},true);
 M.envios.push(function(e){
   var f=e.target;
+  if(f.id==='f-rc-rt'){e.preventDefault();api('nova_rt',{unidade_id:est.form.un,nome:$('#nr-nome').value,conselho:$('#nr-cons').value,registro:$('#nr-reg').value,uf:$('#nr-uf').value,email:$('#nr-email').value,celular:$('#nr-cel').value})
+    .then(function(r){D.fecharDlg();D.avisar(r.mensagem);est.form.rt=r.rt_id;return api('opcoes',{unidade_id:est.form.un}).then(function(o){est.form.o=o;pintaForm()})}).catch(function(x){D.erroDlg(x)});return true}
   if(f.id==='f-rc'){e.preventDefault();enviaAcao();return true}
   if(f.id==='f-rc-ass'){e.preventDefault();var b=f.querySelector('button[type=submit]');lerArquivos($('#rc-arqs')).then(function(a){if(!a.length)return D.erroDlg('Anexe o arquivo.');salvar('assinada',a,b)}).catch(function(x){D.erroDlg(x)});return true}
   if(f.id==='f-tc-mot'){e.preventDefault();gravaTermo(f.dataset.t,f.querySelector('button[type=submit]'),$('#tc-motivo').value);return true}
@@ -282,7 +290,8 @@ M.envios.push(function(e){
   return false;
 });
 M.mudancas.push(function(t){
-  if(t.id==='rc-lab'){est.form.lab=t.value;est.form.q={};pintaForm()}
+  if(t.id==='rc-rt'){est.form.rt=t.value;pintaForm()}
+  else if(t.id==='rc-lab'){est.form.lab=t.value;est.form.q={};pintaForm()}
   else if(t.id==='rc-un'){est.form.un=t.value;api('opcoes',{unidade_id:t.value||null}).then(function(o){est.form.o=o;pintaForm()}).catch(function(x){D.avisar(x.message)})}
   else if(t.id==='tn-un') rts(t.value);
 });
