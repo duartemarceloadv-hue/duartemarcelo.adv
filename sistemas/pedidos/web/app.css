@@ -1038,4 +1038,5 @@ button.sel.multi::after{content:" ▾";color:var(--muted)}button.sel.multi.ativo
 /* na tela que cabe não há rolagem lateral: o título não pode ser empurrado (deixava um vão entre Nº DH e Unidade) */
 @media (min-width:861px){#tela .tabela.lped.larga.cabe table thead tr th.fx1,#tela .tabela.lped.larga.cabe table thead tr th.fx2,#tela .tabela.lped.larga.cabe table thead tr th.fxd{left:auto!important;right:auto!important;min-width:0!important;max-width:none!important;box-shadow:none!important}}
 /* nome do fornecedor aparece inteiro */
-.filtros .campo .sel#pr-lab{max-width:none;width:auto;padding-right:24px}
+#tela .filtros .campo .sel#pr-lab{max-width:none!important;width:340px!important}
+#tela .filtros .campo:has(#pr-lab){width:auto!important;max-width:none!important;flex:0 0 auto!important}
