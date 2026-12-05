@@ -53,7 +53,21 @@ function lerXML(x: string) {
 function b64bytes(s: string) { const bin = atob(s.replace(/^data:[^,]*,/, "")); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
 const hexHash = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
 
-type R = { recebidos: number; notas: number; ligadas: string[]; criados: string[]; semPedido: string[]; canceladas: string[]; parcelas: number; baixas: number; novas: string[]; anexados: string[]; erros: string[] };
+type Cob = { lidas: number; semPedido: string[]; abertas: number; vencidas: string[]; renegociadas: string[]; conferir: string[] };
+type R = { recebidos: number; notas: number; ligadas: string[]; criados: string[]; semPedido: string[]; canceladas: string[]; parcelas: number; baixas: number; novas: string[]; anexados: string[]; erros: string[]; cob: Cob; ignorados: number };
+const novoR = (recebidos: number): R => ({ recebidos, notas: 0, ligadas: [], criados: [], semPedido: [], canceladas: [], parcelas: 0, baixas: 0, novas: [], anexados: [], erros: [],
+  cob: { lidas: 0, semPedido: [], abertas: 0, vencidas: [], renegociadas: [], conferir: [] }, ignorados: 0 });
+const hojeBR = () => new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10);
+const brData = (s: string | null) => s ? s.split("-").reverse().join("/") : "?";
+// documentos do portal: NF-e com número e cobranças manuais; repetidos só se o mesmo documento (o link_view é único)
+function separaDocs(lista: any[], res: R) {
+  const visto = new Set<string>();
+  const docs = lista.filter((x) => { const k = [x?.type, x?.data?.numero_nota, x?.data?.data_emissao, x?.link_view].join("|"); if (visto.has(k)) return false; visto.add(k); return true; });
+  const nfs = docs.filter((d) => d?.type === "nfe" && nfNum(d?.data?.numero_nota));
+  const manuais = docs.filter((d) => d?.type === "manual" && d?.link_view);
+  res.ignorados += docs.length - nfs.length - manuais.length;
+  return { nfs, manuais };
+}
 
 let SIMULAR = false;
 class Desfaz extends Error {}
@@ -98,6 +112,29 @@ async function renumera(t: postgres.TransactionSql, pedidoId: string) {
   for (let i = 0; i < at.length; i++) await t`update pedidos_novo.parcela set n = ${i + 1}, de = ${at.length} where id = ${at[i].id}`;
   for (let i = 0; i < ca.length; i++) await t`update pedidos_novo.parcela set n = ${101 + i}, de = ${100 + ca.length} where id = ${ca[i].id}`;
 }
+// parcela como vem do portal (lista de documentos), igual para NF e cobrança manual
+function parcOmie(p: any) {
+  return {
+    venc: dia(p.vencimento || p.data_vencimento), valor: +(p.valor?.titulo ?? p.valor_titulo ?? 0), pagoEm: dia(p.data_pagamento), sit: SIT[String(p.situacao)] || String(p.situacao || ""),
+    tipo: String(p.type || ""), num: +(p.parcela?.numero || p.parcela_numero || 0), de: +(p.parcela?.total || p.parcela_total || 0), linha: p.codigo_barras || p.data?.codigo_barras || null,
+    nBoleto: p.numero_boleto || p.data?.numero_boleto ? String(p.numero_boleto || p.data?.numero_boleto) : null,
+    pago: num(p.valor?.pago ?? p.valor_pago), juros: num(p.juros), multa: num(p.multa), desconto: num(p.desconto), liq: dia(p.data_liquidacao),
+  };
+}
+// campos gravados na parcela; dados do pagamento só quando vieram, para não apagar o que já está gravado
+function dadosParc(q: ReturnType<typeof parcOmie>, chave: string, pa: any, res: R) {
+  const dados: Record<string, unknown> = { chave_omie: chave, vencimento: q.venc, valor: q.valor };
+  if (q.tipo === "boleto") dados.forma = "boleto";
+  if (q.linha) dados.boleto_linha = q.linha;
+  if (q.nBoleto) dados.boleto_numero = q.nBoleto;
+  if (q.pagoEm && q.pagoEm !== pa?.b) { dados.baixa_omie_em = q.pagoEm; res.baixas++; }
+  if (q.pago !== null) dados.valor_pago_omie = q.pago;
+  if (q.juros !== null) dados.juros_omie = q.juros;
+  if (q.multa !== null) dados.multa_omie = q.multa;
+  if (q.desconto !== null) dados.desconto_omie = q.desconto;
+  if (q.liq) dados.liquidacao_omie_em = q.liq;
+  return dados;
+}
 async function processaNF(d: any, mapa: Record<string, string>, res: R) {
   const nf = nfNum(d.data.numero_nota); if (!nf) return;
   const status = SIT[String(d.data.status_nota)] || String(d.data.status_nota || "");
@@ -105,11 +142,7 @@ async function processaNF(d: any, mapa: Record<string, string>, res: R) {
   const emissao = dia(d.data.data_emissao);
   const link = d.link_view ? `https://portal.omie.com.br/view/${d.link_view}` : null;
   const dest = d.data.destinatario?.razao_social || null;
-  const parcelas = (d.data.parcelas || []).map((p: any) => ({
-    venc: dia(p.vencimento || p.data_vencimento), valor: +(p.valor?.titulo ?? 0), pagoEm: dia(p.data_pagamento), sit: SIT[String(p.situacao)] || String(p.situacao || ""),
-    tipo: String(p.type || ""), num: +(p.parcela?.numero || 0), de: +(p.parcela?.total || 0), linha: p.codigo_barras || p.data?.codigo_barras || null, nBoleto: p.numero_boleto ? String(p.numero_boleto) : null,
-    pago: num(p.valor?.pago ?? p.valor_pago), juros: num(p.juros), multa: num(p.multa), desconto: num(p.desconto), liq: dia(p.data_liquidacao),
-  }));
+  const parcelas = (d.data.parcelas || []).map(parcOmie);
   await tx(async (t) => {
     const notaId = await upsertNota(t, nf, { emissao, total: d.data.valor_total ?? null, cancelada, link, chave_acesso: d.data.chave_acesso || null, situacao_omie: status, destinatario: dest, omie_em: new Date().toISOString() });
     res.notas++;
@@ -147,17 +180,8 @@ async function processaNF(d: any, mapa: Record<string, string>, res: R) {
         if (pa && !pa.cancelada_motivo) { await t`update pedidos_novo.parcela pa set cancelada_motivo = 'Cancelada na Omie' where pa.id = ${pa.id} and not exists (select 1 from pedidos_novo.pagamento_parcela pp where pp.parcela_id = pa.id)`; mexeu = true; }
         continue;
       }
-      const dados: Record<string, unknown> = { nota_id: notaId, chave_omie: chave, vencimento: q.venc, valor: q.valor };
-      if (q.tipo === "boleto") dados.forma = "boleto";
-      if (q.linha) dados.boleto_linha = q.linha;
-      if (q.nBoleto) dados.boleto_numero = q.nBoleto;
-      if (q.pagoEm && q.pagoEm !== pa?.b) { dados.baixa_omie_em = q.pagoEm; res.baixas++; }
-      // dados do pagamento: só grava o que veio, para não apagar o que já está gravado
-      if (q.pago !== null) dados.valor_pago_omie = q.pago;
-      if (q.juros !== null) dados.juros_omie = q.juros;
-      if (q.multa !== null) dados.multa_omie = q.multa;
-      if (q.desconto !== null) dados.desconto_omie = q.desconto;
-      if (q.liq) dados.liquidacao_omie_em = q.liq;
+      const dados = dadosParc(q, chave, pa, res);
+      dados.nota_id = notaId;
       if (pa) {
         if (pa.cancelada_motivo) continue;
         await t`update pedidos_novo.parcela set ${t(dados)} where id = ${pa.id}`;
@@ -169,6 +193,90 @@ async function processaNF(d: any, mapa: Record<string, string>, res: R) {
       res.parcelas++;
     }
     if (mexeu) await renumera(t, ped.id);
+  });
+}
+
+// ---------- cobrança manual (type "manual"): renegociação lançada à mão pelo laboratório ----------
+// Liga ao pedido da NF de mesmo número; parcelas com chave "M<nº>:<n>/<t>" (assume a parcela já digitada de mesmo vencimento e valor).
+// A parcela da NF original cuja baixa (Omie ou planilha) cai no dia da cobrança fica marcada como renegociada (não conta como paga).
+// Sem número ou sem pedido: fica só em cobranca_manual, para conferência. Nada é apagado.
+async function processaManual(d: any, res: R) {
+  const nf = nfNum(d.data?.numero_nota);
+  const lv = String(d.link_view || ""), chaveDoc = lv.split("/").pop() || lv;
+  const emissao = dia(d.data?.data_emissao), dest = d.data?.destinatario?.razao_social || null, valor = num(d.data?.valor_total);
+  const status = SIT[String(d.data?.status_nota)] || String(d.data?.status_nota || "");
+  const parcelas = (d.data?.parcelas || []).map(parcOmie);
+  const rot = `cobrança manual ${nf || "sem nº"} (${dest || "?"}, ${brData(emissao)}, R$ ${valor ?? "?"})`;
+  const hoje = hojeBR();
+  await tx(async (t) => {
+    let ped: any = null;
+    if (nf) [ped] = await t`select p.id, p.num_interno, p.unidade_id from pedidos_novo.nota_fiscal n join pedidos_novo.nota_pedido np on np.nota_id = n.id
+        join pedidos_novo.pedido p on p.id = np.pedido_id where n.laboratorio_id = ${LAB} and n.numero = ${nf} and p.cancelado_em is null order by p.criado_em limit 1`;
+    const un = ped?.unidade_id || (await unidadePorRazao(t, dest));
+    await t`insert into pedidos_novo.cobranca_manual (laboratorio_id, chave, numero, emissao, valor, situacao_omie, destinatario, unidade_id, pedido_id, link, parcelas, omie_em)
+      values (${LAB}, ${chaveDoc}, ${nf || null}, ${emissao}, ${valor}, ${status}, ${dest}, ${un}, ${ped?.id || null}, ${lv ? "https://portal.omie.com.br/view/" + lv : null}, ${t.json(parcelas)}, now())
+      on conflict (laboratorio_id, chave) do update set numero = excluded.numero, emissao = excluded.emissao, valor = excluded.valor, situacao_omie = excluded.situacao_omie,
+        destinatario = excluded.destinatario, unidade_id = coalesce(excluded.unidade_id, pedidos_novo.cobranca_manual.unidade_id),
+        pedido_id = coalesce(excluded.pedido_id, pedidos_novo.cobranca_manual.pedido_id), link = excluded.link, parcelas = excluded.parcelas, omie_em = now()`;
+    res.cob.lidas++;
+    if (!ped) { res.cob.semPedido.push(`${rot}: sem pedido no sistema${nf ? "" : " (sem número)"} — conferir`); return; }
+    let mexeu = false;
+    for (const q of parcelas) {
+      if (!q.venc || !(q.valor > 0)) continue;
+      const chave = `M${nf}:${q.num}/${q.de}`;
+      let [pa] = await t`select id, baixa_omie_em::text b, cancelada_motivo from pedidos_novo.parcela where pedido_id = ${ped.id} and chave_omie = ${chave}`;
+      if (!pa) [pa] = await t`select id, baixa_omie_em::text b, cancelada_motivo from pedidos_novo.parcela
+          where pedido_id = ${ped.id} and chave_omie is null and nota_id is null and cancelada_motivo is null and vencimento = ${q.venc} and abs(valor - ${q.valor}) < 0.02 order by n limit 1`;
+      if (q.sit === "cancelado") {
+        if (pa && !pa.cancelada_motivo) { await t`update pedidos_novo.parcela pa set cancelada_motivo = 'Cancelada na Omie' where pa.id = ${pa.id} and not exists (select 1 from pedidos_novo.pagamento_parcela pp where pp.parcela_id = pa.id)`; mexeu = true; }
+        continue;
+      }
+      const dados = dadosParc(q, chave, pa, res);
+      if (pa) {
+        if (pa.cancelada_motivo) continue;
+        await t`update pedidos_novo.parcela set ${t(dados)} where id = ${pa.id}`;
+      } else {
+        await t`insert into pedidos_novo.parcela ${t({ ...dados, pedido_id: ped.id, n: 800 + (q.num || 1), de: 999, forma: dados.forma || "outro", origem: "omie" })}`;
+        res.novas.push(`${ped.num_interno} cobrança ${nf} ${q.num}/${q.de} venc ${q.venc} R$ ${q.valor}`);
+        mexeu = true;
+      }
+      res.parcelas++;
+      if (!q.pagoEm) { res.cob.abertas++; if (q.venc < hoje) res.cob.vencidas.push(`${ped.num_interno} cobrança ${nf} parcela ${q.num}/${q.de}: venceu em ${brData(q.venc)}, R$ ${q.valor}`); }
+    }
+    // a NF original deixa de contar como paga quando a baixa dela é a própria renegociação
+    if (emissao) {
+      const ren = await t`update pedidos_novo.parcela pa set cancelada_motivo = ${`Renegociada na cobrança manual ${nf} do Portal Omie (baixa em ${brData(emissao)}, mesma data da cobrança)`}
+        from pedidos_novo.nota_fiscal n where n.id = pa.nota_id and n.laboratorio_id = ${LAB} and n.numero = ${nf} and pa.pedido_id = ${ped.id} and pa.cancelada_motivo is null
+          and (pa.baixa_omie_em = ${emissao}::date or pa.baixa_planilha_em = ${emissao}::date)
+          and not exists (select 1 from pedidos_novo.pagamento_parcela pp where pp.parcela_id = pa.id) returning pa.id`;
+      if (ren.length) { mexeu = true; res.cob.renegociadas.push(`${ped.num_interno}: parcela da NF ${nf} marcada como renegociada na cobrança manual de ${brData(emissao)}`); }
+      else {
+        const [pg] = await t`select count(*)::int n from pedidos_novo.parcela pa join pedidos_novo.nota_fiscal n on n.id = pa.nota_id
+            where n.numero = ${nf} and pa.pedido_id = ${ped.id} and pa.cancelada_motivo is null and coalesce(pa.baixa_omie_em, pa.baixa_planilha_em, pa.baixa_sistema_em) is not null`;
+        if (pg.n) res.cob.conferir.push(`${ped.num_interno}: a NF ${nf} tem baixa própria e também a ${rot} — conferir com o financeiro`);
+      }
+    }
+    if (mexeu) await renumera(t, ped.id);
+  });
+}
+// boleto de cobrança manual: "Boleto COB 69895 - parcela 3-5 - venc 24.10.2026.pdf" → parcela "M69895:3/5" do pedido
+async function anexaCob(pedId: string, pedNum: string, f: any, res: R) {
+  const bytes: Uint8Array = f.bytes;
+  const nome = String(f.nome).replace(/[\\/\u0000-\u001f]/g, "_").slice(0, 200);
+  const sha = await hexHash(bytes);
+  const m = nome.match(/COB\s*0*(\d+)\s*-\s*parcela\s*(\d+)\s*-\s*(\d+)/i);
+  await tx(async (t) => {
+    let [arq] = await t`select id from pedidos_novo.arquivo where sha256 = ${sha} limit 1`;
+    if (!arq) {
+      const path = `omie/cob/${m ? m[1] : "x"}/${crypto.randomUUID()}.pdf`;
+      const up = await admin.storage.from(BUCKET).upload(path, bytes, { contentType: "application/pdf", upsert: false });
+      if (up.error) throw new Error("não consegui guardar o arquivo: " + up.error.message);
+      [arq] = await t`insert into pedidos_novo.arquivo (bucket, path, nome, tipo, tamanho, sha256, categoria, enviado_por)
+        values (${BUCKET}, ${path}, ${nome}, 'application/pdf', ${bytes.length}, ${sha}, 'boleto', ${POR}) returning id`;
+      res.anexados.push(`${pedNum}: ${nome}`);
+    }
+    await t`insert into pedidos_novo.pedido_arquivo (pedido_id, arquivo_id) values (${pedId}, ${arq.id}) on conflict do nothing`;
+    if (m) await t`update pedidos_novo.parcela set boleto_arquivo_id = ${arq.id} where pedido_id = ${pedId} and chave_omie = ${`M${m[1]}:${m[2]}/${m[3]}`} and cancelada_motivo is null`;
   });
 }
 
@@ -305,17 +413,17 @@ async function sincronizar(conta: string) {
       if (j.data.length < 50) break;
     }
   } catch (e) { return fim("erro", "lista de notas: " + msg(e), { avisos, token_exp: exp }); }
-  const visto = new Set<string>();
-  all = all.filter((x) => { const k = x.type + x.data?.numero_nota + x.data?.data_emissao; if (visto.has(k)) return false; visto.add(k); return true; });
-  const docs = all.filter((d) => d?.type === "nfe" && d?.data?.numero_nota);
-
-  // 3. grava notas, parcelas, baixas e cancelamentos
   const lote = "servidor-" + conta;
-  const res: R = { recebidos: docs.length, notas: 0, ligadas: [], criados: [], semPedido: [], canceladas: [], parcelas: 0, baixas: 0, novas: [], anexados: [], erros: [] };
+  const res = novoR(0);
+  const { nfs: docs, manuais } = separaDocs(all, res);
+  res.recebidos = docs.length + manuais.length;
+
+  // 3. grava notas, parcelas, baixas e cancelamentos; depois as cobranças manuais (renegociações)
   const [ex] = await sql`insert into pedidos_novo.execucao_conector (conector, laboratorio_id) values ('omie', ${LAB}) returning id`;
   for (const d of docs) { try { await processaNF(d, {}, res); } catch (e) { res.erros.push(`NF ${d.data.numero_nota}: ${msg(e)}`); } }
+  for (const d of manuais) { try { await processaManual(d, res); } catch (e) { res.erros.push(`cobrança manual ${d.data?.numero_nota || "sem nº"}: ${msg(e)}`); } }
 
-  // 4. notas desta conta que ainda precisam de arquivo: boleto em aberto sem PDF, sem XML/DANFE, ou sem pedido (o XML traz o xPed)
+  // 4. documentos desta conta que ainda precisam de arquivo: boleto em aberto sem PDF, sem XML/DANFE, ou sem pedido (o XML traz o xPed)
   const porNf = new Map(docs.map((d) => [nfNum(d.data.numero_nota), d]));
   const nums = [...porNf.keys()];
   const alvo = nums.length ? await sql`
@@ -327,32 +435,42 @@ async function sincronizar(conta: string) {
     where n.laboratorio_id = ${LAB} and n.numero::text = any(${sql.array(nums)}::text[]) and not coalesce(n.cancelada, false)` : [];
   // sem pedido: só tenta pelo XML enquanto ele não foi lido e a nota é recente (as antigas sem pedido não mudam)
   const recente = (nf: string) => (dia(porNf.get(nf)?.data?.data_emissao) || "") >= new Date(Date.now() - 180 * 864e5).toISOString().slice(0, 10);
-  const fila = alvo
-    .map((a: any) => ({ ...a, bol: (a.boletos as string[]) || [] }))
-    .filter((a: any) => a.bol.length || (!a.sem_pedido && (a.sem_xml || a.sem_pdf)) || (a.sem_pedido && a.sem_xml && recente(a.nf)))
-    .sort((a: any, b: any) => (b.bol.length - a.bol.length) || (+a.sem_pedido - +b.sem_pedido));
+  const fila: any[] = alvo
+    .map((a: any) => ({ ...a, cob: false, d: porNf.get(a.nf), bol: (a.boletos as string[]) || [] }))
+    .filter((a: any) => a.bol.length || (!a.sem_pedido && (a.sem_xml || a.sem_pdf)) || (a.sem_pedido && a.sem_xml && recente(a.nf)));
+  // cobranças manuais com boleto em aberto ainda sem PDF
+  const porChave = new Map(manuais.map((d) => [String(d.link_view).split("/").pop(), d]));
+  const chaves = [...porChave.keys()];
+  const cobs = chaves.length ? await sql`
+    select c.chave, c.numero nf, c.pedido_id, p.num_interno,
+      coalesce((select json_agg(pa.chave_omie) from pedidos_novo.parcela pa where pa.pedido_id = c.pedido_id and pa.chave_omie like ${"M"} || c.numero || ':%'
+        and pa.forma = 'boleto' and pa.cancelada_motivo is null and pa.baixa_omie_em is null and pa.boleto_arquivo_id is null), '[]'::json) boletos
+    from pedidos_novo.cobranca_manual c join pedidos_novo.pedido p on p.id = c.pedido_id
+    where c.laboratorio_id = ${LAB} and c.numero is not null and c.chave = any(${sql.array(chaves)}::text[])` : [];
+  for (const c of cobs) if ((c.boletos || []).length) fila.push({ nf: c.nf, cob: true, d: porChave.get(c.chave), bol: c.boletos, ped_id: c.pedido_id, ped_num: c.num_interno, sem_xml: false, sem_pdf: false, sem_pedido: false });
+  fila.sort((a: any, b: any) => (b.bol.length - a.bol.length) || (+a.sem_pedido - +b.sem_pedido));
 
-  // 5. abre cada nota e baixa o que falta
+  // 5. abre cada documento e baixa o que falta
   let abertas = 0, arquivos = 0, recusas = 0, sucessos = 0;
   const pendentes: string[] = [];
   if (fila.length && !cx.sessao) avisos.push("sem sessão da conta (session_token): rodar o coletor nesta conta para abrir as notas");
   for (const a of (cx.sessao ? fila : [])) {
-    if (arquivos >= LIM_ARQ || Date.now() - t0 > TEMPO) { pendentes.push(a.nf); continue; }
-    const nf: string = a.nf, d = porNf.get(nf);
+    const nf: string = a.nf, d = a.d, rot = a.cob ? `cobrança ${nf}` : `NF ${nf}`;
+    if (arquivos >= LIM_ARQ || Date.now() - t0 > TEMPO) { pendentes.push(rot); continue; }
     const m = String(d?.link_view || "").match(/^(\d{4}-\d{2})\/(.+)$/);
-    if (!m) { res.erros.push(`NF ${nf}: sem link da página`); continue; }
+    if (!m) { res.erros.push(`${rot}: sem link da página`); continue; }
     let pg: any;
     try {
-      // a página da nota só responde com os cabeçalhos de origem do portal (sem eles: 400 bad_request) — autorizado pelo dono em 05/12/2026
+      // a página do documento só responde com os cabeçalhos de origem do portal (sem eles: 400 bad_request) — autorizado pelo dono em 05/12/2026
       const { status, j } = await getJ(PORTAL + `view?token=${encodeURIComponent(m[2])}&date=${m[1]}`, { ...H, "X-Session-Id": cx.sessao, Origin: "https://portal.omie.com.br", Referer: "https://portal.omie.com.br/" });
-      if (j?.permission === false) continue;               // nota da outra conta
+      if (j?.permission === false) continue;               // documento da outra conta
       pg = j?.data?.data;
       if (!pg) {
-        res.erros.push(`NF ${nf}: página não carregou (HTTP ${status})`);
+        res.erros.push(`${rot}: página não carregou (HTTP ${status})`);
         if (!sucessos && ++recusas >= 3) { avisos.push(`sessão (session_token) recusada pelo portal (HTTP ${status}): rodar o coletor nesta conta`); break; }
         continue;
       }
-    } catch (e) { res.erros.push(`NF ${nf}: página: ${msg(e)}`); continue; }
+    } catch (e) { res.erros.push(`${rot}: página: ${msg(e)}`); continue; }
     sucessos++; abertas++;
     const chave = String(d.data?.chave_acesso || pg.chave_acesso || "");
     const anexos: any[] = (Array.isArray(pg.anexos) ? pg.anexos : []).filter((x: any) => typeof x?.url === "string");
@@ -375,32 +493,84 @@ async function sincronizar(conta: string) {
         for (const p of (Array.isArray(pg.parcelas) ? pg.parcelas : [])) {
           if (String(p?.type) !== "boleto" || !["1", "3"].includes(String(p.situacao)) || p.data_pagamento || typeof p.url !== "string") continue;
           const n = +(p.parcela_numero || 0), t = +(p.parcela_total || 0), v = dia(p.data_vencimento);
-          if (!a.bol.includes(`NF${nf}:${n}/${t}`)) continue;
+          if (!a.bol.includes(`${a.cob ? "M" : "NF"}${nf}:${n}/${t}`)) continue;
           const bytes = await baixa(p.url);
-          if (bytes.length > 1000) arqs.push({ nf, nome: `Boleto NF ${nf} - parcela ${n}-${t} - venc ${v ? v.split("-").reverse().join(".") : "?"}.pdf`, tipo: "application/pdf", bytes });
-          else res.erros.push(`NF ${nf}: boleto ${n}/${t} vazio`);
+          if (bytes.length > 1000) arqs.push({ nf, nome: `Boleto ${a.cob ? "COB" : "NF"} ${nf} - parcela ${n}-${t} - venc ${v ? v.split("-").reverse().join(".") : "?"}.pdf`, tipo: "application/pdf", bytes });
+          else res.erros.push(`${rot}: boleto ${n}/${t} vazio`);
         }
       }
-    } catch (e) { res.erros.push(`NF ${nf}: ${msg(e)}`); }
-    for (const f of arqs) { try { await anexa(f, res); arquivos++; } catch (e) { res.erros.push(`anexo NF ${nf}: ${msg(e)}`); } }
+    } catch (e) { res.erros.push(`${rot}: ${msg(e)}`); }
+    for (const f of arqs) { try { if (a.cob) await anexaCob(a.ped_id, a.ped_num, f, res); else await anexa(f, res); arquivos++; } catch (e) { res.erros.push(`anexo ${rot}: ${msg(e)}`); } }
   }
 
   // 6. resultado
   const status = res.erros.length || avisos.length ? "parcial" : "ok";
-  const resumo = { lote, lidos: docs.length, notas: res.notas, baixas: res.baixas, parcelas: res.parcelas, parcelas_novas: res.novas.length,
+  const resumo = { lote, lidos: all.length, notas: res.notas, ignorados: res.ignorados, cobrancas: res.cob.lidas, cob_abertas: res.cob.abertas,
+    cob_vencidas: res.cob.vencidas.slice(0, 60), cob_sem_pedido: res.cob.semPedido.slice(0, 60), renegociadas: res.cob.renegociadas.slice(0, 60), conferir: res.cob.conferir.slice(0, 60), baixas: res.baixas, parcelas: res.parcelas, parcelas_novas: res.novas.length,
     notas_para_abrir: fila.length, abertas, arquivos_anexados: res.anexados.length, pendentes_proxima: pendentes.length,
     sem_pedido: res.semPedido.slice(0, 100), ligadas: res.ligadas.slice(0, 100), criados: res.criados, canceladas: res.canceladas,
     novas: res.novas.slice(0, 100), anexados: res.anexados.slice(0, 100), erros: res.erros.slice(0, 100), avisos, token_exp: exp, segundos: Math.round((Date.now() - t0) / 1000) };
-  await sql`update pedidos_novo.execucao_conector set fim = now(), status = ${status}, lidos = ${docs.length},
+  await sql`update pedidos_novo.execucao_conector set fim = now(), status = ${status}, lidos = ${all.length},
     aplicados = ${res.parcelas + res.anexados.length + res.ligadas.length}, erros = ${sql.json(res.erros.slice(0, 100))}, resumo = ${sql.json(resumo)} where id = ${ex.id}`;
   return fim(status, res.erros.length || avisos.length ? [...avisos, ...res.erros].slice(0, 5).join("; ").slice(0, 500) : null, resumo);
+}
+
+// ---------- tela (login da pessoa): situação da sincronização e "Sincronizar agora" ----------
+// Mesma regra da pedidos-api/conectores (login, acesso ao módulo, senha trocada, autenticador, ped_ver) e só quem vê todas as unidades.
+// Nunca devolve token, refresh_token ou sessão.
+class Recusa extends Error { constructor(public status: number, m: string, public codigo = "erro") { super(m); } }
+function payloadJwt(t: string): Record<string, unknown> {
+  try { const p = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(atob(p + "===".slice((p.length + 3) % 4))); } catch { return {}; }
+}
+async function chefe(req: Request) {
+  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token) throw new Recusa(401, "Entre com seu e-mail e senha.", "sem_sessao");
+  const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/auth/v1/user`, { headers: { apikey: Deno.env.get("SUPABASE_ANON_KEY")!, Authorization: `Bearer ${token}` } });
+  const u = r.ok ? await r.json() : null;
+  if (!u?.email) throw new Recusa(401, "Sua sessão terminou. Entre de novo.", "sem_sessao");
+  const [usu] = await sql`select nucleo.acesso(u.email, 'laboratorios') a from nucleo.usuario u where u.email = ${String(u.email).toLowerCase()} and u.ativo`;
+  const a = usu?.a;
+  if (!a?.ver) throw new Recusa(403, "Este e-mail não tem acesso ao Sistema de Pedidos.", "sem_acesso");
+  if (u.app_metadata?.trocar_senha === true) throw new Recusa(403, "Antes de continuar, troque a senha temporária.", "trocar_senha");
+  if (a.mfa && payloadJwt(token).aal !== "aal2") throw new Recusa(403, "Confirme o código do aplicativo autenticador para continuar.", "mfa");
+  if (!(a.permissoes || []).includes("ped_ver") || a.unidades !== null) throw new Recusa(403, "Só quem vê todas as unidades acompanha o Portal Omie.", "sem_permissao");
+}
+async function omieStatus() {
+  const l = await sql`select conta, token_exp::text token_exp, usado_em::text usado_em, sessao is not null tem_sessao, ultimo_status, ultimo_erro, ultimo_resumo r
+      from pedidos_novo.omie_conexao order by conta`;
+  const L = (v: unknown) => (Array.isArray(v) ? v.slice(0, 60) : []);
+  const contas = l.map((x) => {
+    const r = x.r || {};
+    const login = x.ultimo_status === "precisa de login" || !x.token_exp || Date.parse(x.token_exp) < Date.now() || !x.tem_sessao;
+    return { conta: x.conta, status: x.ultimo_status, erro: x.ultimo_erro, rodou_em: x.usado_em, acesso_ate: x.token_exp, precisa_login: login, tem_sessao: x.tem_sessao,
+      lidos: r.lidos ?? null, ignorados: r.ignorados ?? null, baixas: r.baixas ?? null, parcelas_novas: r.parcelas_novas ?? null, abertas: r.abertas ?? null,
+      arquivos: r.arquivos_anexados ?? null, pendentes: r.pendentes_proxima ?? null, segundos: r.segundos ?? null, cobrancas: r.cobrancas ?? null, cob_abertas: r.cob_abertas ?? null,
+      sem_pedido: L(r.sem_pedido), erros: L(r.erros), avisos: L(r.avisos), anexados: L(r.anexados), novas: L(r.novas), ligadas: L(r.ligadas), criados: L(r.criados), canceladas: L(r.canceladas),
+      cob_vencidas: L(r.cob_vencidas), cob_sem_pedido: L(r.cob_sem_pedido), renegociadas: L(r.renegociadas), conferir: L(r.conferir) };
+  });
+  const problema = contas.some((c) => c.precisa_login || c.status === "erro" || c.erros.length || c.sem_pedido.length || c.cob_sem_pedido.length || c.conferir.length || c.cob_vencidas.length);
+  return { contas, problema, agenda: "3 vezes por dia: 22h15, 6h15 e 14h15 (conta abertura) e 10 minutos depois (conta operações)" };
+}
+async function omieRodar() {
+  const [r] = await sql`select count(*)::int n from pedidos_novo.execucao_conector where conector = 'omie' and fim is null and inicio > now() - interval '3 minutes'`;
+  if (r.n) throw new Recusa(409, "A sincronização com o Portal Omie já está rodando. Aguarde uns 2 minutos.", "rodando");
+  const l = await sql`select conta from pedidos_novo.omie_conexao order by conta`;
+  for (const x of l) await sql`select pedidos_novo.chamar_omie(${x.conta})`;
+  return { mensagem: `Sincronização iniciada (${l.length} conta${l.length === 1 ? "" : "s"}). Leva até 2 minutos.` };
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return J({ erro: "Use POST." }, 405);
   const quem = await autorizado(req);
-  if (!quem) return J({ erro: "não autorizado" }, 403);
+  if (!quem) {
+    const b = await req.json().catch(() => ({}));
+    const telas: Record<string, () => Promise<unknown>> = { omie_status: omieStatus, omie_rodar: omieRodar };
+    const f = telas[String(b?.acao || "")];
+    if (!f) return J({ erro: "não autorizado" }, 403);
+    try { await chefe(req); return J(await f()); }
+    catch (e) { if (e instanceof Recusa) return J({ erro: e.message, codigo: e.codigo }, e.status); console.error("tela", msg(e)); return J({ erro: "Não foi possível consultar o Portal Omie agora." }, 500); }
+  }
   const b = await req.json().catch(() => ({}));
   if (b.sincronizar) {
     const alvo = String(b.sincronizar).trim().toLowerCase();
@@ -418,12 +588,14 @@ Deno.serve(async (req) => {
   SIMULAR = b.simular === true;
   await carregaCC();
   if (SIMULAR && Array.isArray(b.anexar) && b.anexar.length) return J({ erro: "simulação não aceita anexos" }, 400);
-  const docs = (b.docs || []).filter((d: any) => d?.type === "nfe" && d?.data?.numero_nota);
-  const res: R = { recebidos: docs.length, notas: 0, ligadas: [], criados: [], semPedido: [], canceladas: [], parcelas: 0, baixas: 0, novas: [], anexados: [], erros: [] };
+  const res = novoR(0);
+  const { nfs: docs, manuais } = separaDocs(Array.isArray(b.docs) ? b.docs : [], res);
+  res.recebidos = docs.length + manuais.length;
   const [ex] = SIMULAR ? [{ id: null }] : await sql`insert into pedidos_novo.execucao_conector (conector, laboratorio_id) values ('omie', ${LAB}) returning id`;
   const mapa: Record<string, string> = {};
   for (const [k, v] of Object.entries(b.mapa || {})) mapa[nfNum(k)] = String(v);
   for (const d of docs) { try { await processaNF(d, mapa, res); } catch (e) { res.erros.push(`NF ${d.data.numero_nota}: ${(e as Error).message}`); } }
+  for (const d of manuais) { try { await processaManual(d, res); } catch (e) { res.erros.push(`cobrança manual ${d.data?.numero_nota || "sem nº"}: ${(e as Error).message}`); } }
   for (const f of (Array.isArray(b.anexar) ? b.anexar : [])) { try { await anexa(f, res); } catch (e) { res.erros.push(`anexo NF ${f.nf}: ${(e as Error).message}`); } }
   for (const c of (Array.isArray(b.conf) ? b.conf : [])) {
     try {
@@ -436,7 +608,7 @@ Deno.serve(async (req) => {
     } catch (e) { res.erros.push(`conferência NF ${c.nf}: ${(e as Error).message}`); }
   }
   const status = res.erros.length ? (res.notas || res.anexados.length ? "parcial" : "erro") : "ok";
-  const resumo = { lote: b.lote || null, ligadas: res.ligadas.slice(0, 200), criados: res.criados, semPedido: res.semPedido.slice(0, 200), canceladas: res.canceladas, anexados: res.anexados.slice(0, 200), baixas: res.baixas, parcelas: res.parcelas, novas: res.novas.slice(0, 200) };
+  const resumo = { lote: b.lote || null, ligadas: res.ligadas.slice(0, 200), criados: res.criados, semPedido: res.semPedido.slice(0, 200), canceladas: res.canceladas, anexados: res.anexados.slice(0, 200), baixas: res.baixas, parcelas: res.parcelas, novas: res.novas.slice(0, 200), cobrancas: res.cob, ignorados: res.ignorados };
   if (ex.id) await sql`update pedidos_novo.execucao_conector set fim = now(), status = ${status}, lidos = ${res.recebidos + (b.anexar?.length || 0) + (b.conf?.length || 0)},
     aplicados = ${res.parcelas + res.anexados.length + res.ligadas.length}, erros = ${sql.json(res.erros.slice(0, 100))}, resumo = ${sql.json(resumo)} where id = ${ex.id}`;
   return J({ ...res, simulado: SIMULAR });

@@ -341,7 +341,7 @@ function pagCurto(p){var s=p.pagEf||'pendente',t=PAG_NOME[s]||s,dica=pagTxt(p).r
 var SIT_CURTA={E:'No laboratório',L:'Confirmado pelo lab.',C:'A caminho',R:'Recebido',X:'Cancelado',D:'Rascunho'};
 function telaPedidos(d){
   var comUn=!estado.unidade;
-  var h=titulo('Pedidos',podeCriar()?'<button type="button" class="botao sec" id="planilha-rel">Planilha do laboratório</button><button type="button" class="botao sec" id="rastreio-rel">Rastreio da Quality</button><button type="button" class="btn pri" id="novo">Novo pedido</button>':'',
+  var h=titulo('Pedidos',podeCriar()?'<button type="button" class="botao sec" id="planilha-rel">Planilha do laboratório</button><button type="button" class="botao sec" id="rastreio-rel">Rastreio da Quality</button><button type="button" class="botao sec" id="omie-rel">Portal Omie</button><button type="button" class="btn pri" id="novo">Novo pedido</button>':'',
     d?plural(d.qtd,'pedido','pedidos')+' · total '+R(d.total)+(escopoTxt()?' · '+escopoTxt():''):'');
   if(estado.especial) h+='<div class="filtros"><span class="fraco">Vindo do Início:</span><button type="button" class="botao sec mini" data-f="esp" data-v="">'+esc(FILTRO_NOME[estado.especial])+' — tirar filtro</button></div>';
   h+='<div class="filtros">'+
@@ -846,6 +846,50 @@ async function abrirRastreio(){
       '<div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Fechar</button><button type="button" class="botao" id="rastreio-rodar">Rodar rastreio completo</button></div>');
   }catch(x){abrirDlg('Rastreio da Quality','<div class="dlg-corpo"><div class="erro">'+esc(x.message)+'</div></div>')}
 }
+/* Portal Omie: sincronização feita pelo servidor 3x/dia (função omie); aqui só a situação de cada conta e o "Sincronizar agora" */
+var omieSt=null, API_OMIE=SUPA_URL+'/functions/v1/omie';
+async function marcaOmie(){
+  var b=$('#omie-rel'); if(!b) return;
+  if(!omieSt||Date.now()-omieSt.t>300000){ omieSt={t:Date.now(),d:null}; try{ omieSt.d=await api('omie_status',{},API_OMIE) }catch(x){} }
+  b=$('#omie-rel'); if(!b||!omieSt.d) return;
+  var d=omieSt.d, login=d.contas.some(function(c){return c.precisa_login});
+  b.innerHTML=d.problema?'Portal Omie <span class="selo '+(login||d.contas.some(function(c){return c.status==='erro'})?'d':'a')+'">'+(login?'precisa de login':'ver avisos')+'</span>':'Portal Omie';
+}
+function blocoOmie(c){
+  var st={ok:['s','Sincronizado'],parcial:['a','Sincronizado com avisos'],'precisa de login':['d','Precisa de novo login'],erro:['d','Falhou']}[c.status]||['n',c.status||'Ainda não rodou'];
+  if(c.precisa_login&&st[0]!=='d') st=['d','Precisa de novo login'];
+  var n=function(v,s,p){return v==null?'':plural(v,s,p)};
+  var li=function(t,l,cls){return l&&l.length?'<p class="fraco">'+esc(t)+' ('+l.length+')</p><ul class="lista-rel'+(cls?' '+cls:'')+'">'+l.map(function(m){return '<li>'+esc(m)+'</li>'}).join('')+'</ul>':''};
+  var h='<h3>'+esc(c.conta)+' <span class="selo '+st[0]+'">'+esc(st[1])+'</span></h3>'+
+    '<p>Última rodada: '+dataHora(c.rodou_em)+(c.segundos!=null?' ('+c.segundos+' s)':'')+' · acesso válido até '+dataHora(c.acesso_ate)+'</p>'+
+    '<p>'+[n(c.lidos,'nota lida','notas lidas'),n(c.baixas,'baixa nova','baixas novas'),n(c.parcelas_novas,'parcela nova','parcelas novas'),n(c.cobrancas,'cobrança manual','cobranças manuais'),n(c.cob_abertas,'parcela de cobrança em aberto','parcelas de cobrança em aberto'),n(c.abertas,'documento aberto','documentos abertos'),n(c.arquivos,'arquivo anexado','arquivos anexados')].filter(Boolean).join(' · ')+(c.pendentes?' · '+plural(c.pendentes,'nota fica','notas ficam')+' para a próxima rodada':'')+'</p>';
+  if(c.precisa_login) h+='<div class="erro">'+(c.tem_sessao?'O acesso desta conta venceu ou foi recusado pelo portal.':'O sistema ainda não recebeu a sessão desta conta.')+' Entre no Portal Omie com esta conta no navegador do computador e rode a tarefa "Sincronizar Portal Omie – sistema novo" (ela envia a sessão).</div>';
+  if(c.erro&&!c.precisa_login) h+='<p class="fraco">'+esc(c.erro)+'</p>';
+  return h+li('Conferir com o financeiro',c.conferir)+li('Cobranças manuais sem pedido no sistema',c.cob_sem_pedido)+li('Parcelas de cobrança manual vencidas e em aberto',c.cob_vencidas)+li('Notas marcadas como renegociadas',c.renegociadas)+li('Notas sem pedido no sistema',c.sem_pedido)+li('Erros',c.erros)+li('Avisos',c.avisos)+li('Arquivos anexados',c.anexados)+li('Parcelas novas',c.novas)+li('Notas ligadas a pedido',c.ligadas)+li('Pedidos criados pela NF',c.criados)+li('NFs canceladas',c.canceladas);
+}
+async function abrirOmie(){
+  abrirDlg('Portal Omie','<div class="dlg-corpo"><p class="fraco">Carregando…</p></div>');
+  try{
+    var d=await api('omie_status',{},API_OMIE); omieSt={t:Date.now(),d:d}; marcaOmie();
+    abrirDlg('Portal Omie','<div class="dlg-corpo"><p class="nota">O servidor sincroniza sozinho o Portal Omie do Centro Paulista, '+esc(d.agenda)+': renova o acesso, lê as notas, grava parcelas, baixas e as cobranças manuais (renegociações) e anexa ao pedido o XML, a DANFE e os boletos em aberto. Nada é apagado.</p>'+
+      (d.contas.length?d.contas.map(blocoOmie).join(''):'<p class="fraco">Nenhuma conta conectada.</p>')+'<div id="dlg-erro"></div></div>'+
+      '<div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Fechar</button><button type="button" class="botao" id="omie-rodar">Sincronizar agora</button></div>');
+  }catch(x){abrirDlg('Portal Omie','<div class="dlg-corpo"><div class="erro">'+esc(x.message)+'</div></div>')}
+}
+async function rodarOmie(b){
+  b.disabled=true;b.textContent='Sincronizando…';
+  try{
+    var antes=JSON.stringify((omieSt&&omieSt.d.contas||[]).map(function(c){return c.rodou_em}));
+    var r=await api('omie_rodar',{},API_OMIE); avisar(r.mensagem);
+    for(var i=0;i<40;i++){
+      await new Promise(function(ok){setTimeout(ok,4000)});
+      var d=await api('omie_status',{},API_OMIE), agora=JSON.stringify(d.contas.map(function(c){return c.rodou_em}));
+      var todas=d.contas.every(function(c,k){return c.rodou_em!==JSON.parse(antes)[k]});
+      if(agora!==antes&&todas){ omieSt={t:Date.now(),d:d}; if(!$('#omie-rodar')) return; abrirOmie(); if(estado.tela==='pedidos'){cache.pedidos=null;carregarPedidos()} return }
+    }
+    b.disabled=false;b.textContent='Sincronizar agora';erroDlg({message:'A sincronização ainda não terminou. Feche e abra de novo daqui a pouco para ver o resultado.'});
+  }catch(x){b.disabled=false;b.textContent='Sincronizar agora';erroDlg(x)}
+}
 function blocoPlanilha(x){
   if(!x) return '<p class="fraco">Ainda não foi lida.</p>';
   var st={ok:'concluída',parcial:'concluída com erros',erro:'falhou',rodando:'rodando'}[x.status]||x.status;
@@ -1121,7 +1165,7 @@ function render(){
   marcaMenu();
   if(t==='pedido') return;
   if(MOD.telas[t]){MOD.telas[t].render();return}
-  if(t==='pedidos') el.innerHTML=telaPedidos(cache.pedidos);
+  if(t==='pedidos'){el.innerHTML=telaPedidos(cache.pedidos);marcaOmie()}
   else if(t==='pagamentos') el.innerHTML=telaPagamentos(cache.pag);
   else el.innerHTML=telaInicio(cache.inicio);
 }
@@ -1202,6 +1246,8 @@ document.addEventListener('click',function(e){
   if(b.id==='novo'){if(window.DH.novoPedido)window.DH.novoPedido();return}
   if(b.id==='rastreio-rel'){abrirRastreio();return}
   if(b.id==='planilha-rel'){abrirPlanilha();return}
+  if(b.id==='omie-rel'){abrirOmie();return}
+  if(b.id==='omie-rodar'){rodarOmie(b);return}
   if(b.id==='planilha-rodar'){rodarPlanilha(b);return}
   if(b.id==='nf-ligar'){abrirNfPedido('ligar','');return}
   if(b.dataset.sitpag){abrirSitPag(b.dataset.sitpag);return}
