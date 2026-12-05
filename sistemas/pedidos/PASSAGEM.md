@@ -75,3 +75,8 @@ Leia isto primeiro ao abrir uma conversa nova (no computador ou na nuvem). Detal
 
 ## 05/12/2026 — ficha sem bloco de pendências
 - Decisão do dono: sem cartões nem "Falta fazer"; cada pendência e botão no quadro a que pertence.
+
+## 05/12/2026 — aba Pedidos completa
+- Uma informação por coluna (28), Nº DH/unidade/"O que fazer" fixos; busca na tela em todas as colunas; filtro no título de cada coluna; no alto só busca e "Filtros extras".
+- `datas-api` v5 `{colunas:true}`. Observação do laboratório e notas em até 3 linhas.
+- Falta: exportar para Excel; selos de conferência (itens, notas, pagamento, receita).

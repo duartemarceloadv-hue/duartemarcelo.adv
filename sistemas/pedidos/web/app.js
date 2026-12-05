@@ -308,11 +308,11 @@ function telaInicio(d){
 }
 
 /* ---------- Pedidos ---------- */
-function filtrosPedidos(){return {busca:estado.busca,sit:estado.sit,lab:estado.lab,so_acao:estado.acao,especial:estado.especial,unidade_id:estado.unidade,de:estado.pDe,ate:estado.pAte,pag:estado.pPag,ordem:estado.pOrdem,etapa:estado.pEtapa,nf:estado.pNf,atrasado:estado.pAtraso,sit_pag:estado.pSitPag}}
+function filtrosPedidos(){return {busca:'',sit:estado.sit,lab:estado.lab,so_acao:estado.acao,especial:estado.especial,unidade_id:estado.unidade,de:estado.pDe,ate:estado.pAte,pag:estado.pPag,ordem:estado.pOrdem,etapa:estado.pEtapa,nf:estado.pNf,atrasado:estado.pAtraso,sit_pag:estado.pSitPag}}
 function opt(v,t,cur){return '<option value="'+esc(v)+'"'+(String(v)===String(cur||'')?' selected':'')+'>'+esc(t)+'</option>'}
 function campo(rot,html,cls){return '<label class="campo'+(cls?' '+cls:'')+'"><span>'+esc(rot)+'</span>'+html+'</label>'}
 function filtrosAtivos(){return !!(estado.sit||estado.lab||estado.acao||estado.pDe||estado.pAte||estado.pPag||estado.busca||estado.especial||estado.pEtapa||estado.pNf||estado.pAtraso||estado.pSitPag)}
-function limpaFiltrosPed(){estado.sit='';estado.lab='';estado.acao=false;estado.pDe='';estado.pAte='';estado.pPag='';estado.busca='';estado.especial='';estado.pEtapa='';estado.pNf='';estado.pAtraso='';estado.pSitPag=''}
+function limpaFiltrosPed(){estado.sit='';estado.lab='';estado.acao=false;estado.pDe='';estado.pAte='';estado.pPag='';estado.busca='';estado.especial='';estado.pEtapa='';estado.pNf='';estado.pAtraso='';estado.pSitPag='';estado.fc={}}
 // etapa da planilha do laboratório vem em maiúsculas: mostra só a 1ª letra maiúscula
 // pedido sem itens: com valor informado (vindo do antigo) mostra o valor e a etiqueta "informado"; sem nada, "sem itens"
 function semItens(p){
@@ -346,15 +346,15 @@ function telaPedidos(d){
     d?plural(d.qtd,'pedido','pedidos')+' · total '+R(d.total)+(escopoTxt()?' · '+escopoTxt():''):'');
   if(estado.especial) h+='<div class="filtros"><span class="fraco">Vindo do Início:</span><button type="button" class="botao sec mini" data-f="esp" data-v="">'+esc(FILTRO_NOME[estado.especial])+' — tirar filtro</button></div>';
   h+='<div class="filtros">'+
-   campo('Buscar','<input class="busca" id="busca" type="search" placeholder="Nº DH, nº do lab., unidade, etapa…" title="Busca pelo nº DH (atual ou anterior), nº do laboratório, unidade, rastreio, etapa ou observação do laboratório" value="'+esc(estado.busca)+'">','c-busca')+
+   campo('Buscar','<input class="busca" id="busca" type="search" placeholder="Número, nome, valor, data, qualquer informação…" title="Procura em todas as colunas; várias palavras juntas restringem" value="'+esc(estado.busca)+'">','c-busca')+
+   (estado.sit?campo('Situação','<select class="sel" data-pf="sit">'+opt('','Todas',estado.sit)+opt('E','No laboratório',estado.sit)+opt('L','Confirmado pelo lab.',estado.sit)+opt('C','A caminho',estado.sit)+opt('R','Recebidos',estado.sit)+opt('X','Cancelados',estado.sit)+opt('D','Rascunhos',estado.sit)+'</select>'):'')+
+   (estado.pEtapa?campo('Etapa','<select class="sel" data-pf="pEtapa">'+opt('','Todas',estado.pEtapa)+opt('sem','Sem etapa informada',estado.pEtapa)+((d&&d.etapas)||(estado.pEtapa&&estado.pEtapa!=='sem'?[estado.pEtapa]:[])).map(function(e){return opt(e,etapaTxt(e),estado.pEtapa)}).join('')+'</select>'):'')+
+   (estado.pSitPag?campo('Pagamento','<select class="sel" data-pf="pSitPag">'+opt('','Todas',estado.pSitPag)+opt('pendente','Pendente',estado.pSitPag)+opt('solicitado','Solicitado',estado.pSitPag)+opt('link_enviado','Link enviado',estado.pSitPag)+opt('aguardando_omie','Aguardando título na Omie',estado.pSitPag)+opt('parcial','Parcial',estado.pSitPag)+opt('cobrar_omie','Cobrar baixa na Omie',estado.pSitPag)+opt('pago','Pago',estado.pSitPag)+opt('sem_parcela','Sem parcela a pagar',estado.pSitPag)+'</select>'):'')+
+   (estado.pPag?campo('Parcelas','<select class="sel" data-pf="pPag">'+opt('','Todos',estado.pPag)+opt('V','Com parcela vencida',estado.pPag)+opt('aberto','Com parcela a pagar',estado.pPag)+opt('P','Cobrar baixa na Omie',estado.pPag)+opt('sem','Sem parcelas',estado.pPag)+'</select>'):'')+
+   '</div><div class="filtros extras"><span class="fraco">Filtros extras:</span>'+
    campo('Lab.','<select class="sel" data-pf="lab">'+opt('','Todos',estado.lab)+opt('CP','Centro Paulista',estado.lab)+opt('INJ','Injemed',estado.lab)+'</select>')+
-   campo('Situação','<select class="sel" data-pf="sit">'+opt('','Todas',estado.sit)+opt('E','No laboratório',estado.sit)+opt('L','Confirmado pelo lab.',estado.sit)+opt('C','A caminho',estado.sit)+opt('R','Recebidos',estado.sit)+opt('X','Cancelados',estado.sit)+opt('D','Rascunhos',estado.sit)+'</select>')+
-   campo('Etapa','<select class="sel" data-pf="pEtapa">'+opt('','Todas',estado.pEtapa)+opt('sem','Sem etapa informada',estado.pEtapa)+((d&&d.etapas)||(estado.pEtapa&&estado.pEtapa!=='sem'?[estado.pEtapa]:[])).map(function(e){return opt(e,etapaTxt(e),estado.pEtapa)}).join('')+'</select>')+
-   campo('Pagamento','<select class="sel" data-pf="pSitPag">'+opt('','Todas',estado.pSitPag)+opt('pendente','Pendente',estado.pSitPag)+opt('solicitado','Solicitado',estado.pSitPag)+opt('link_enviado','Link enviado',estado.pSitPag)+opt('aguardando_omie','Aguardando título na Omie',estado.pSitPag)+opt('parcial','Parcial',estado.pSitPag)+opt('cobrar_omie','Cobrar baixa na Omie',estado.pSitPag)+opt('pago','Pago',estado.pSitPag)+opt('sem_parcela','Sem parcela a pagar',estado.pSitPag)+'</select>')+
-   campo('Parcelas','<select class="sel" data-pf="pPag">'+opt('','Todos',estado.pPag)+opt('V','Com parcela vencida',estado.pPag)+opt('aberto','Com parcela a pagar',estado.pPag)+opt('P','Cobrar baixa na Omie',estado.pPag)+opt('sem','Sem parcelas',estado.pPag)+'</select>')+
-   '<span class="quebra"></span>'+
-   campo('NF','<select class="sel" data-pf="pNf">'+opt('','Todos',estado.pNf)+opt('com','Com NF',estado.pNf)+opt('sem','Sem NF',estado.pNf)+'</select>')+
-   campo('Atraso','<select class="sel" data-pf="pAtraso">'+opt('','Todos',estado.pAtraso)+opt('sim','Atrasados',estado.pAtraso)+opt('nao','Sem atraso',estado.pAtraso)+'</select>')+
+   (estado.pNf?campo('NF','<select class="sel" data-pf="pNf">'+opt('','Todos',estado.pNf)+opt('com','Com NF',estado.pNf)+opt('sem','Sem NF',estado.pNf)+'</select>'):'')+
+   (estado.pAtraso?campo('Atraso','<select class="sel" data-pf="pAtraso">'+opt('','Todos',estado.pAtraso)+opt('sim','Atrasados',estado.pAtraso)+opt('nao','Sem atraso',estado.pAtraso)+'</select>'):'')+
    campo('Enviado de','<input class="sel" type="date" data-pf="pDe" value="'+esc(estado.pDe||'')+'">')+
    campo('até','<input class="sel" type="date" data-pf="pAte" value="'+esc(estado.pAte||'')+'">')+
    campo('Ordem','<select class="sel" data-pf="pOrdem">'+opt('urgencia','Mais urgente primeiro',estado.pOrdem)+opt('recentes','Envio mais recente',estado.pOrdem)+opt('antigos','Envio mais antigo',estado.pOrdem)+opt('atraso','Mais dias de atraso',estado.pOrdem)+opt('valor','Maior valor',estado.pOrdem)+opt('unidade','Unidade (A–Z)',estado.pOrdem)+'</select>')+
@@ -375,7 +375,7 @@ function telaPedidos(d){
     var a=p.acoes[0], canc=p.sit==='X', aberto=!canc&&!p.rec;
     // atraso: em aberto, o que o sistema conta; recebido, quantos dias chegou depois do prazo (continua visível)
     var atr=canc?0:(aberto?p.atraso:(p.rec&&p.prazo?Math.round((Date.parse(String(p.rec).slice(0,10))-Date.parse(String(p.prazo).slice(0,10)))/864e5):0));
-    var nf=p.nf.length?esc(p.nf.slice(0,2).join(', '))+(p.nf.length>2?' +'+(p.nf.length-2):''):'';
+    var nf=p.nf.length?p.nf.slice(0,3).map(function(n,k){return '<span>'+esc(n)+(k===2&&p.nf.length>3?' +'+(p.nf.length-3):'')+'</span>'}).join(' '):'';
     var et=p.etapa&&aberto?'<span class="corta" title="'+esc(etapaTxt(p.etapa))+'">'+esc(etapaTxt(p.etapa))+'</span>':'';
     var ol=p.obsLab&&aberto?esc(limpaTxt(p.obsLab)):'';
     var falta=!canc&&p.parc.n&&p.parc.falta>0?R(p.parc.falta):'';
@@ -383,7 +383,7 @@ function telaPedidos(d){
      '<td class="c1 fx1"><b class="dh">'+esc(p.num)+'</b></td>'+
      (comUn?'<td class="cl fx2"><span class="rot-m">Unidade </span>'+esc(p.un)+'</td>':'')+
      cel('Nº no laboratório',p.numLab?esc(p.numLab):'')+
-     cel('NF',nf)+
+     cel('NF',nf,'nfl')+
      cel('Pedido em',p.env?dt(p.env):'')+
      cel('Valor total',p.sub===0&&!canc?semItens(p):R(p.total),'r')+
      '<td class="cl" title="'+esc(SIT_CURTA[p.sit]||'')+'"><span class="rot-m">Situação </span>'+tag([SIT_CURTA[p.sit]||'—',(SIT_P[p.sit]||SIT_P.E)[1]])+'</td>'+
@@ -1362,8 +1362,8 @@ var tBuscaG;
 document.addEventListener('input',function(e){
   if(e.target.classList&&(e.target.classList.contains('it-qtd')||e.target.classList.contains('it-preco'))){totalItens();return}
   if(e.target.id==='g-busca'){estado.gBusca=e.target.value;clearTimeout(tBuscaG);tBuscaG=setTimeout(function(){var pos=e.target.selectionStart;render();var n=$('#g-busca');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(x){}}},250);return}
-  if(e.target.id==='busca'){estado.busca=e.target.value;clearTimeout(tBusca);tBusca=setTimeout(function(){
-    var pos=e.target.selectionStart;cache.pedidos=null;carregarPedidos().then(function(){var n=$('#busca');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(x){}}})},300)}
+  if(e.target.id==='busca'){estado.busca=e.target.value;if(window.DH.datas)window.DH.datas.filtra();return}
+  if(e.target.classList&&e.target.classList.contains('fc')){(estado.fc=estado.fc||{})[e.target.dataset.col]=e.target.value;if(window.DH.datas)window.DH.datas.filtra();return}
 });
 document.addEventListener('change',function(e){
   var t=e.target;

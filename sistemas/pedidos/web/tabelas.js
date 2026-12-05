@@ -9,8 +9,10 @@ var ocupado=false, pend=0;
 var VAZIO=/^(—|-|–|\.\.\.|sem itens|nada a fazer|sem etapa|n\/d)?$/i;
 
 function tela(){var t=document.getElementById('tela');return t}
+// a linha de filtros fica abaixo dos títulos e não ordena
+function titulos(t){var l=[].filter.call(t.tHead.rows,function(r){return !r.classList.contains('filtro')});return l[l.length-1]}
 function chave(t,i){
-  var ths=[].map.call(t.tHead.rows[t.tHead.rows.length-1].cells,function(c){return c.textContent.trim()}).join('|');
+  var ths=[].map.call(titulos(t).cells,function(c){return c.textContent.trim()}).join('|');
   return (location.hash.split('/')[0]||'#')+'|'+i+'|'+ths;
 }
 function textoCelula(td){
@@ -42,14 +44,14 @@ function ordena(t,col,dir){
   itens.forEach(function(o){tb.appendChild(o.tr)});
 }
 function marca(t,col,dir){
-  [].forEach.call(t.tHead.rows[t.tHead.rows.length-1].cells,function(th,i){
+  [].forEach.call(titulos(t).cells,function(th,i){
     if(!th.classList.contains('ord')) return;
     if(i===col&&dir) th.setAttribute('aria-sort',dir>0?'ascending':'descending'); else th.removeAttribute('aria-sort');
   });
 }
 function melhora(t,i){
   if(t.dataset.ord==='1'||!t.tHead||!t.tBodies[0]) return;
-  var hr=t.tHead.rows[t.tHead.rows.length-1], n=hr.cells.length;
+  var hr=titulos(t), n=hr.cells.length;
   var linhas=[].slice.call(t.tBodies[0].rows);
   if(linhas.length<2) return;
   // só tabelas "retas": toda linha com o mesmo nº de células do cabeçalho (sem colspan nem linhas de detalhe)
