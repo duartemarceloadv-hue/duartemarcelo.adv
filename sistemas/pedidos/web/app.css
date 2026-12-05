@@ -970,3 +970,9 @@ input[type=file].ent::file-selector-button:hover{background:var(--surface-2)}
   .tabela.lped.larga table thead .funil{margin-left:2px;width:13px;height:13px}
   .tabela.lped.larga table td .c2l{overflow:hidden;text-overflow:ellipsis}
 }
+
+/* títulos numa linha só; "O que fazer" fixo com borda, para ficar claro que a lista passa por baixo */
+@media (min-width:861px){
+  .tabela.lped.larga table thead tr th{height:32px;white-space:nowrap!important}
+  .tabela.lped.larga table .fxd{border-left:1px solid var(--line)!important;box-shadow:-6px 0 8px -6px rgba(0,0,0,.18)!important}
+}

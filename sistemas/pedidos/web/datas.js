@@ -249,7 +249,12 @@ var LARG={'Nº DH':112,'Unidade':104,'Nº lab.':64,'NF':58,'Valor total':96,'Par
 function larguras(){
   var t=document.querySelector('#tela .tabela.lped.larga table'); if(!t||!t.tHead) return;
   var total=0;
-  [].forEach.call(t.tHead.rows[0].cells,function(th){var w=LARG[th.textContent.trim()]||90;th.style.width=w+'px';total+=w});
+  // nunca menor que o título numa linha só, com o botão de filtro ao lado
+  var m=document.createElement('canvas').getContext('2d');
+  [].forEach.call(t.tHead.rows[0].cells,function(th){
+    var txt=th.textContent.trim(), cs=getComputedStyle(th); m.font=cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily;
+    var w=Math.max(LARG[txt]||90,Math.ceil(m.measureText(txt).width)+36); th.style.width=w+'px'; total+=w;
+  });
   t.style.setProperty('width',total+'px','important');
 }
 function filtra(){
