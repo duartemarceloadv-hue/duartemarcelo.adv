@@ -642,7 +642,7 @@ function ficha(d,hist){
     if(bRec) pend.push(['Receita não anexada',bRec]);
     if(bPed||enD) pend.push([juntar([esc(enT),enD]),bPed]);
     if(bNf||(cfN&&!cfN.ok)) pend.push(['Nota fiscal: '+(nfD||'conferir'),bNf]);
-    if(bPg) pend.push([pgD||'Pagamento pendente',bPg]);
+    if(bPg) pend.push(['Pagamento: '+(pgD||'pendente'),bPg]);
   }
   if(pend.length) h+=qd(2,'sec-situacao','falta','<h3>Falta fazer</h3>'+pend.map(function(x){return '<div class="falta-lin"><span>'+x[0]+'</span>'+(x[1]?'<span class="bts">'+x[1]+'</span>':'')+'</div>'}).join(''));
 
