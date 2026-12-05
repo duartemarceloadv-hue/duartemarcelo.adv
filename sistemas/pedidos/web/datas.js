@@ -284,11 +284,30 @@ var LARG={'Nº DH':112,'Unidade':116,'Nº lab.':80,'NF':68,'Valor total':VAL,'Pa
 // tela larga o bastante: todas as colunas cabem, sem rolagem para o lado (pedido do dono, 05/12/2026); pesos = espaço que cada dado precisa
 var PESO={'Nº DH':84,'Unidade':72,'Nº lab.':64,'NF':44,'Valor total':80,'Parcelas':70,'Valor pago':78,'Falta pagar':82,'Próx. venc.':84,'Modalidade':80,
   'Pedido':62,'Prazo':60,'Nova prev.':78,'Saída':58,'Entrega':64,'Atraso':60,'Situação':72,'Etapa no lab.':92,'Obs. do lab.':88,'O que fazer':160};
+// largura = o que o conteúdo da coluna precisa + a MESMA sobra para todas, para o espaço entre elas ficar igual.
+// Colunas de texto longo têm teto (quebram em até três linhas).
+var TETO={'Unidade':92,'NF':44,'Modalidade':82,'Situação':86,'Etapa no lab.':92,'Obs. do lab.':110,'O que fazer':220};
+var regua=document.createElement('canvas').getContext('2d');
+function mede(txt,fonte){regua.font=fonte;return regua.measureText(txt).width}
 function cabeTudo(t){
   var q=t.closest('.lped'), larg=q.clientWidth, cabe=larg>=1350;
   q.classList.toggle('cabe',cabe); if(!cabe) return false;
-  var cels=[].slice.call(t.tHead.rows[0].cells), soma=cels.reduce(function(s,th){return s+(PESO[th.textContent.trim()]||60)},0);
-  cels.forEach(function(th){th.style.width=((PESO[th.textContent.trim()]||60)/soma*100).toFixed(3)+'%'});
+  var fam=getComputedStyle(t).fontFamily, F='10px '+fam, N='700 10px '+fam;
+  var cels=[].slice.call(t.tHead.rows[0].cells), linhas=[].filter.call(t.tBodies[0].rows,function(tr){return tr.cells.length===cels.length});
+  var precisa=cels.map(function(th,k){
+    var nome=th.textContent.trim(), titulo=mede(nome,'600 9.5px '+fam)+24, maior=0;
+    linhas.forEach(function(tr){
+      var c=tr.cells[k], partes=c.querySelectorAll('.c2l>span:not(.rot-m):not(.acoes3):not(.fraco),.acoes3>span');
+      var textos=partes.length?[].map.call(partes,function(x){return x.textContent}):[valorCel(c)];
+      textos.forEach(function(x){var w=mede(x.trim(),k===0?N:F);if(c.querySelector('.selo,.tag'))w+=12;if(partes.length&&c.classList.contains('acao'))w+=10;if(w>maior)maior=w});
+    });
+    return Math.max(titulo,TETO[nome]?Math.min(maior,TETO[nome]):maior)+6;
+  });
+  var soma=precisa.reduce(function(a,b){return a+b},0), sobra=(larg-soma)/cels.length;
+  cels.forEach(function(th,k){
+    var w=sobra>=0?precisa[k]+sobra:precisa[k]*larg/soma;
+    th.style.width=(w/larg*100).toFixed(3)+'%';
+  });
   t.style.setProperty('width','100%','important');
   return true;
 }
