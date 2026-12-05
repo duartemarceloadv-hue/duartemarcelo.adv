@@ -87,14 +87,24 @@ const filtro = (c: Ctx) => (c.todas ? sql`true` : sql`s.unidade_id = any(${arr(c
 const hoje = async (tx: any = sql) => (await tx`select pedidos_novo.hoje()::text h`)[0].h as string;
 const noEscopo = (c: Ctx, un: string) => { if (!c.todas && !c.unidades.includes(un)) throw new Erro(403, "Você não tem acesso a essa unidade."); };
 
+// Quem assina: o RT titular atual da unidade; sem titular, o RT do termo. termo=true quando o termo vigente é dessa pessoa.
 async function assinante(tx: any, un: string, lab: string, data: string) {
-  const [t] = await tx`select t.rt_id id, p.nome, true termo from pedidos_novo.termo t join nucleo.pessoa p on p.id = t.rt_id
+  const [t] = await tx`select t.rt_id id, p.nome from pedidos_novo.termo t join nucleo.pessoa p on p.id = t.rt_id
     where t.unidade_id = ${un} and t.laboratorio_id = ${lab} and t.de <= ${data}::date and (t.ate is null or t.ate >= ${data}::date) order by t.de desc limit 1`;
-  if (t) return t;
-  const [u] = await tx`select t.pessoa_id id, p.nome, false termo from nucleo.unidade_rt t join nucleo.pessoa p on p.id = t.pessoa_id
+  const [u] = await tx`select t.pessoa_id id, p.nome from nucleo.unidade_rt t join nucleo.pessoa p on p.id = t.pessoa_id
     where t.unidade_id = ${un} and t.tipo = 'titular' and (t.de is null or t.de <= ${data}::date) and (t.ate is null or t.ate >= ${data}::date) order by t.de desc nulls last limit 1`;
-  return u || null;
+  const q = u || t;
+  return q ? { id: q.id as string, nome: q.nome as string, termo: !!t && t.id === q.id } : null;
 }
+// só o Centro Paulista trabalha com termo. Abre uma pendência (sem bloquear o pedido) se não houver uma em aberto.
+async function abrirTermo(tx: any, c: Ctx, un: string, lab: string, rt: string) {
+  const [j] = await tx`select num from pedidos_novo.termo_pedido where unidade_id = ${un} and laboratorio_id = ${lab} and rt_id = ${rt} and estado not in ('concluido', 'cancelado')`;
+  if (j) return { num: j.num, novo: false };
+  const [n] = await tx`insert into pedidos_novo.termo_pedido (unidade_id, laboratorio_id, rt_id, aberto_por) values (${un}, ${lab}, ${rt}, ${c.email}) returning num`;
+  return { num: n.num, novo: true };
+}
+const numT = (n: number) => "TERMO-" + String(n).padStart(4, "0");
+
 async function empresa(tx: any, un: string, data: string) {
   const [u] = await tx`select u.nome, u.cidade, u.uf, e.razao_social, e.cnpj, e.logradouro, e.numero, e.complemento, e.bairro, e.cep, e.municipio, e.uf uf_end
     from nucleo.unidade u left join lateral (select em.* from nucleo.unidade_empresa ue join nucleo.empresa em on em.id = ue.empresa_id
@@ -244,8 +254,13 @@ async function recSalvar(c: Ctx, b: any) {
       const estado = modo === "rascunho" ? "rascunho" : modo === "gerar" ? "aguardando_assinatura" : "assinada_recebida";
       if (s) await tx`update pedidos_novo.solicitacao set estado = ${estado}, laboratorio_id = ${lab}, receita_id = ${rec!}, atualizado_em = now() where id = ${s.id}`;
       else [s] = await tx`insert into pedidos_novo.solicitacao (unidade_id, laboratorio_id, receita_id, estado, aberta_por) values (${unidade}, ${lab}, ${rec!}, ${estado}, ${c.email}) returning id, num`;
+      let aviso = "";
+      if (modo !== "rascunho" && lab === "CP" && quem && !quem.termo) {
+        const t = await abrirTermo(tx, c, unidade, lab, quem.id);
+        aviso = ` Atenção: ${quem.nome} não tem termo desta unidade — ${t.novo ? "foi aberta" : "já está aberta"} a solicitação ${numT(t.num)}.`;
+      }
       if (modo !== "rascunho") await msg(tx, c, s.id, modo === "gerar" ? "abertura" : "assinada", null, arqs);
-      return { ok: true, id: s.id, mensagem: modo === "rascunho" ? `${num(s.num)} salva como rascunho.` : modo === "gerar" ? `${num(s.num)} gerada. Falta a unidade assinar e anexar.` : `${num(s.num)} enviada para a conferência do Compras.` };
+      return { ok: true, id: s.id, mensagem: aviso ? (modo === "gerar" ? `${num(s.num)} gerada.` : `${num(s.num)} enviada para o Compras.`) + aviso : modo === "rascunho" ? `${num(s.num)} salva como rascunho.` : modo === "gerar" ? `${num(s.num)} gerada. Falta a unidade assinar e anexar.` : `${num(s.num)} enviada para a conferência do Compras.` };
     });
   } catch (e) { await limpar(arqs); throw e; }
 }
@@ -267,6 +282,8 @@ async function recAcao(c: Ctx, b: any) {
         if (!n.n) throw new Erro(409, "Informe os produtos antes de anexar a receita assinada.");
         novo = "assinada_recebida"; t = "assinada"; ok = "Receita assinada anexada. Agora o Compras confere.";
         await tx`update pedidos_novo.receita set status = 'gerada' where id = ${s.receita_id}`;
+        const q = await assinante(tx, s.unidade_id, s.lab, await hoje(tx));
+        if (s.lab === "CP" && q && !q.termo) await abrirTermo(tx, c, s.unidade_id, s.lab, q.id);
       } else if (tipo === "devolver") {
         if (!atende(c) || s.estado !== "assinada_recebida") throw nega();
         if (!texto || texto.length < 3) throw new Erro(400, "Escreva o motivo da devolução.");
@@ -341,18 +358,130 @@ async function recDocumento(c: Ctx, b: any) {
   };
 }
 
+// ---------- solicitação de novo termo ----------
+const CAMPOS = ["razao_social", "cnpj", "endereco", "rt_nome", "conselho", "numero", "uf", "email", "celular", "rt_endereco", "rt_endereco_tipo", "tel_comercial", "tel_particular"];
+const TERMO_ABERTO = ["documentos", "compras", "laboratorio"];
+async function termoAchar(tx: any, c: Ctx, id: string, travar = false) {
+  const [t] = await tx`select s.id, s.num, s.estado, s.unidade_id, s.laboratorio_id lab, s.rt_id, s.dados, s.motivo, s.aberto_em::text aberto_em
+    from pedidos_novo.termo_pedido s where s.id = ${id} and ${filtro(c)} ${travar ? sql`for update of s` : sql``}`;
+  if (!t) throw new Erro(404, "Solicitação de termo não encontrada.", "nao_encontrado");
+  return t;
+}
+async function termoLista(c: Ctx, b: any) {
+  const un = b?.unidade_id ? uuid(b.unidade_id, "unidade") : null;
+  const l = await sql`select s.id, s.num, s.estado, u.nome un, p.nome rt, s.aberto_em::text aberto_em from pedidos_novo.termo_pedido s
+    join nucleo.unidade u on u.id = s.unidade_id join nucleo.pessoa p on p.id = s.rt_id
+    where ${filtro(c)} and ${un ? sql`s.unidade_id = ${un}` : sql`true`} and s.estado = any(${arr(TERMO_ABERTO)}::text[]) order by s.num`;
+  return { itens: l.map((x: any) => ({ ...x, numero: numT(x.num) })), atende: atende(c) };
+}
+// pessoas que podem ser o RT de um termo pedido à mão
+async function termoRts(c: Ctx, b: any) {
+  const un = uuid(b.unidade_id, "unidade");
+  noEscopo(c, un);
+  return { rts: await sql`select distinct p.id, p.nome from nucleo.unidade_rt t join nucleo.pessoa p on p.id = t.pessoa_id where t.unidade_id = ${un} and (t.ate is null or t.ate >= pedidos_novo.hoje()) order by p.nome` };
+}
+async function termoFicha(c: Ctx, b: any) {
+  const t = await termoAchar(sql, c, uuid(b.id, "solicitação"));
+  const h = await hoje();
+  const e = await empresa(sql, t.unidade_id, h);
+  const [p] = await sql`select p.nome, p.email, p.telefone, x.conselho, x.registro, x.uf from nucleo.pessoa p
+    left join lateral (select conselho, registro, uf from nucleo.profissional where pessoa_id = p.id and ativo order by (registro is not null) desc, habilitado_prescrever desc limit 1) x on true where p.id = ${t.rt_id}`;
+  const rua = [e.logradouro, e.numero, e.complemento].filter(Boolean).join(", ");
+  const cadastro: Record<string, unknown> = {
+    razao_social: e.razao_social, cnpj: e.cnpj, endereco: [rua, e.bairro, [e.municipio, e.uf_end].filter(Boolean).join("/"), e.cep ? "CEP " + e.cep : ""].filter(Boolean).join(" - "),
+    rt_nome: p.nome, conselho: p.conselho, numero: p.registro, uf: p.uf, email: p.email, celular: p.telefone,
+  };
+  const dados = Object.fromEntries(CAMPOS.map((k) => [k, t.dados?.[k] ?? cadastro[k] ?? ""]));
+  const arquivos = await sql`select a.id, a.nome, x.tipo from pedidos_novo.termo_pedido_arquivo x join pedidos_novo.arquivo a on a.id = x.arquivo_id where x.termo_pedido_id = ${t.id} order by a.enviado_em`;
+  return {
+    termo: { ...t, numero: numT(t.num), un: e.nome, rt: p.nome }, dados, arquivos,
+    pode: { editar: pode(c) && (t.estado === "documentos" || (atende(c) && t.estado === "compras")), devolver: atende(c) && t.estado === "compras",
+      enviado_lab: atende(c) && t.estado === "compras", concluir: atende(c) && (t.estado === "laboratorio" || t.estado === "compras"), cancelar: atende(c) && TERMO_ABERTO.includes(t.estado) },
+  };
+}
+// abrir | salvar | enviar | devolver | enviado_lab | concluir | cancelar
+async function termoGravar(c: Ctx, b: any) {
+  if (!pode(c)) throw new Erro(403, "Você não tem permissão para esta ação.", "sem_permissao");
+  const tipo = String(b.tipo || "");
+  if (tipo === "abrir") {
+    const un = uuid(b.unidade_id, "unidade"), rt = uuid(b.rt_id, "responsável");
+    noEscopo(c, un);
+    return await comAuditoria(c, async (tx) => {
+      const n = await abrirTermo(tx, c, un, "CP", rt);
+      const [x] = await tx`select id from pedidos_novo.termo_pedido where num = ${n.num}`;
+      return { ok: true, id: x.id, mensagem: n.novo ? `Solicitação ${numT(n.num)} aberta.` : `Já existe a solicitação ${numT(n.num)}.` };
+    });
+  }
+  const id = uuid(b.id, "solicitação");
+  const dados = Object.fromEntries(CAMPOS.map((k) => [k, txt(b.dados?.[k], 300) || ""]));
+  const grupos: [string, Subido[]][] = [];
+  const todos = () => grupos.flatMap((g) => g[1]);
+  try {
+    for (const k of ["carteira", "habilitacao", "termo_assinado"]) if (b.arquivos?.[k]?.length) grupos.push([k, await subir(b.arquivos[k])]);
+    return await comAuditoria(c, async (tx) => {
+      const t = await termoAchar(tx, c, id, true);
+      if (!TERMO_ABERTO.includes(t.estado)) throw new Erro(409, "Esta solicitação já foi encerrada.");
+      const so = () => { if (!atende(c)) throw new Erro(403, "Só o Compras faz esta ação.", "sem_permissao"); };
+      let estado = t.estado, motivo = t.motivo, ok = "Dados salvos.";
+      for (const [k, l] of grupos) for (const a of l) {
+        const [r] = await tx`insert into pedidos_novo.arquivo (bucket, path, nome, tipo, tamanho, sha256, categoria, enviado_por)
+          values (${BUCKET}, ${a.path}, ${a.nome}, ${a.mime}, ${a.tamanho}, ${a.sha}, ${k === "termo_assinado" ? "termo" : "outro"}, ${c.email}) returning id`;
+        await tx`insert into pedidos_novo.termo_pedido_arquivo (termo_pedido_id, arquivo_id, tipo) values (${id}, ${r.id}, ${k})`;
+      }
+      if (b.dados) await tx`update pedidos_novo.termo_pedido set dados = ${tx.json(dados)} where id = ${id}`;
+      const tem = async (k: string) => (await tx`select a.id, a.nome from pedidos_novo.termo_pedido_arquivo x join pedidos_novo.arquivo a on a.id = x.arquivo_id where x.termo_pedido_id = ${id} and x.tipo = ${k} order by a.enviado_em desc limit 1`)[0];
+      if (tipo === "enviar") {
+        if (CAMPOS.some((k) => !dados[k])) throw new Erro(400, "Preencha todos os campos antes de enviar.");
+        if (!(await tem("carteira")) || !(await tem("habilitacao"))) throw new Erro(400, "Anexe a carteira do conselho e a habilitação em Saúde Estética.");
+        estado = "compras"; motivo = null; ok = "Dados e documentos enviados ao Compras.";
+      } else if (tipo === "devolver") {
+        so(); motivo = txt(b.motivo, 1000);
+        if (!motivo) throw new Erro(400, "Escreva o que falta ou está errado.");
+        estado = "documentos"; ok = "Devolvida à unidade.";
+      } else if (tipo === "enviado_lab") { so(); estado = "laboratorio"; ok = "Marcada como enviada ao laboratório."; }
+      else if (tipo === "cancelar") {
+        so(); motivo = txt(b.motivo, 1000);
+        if (!motivo) throw new Erro(400, "Escreva o motivo.");
+        estado = "cancelado"; ok = "Solicitação cancelada.";
+      } else if (tipo === "concluir") {
+        so();
+        const a = await tem("termo_assinado");
+        if (!a) throw new Erro(400, "Anexe o termo assinado.");
+        const h = await hoje(tx);
+        await tx`update pedidos_novo.termo set ate = greatest(de, ${h}::date - 1) where unidade_id = ${t.unidade_id} and laboratorio_id = ${t.lab} and ate is null`;
+        await tx`insert into pedidos_novo.termo (unidade_id, laboratorio_id, rt_id, de, arquivo_id, arquivo_nome, arquivo_local) values (${t.unidade_id}, ${t.lab}, ${t.rt_id}, ${h}, ${a.id}, ${a.nome}, 'sistema_novo')`;
+        estado = "concluido"; ok = "Termo assinado registrado. Pendência encerrada.";
+      } else if (tipo !== "salvar") throw new Erro(400, "Ação desconhecida.");
+      await tx`update pedidos_novo.termo_pedido set estado = ${estado}, motivo = ${motivo}, atualizado_em = now() where id = ${id}`;
+      return { ok: true, id, mensagem: ok };
+    });
+  } catch (e) { await limpar(todos()); throw e; }
+}
+
+// números para o Início
+async function recResumo(c: Ctx, b: any) {
+  const un = b?.unidade_id ? uuid(b.unidade_id, "unidade") : null;
+  const u = un ? sql`s.unidade_id = ${un}` : sql`true`;
+  const [r] = await sql`select count(*) filter (where s.estado = 'assinada_recebida')::int conferir, count(*) filter (where s.estado in ('aguardando_assinatura','devolvida'))::int assinar
+    from pedidos_novo.solicitacao s where ${filtro(c)} and ${u}`;
+  const [t] = await sql`select count(*)::int n from pedidos_novo.termo_pedido s where ${filtro(c)} and ${u} and s.estado = any(${arr(TERMO_ABERTO)}::text[])`;
+  return { ...r, termos: t.n, atende: atende(c) };
+}
+
 async function recArquivo(c: Ctx, b: any) {
   const id = uuid(b.arquivo_id, "arquivo");
-  const [a] = await sql`select a.bucket, a.path, a.nome from pedidos_novo.arquivo a where a.id = ${id} and exists (select 1 from pedidos_novo.solicitacao_msg_arquivo x
-    join pedidos_novo.solicitacao_msg m on m.id = x.msg_id join pedidos_novo.solicitacao s on s.id = m.solicitacao_id where x.arquivo_id = a.id and ${filtro(c)})`;
+  const [a] = await sql`select a.bucket, a.path, a.nome from pedidos_novo.arquivo a where a.id = ${id} and (
+    exists (select 1 from pedidos_novo.solicitacao_msg_arquivo x join pedidos_novo.solicitacao_msg m on m.id = x.msg_id join pedidos_novo.solicitacao s on s.id = m.solicitacao_id where x.arquivo_id = a.id and ${filtro(c)})
+    or exists (select 1 from pedidos_novo.termo_pedido_arquivo y join pedidos_novo.termo_pedido s on s.id = y.termo_pedido_id where y.arquivo_id = a.id and ${filtro(c)}))`;
   if (!a) throw new Erro(404, "Arquivo não encontrado.", "nao_encontrado");
   const { data, error } = await admin.storage.from(a.bucket).createSignedUrl(a.path, 300, { download: a.nome });
   if (error) throw new Erro(502, "Não foi possível abrir o arquivo agora.");
   return { url: data.signedUrl };
 }
 
-const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { opcoes: recOpcoes, lista: recLista, ficha: recFicha, documento: recDocumento, arquivo: recArquivo };
-const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { salvar: recSalvar, acao: recAcao, criar_pedido: recCriarPedido };
+const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { opcoes: recOpcoes, lista: recLista, ficha: recFicha, documento: recDocumento, arquivo: recArquivo,
+  resumo: recResumo, termo_lista: termoLista, termo_ficha: termoFicha, termo_rts: termoRts };
+const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { salvar: recSalvar, acao: recAcao, criar_pedido: recCriarPedido, termo: termoGravar };
 
 Deno.serve(async (req) => {
   const origem = req.headers.get("Origin") || "";
