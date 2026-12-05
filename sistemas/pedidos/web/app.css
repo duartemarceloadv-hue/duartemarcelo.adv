@@ -787,3 +787,6 @@ body.vc-on{--vc:40px}
 .lt-det>summary{cursor:pointer;min-height:var(--h);line-height:var(--h);font-weight:600}
 .lt-acoes{position:absolute;right:0;top:8px;display:flex;align-items:center;gap:10px}
 @media (max-width:860px){.lt-acoes{position:static;flex-wrap:wrap;margin-top:6px}}
+/* ficha: mais respiro entre os dados do cabeçalho */
+@media (min-width:861px){.fcab .kvf{column-gap:64px;row-gap:14px;margin-top:20px}
+  .fcab .kvf dd{margin-top:4px}.fcab .obs-p{margin-top:16px}.fcab .linha-tempo{margin-top:18px;padding-top:16px}}
