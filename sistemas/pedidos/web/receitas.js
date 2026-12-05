@@ -316,7 +316,7 @@ function telaTermos(){
     D.campo('Arquivo','<select class="sel" id="t-arqf">'+D.opt('','Todos',est.tArq)+D.opt('com','Com arquivo',est.tArq)+D.opt('sem','Sem arquivo',est.tArq)+'</select>')+'</div>';
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando os termos…</div></div>';
   var l=d.termos.filter(function(t){return (!D.estado.unidade||t.unidade_id===D.estado.unidade)&&(!est.tLab||t.lab===est.tLab)&&(!est.tReg||(est.tReg==='com')===!!t.registro)&&(!est.tSit||(est.tSit==='enc')===!!t.ate)&&(!est.tArq||(est.tArq==='com')===(t.arquivo_local==='sistema_novo'))&&
-    (!est.tBusca||D.acha([t.unidade,nomeLab(t),t.rt,t.registro,t.arquivo_nome,D.dt(t.de),t.ate?D.dt(t.ate):''].join(' '),est.tBusca))});
+    (!est.tBusca||D.acha(est.tBusca,{u:t.unidade,l:nomeLab(t),r:t.rt,g:t.registro,a:t.arquivo_nome,de:t.de,ate:t.ate},'unidade',t.unidade_id))});
   h+='<div class="tabela cartoes ter"><table><thead><tr><th>Unidade</th><th>Laboratório</th><th>RT do termo</th><th>Registro</th><th>Desde</th><th>Até</th><th>Arquivo</th></tr></thead><tbody>';
   if(!l.length) h+='<tr><td colspan="7" class="vazio">Nenhum termo com esses filtros.</td></tr>';
   l.forEach(function(t){h+='<tr><td class="c1"><b>'+esc(t.unidade)+'</b></td><td class="c2">'+esc(nomeLab(t))+'</td>'+

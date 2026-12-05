@@ -56,7 +56,7 @@ function telaLista(){
   return h;
 }
 function buscar(){
-  [].forEach.call(document.querySelectorAll('.rc-lista tbody tr.lp'),function(tr){tr.classList.toggle('rc-fora',!!est.busca&&!D.acha(tr.textContent+' '+[].map.call(tr.querySelectorAll('[title]'),function(x){return x.title}).join(' '),est.busca))});
+  [].forEach.call(document.querySelectorAll('.rc-lista tbody tr.lp'),function(tr){tr.classList.toggle('rc-fora',!!est.busca&&!D.acha(est.busca,{t:tr.textContent+' '+[].map.call(tr.querySelectorAll('[title]'),function(x){return x.title}).join(' ')}))});
 }
 function pintaLista(){tela().innerHTML=telaLista();buscar()}
 async function abrirLista(){

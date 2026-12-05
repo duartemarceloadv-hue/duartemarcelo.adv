@@ -1036,7 +1036,7 @@ button.sel.multi::after{content:" ▾";color:var(--muted)}button.sel.multi.ativo
 @media (min-width:861px){.tabela.lped td .entregue{display:block;font-size:10px;line-height:13px;color:var(--muted);white-space:nowrap}}
 
 /* na tela que cabe não há rolagem lateral: o título não pode ser empurrado (deixava um vão entre Nº DH e Unidade) */
-@media (min-width:861px){#tela .tabela.lped.larga.cabe table thead tr th.fx1,#tela .tabela.lped.larga.cabe table thead tr th.fx2,#tela .tabela.lped.larga.cabe table thead tr th.fxd{left:auto!important;right:auto!important;min-width:0!important;max-width:none!important;box-shadow:none!important}}
+@media (min-width:861px){#tela .tabela.lped.larga.cabe table thead tr th.fx1,#tela .tabela.lped.larga.cabe table thead tr th.fx2,#tela .tabela.lped.larga.cabe table thead tr th.fxd{left:auto!important;right:auto!important;min-width:0!important;max-width:none!important}}
 /* nome do fornecedor aparece inteiro */
 #tela .filtros .campo .sel#pr-lab{max-width:none!important;width:340px!important}
 #tela .filtros .campo:has(#pr-lab){width:auto!important;max-width:none!important;flex:0 0 auto!important}
@@ -1056,3 +1056,6 @@ button.sel.multi::after{content:" ▾";color:var(--muted)}button.sel.multi.ativo
 #tela .filtros #rc-busca{flex:1 1 420px;max-width:640px;width:auto}
 #tela .filtros #t-busca{flex:1 1 360px;max-width:560px;width:auto}
 #tela .filtros #rc-busca{flex:1 1 320px;max-width:460px}
+/* a linha embaixo do título é a mesma em todas as colunas */
+@media (min-width:861px){#tela .tabela.lped.larga table thead tr th,#tela .tabela.lped.larga table thead tr th.fx1,#tela .tabela.lped.larga table thead tr th.fx2,#tela .tabela.lped.larga table thead tr th.fxd{box-shadow:none!important;border:0!important;border-bottom:1px solid var(--line)!important;background:var(--surface-2)!important}
+#tela .tabela.lped.larga table{border-collapse:separate!important;border-spacing:0}}
