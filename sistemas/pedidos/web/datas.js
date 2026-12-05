@@ -11,7 +11,7 @@ var CEL={
   plan:function(x){return baixa(x.plan_n,x.plan_t)}, plan_d:function(x){return x.plan_d?v(x.plan_d):traco},
   omie:function(x){return baixa(x.omie_n,x.omie_t)}, omie_d:function(x){return x.omie_d?v(x.omie_d):traco},
   dh:function(x){return baixa(x.dh_n,x.total)}, dh_d:function(x){return x.dh_d?v(x.dh_d):traco},
-  parc:function(x){return x.total?x.pagas+' de '+x.total+' pagas':traco},
+  parc:function(x){return x.total?x.pagas+' de '+x.total:traco},
   prox:function(x){return x.prox?(x.prox<D.hoje()?'<b class="vermelho">'+v(x.prox)+'</b>':v(x.prox)):traco},
   nf_omie:function(x){return !x.nfs?traco:(x.nf_omie>=x.nfs?'sim':(x.nf_omie?x.nf_omie+' de '+x.nfs:'<span class="vermelho">não</span>'))},
   nf_arq:function(x){return !x.nfs?traco:(x.nf_arq>=x.nfs?'sim':(x.nf_arq?x.nf_arq+' de '+x.nfs:'<span class="vermelho">não</span>'))},
@@ -243,7 +243,17 @@ function alturaLista(){
   if(passa>0) q.style.setProperty('max-height',Math.max(300,Math.max(320,sobra)-passa)+'px','important');
 }
 window.addEventListener('resize',alturaLista);
+// largura de cada coluna pelo que ela mostra (não pelo tamanho do título)
+var LARG={'Nº DH':112,'Unidade':104,'Nº lab.':64,'NF':58,'Valor total':96,'Parc.':50,'Valor pago':96,'Falta pagar':96,'Pedido em':80,'Prazo':80,'Nova previsão':80,'Saída':80,'Entrega':80,'Atraso':56,'Situação':112,'Etapa no lab.':112,'Obs. do lab.':200,
+  'Modalidade':104,'Planilha':72,'Data planilha':80,'Omie':72,'Data Omie':80,'Dr. Hair':72,'Data Dr. Hair':80,'Pagas':60,'Próx. venc.':80,'NF na Omie':60,'Arquivo NF':62,'Conferência':92,'O que fazer':250};
+function larguras(){
+  var t=document.querySelector('#tela .tabela.lped.larga table'); if(!t||!t.tHead) return;
+  var total=0;
+  [].forEach.call(t.tHead.rows[0].cells,function(th){var w=LARG[th.textContent.trim()]||90;th.style.width=w+'px';total+=w});
+  t.style.setProperty('width',total+'px','important');
+}
 function filtra(){
+  larguras();
   montaExtras();
   var t=document.querySelector('.tabela.lped table'); if(!t||!t.tBodies[0]) return;
   var palavras=limpo(D.estado.busca).split(' ').filter(Boolean), fc=D.estado.fc||{};

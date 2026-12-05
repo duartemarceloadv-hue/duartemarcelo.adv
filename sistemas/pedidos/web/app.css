@@ -959,3 +959,14 @@ input[type=file].ent::file-selector-button:hover{background:var(--surface-2)}
 /* lista de Pedidos: a mesma linha sob todos os títulos (inclusive nas colunas fixas) e o destaque do mouse na linha inteira */
 .tabela.lped.larga table thead th{border-bottom:0!important;box-shadow:inset 0 -1px 0 var(--line)!important}
 .tabela.lped.larga table tbody tr.lp:hover td,.tabela.lped.larga table tbody tr.lp:hover td.fx1,.tabela.lped.larga table tbody tr.lp:hover td.fx2,.tabela.lped.larga table tbody tr.lp:hover td.fxd{background:var(--surface-2)!important}
+
+/* larguras fixas por coluna; títulos em até duas linhas */
+@media (min-width:861px){
+  .tabela.lped.larga table{table-layout:fixed!important;min-width:0!important}
+  .tabela.lped.larga table th,.tabela.lped.larga table td,.tabela.lped.larga table .fx1,.tabela.lped.larga table .fx2,.tabela.lped.larga table .fxd,.tabela.lped.larga table td.obs,.tabela.lped.larga table th.obs,.tabela.lped.larga table td.etapa{min-width:0!important;max-width:none!important}
+  .tabela.lped.larga table th,.tabela.lped.larga table td{padding-left:8px!important;padding-right:8px!important;overflow:hidden;text-overflow:ellipsis}
+  .tabela.lped.larga table .fx2{left:112px!important}
+  .tabela.lped.larga table thead tr th{height:36px;white-space:normal!important;line-height:13px;vertical-align:middle;padding-top:2px!important;padding-bottom:2px!important}
+  .tabela.lped.larga table thead .funil{margin-left:2px;width:13px;height:13px}
+  .tabela.lped.larga table td .c2l{overflow:hidden;text-overflow:ellipsis}
+}
