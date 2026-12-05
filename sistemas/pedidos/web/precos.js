@@ -19,7 +19,7 @@ function tela(){
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando…</div></div>';
   var f=forn(est.lab)||d.labs[0]; est.lab=f.id;
   h+='<div class="filtros">'+D.campo('Fornecedor','<select class="sel" id="pr-lab">'+d.labs.map(function(l){return D.opt(l.id,l.nome+(l.ativo?'':' (inativo)'),est.lab)}).join('')+'</select>')+
-    (ed?'<span class="campo">'+btn('Editar fornecedor','data-pr-forn="'+esc(f.id)+'"',true)+'</span>':'')+'</div>';
+    (ed?btn('Editar fornecedor','data-pr-forn="'+esc(f.id)+'"',true):'')+'</div>';
   var l=d.produtos.filter(function(p){return p.lab===est.lab});
   h+='<div class="tabela cartoes"><table><thead><tr><th>Produto</th><th class="r">Preço atual</th><th>Vale desde</th><th>Próximo preço</th><th>Situação</th><th class="r">Ações</th></tr></thead><tbody>';
   if(!l.length) h+='<tr><td colspan="6" class="vazio">Nenhum produto cadastrado neste fornecedor.</td></tr>';

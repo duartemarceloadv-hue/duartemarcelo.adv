@@ -104,6 +104,7 @@ function valorCel(td){var c=td.cloneNode(true);[].forEach.call(c.querySelectorAl
 function tipoAcao(s){return s.split(' — ')[0].replace(/\d+\s+/g,'').replace(/parcelas vencidas/,'parcela vencida').replace(/parcelas pagas?/,'parcela paga').replace(/\s+/g,' ').trim()}
 function categorias(t,k,td){
   var titulo=t.tHead.rows[t.tHead.rows.length-1].cells[k].textContent.trim(), v=valorCel(td);
+  var ent=td.querySelector('.entregue'); if(ent) v=v.replace(ent.textContent.trim(),'').trim();  // filtro por situação, sem a data da entrega
   if(titulo==='O que fazer'||titulo==='Próxima ação'){
     var a=td.querySelector('.acoes3');
     if(!a) return [v];
@@ -310,8 +311,11 @@ function cabeTudo(t){
   // número e data nunca quebram: as colunas sem teto ficam em uma linha
   linhas.forEach(function(tr){cels.forEach(function(th,k){if(!TETO[th.textContent.trim()]&&tr.cells[k])tr.cells[k].classList.add('inteiro')})});
   var soma=precisa.reduce(function(a,b){return a+b},0), sobra=(larg-soma)/cels.length;
+  // faltando espaço, só as colunas de texto longo cedem, cada uma no que tem de folga, sem ficar menor que o título
+  var folga=cels.map(function(th,k){var n=th.textContent.trim();return TETO[n]?Math.max(0,precisa[k]-Math.max(mede(n,fonte(th))+30,TETO[n]*0.6)):0});
+  var total=folga.reduce(function(a,b){return a+b},0), corte=sobra<0&&total?Math.min(1,(soma-larg)/total):0;
   cels.forEach(function(th,k){
-    var w=sobra>=0?precisa[k]+sobra:(TETO[th.textContent.trim()]?precisa[k]+sobra*cels.length/Object.keys(TETO).length:precisa[k]);
+    var w=sobra>=0?precisa[k]+sobra:precisa[k]-folga[k]*corte;
     th.style.width=(w/larg*100).toFixed(3)+'%';
   });
   t.style.setProperty('width','100%','important');
