@@ -96,6 +96,20 @@ function casa(texto,q){
 function textoDe(td){var c=td.cloneNode(true);[].forEach.call(c.querySelectorAll('.rot-m'),function(x){x.remove()});return limpo(c.textContent+' '+[].map.call(td.querySelectorAll('[title]'),function(x){return x.title}).join(' '))}
 // filtro no título de cada coluna (como no Excel): um botão pequeno abre a lista só quando clicado
 function valorCel(td){var c=td.cloneNode(true);[].forEach.call(c.querySelectorAll('.rot-m'),function(x){x.remove()});return c.textContent.replace(/\s+/g,' ').trim()}
+// opções do filtro por TIPO, sem dias, valores ou contagens: "Cobrar laboratório", e não "Cobrar laboratório — 176 dias…"
+function tipoAcao(s){return s.split(' — ')[0].replace(/\d+\s+/g,'').replace(/parcelas vencidas/,'parcela vencida').replace(/parcelas pagas?/,'parcela paga').replace(/\s+/g,' ').trim()}
+function categorias(t,k,td){
+  var titulo=t.tHead.rows[t.tHead.rows.length-1].cells[k].textContent.trim(), v=valorCel(td);
+  if(titulo==='O que fazer'||titulo==='Próxima ação'){
+    var a=td.querySelector('.acoes3');
+    if(!a) return [v];
+    return a.title.split(' | ').map(tipoAcao);
+  }
+  if(titulo==='Atraso') return [/^\d+/.test(v)?(+v>30?'mais de 30 dias':(+v>7?'de 8 a 30 dias':'até 7 dias')):'sem atraso'];
+  var m=/^(\d+) de (\d+)/.exec(v);
+  if(m) return [+m[1]===0?'nenhuma':(+m[1]>=+m[2]?'todas':'só uma parte')];
+  return [v];
+}
 function fechaPop(){var p=document.getElementById('fc-pop');if(p)p.remove()}
 var guardados={};
 function daLista(t){return !!t.closest('.lped')}
@@ -139,7 +153,7 @@ document.addEventListener('change',function(){setTimeout(botaoLimpar,600)});
 function filtraTabela(t){
   var fc=filtrosDe(t), ks=Object.keys(fc);
   linhasDe(t).forEach(function(tr){
-    var ok=ks.every(function(k){if(!tr.cells[k])return true;var f=fc[k];return f.charAt(0)==='='?valorCel(tr.cells[k])===f.slice(1):casa(textoDe(tr.cells[k]),limpo(f))});
+    var ok=ks.every(function(k){if(!tr.cells[k])return true;var f=fc[k];return f.charAt(0)==='='?categorias(t,+k,tr.cells[k]).indexOf(f.slice(1))>=0:casa(textoDe(tr.cells[k]),limpo(f))});
     tr.style.display=ok?'':'none';
   });
   botoes(t); botaoLimpar();
@@ -157,7 +171,7 @@ new MutationObserver(function(){clearTimeout(ligaFiltros.t);ligaFiltros.t=setTim
 function abrePop(t,k,bt){
   var ja=document.getElementById('fc-pop'); fechaPop(); if(ja&&ja.dataset.col===String(k)) return;
   var vals={};
-  linhasDe(t).forEach(function(tr){if(!tr.cells[k])return;var v=valorCel(tr.cells[k]);if(v&&v!=='…')vals[v]=(vals[v]||0)+1});
+  linhasDe(t).forEach(function(tr){if(!tr.cells[k])return;var ja={};categorias(t,k,tr.cells[k]).forEach(function(v){if(v&&v!=='…'&&!ja[v]){ja[v]=1;vals[v]=(vals[v]||0)+1}})});
   var l=Object.keys(vals).sort(function(a,b){return a.localeCompare(b,'pt-BR',{numeric:true})});
   var atual=filtrosDe(t)[k]||'';
   var p=document.createElement('div'); p.id='fc-pop'; p.className='fc-pop'; p.dataset.col=k;
@@ -206,7 +220,7 @@ function filtra(){
   [].forEach.call(t.tBodies[0].rows,function(tr){
     if(!tr.dataset.p) return; total++;
     var txt=[].map.call(tr.cells,textoDe), tudo=txt.join(' | ')+' | '+(extra[tr.dataset.p]||'');
-    var ok=palavras.every(function(p){return casa(tudo,p)})&&cols.every(function(k){if(txt[k]===undefined)return false;var f=fc[k];return f.charAt(0)==='='?valorCel(tr.cells[k])===f.slice(1):casa(txt[k],limpo(f))});
+    var ok=palavras.every(function(p){return casa(tudo,p)})&&cols.every(function(k){if(txt[k]===undefined)return false;var f=fc[k];return f.charAt(0)==='='?categorias(t,+k,tr.cells[k]).indexOf(f.slice(1))>=0:casa(txt[k],limpo(f))});
     tr.style.display=ok?'':'none'; if(ok) vis++;
   });
   botoes(t);
