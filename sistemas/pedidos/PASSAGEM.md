@@ -91,3 +91,6 @@ Leia isto primeiro ao abrir uma conversa nova (no computador ou na nuvem). Detal
 ## 05/12/2026 — Parcelas e dinheiro no mesmo critério; lista cabe na tela
 - "Parcelas" conta parcela sem saldo como paga.
 - Atenção (a decidir): 9 parcelas "cobrar baixa Omie" entram como pagas nas colunas de dinheiro, contrariando a regra B46.
+
+## 05/12/2026 — regra do que conta como pago (0050)
+- Comprovante total ou baixa nossa; planilha vale para a entrada (cartão: pedido todo); comprovante parcial não paga. Ação "pedir comprovante ao financeiro" quando falta o documento.

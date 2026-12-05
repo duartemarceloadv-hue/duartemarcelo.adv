@@ -487,7 +487,7 @@ function telaPagamentos(d){
          '<td class="cl num"><span class="rot-m">Vence </span>'+dt(x.venc)+'</td>'+
          '<td class="cl r num'+(x.atrasoDias>0?'':' vz')+'"><span class="rot-m">Dias de atraso </span>'+(x.atrasoDias>0?'<b class="vermelho">'+x.atrasoDias+'</b>':'<span class="fraco">—</span>')+'</td>'+
          '<td class="c2 r num"><b>'+R(x.valor)+'</b></td>'+
-         '<td class="cl"><span class="rot-m">Baixa na Omie </span>'+marca(x.bOmie,x.exOmie)+'</td>'+
+         '<td class="cl"><span class="rot-m">Baixa na Omie </span>'+marca(x.bOmie,x.lab==='CP'?true:x.exOmie)+'</td>'+
          '<td class="cl"><span class="rot-m">Baixa na planilha </span>'+marca(x.bPlan,x.exPlan)+'</td>'+
          '<td class="cl"><span class="rot-m">Nossa baixa </span>'+nossaData(x)+'</td>'+
          '<td class="cl'+(ct==='—'?' vz':'')+'"><span class="rot-m">Comprovante </span>'+(ct==='—'?'<span class="fraco">—</span>':esc(ct))+'</td>'+
@@ -713,7 +713,7 @@ function ficha(d,hist){
       if(pode&&!x.nossa&&x.bOmie&&x.sit!=='X') bt2+='<button type="button" class="btn" data-baixa-parc="'+esc(x.id)+'">baixar sem comprovante</button>';
       if(pode&&x.nossa&&x.sit!=='X') bt2+='<button type="button" class="btn perigo" data-desfaz-parc="'+esc(x.id)+'">desfazer baixa</button>';
       if(ed&&x.sit!=='X') bt2+='<button type="button" class="btn" data-ed-parc="'+esc(x.id)+'">editar</button><button type="button" class="btn perigo" data-canc-parc="'+esc(x.id)+'">cancelar</button>';
-      var omie=x.exOmie===false?'<span class="fraco">não se aplica</span>':(x.bOmie?'<span class="ok">'+ver(x.bOmie)+'</span>':'<span class="nao">falta</span>');
+      var omie=x.exOmie===false&&p.lab!=='CP'?'<span class="fraco">não se aplica</span>':(x.bOmie?'<span class="ok">'+ver(x.bOmie)+'</span>':'<span class="nao">falta</span>');
       var plan=x.exPlan===false?'<span class="fraco">não se aplica</span>':(x.bPlan?'<span class="ok">'+ver(x.bPlan)+'</span>':'<span class="nao">falta</span>');
       var comp=(x.pagamentos||[]).map(function(g){
         var a=porId[g.arquivo_id]||{id:g.arquivo_id,nome:g.arquivo,abre:g.abre};

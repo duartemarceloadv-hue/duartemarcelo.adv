@@ -32,10 +32,12 @@ async function listas(un: string[] | null, cadastro: boolean) {
       case when ${cadastro}::boolean then (select array_agg(distinct pe.nome) from nucleo.socio_unidade s join nucleo.pessoa pe on pe.id = s.pessoa_id where s.unidade_id = p.unidade_id and (s.ate is null or s.ate >= current_date)) end socio,
       case when ${cadastro}::boolean then (select array_agg(distinct pe.nome) from nucleo.unidade_rt r join nucleo.pessoa pe on pe.id = r.pessoa_id where r.unidade_id = p.unidade_id and (r.ate is null or r.ate >= current_date)) end rt,
       (select nullif(upper(trim(coalesce(nullif(d.data->>'presReceita', ''), d.data->>'prescritor'))), '') from pedidos_novo.legado_doc d where 'cp:' || d.id = p.legado_ref limit 1) prescritor,
+      exists(select 1 from pedidos_novo.v_parcela v where v.pedido_id = p.id and v.situacao <> 'cancelada' and v.exige_omie and v.baixa_omie_em is null
+          and (v.baixa_planilha_em is not null or v.baixa_sistema_em is not null) and v.pago_por_nos < v.valor - 0.01) sem_comprovante,
       (select array_agg(distinct pr.descricao) from pedidos_novo.pedido_item i join pedidos_novo.produto pr on pr.id = i.produto_id where i.pedido_id = p.id) produto
     from pedidos_novo.pedido p where ${esc === null ? sql`true` : sql`p.unidade_id = any(${esc}::uuid[])`}`;
   const itens: Record<string, unknown> = {};
-  for (const x of l) itens[x.num] = { socio: x.socio || [], rt: x.rt || [], prescritor: x.prescritor ? [x.prescritor] : [], produto: x.produto || [] };
+  for (const x of l) itens[x.num] = { socio: x.socio || [], rt: x.rt || [], prescritor: x.prescritor ? [x.prescritor] : [], produto: x.produto || [], semComprovante: x.sem_comprovante === true };
   return { itens, cadastro };
 }
 

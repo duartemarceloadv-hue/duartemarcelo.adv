@@ -1011,3 +1011,10 @@ button.sel.multi::after{content:" ▾";color:var(--muted)}button.sel.multi.ativo
   #tela .tabela.lped.larga.cabe table td.acao .acoes3>span{font-size:10px}
   #tela .tabela.lped.larga.cabe table thead .funil{margin-left:0;width:11px;height:11px}
 }
+
+/* títulos sempre em uma linha: o filtro e a seta de ordem ficam presos no canto, sem empurrar o texto */
+@media (min-width:861px){
+  #tela .tabela.lped.larga table thead tr th{white-space:nowrap!important;height:30px!important;padding-right:12px!important;vertical-align:middle!important;overflow:hidden;text-overflow:clip}
+  #tela .tabela.lped.larga table thead tr th .funil{position:absolute!important;right:0;top:50%;margin:-6px 0 0 0!important;width:11px;height:12px}
+  #tela .tabela.lped.larga table thead tr th.ord::after{position:absolute;left:3px;bottom:0;margin:0!important;font-size:7px!important;line-height:8px}
+}

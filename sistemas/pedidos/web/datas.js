@@ -282,8 +282,8 @@ var VAL=108, DATA=100;
 var LARG={'Nº DH':112,'Unidade':116,'Nº lab.':80,'NF':68,'Valor total':VAL,'Parcelas':92,'Valor pago':VAL,'Falta pagar':VAL,'Próx. venc.':DATA+8,'Modalidade':112,
   'Pedido':DATA,'Prazo':DATA,'Nova prev.':DATA,'Saída':DATA,'Entrega':DATA,'Atraso':80,'Situação':112,'Etapa no lab.':128,'Obs. do lab.':200,'O que fazer':250};
 // tela larga o bastante: todas as colunas cabem, sem rolagem para o lado (pedido do dono, 05/12/2026); pesos = espaço que cada dado precisa
-var PESO={'Nº DH':84,'Unidade':72,'Nº lab.':48,'NF':42,'Valor total':72,'Parcelas':46,'Valor pago':72,'Falta pagar':72,'Próx. venc.':66,'Modalidade':72,
-  'Pedido':64,'Prazo':64,'Nova prev.':64,'Saída':64,'Entrega':64,'Atraso':42,'Situação':76,'Etapa no lab.':74,'Obs. do lab.':96,'O que fazer':176};
+var PESO={'Nº DH':82,'Unidade':70,'Nº lab.':56,'NF':42,'Valor total':72,'Parcelas':58,'Valor pago':72,'Falta pagar':72,'Próx. venc.':66,'Modalidade':72,
+  'Pedido':64,'Prazo':64,'Nova prev.':64,'Saída':64,'Entrega':64,'Atraso':50,'Situação':72,'Etapa no lab.':84,'Obs. do lab.':88,'O que fazer':166};
 function cabeTudo(t){
   var q=t.closest('.lped'), larg=q.clientWidth, cabe=larg>=1150;
   q.classList.toggle('cabe',cabe); if(!cabe) return false;
@@ -319,8 +319,20 @@ function acoesDaNota(){
     tr.dataset.dif='1';
   });
 }
+// baixa a cobrar sem comprovante em mãos: a ação já diz que é preciso pedir ao financeiro
+function acaoSemComprovante(){
+  if(!valores) return;
+  document.querySelectorAll('#tela .tabela.lped tbody tr[data-p]').forEach(function(tr){
+    var n=tr.querySelector('.dh'); if(!n||tr.dataset.comp||!(valores.itens[n.textContent.trim()]||{}).semComprovante) return;
+    var a=tr.querySelector('.acoes3'); if(!a) return;
+    [].forEach.call(a.querySelectorAll('b'),function(b){
+      if(/^Cobrar baixa na Omie/.test(b.textContent)){b.textContent='Cobrar baixa na Omie — pedir comprovante ao financeiro';tr.dataset.comp='1'}
+    });
+    if(tr.dataset.comp) a.title=a.title.replace(/Cobrar baixa na Omie[^|]*/,'Cobrar baixa na Omie — pedir comprovante ao financeiro ');
+  });
+}
 function filtra(){
-  acoesDaNota(); larguras(); montaCalculados();
+  acaoSemComprovante(); acoesDaNota(); larguras(); montaCalculados();
   montaExtras();
   var t=document.querySelector('.tabela.lped table'); if(!t||!t.tBodies[0]) return;
   var palavras=limpo(D.estado.busca).split(' ').filter(Boolean), fc=D.estado.fc||{};
