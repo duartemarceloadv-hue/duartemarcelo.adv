@@ -827,3 +827,12 @@ body.vc-on{--vc:40px}
 #tela .fq .btn:not(.lnk){min-width:128px}
 #tela .tabela table:has(.btn) tbody tr{height:auto}
 #tela td .bts,#tela .tparc .acs{gap:6px}
+
+/* botões sempre à esquerda, embaixo do conteúdo; principal primeiro, cancelar/excluir por último e afastado */
+.ac-esq{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-start;margin-top:10px}
+.ac-esq .bts,.ac-esq .acs{display:contents}
+.ac-esq .btn.pri{order:-1}.ac-esq .btn.perigo{order:9;margin-left:24px}
+/* linha "Falta fazer" */
+.fq.falta{border-left:4px solid var(--d)}.fq.falta h3{margin:0;font-size:var(--f2)}
+.falta-lin{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:4px 0;border-top:1px solid var(--line)}
+.falta-lin .bts{display:inline-flex;gap:8px;flex-wrap:wrap}

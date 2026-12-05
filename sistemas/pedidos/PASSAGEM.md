@@ -67,3 +67,8 @@ Leia isto primeiro ao abrir uma conversa nova (no computador ou na nuvem). Detal
 
 ## 05/12/2026 — Início: cartão de diferenças com a planilha; botões de situação de pagamento
 - `datas-api` v4 `{planilha:true}`; cartão no Início (a decidir primeiro).
+
+## 05/12/2026 — ficha: sem os quatro cartões; botões à esquerda
+- Regra de botões (dono): sempre à esquerda, embaixo do conteúdo; principal primeiro; cancelar por último e afastado; botões de linha ficam na linha.
+- Linha "Falta fazer" só quando há pendência.
+- Falta aplicar a regra de botões às outras telas e às janelas.
