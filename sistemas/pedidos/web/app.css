@@ -843,3 +843,15 @@ body.vc-on{--vc:40px}
 input[type=file].ent{display:block;width:100%!important;max-width:none!important;height:auto!important;min-height:var(--h);border:0!important;background:transparent!important;padding:0!important;line-height:var(--h);font-size:var(--f3);color:var(--muted);cursor:pointer}
 input[type=file].ent::file-selector-button{height:var(--h);margin:0 12px 0 0;padding:0 14px;border:1px solid var(--field);border-radius:6px;background:var(--surface);color:var(--fg);font:inherit;font-weight:600;line-height:1;cursor:pointer;vertical-align:top}
 input[type=file].ent::file-selector-button:hover{background:var(--surface-2)}
+
+/* janelas: botões à esquerda, principal primeiro, perigo por último */
+.dlg .dlg-pe{justify-content:flex-start!important}
+.dlg .dlg-pe>.botao:not(.sec),.dlg .dlg-pe>.btn.pri{order:-1}
+.dlg .dlg-pe>.perigo{order:9;margin-left:24px}
+
+/* lista de Pedidos: cada ação começa com um marcador quando há mais de uma */
+@media (min-width:861px){
+  .tabela.lped td.acao .acoes3>span:not(:only-child){padding-left:10px;text-indent:-10px}
+  .tabela.lped td.acao .acoes3>span:not(:only-child)::before{content:"�2";display:inline-block;width:10px;text-indent:0;font-weight:700}
+  .tabela.lped td.acao .acoes3>span b{text-indent:0}
+}
