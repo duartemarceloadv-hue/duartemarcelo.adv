@@ -781,3 +781,9 @@ body.vc-on{--vc:40px}
 /* ficha: unidade, laboratório, nº do pedido e nota fiscal em destaque */
 .fcab .kvf{column-gap:32px;row-gap:8px;margin-top:10px}
 .fcab .kvf dd{font-size:var(--f1);font-weight:700;line-height:1.25}
+
+/* ficha: detalhes do andamento recolhidos, botões do rastreio sempre à vista */
+.lt-linha{border-top:1px solid var(--line);margin-top:10px;padding-top:8px;position:relative}
+.lt-det>summary{cursor:pointer;min-height:var(--h);line-height:var(--h);font-weight:600}
+.lt-acoes{position:absolute;right:0;top:8px;display:flex;align-items:center;gap:10px}
+@media (max-width:860px){.lt-acoes{position:static;flex-wrap:wrap;margin-top:6px}}

@@ -51,6 +51,8 @@ async function ficha(id){
   var t=document.getElementById('lt-transp');
   if(en.length&&t) t.innerHTML='<div class="lt-rol"><table class="lt-tab"><thead><tr><th>NF</th><th>Entrada</th><th>Programada</th><th>Entrega</th><th>Situação</th></tr></thead><tbody>'+
     en.map(function(e){return '<tr><td><b>'+esc(e.nf)+'</b></td><td>'+v(e.entrada)+'</td><td>'+v(e.programada)+'</td><td>'+v(e.entrega)+'</td><td>'+(atrasoTransp(e)?'<span class="vermelho">transporte atrasou</span>':(e.programada&&e.entrega?'no prazo':(e.entrega?'entregue':'a caminho')))+'</td></tr>'}).join('')+'</tbody></table></div>';
+  var al=document.getElementById('lt-alerta');
+  if(al&&en.some(atrasoTransp)) al.innerHTML=' <span class="vermelho">· transporte atrasou</span>';
   var hi=r.historico||[], h=document.getElementById('lt-hist');
   if(hi.length&&h) h.className='lt-bloco', h.innerHTML='<div class="lt-cab"><h3>Mudanças nas datas</h3></div><ul class="arqs">'+hi.map(function(e){return '<li><span class="nm">'+esc(CAMPO[e.campo]||e.campo)+': '+v(e.de)+' → '+v(e.para)+' <small class="fraco">'+D.dtHora(e.em)+' · '+esc(D.porHist(e.por)||e.por||'—')+(e.justificativa?' · '+esc(e.justificativa):'')+'</small></span></li>'}).join('')+'</ul>';
 }

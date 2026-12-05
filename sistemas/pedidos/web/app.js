@@ -572,8 +572,11 @@ function ficha(d,hist){
   }).join('');
   if(!linhas&&obsLab) linhas='<tr><td>—</td><td>—</td><td>'+esc(limpaTxt(obsLab))+'</td><td class="fraco">—</td></tr>';
   var blocoLab='<div class="lt-bloco"><div class="lt-cab"><h3>Laboratório</h3></div>'+(linhas?'<div class="lt-rol"><table class="lt-tab"><thead><tr><th>Etapa</th><th>Previsão informada</th><th>Observação do laboratório</th><th>Registrado no sistema</th></tr></thead><tbody>'+linhas+'</tbody></table></div>':'<p class="nota">Nenhuma etapa informada pelo laboratório.</p>')+'</div>';
-  var blocoTr='<div class="lt-bloco"><div class="lt-cab"><h3>Transporte</h3><span class="nota">'+juntar([p.rast?'rastreio '+esc(p.rast):'',p.rastEm?'consultado '+dtHora(p.rastEm):''])+'</span>'+btRast+'</div>'+
-    '<div id="lt-transp">'+(rastSit?'<p class="nota">'+esc(limpaTxt(rastSit))+'</p>':(temNfRast?'':'<p class="nota">Ainda sem nota fiscal para rastrear.</p>'))+'</div></div>';
+  var blocoTr='<div class="lt-bloco"><div class="lt-cab"><h3>Transporte</h3></div><div id="lt-transp">'+(rastSit?'<p class="nota">'+esc(limpaTxt(rastSit))+'</p>':(temNfRast?'':'<p class="nota">Ainda sem nota fiscal para rastrear.</p>'))+'</div></div>';
+  // laboratório e notas repetem a linha do tempo: ficam recolhidos (pedido do dono, 05/12/2026)
+  var consulta=juntar([p.rast?'rastreio '+esc(p.rast):'',p.rastEm?'rastreio consultado '+dtHora(p.rastEm):'']);
+  var detalhes='<div class="lt-linha"><details class="lt-det"><summary>Detalhes do laboratório e do transporte<span id="lt-alerta"></span></summary>'+blocoLab+blocoTr+'<div id="lt-hist"></div></details>'+
+    '<div class="lt-acoes">'+(consulta?'<span class="nota">'+consulta+'</span>':'')+btRast+'</div></div>';
   var q1='<div class="l1"><h1>'+esc(p.num)+'</h1>'+tag(SIT_P[p.sit]||SIT_P.E)+(atrasou&&diasAt>0?tag([plural(diasAt,'dia','dias')+' de atraso','d']):'')+(p.teste?tag(['Teste — não enviado ao laboratório','a']):'')+(p.tipo?'<span class="selo n">'+(p.tipo==='mae'?'Pedido mãe':'Remessa de pedido mãe')+'</span>':'')+(acs?'<div class="ac">'+acs+'</div>':'')+'</div>'+
     '<dl class="kvf">'+kvi('Unidade',esc(p.un))+kvi('Laboratório',esc(lab.nomeLongo||lab.nome))+(p.numLab?kvi(lab.numNome||'Nº no laboratório',esc(p.numLab)):'')+(nfsOk.length?kvi(nfsOk.length>1?'Notas fiscais':'Nota fiscal',nfsOk.map(function(n){return esc(n.num)}).join(', ')):kvi('Nota fiscal','<span class="fraco">sem nota</span>'))+(p.ant?kvi('Nº anterior',esc(p.ant)):'')+
       kvi('Valor total',p.sub===0&&!canc?semItens(p):R(p.total),'valor')+'</dl>'+
@@ -582,8 +585,7 @@ function ficha(d,hist){
     (p.obs?'<div class="obs-p"><span class="nota">Observação</span> '+esc(p.obs)+'</div>':'')+
     '<ol class="linha-tempo" id="lt-passos">'+passos+'</ol>'+
     (podeReceber?'<div class="lt-bloco"><span class="bts"><button type="button" class="btn pri" id="b-receber">Receber</button></span></div>':'')+
-    '<div id="f-receber-box"></div>'+blocoLab+blocoTr+
-    '<div id="lt-hist"></div>';
+    '<div id="f-receber-box"></div>'+detalhes;
   h=migalha+qd(1,'sec-pedido','fcab',q1);
 
   // ----- QUADRO 2: situação e ações de cada frente
