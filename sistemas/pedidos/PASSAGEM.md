@@ -64,3 +64,6 @@ Leia isto primeiro ao abrir uma conversa nova (no computador ou na nuvem). Detal
 - 0049 + função `conferencia-planilha` (diária 07:05): pedido a pedido, data do pedido, prazo, saída, NF e valor.
 - 449 pedidos CP: 384 na planilha. Datas e NFs sem divergência; 25 valores diferentes (21 com o valor do sistema igual à NF da Omie; 4 sem nota: 0339, 0359, 0396, 0408). 65 fora da planilha (60 com NF da Omie).
 - Avisos "sistema antigo" saem da ficha quando há confirmação.
+
+## 05/12/2026 — Início: cartão de diferenças com a planilha; botões de situação de pagamento
+- `datas-api` v4 `{planilha:true}`; cartão no Início (a decidir primeiro).
