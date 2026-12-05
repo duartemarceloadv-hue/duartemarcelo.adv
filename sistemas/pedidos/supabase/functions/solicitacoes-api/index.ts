@@ -7,6 +7,7 @@
 // → assinada_recebida (com o Compras) → pedido_criado; ou cancelada. Alerta "Precisa de ação" só dentro do sistema.
 // Toda gravação passa pelos gatilhos de auditoria (pedidos_novo.evento), com "por" = e-mail de quem fez.
 // verify_jwt = true. Escopo por unidade igual ao do restante do sistema (nucleo.acesso).
+// 05/12/2026: também anexa receita assinada / pedido de venda pela ficha do pedido (ped_anexar_documento).
 // =====================================================================
 import postgres from "npm:postgres@3.4.4";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -50,7 +51,7 @@ function b64bytes(s: string): Uint8Array {
 }
 
 // ---------- sessão / acesso (mesma regra do pedidos-api) ----------
-type Ctx = { uid: string; email: string; perm: string[]; unidades: string[]; todas: boolean; receitas: boolean; trocar: boolean; precisaMfa: boolean; aal: string; vc?: string };
+type Ctx = { uid: string; email: string; gravar: boolean; perm: string[]; unidades: string[]; todas: boolean; receitas: boolean; trocar: boolean; precisaMfa: boolean; aal: string; vc?: string };
 function payloadJwt(t: string): Record<string, unknown> {
   try { const p = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(atob(p + "===".slice((p.length + 3) % 4))); } catch { return {}; }
 }
@@ -71,8 +72,8 @@ async function sessao(req: Request): Promise<Ctx> {
     if (!t?.a?.ver) throw new Erro(404, "Essa pessoa não tem acesso ativo para ser visualizada.", "nao_encontrado");
     acc = t.a; vc = email; quem = alvo;
   }
-  const a = acc as { unidades: string[] | null; mfa: boolean; permissoes: string[] };
-  return { uid: u.id, email: quem, perm: a.permissoes || [], unidades: a.unidades || [], todas: a.unidades === null, receitas: (a.permissoes || []).includes("rec_ver"),
+  const a = acc as { unidades: string[] | null; mfa: boolean; permissoes: string[]; gravar: boolean };
+  return { uid: u.id, email: quem, gravar: a.gravar === true, perm: a.permissoes || [], unidades: a.unidades || [], todas: a.unidades === null, receitas: (a.permissoes || []).includes("rec_ver"),
     precisaMfa: a.mfa, aal: String(jwt.aal || "aal1"), trocar: (u.app_metadata as Record<string, unknown>)?.trocar_senha === true, vc };
 }
 const escopo = (c: Ctx): string[] | null => (c.todas ? null : c.unidades);
@@ -375,7 +376,64 @@ function acoesSolicitacoes() {
     Record<string, (c: Ctx, b: any) => Promise<unknown>>;
 }
 
-const PERM_ACAO: Record<string, string> = { sol_lista: "ped_ver", sol_ficha: "ped_ver", sol_opcoes: "ped_ver", sol_resumo: "ped_ver", sol_abrir_arquivo: "ped_ver", sol_receitas: "rec_ver", sol_abrir: "ped_solicitar" };
+// ---------- documento do pedido pela ficha (05/12/2026) ----------
+// Receita assinada ou pedido de venda do laboratório anexado na ficha do pedido (tela Pedidos). Fica aqui, e não no pedidos-api,
+// para o código de cada função caber no envio. Mesma regra do comprovante: permissão "anexar", acesso de gravação, unidade no escopo,
+// arquivo PDF/JPG/PNG até 10 MB, aviso se o mesmo arquivo (sha256) já foi enviado.
+const DOC_TIPO: Record<string, { cat: string; pasta: string; nome: string }> = {
+  receita: { cat: "receita", pasta: "receitas", nome: "Receita" },
+  pedido_venda: { cat: "pedido_venda", pasta: "pedidos-venda", nome: "Pedido de venda" },
+};
+async function pedAnexarDocumento(c: Ctx, b: any) {
+  if (!c.gravar) throw new Erro(403, "Seu acesso é só de consulta; não é possível gravar.", "so_leitura");
+  const id = uuid(b.pedido_id, "pedido");
+  const t = DOC_TIPO[String(b.tipo || "")];
+  if (!t) throw new Erro(400, "Escolha o tipo de documento: receita ou pedido de venda.");
+  const a = b.arquivo || {};
+  const nome = String(a.nome || "").replace(/[\\/\u0000-\u001f]/g, "_").trim().slice(0, 200);
+  if (!nome || typeof a.base64 !== "string") throw new Erro(400, "Escolha o arquivo.");
+  const bytes = b64bytes(a.base64);
+  if (!bytes.length) throw new Erro(400, "O arquivo está vazio.");
+  if (bytes.length > MAX_ARQ) throw new Erro(400, "O arquivo passa de 10 MB. Envie uma versão menor (ex.: PDF ou foto reduzida).");
+  const tipo = detectaTipo(bytes, nome);
+  if (!tipo) throw new Erro(400, "Tipo de arquivo não aceito. Envie PDF, JPG ou PNG (e confira se a extensão do nome bate com o conteúdo).");
+  const sha = hex(await crypto.subtle.digest("SHA-256", bytes));
+  const e = escopo(c);
+  const confere = async (tx: postgres.Sql | postgres.TransactionSql) => {
+    const [p] = await tx`select pe.id, pe.num_interno, pe.cancelado_em from pedidos_novo.pedido pe
+      where pe.id = ${id} and ${e === null ? tx`true` : tx`pe.unidade_id = any(${arr(e)}::uuid[])`}`;
+    if (!p) throw new Erro(404, "Pedido não encontrado (ou fora das suas unidades).", "nao_encontrado");
+    if (p.cancelado_em) throw new Erro(409, `O pedido ${p.num_interno || ""} está cancelado.`);
+    return p;
+  };
+  await confere(sql);
+  const rep = await sql`select a.nome, a.enviado_em::text em, a.enviado_por,
+      (select string_agg(distinct pe.num_interno, ', ') from pedidos_novo.pedido_arquivo x join pedidos_novo.pedido pe on pe.id = x.pedido_id where x.arquivo_id = a.id) pedidos
+    from pedidos_novo.arquivo a where a.sha256 = ${sha} limit 5`;
+  if (rep.length && b.confirmar_repetido !== true) {
+    throw new Erro(409, "Este mesmo arquivo já foi enviado antes. Confira se é o documento certo deste pedido.", "repetido", {
+      repetidos: rep.map((x) => ({ nome: x.nome, em: x.em, por: x.enviado_por, pedidos: x.pedidos })),
+    });
+  }
+  const agora = new Date();
+  const path = `${t.pasta}/${agora.getUTCFullYear()}/${String(agora.getUTCMonth() + 1).padStart(2, "0")}/${crypto.randomUUID()}.${tipo.ext}`;
+  const up = await admin.storage.from(BUCKET).upload(path, bytes, { contentType: tipo.mime, upsert: false });
+  if (up.error) { console.error("upload", up.error); throw new Erro(502, "Não foi possível guardar o arquivo agora. Tente de novo em instantes."); }
+  try {
+    return await comAuditoria(c, async (tx) => {
+      const p = await confere(tx);
+      const [arq] = await tx`insert into pedidos_novo.arquivo (bucket, path, nome, tipo, tamanho, sha256, categoria, enviado_por)
+        values (${BUCKET}, ${path}, ${nome}, ${tipo.mime}, ${bytes.length}, ${sha}, ${t.cat}, ${c.email}) returning id`;
+      await tx`insert into pedidos_novo.pedido_arquivo (pedido_id, arquivo_id) values (${p.id}, ${arq.id}) on conflict do nothing`;
+      return { ok: true, arquivo_id: arq.id, repetido: rep.length > 0, mensagem: `${t.nome} anexado ao pedido ${p.num_interno || ""}.` };
+    });
+  } catch (err) {
+    await admin.storage.from(BUCKET).remove([path]).catch(() => {});
+    throw err;
+  }
+}
+
+const PERM_ACAO: Record<string, string> = { sol_lista: "ped_ver", sol_ficha: "ped_ver", sol_opcoes: "ped_ver", sol_resumo: "ped_ver", sol_abrir_arquivo: "ped_ver", sol_receitas: "rec_ver", sol_abrir: "ped_solicitar", ped_anexar_documento: "anexar" };
 const LEITURA = ["sol_lista", "sol_ficha", "sol_opcoes", "sol_resumo", "sol_abrir_arquivo", "sol_receitas"];
 
 Deno.serve(async (req) => {
@@ -399,7 +457,7 @@ Deno.serve(async (req) => {
     if (c.trocar) throw new Erro(403, "Antes de continuar, troque a senha temporária.", "trocar_senha");
     if (c.precisaMfa && c.aal !== "aal2") throw new Erro(403, "Confirme o código do aplicativo autenticador para continuar.", "mfa");
     const acao = String(b?.acao || "");
-    const f = acoesSolicitacoes()[acao];
+    const f = acao === "ped_anexar_documento" ? pedAnexarDocumento : acoesSolicitacoes()[acao];
     if (!f) throw new Erro(400, "Ação desconhecida.");
     const exigida = PERM_ACAO[acao];
     if (exigida && !c.perm.includes(exigida)) throw new Erro(403, "Você não tem permissão para esta ação.", "sem_permissao", { permissao: exigida });

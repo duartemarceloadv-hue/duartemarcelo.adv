@@ -1051,10 +1051,37 @@ function enviarItens(e){
   gravarDlg('f-itens','salvar_itens',{pedido_id:fichaAtual.pedido.id,itens:itens,justificativa:j},'Itens salvos.');
 }
 
-/* receita e pedido de venda: o envio de arquivo ainda não tem ação própria no servidor (pedidos-api); a janela explica em vez de fingir que gravou */
+/* receita assinada e pedido de venda do laboratório: anexados pela ficha (ação anexar_documento) */
+var anexoDoc=null;
 function abrirAnexarDoc(tipo){
-  var nome=tipo==='receita'?'receita':'pedido de venda';
-  abrirDlg('Anexar '+nome+' — '+fichaAtual.pedido.num,'<div class="dlg-corpo"><p class="nota">O envio de arquivo de '+nome+' por esta ficha ainda não está liberado no servidor. Enquanto isso, o arquivo continua sendo carregado pela rotina de migração e pela fila Notas e PV.</p></div><div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Fechar</button></div>');
+  var nome=tipo==='receita'?'receita assinada':'pedido de venda do laboratório';
+  anexoDoc={tipo:tipo,repetidoOk:false};
+  abrirDlg('Anexar '+nome+' — '+fichaAtual.pedido.num,'<form id="f-doc" novalidate><div class="dlg-corpo">'+
+    '<p style="margin:0 0 10px;color:var(--muted)">O arquivo fica ligado a este pedido e aparece em Documentos. Para trocar um arquivo errado, anexe o certo e avise Operações.</p>'+
+    '<label class="campo"><span>Arquivo <small>(PDF, JPG ou PNG, até 10 MB)</small></span><input class="ent" type="file" id="d-arq" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required></label>'+
+    '<div id="d-erro"></div></div><div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Cancelar</button><button type="submit" class="botao" id="d-enviar">Anexar</button></div></form>');
+}
+async function enviarDoc(e){
+  if(e) e.preventDefault();
+  var out=$('#d-erro'), bt=$('#d-enviar');
+  var err=function(m){out.innerHTML='<div class="erro">'+esc(m)+'</div>'};
+  var f=$('#d-arq').files[0];
+  if(!f) return err('Escolha o arquivo.');
+  if(f.size>MAX_ARQ) return err('O arquivo passa de 10 MB. Envie uma versão menor.');
+  if(!/\.(pdf|jpe?g|png)$/i.test(f.name)) return err('Tipo de arquivo não aceito. Envie PDF, JPG ou PNG.');
+  bt.disabled=true; bt.textContent='Enviando…'; out.innerHTML='';
+  try{
+    var b64=await lerArquivo(f);
+    var r=await api('ped_anexar_documento',{pedido_id:fichaAtual.pedido.id,tipo:anexoDoc.tipo,arquivo:{nome:f.name,tipo:f.type,base64:b64},confirmar_repetido:anexoDoc.repetidoOk},SOL_API);
+    fecharDlg(); avisar(r.mensagem||'Documento anexado.'); aposGravar();
+  }catch(x){
+    bt.disabled=false; bt.textContent='Anexar';
+    if(!$('#d-erro')) return;
+    if(x.corpo&&x.corpo.codigo==='repetido'){
+      $('#d-erro').innerHTML='<div class="alerta"><b>'+esc(x.message)+'</b><br>'+(x.corpo.repetidos||[]).map(function(r){return esc(r.nome)+' — enviado em '+dt(r.em)+(r.pedidos?' (pedido '+esc(r.pedidos)+')':'')}).join('<br>')+
+        '<div class="acoes-f"><button type="button" class="botao mini" id="d-mesmo">É o documento certo — anexar mesmo assim</button></div></div>';
+    } else err(x.message);
+  }
 }
 /* anexar comprovante: lista = parcelas que podem entrar; marcadas = já escolhidas */
 var anexo=null;
@@ -1212,6 +1239,7 @@ document.addEventListener('click',function(e){
   if(b.id==='menu-recolher'){menuEsc=document.querySelector('.app').getAttribute('data-menu')==='rec'?'amp':'rec';try{localStorage.setItem('dh-menu',menuEsc)}catch(e){}aplicaMenu();return}
   if(b.id==='dlg-fechar'||b.id==='dlg-cancela'){fecharDlg();return}
   if(b.id==='a-mesmo'){anexo.repetidoOk=true;enviarAnexo();return}
+  if(b.id==='d-mesmo'){anexoDoc.repetidoOk=true;enviarDoc();return}
   if(b.dataset.copiar){copiar(b.dataset.copiar,b);return}
   if(b.dataset.abrir){abrirArquivo(b.dataset.abrir);return}
   if(b.dataset.ancora){var s=$('#'+b.dataset.ancora);if(s){var dd=s.querySelector('details');if(dd)dd.open=true;s.scrollIntoView({block:'start'})}return}
@@ -1284,7 +1312,7 @@ document.addEventListener('submit',function(e){
   var id=e.target.id;
   if(id==='f-login')entrar(e); else if(id==='f-senha')salvarSenha(e); else if(id==='f-mfa')confirmarMfa(e);
   else if(MOD.envios.some(function(f){return f(e)})){}
-  else if(id==='f-receber')enviarReceber(e); else if(id==='f-baixa')enviarBaixa(e); else if(id==='f-edped')enviarEditarPedido(e); else if(id==='f-nfped')enviarNfPedido(e); else if(id==='f-sitpag')enviarSitPag(e); else if(id==='f-canc')enviarCancelar(e); else if(id==='f-parc')enviarParcela(e); else if(id==='f-itens')enviarItens(e); else if(id==='f-anexo')enviarAnexo(e);
+  else if(id==='f-receber')enviarReceber(e); else if(id==='f-baixa')enviarBaixa(e); else if(id==='f-edped')enviarEditarPedido(e); else if(id==='f-nfped')enviarNfPedido(e); else if(id==='f-sitpag')enviarSitPag(e); else if(id==='f-canc')enviarCancelar(e); else if(id==='f-parc')enviarParcela(e); else if(id==='f-itens')enviarItens(e); else if(id==='f-anexo')enviarAnexo(e); else if(id==='f-doc')enviarDoc(e);
 });
 var tBuscaG;
 document.addEventListener('input',function(e){
