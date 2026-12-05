@@ -381,7 +381,7 @@ function telaPedidos(d){
      '<td class="cl num c-pz'+(aberto&&p.prazo?'':' vz')+'"><span class="rot-m">Prazo </span>'+(p.prazo&&!canc?(aberto&&p.atraso>0?'<b class="vermelho">'+dt(p.prazo)+'</b>':dt(p.prazo)):'<span class="fraco">—</span>')+'</td>'+
      '<td class="cl num"><span class="rot-m">Nova previsão </span><span data-dn="'+esc(p.id)+'">—</span></td>'+
      '<td class="cl num'+(p.exp?'':' vz')+'"><span class="rot-m">Saída </span><span data-ds="'+esc(p.id)+'">'+(p.exp?dt(p.exp):'—')+'</span></td>'+
-     '<td class="cl num'+(p.rec?'':' vz')+'"><span class="rot-m">Entrega </span>'+(p.rec?dt(p.rec):'—')+'</td>'+
+     '<td class="cl num'+(p.rec?'':' vz')+'"><span class="rot-m">Entrega </span><span data-de="'+esc(p.id)+'">'+(p.rec?dt(p.rec):'—')+'</span></td>'+
      '<td class="cl r num'+(aberto&&p.atraso>0?'':' vz')+'"><span class="rot-m">Dias de atraso </span>'+(aberto&&p.atraso>0?'<b class="vermelho">'+p.atraso+'</b>':'<span class="fraco">—</span>')+'</td>'+
      '<td class="cl" title="'+esc(SIT_CURTA[p.sit]||'')+'"><span class="rot-m">Situação </span>'+tag([SIT_CURTA[p.sit]||'—',(SIT_P[p.sit]||SIT_P.E)[1]])+'</td>'+
      '<td class="cl'+(et?'':' vz')+'"><span class="rot-m">Etapa no laboratório </span>'+(et||'<span class="fraco">—</span>')+'</td>'+

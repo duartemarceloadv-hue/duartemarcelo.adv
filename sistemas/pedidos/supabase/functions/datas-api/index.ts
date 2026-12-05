@@ -31,7 +31,11 @@ async function datas(un: string[] | null, ids: string[], comHistorico: boolean) 
       p.recebido_em::text entrega, p.recebido_por,
       (select e.previsao::text from pedidos_novo.etapa_lab e where e.pedido_id = p.id and e.previsao is not null order by e.em desc, e.id desc limit 1) nova,
       (select min(x->>'entrada') from jsonb_array_elements(coalesce(p.rastreio_detalhe->'nfs', '[]'::jsonb)) x where x->>'entrada' is not null) rast_saida,
-      (select max(x->>'entrega') from jsonb_array_elements(coalesce(p.rastreio_detalhe->'nfs', '[]'::jsonb)) x where x->>'entrega' is not null) rast_entrega
+      coalesce((select json_agg(json_build_object('nf', n.numero, 'entrada', x->>'entrada', 'entrega', x->>'entrega', 'programada', g.programada) order by x->>'entrada', n.numero)
+         from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id and not n.cancelada
+         left join pedidos_novo.nf_programada g on g.nota_id = n.id
+         left join lateral (select y x from jsonb_array_elements(coalesce(p.rastreio_detalhe->'nfs', '[]'::jsonb)) y where y->>'nf' = n.numero limit 1) r on true
+        where np.pedido_id = p.id), '[]'::json) envios
     from pedidos_novo.pedido p where p.id = any(${arr}::uuid[]) and ${esc === null ? sql`true` : sql`p.unidade_id = any(${esc}::uuid[])`}`;
   const itens: Record<string, unknown> = {};
   for (const x of l) itens[x.id] = x;

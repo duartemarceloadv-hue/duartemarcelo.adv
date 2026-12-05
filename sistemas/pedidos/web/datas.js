@@ -5,10 +5,16 @@
 var D=window.DH, esc=D.esc, cache={};
 function api(d){return D.api('datas',d,D.datasApi)}
 function v(s){return s?D.dt(String(s).slice(0,10)):'—'}
+// atraso da transportadora: envio que chegou depois da Data Programada (ou ainda não chegou e ela já passou)
+function atrasoTransp(e){return !!e.programada&&(e.entrega?e.entrega>e.programada:!!e.entrada&&e.programada<D.hoje())}
 function podeLer(){var e=D.eu();return !!e&&!e.ver_como}
 
 // aba Pedidos: completa as células marcadas, sem redesenhar a tela (não tira o foco da busca)
 function preenche(){
+  document.querySelectorAll('[data-de]').forEach(function(s){
+    var x=cache[s.dataset.de]; if(!x||s.querySelector('.tr-at')||!(x.envios||[]).some(atrasoTransp)) return;
+    s.insertAdjacentHTML('beforeend',' <span class="vermelho tr-at" title="A transportadora passou da data programada">transp.</span>');
+  });
   document.querySelectorAll('[data-dn]').forEach(function(s){var x=cache[s.dataset.dn];if(x)s.textContent=v(x.nova)});
   document.querySelectorAll('[data-ds]').forEach(function(s){
     var x=cache[s.dataset.ds]; if(!x||!x.saida) return;
@@ -34,11 +40,14 @@ async function ficha(id){
   var h='<section class="sec" id="sec-datas"><div class="sh"><h2>Datas do pedido</h2></div><div class="tabela cartoes sem-borda"><table class="ft"><thead><tr><th>Etapa</th><th>Data</th><th>De onde vem</th></tr></thead><tbody>'+
     linha('Pedido em',v(x.pedido),'data do pedido ao laboratório')+
     linha('Prazo oficial de entrega',v(x.prazo),x.prazo?'previsão de entrega informada na planilha':'sem previsão: conta o prazo do fornecedor',atrasou?(x.entrega?'entregue depois do prazo':'prazo vencido'):'')+
-    linha('Nova previsão de envio',v(x.nova),'previsão nova do laboratório na planilha; não muda o prazo')+
+    linha('Nova previsão de envio',v(x.nova),'previsão do departamento técnico na planilha; não muda o prazo')+
     linha('Saída informada',v(x.informada||(x.rast_saida?null:x.saida)),'“Data envio” da planilha')+
     linha('Saída que vale',v(x.saida),x.rast_saida?'rastreio: entrada na transportadora':(x.saida?'informada pelo laboratório (sem rastreio)':'ainda não saiu'),x.informada&&x.informada!==x.saida?'diverge da informada':'')+
     linha('Entrega',v(x.entrega),x.entrega?esc(x.recebido_por||'registrada'):'ainda não confirmada')+
     '</tbody></table></div>';
+  var en=(x.envios||[]).filter(function(e){return e.entrada||e.programada});
+  if(en.length) h+='<p class="nota">Envios pela transportadora (um por nota fiscal):</p><div class="tabela cartoes sem-borda"><table class="ft"><thead><tr><th>NF</th><th>Entrada na transportadora</th><th>Data programada</th><th>Entrega</th><th>Transporte</th></tr></thead><tbody>'+
+    en.map(function(e){return '<tr><td class="c1"><b>'+esc(e.nf)+'</b></td><td class="cl num"><span class="rot-m">Entrada </span>'+v(e.entrada)+'</td><td class="cl num"><span class="rot-m">Programada </span>'+v(e.programada)+'</td><td class="cl num"><span class="rot-m">Entrega </span>'+v(e.entrega)+'</td><td class="c2">'+(atrasoTransp(e)?'<span class="vermelho">atrasou</span>':(e.programada&&e.entrega?'no prazo':'—'))+'</td></tr>'}).join('')+'</tbody></table></div>';
   var hi=r.historico||[];
   h+='<p class="nota">'+(hi.length?'Mudanças nas datas:':'Nenhuma data foi alterada depois de registrada.')+'</p>';
   if(hi.length) h+='<ul class="arqs">'+hi.map(function(e){return '<li><span class="nm">'+esc(CAMPO[e.campo]||e.campo)+': '+v(e.de)+' → '+v(e.para)+' <small class="fraco">'+D.dtHora(e.em)+' · '+esc(D.porHist(e.por)||e.por||'—')+(e.justificativa?' · '+esc(e.justificativa):'')+'</small></span></li>'}).join('')+'</ul>';
