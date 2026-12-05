@@ -368,6 +368,8 @@ function telaPedidos(d){
   if(!d.itens.length) h+='<tr><td colspan="'+nc+'" class="vazio">Nenhum pedido com esses filtros.</td></tr>';
   d.itens.forEach(function(p){
     var a=p.acoes[0], canc=p.sit==='X', aberto=!canc&&!p.rec;
+    // atraso: em aberto, o que o sistema conta; recebido, quantos dias chegou depois do prazo (continua visível)
+    var atr=canc?0:(aberto?p.atraso:(p.rec&&p.prazo?Math.round((Date.parse(String(p.rec).slice(0,10))-Date.parse(String(p.prazo).slice(0,10)))/864e5):0));
     var nf=p.nf.length?esc(p.nf.slice(0,2).join(', '))+(p.nf.length>2?' +'+(p.nf.length-2):''):'';
     var et=p.etapa&&aberto?'<span class="corta" title="'+esc(etapaTxt(p.etapa))+'">'+esc(etapaTxt(p.etapa))+'</span>':'';
     var ol=p.obsLab&&aberto?esc(limpaTxt(p.obsLab)):'';
@@ -380,7 +382,7 @@ function telaPedidos(d){
      '<td class="cl num'+(p.env?'':' vz')+'"><span class="rot-m">Pedido em </span>'+dt(p.env)+'</td>'+
      '<td class="cl num c-pz'+(aberto&&p.prazo?'':' vz')+'"><span class="rot-m">Prazo </span>'+(p.prazo&&!canc?(aberto&&p.atraso>0?'<b class="vermelho">'+dt(p.prazo)+'</b>':dt(p.prazo)):'<span class="fraco">—</span>')+'</td>'+
      '<td class="cl num'+(p.exp?'':' vz')+'"><span class="rot-m">Saída </span><span data-ds="'+esc(p.id)+'">'+(p.exp?dt(p.exp):'—')+'</span></td>'+
-     '<td class="cl r num'+(aberto&&p.atraso>0?'':' vz')+'"><span class="rot-m">Dias de atraso </span>'+(aberto&&p.atraso>0?'<b class="vermelho">'+p.atraso+'</b>':'<span class="fraco">—</span>')+'</td>'+
+     '<td class="cl r num'+(atr>0?'':' vz')+'"><span class="rot-m">Dias de atraso </span>'+(atr>0?(aberto?'<b class="vermelho">'+atr+'</b>':'<span title="Chegou '+plural(atr,'dia','dias')+' depois do prazo">'+atr+'</span>'):'<span class="fraco">—</span>')+'</td>'+
      '<td class="cl" title="'+esc(SIT_CURTA[p.sit]||'')+'"><span class="rot-m">Situação </span>'+tag([SIT_CURTA[p.sit]||'—',(SIT_P[p.sit]||SIT_P.E)[1]])+(p.rec?' <span class="fraco" title="Entregue em '+dt(p.rec)+'">'+dt(p.rec).slice(0,5)+'</span>':'')+'</td>'+
      '<td class="cl'+(et?'':' vz')+'"><span class="rot-m">Etapa no laboratório </span>'+(et||'<span class="fraco">—</span>')+'</td>'+
      '<td class="cl'+(ol?'':' vz')+'"><span class="rot-m">Observação do laboratório </span>'+(ol?'<span class="corta" title="'+ol+'">'+ol+'</span>':'<span class="fraco">—</span>')+'</td>'+
