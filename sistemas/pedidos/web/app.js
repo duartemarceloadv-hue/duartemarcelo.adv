@@ -728,7 +728,7 @@ function ficha(d,hist){
   if(compSoltos.length) sPag+='<span class="nota">Comprovantes sem parcela indicada</span><ul class="arqs">'+compSoltos.map(arqLi).join('')+'</ul>';
   var bolSoltos=arqPor(['boleto']).filter(function(a){return !bolVisto[a.id]});
   if(bolSoltos.length) sPag+='<span class="nota">Boletos sem parcela correspondente (não há parcela com a NF e o número de parcela do nome do arquivo)</span><ul class="arqs">'+bolSoltos.map(arqLi).join('')+'</ul>';
-  if(p.parc.length){var origs={};p.parc.forEach(function(x){origs[x.orig]=1});sPag+='<span class="nota">A parcela só finaliza com as 3 baixas: Omie, planilha do laboratório e nosso sistema. Origem das parcelas: '+esc(Object.keys(origs).join('; '))+'.</span>'}
+  if(p.parc.length){var origs={};p.parc.forEach(function(x){var o=String(x.orig||'');if(/omie/i.test(o))o='Omie';origs[o]=1});sPag+='<span class="nota">A parcela só finaliza com as 3 baixas: Omie, planilha do laboratório e nosso sistema. Origem das parcelas: '+esc(Object.keys(origs).join('; '))+'.</span>'}
   var acPag=(ed?'<button type="button" class="btn" id="nova-parc">Lançar parcela</button>':'')+(pode&&livres.length?'<button type="button" class="btn" data-anexar-ped="1">Anexar comprovante</button>':'')+(temP?'<button type="button" class="btn" data-cob-ped="'+esc(p.id)+'">Mensagem ao laboratório</button>':'');
   h+=qd(4,'sec-pag','fpag',cab2('Pagamento',juntar([R(cobrado)+' cobrados','pago '+R(Math.max(0,cobrado-falta)),lab.cond&&lab.cond!=='—'?'condição padrão: '+esc(lab.cond):'']),acPag)+sPag);
 
