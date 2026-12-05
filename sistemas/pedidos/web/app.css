@@ -864,3 +864,6 @@ input[type=file].ent::file-selector-button:hover{background:var(--surface-2)}
 .dc-campos{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:flex-start}
 .dc-campos .dc-campo{min-width:0;max-width:100%}.dc-campos .dc-campo:first-child{flex:0 1 260px}
 .fdoc .docs2 .dc{gap:8px}.dc .dc-acao{margin-top:auto}
+
+/* cancelar/excluir o pedido: sozinho no canto direito, para não ser clicado por engano (os "cancelar" de linha de tabela ficam na linha) */
+#tela .ac-esq>.btn.perigo,#dlg .dlg-pe>.perigo{margin-left:auto!important}
