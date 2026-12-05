@@ -286,26 +286,32 @@ var PESO={'Nº DH':84,'Unidade':72,'Nº lab.':64,'NF':44,'Valor total':80,'Parce
   'Pedido':62,'Prazo':60,'Nova prev.':78,'Saída':58,'Entrega':64,'Atraso':60,'Situação':72,'Etapa no lab.':92,'Obs. do lab.':88,'O que fazer':160};
 // largura = o que o conteúdo da coluna precisa + a MESMA sobra para todas, para o espaço entre elas ficar igual.
 // Colunas de texto longo têm teto (quebram em até três linhas).
-var TETO={'Unidade':92,'NF':44,'Modalidade':82,'Situação':86,'Etapa no lab.':92,'Obs. do lab.':110,'O que fazer':220};
+var TETO={'Unidade':92,'NF':48,'Modalidade':82,'Situação':86,'Etapa no lab.':92,'Obs. do lab.':110,'O que fazer':220};
 var regua=document.createElement('canvas').getContext('2d');
 function mede(txt,fonte){regua.font=fonte;return regua.measureText(txt).width}
 function cabeTudo(t){
   var q=t.closest('.lped'), larg=q.clientWidth, cabe=larg>=1350;
   q.classList.toggle('cabe',cabe); if(!cabe) return false;
-  var fam=getComputedStyle(t).fontFamily, F='10px '+fam, N='700 10px '+fam;
+  var fam=getComputedStyle(t).fontFamily;
+  var fonte=function(e){var c=getComputedStyle(e);return c.fontStyle+' '+c.fontWeight+' '+c.fontSize+' '+c.fontFamily};
   var cels=[].slice.call(t.tHead.rows[0].cells), linhas=[].filter.call(t.tBodies[0].rows,function(tr){return tr.cells.length===cels.length});
   var precisa=cels.map(function(th,k){
-    var nome=th.textContent.trim(), titulo=mede(nome,'600 9.5px '+fam)+24, maior=0;
+    var nome=th.textContent.trim(), titulo=mede(nome,fonte(th))+24, maior=0;
+    // mede com a letra que a coluna usa de verdade
+    var am=linhas.length?linhas[0].cells[k]:null, alvo=am&&(am.querySelector('.dh,.c2l>span:not(.rot-m),.c2l')||am), F=alvo?fonte(alvo):'10px '+fam;
     linhas.forEach(function(tr){
       var c=tr.cells[k], partes=c.querySelectorAll('.c2l>span:not(.rot-m):not(.acoes3):not(.fraco),.acoes3>span');
       var textos=partes.length?[].map.call(partes,function(x){return x.textContent}):[valorCel(c)];
-      textos.forEach(function(x){var w=mede(x.trim(),k===0?N:F);if(c.querySelector('.selo,.tag'))w+=12;if(partes.length&&c.classList.contains('acao'))w+=10;if(w>maior)maior=w});
+      textos.forEach(function(x){var w=mede(x.trim(),F);if(c.querySelector('.selo,.tag'))w+=12;if(partes.length&&c.classList.contains('acao'))w+=10;if(w>maior)maior=w});
     });
-    return Math.max(titulo,TETO[nome]?Math.min(maior,TETO[nome]):maior)+6;
+    th.classList.toggle('inteiro',!TETO[nome]);
+    return Math.max(titulo,TETO[nome]?Math.min(maior,TETO[nome]):maior*1.04+4)+8;
   });
+  // número e data nunca quebram: as colunas sem teto ficam em uma linha
+  linhas.forEach(function(tr){cels.forEach(function(th,k){if(!TETO[th.textContent.trim()]&&tr.cells[k])tr.cells[k].classList.add('inteiro')})});
   var soma=precisa.reduce(function(a,b){return a+b},0), sobra=(larg-soma)/cels.length;
   cels.forEach(function(th,k){
-    var w=sobra>=0?precisa[k]+sobra:precisa[k]*larg/soma;
+    var w=sobra>=0?precisa[k]+sobra:(TETO[th.textContent.trim()]?precisa[k]+sobra*cels.length/Object.keys(TETO).length:precisa[k]);
     th.style.width=(w/larg*100).toFixed(3)+'%';
   });
   t.style.setProperty('width','100%','important');

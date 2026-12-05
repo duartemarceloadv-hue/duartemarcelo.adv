@@ -1027,3 +1027,10 @@ button.sel.multi::after{content:" ▾";color:var(--muted)}button.sel.multi.ativo
   #tela .tabela.lped.larga.cabe table thead tr th{font-size:9.5px!important}
   #tela .tabela.lped.larga:not(.cabe) table thead tr th.fx1{left:0}
 }
+
+#tela .tabela.lped.larga.cabe table tbody td.inteiro .c2l,#tela .tabela.lped.larga.cabe table tbody td.inteiro .c2l>span{white-space:nowrap!important;overflow-wrap:normal!important}
+#tela .tabela.lped.larga.cabe table tbody td.nfl .c2l>span:not(.rot-m){display:block!important}
+#tela .tabela.lped.larga.cabe table tbody td.nfl .c2l>span.rot-m{display:none!important}
+
+/* data da entrega embaixo da situação */
+@media (min-width:861px){.tabela.lped td .entregue{display:block;font-size:10px;line-height:13px;color:var(--muted);white-space:nowrap}}
