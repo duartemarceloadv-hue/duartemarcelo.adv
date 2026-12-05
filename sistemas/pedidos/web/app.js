@@ -364,7 +364,7 @@ function telaPedidos(d){
   // uma informação por coluna (para filtrar e ordenar): nada empilhado na mesma célula
   var nc=comUn?29:28;
   // uma informação por coluna, todos veem o mesmo (decisão do dono, 05/12/2026); Nº DH, unidade e "O que fazer" ficam fixos
-  var tit=['Nº no lab.','NF','Valor total','Pedido em','Prazo','Nova previsão','Saída','Entrega','Atraso','Situação','Etapa no lab.','Obs. do lab.','Modalidade','Planilha','Data planilha','Omie','Data Omie','Dr. Hair','Data Dr. Hair','Parcelas','Próx. venc.','Valor pago','Falta pagar','NF na Omie','Arquivo NF','Conferência'];
+  var tit=['Nº no lab.','NF','Valor total','Nº parcelas','Valor pago','Falta pagar','Pedido em','Prazo','Nova previsão','Saída','Entrega','Atraso','Situação','Etapa no lab.','Obs. do lab.','Modalidade','Planilha','Data planilha','Omie','Data Omie','Dr. Hair','Data Dr. Hair','Parcelas pagas','Próx. venc.','NF na Omie','Arquivo NF','Conferência'];
   h+='<div class="tabela cartoes t12 lped larga"><table><thead><tr><th class="fx1">Nº DH</th>'+(comUn?'<th class="fx2">Unidade</th>':'')+tit.map(function(t){return '<th>'+t+'</th>'}).join('')+'<th class="fxd">O que fazer</th></tr></thead><tbody>';
   if(!d.itens.length) h+='<tr><td colspan="'+nc+'" class="vazio">Nenhum pedido com esses filtros.</td></tr>';
   var cel=function(rot,v,cls){return '<td class="cl'+(cls?' '+cls:'')+(v?'':' vz')+'"><span class="rot-m">'+rot+' </span>'+(v||'<span class="fraco">—</span>')+'</td>'};
@@ -383,6 +383,9 @@ function telaPedidos(d){
      cel('Nº no laboratório',p.numLab?esc(p.numLab):'')+
      cel('NF',nf,'nfl')+
      cel('Valor total',p.sub===0&&!canc?semItens(p):R(p.total),'r')+
+     cel('Número de parcelas',!canc&&p.parc.n?String(p.parc.n):'','r')+
+     cel('Valor pago',!canc&&p.parc.n&&p.parc.valor-p.parc.falta>0.009?R(p.parc.valor-p.parc.falta):'','r')+
+     cel('Falta pagar',falta,'r')+
      cel('Pedido em',p.env?dt(p.env):'')+
      cel('Prazo',p.prazo&&!canc?(aberto&&p.atraso>0?'<b class="vermelho">'+dt(p.prazo)+'</b>':dt(p.prazo)):'')+
      col('Nova previsão','nova',p.id)+
@@ -395,8 +398,6 @@ function telaPedidos(d){
      col('Modalidade','forma',p.id)+col('Baixa na planilha','plan',p.id)+col('Data na planilha','plan_d',p.id)+
      col('Baixa na Omie','omie',p.id)+col('Data na Omie','omie_d',p.id)+col('Baixa Dr. Hair','dh',p.id)+col('Data Dr. Hair','dh_d',p.id)+
      col('Parcelas','parc',p.id)+col('Próximo vencimento','prox',p.id)+
-     cel('Valor pago',!canc&&p.parc.n&&p.parc.valor-p.parc.falta>0.009?R(p.parc.valor-p.parc.falta):'','r')+
-     cel('Falta pagar',falta,'r')+
      col('NF na Omie','nf_omie',p.id)+col('Arquivo da NF','nf_arq',p.id)+col('Conferência','conf',p.id)+
      '<td class="cl acao fxd">'+(a?'<span class="acoes3" title="'+esc(p.acoes.map(function(z){return z.txt}).join(' | '))+'">'+p.acoes.slice(0,3).map(function(z,k){return '<span style="--c:var('+z.cor+')"><b style="--c:var('+z.cor+')">'+esc(z.txt).replace(/R\$ /g,'R$ ')+'</b>'+(k===2&&p.acoes.length>3?' <span class="fraco">+'+(p.acoes.length-3)+'</span>':'')+'</span>'}).join('')+'</span>':'<span class="fraco">nada a fazer</span>')+'</td>'+
      '</tr>';
