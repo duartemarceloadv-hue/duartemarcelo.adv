@@ -213,7 +213,7 @@ function botoes(t){
   });
 }
 // filtros que não são coluna: sócio, responsável técnico, prescritor e produto
-var EXTRAS=[['socio','Sócio'],['rt','Resp. técnico'],['prescritor','Prescritor'],['produto','Produto']], valores=null, pedindoX=false;
+var EXTRAS=[['socio','Sócio'],['rt','RT'],['prescritor','Prescritor'],['produto','Produto']], valores=null, pedindoX=false;
 function fx(){return D.estado.fx||(D.estado.fx={})}
 function montaExtras(){
   var barra=document.querySelector('#tela .filtros.extras'); if(!barra) return;
@@ -227,7 +227,7 @@ function montaExtras(){
     var set={}; for(var n in valores.itens) (valores.itens[n][e[0]]||[]).forEach(function(v){set[v]=1});
     var l=Object.keys(set).sort(function(a,b){return a.localeCompare(b,'pt-BR')}); if(!l.length) return;
     var lb=document.createElement('label'); lb.className='campo';
-    lb.innerHTML='<span>'+e[1]+'</span><select class="sel" data-fx="'+e[0]+'"><option value="">Todos</option>'+l.map(function(v){return '<option value="'+esc(v)+'"'+(fx()[e[0]]===v?' selected':'')+'>'+esc(v.length>45?v.slice(0,45)+'…':v)+'</option>'}).join('')+'</select>';
+    lb.innerHTML='<span>'+e[1]+'</span><select class="sel" aria-label="'+e[1]+'" data-fx="'+e[0]+'"><option value="">'+e[1]+'</option>'+l.map(function(v){return '<option value="'+esc(v)+'"'+(fx()[e[0]]===v?' selected':'')+'>'+esc(v.length>45?v.slice(0,45)+'…':v)+'</option>'}).join('')+'</select>';
     barra.insertBefore(lb,antes);
   });
   alturaLista();

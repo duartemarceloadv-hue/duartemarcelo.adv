@@ -317,7 +317,7 @@ function limpaFiltrosPed(){estado.sit='';estado.lab='';estado.acao=false;estado.
 // pedido sem itens: com valor informado (vindo do antigo) mostra o valor e a etiqueta "informado"; sem nada, "sem itens"
 function semItens(p){
   if(!p.inf) return '<span class="fraco">sem itens</span>';
-  return R(p.total)+' <span class="selo n" title="Valor'+(p.inf.qtd?' e quantidade ('+p.inf.qtd.toLocaleString('pt-BR')+' un.)':'')+' informados sem itens e sem nota. Serão confirmados quando chegarem.">informado</span>';
+  return R(p.total)+' <span class="selo n" title="Valor'+(p.inf.qtd?' e quantidade ('+p.inf.qtd.toLocaleString('pt-BR')+' un.)':'')+' informados sem itens e sem nota. Serão confirmados quando chegarem.">a confirmar</span>';
 }
 function etapaTxt(e){e=String(e||'').toLowerCase();return e.charAt(0).toUpperCase()+e.slice(1)}
 // texto vindo da planilha do laboratório ou da Quality: tira símbolos (✔, 🚚) e, se estiver todo em maiúsculas, escreve em português formal
@@ -345,17 +345,16 @@ function telaPedidos(d){
   var h=titulo('Pedidos',podeCriar()?'<button type="button" class="botao sec" id="planilha-rel">Planilha do laboratório</button><button type="button" class="botao sec" id="rastreio-rel">Rastreio da Quality</button><button type="button" class="botao sec" id="omie-rel">Portal Omie</button><button type="button" class="btn pri" id="novo">Novo pedido</button>':'',
     d?plural(d.qtd,'pedido','pedidos')+' · total '+R(d.total)+(escopoTxt()?' · '+escopoTxt():''):'');
   if(estado.especial) h+='<div class="filtros"><span class="fraco">Vindo do Início:</span><button type="button" class="botao sec mini" data-f="esp" data-v="">'+esc(FILTRO_NOME[estado.especial])+' — tirar filtro</button></div>';
-  h+='<div class="filtros">'+
-   campo('Buscar','<input class="busca" id="busca" type="search" placeholder="Número, unidade, sócio, prescritor, produto, valor, data…" title="Procura em todas as colunas; várias palavras juntas restringem" value="'+esc(estado.busca)+'">','c-busca')+
+  h+='<div class="filtros extras umalinha">'+
+   campo('Buscar','<input class="busca" id="busca" type="search" placeholder="Buscar: número, unidade, sócio, produto…" title="Procura em todas as colunas; várias palavras juntas restringem" value="'+esc(estado.busca)+'">','c-busca')+
    (estado.sit?campo('Situação','<select class="sel" data-pf="sit">'+opt('','Todas',estado.sit)+opt('E','No laboratório',estado.sit)+opt('L','Confirmado pelo lab.',estado.sit)+opt('C','A caminho',estado.sit)+opt('R','Recebidos',estado.sit)+opt('X','Cancelados',estado.sit)+opt('D','Rascunhos',estado.sit)+'</select>'):'')+
    (estado.pEtapa?campo('Etapa','<select class="sel" data-pf="pEtapa">'+opt('','Todas',estado.pEtapa)+opt('sem','Sem etapa informada',estado.pEtapa)+((d&&d.etapas)||(estado.pEtapa&&estado.pEtapa!=='sem'?[estado.pEtapa]:[])).map(function(e){return opt(e,etapaTxt(e),estado.pEtapa)}).join('')+'</select>'):'')+
    (estado.pSitPag?campo('Pagamento','<select class="sel" data-pf="pSitPag">'+opt('','Todas',estado.pSitPag)+opt('pendente','Pendente',estado.pSitPag)+opt('solicitado','Solicitado',estado.pSitPag)+opt('link_enviado','Link enviado',estado.pSitPag)+opt('aguardando_omie','Aguardando título na Omie',estado.pSitPag)+opt('parcial','Parcial',estado.pSitPag)+opt('cobrar_omie','Cobrar baixa na Omie',estado.pSitPag)+opt('pago','Pago',estado.pSitPag)+opt('sem_parcela','Sem parcela a pagar',estado.pSitPag)+'</select>'):'')+
    (estado.pPag?campo('Parcelas','<select class="sel" data-pf="pPag">'+opt('','Todos',estado.pPag)+opt('V','Com parcela vencida',estado.pPag)+opt('aberto','Com parcela a pagar',estado.pPag)+opt('P','Cobrar baixa na Omie',estado.pPag)+opt('sem','Sem parcelas',estado.pPag)+'</select>'):'')+
-   '</div><div class="filtros extras"><span class="fraco">Filtros extras:</span>'+
-   campo('Lab.','<select class="sel" data-pf="lab">'+opt('','Todos',estado.lab)+opt('CP','Centro Paulista',estado.lab)+opt('INJ','Injemed',estado.lab)+'</select>')+
+   campo('Lab.','<select class="sel" data-pf="lab">'+opt('','Lab.: todos',estado.lab)+opt('CP','Centro Paulista',estado.lab)+opt('INJ','Injemed',estado.lab)+'</select>')+
    (estado.pNf?campo('NF','<select class="sel" data-pf="pNf">'+opt('','Todos',estado.pNf)+opt('com','Com NF',estado.pNf)+opt('sem','Sem NF',estado.pNf)+'</select>'):'')+
    (estado.pAtraso?campo('Atraso','<select class="sel" data-pf="pAtraso">'+opt('','Todos',estado.pAtraso)+opt('sim','Atrasados',estado.pAtraso)+opt('nao','Sem atraso',estado.pAtraso)+'</select>'):'')+
-   campo('Enviado de','<input class="sel" type="date" data-pf="pDe" value="'+esc(estado.pDe||'')+'">')+
+   campo('De','<input class="sel" type="date" data-pf="pDe" value="'+esc(estado.pDe||'')+'">')+
    campo('até','<input class="sel" type="date" data-pf="pAte" value="'+esc(estado.pAte||'')+'">')+
    campo('Ordem','<select class="sel" data-pf="pOrdem">'+opt('urgencia','Mais urgente primeiro',estado.pOrdem)+opt('recentes','Envio mais recente',estado.pOrdem)+opt('antigos','Envio mais antigo',estado.pOrdem)+opt('atraso','Mais dias de atraso',estado.pOrdem)+opt('valor','Maior valor',estado.pOrdem)+opt('unidade','Unidade (A–Z)',estado.pOrdem)+'</select>')+
    '<label class="campo chk"><input type="checkbox" id="so-acao"'+(estado.acao?' checked':'')+'><span>Só com ação</span></label>'+

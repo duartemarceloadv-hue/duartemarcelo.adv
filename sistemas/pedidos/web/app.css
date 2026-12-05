@@ -939,3 +939,18 @@ input[type=file].ent::file-selector-button:hover{background:var(--surface-2)}
   .tabela.lped.larga table .fx2{min-width:104px!important;max-width:104px!important}
   .tabela.lped.larga table tbody td.etapa{min-width:112px;max-width:112px}
 }
+
+/* aba Pedidos: busca e filtros numa linha só (os campos encolhem para caber) */
+@media (min-width:1100px){
+  #tela .filtros.umalinha{flex-wrap:nowrap;gap:6px;align-items:center}
+  #tela .filtros.umalinha>.campo{flex:1 1 90px;min-width:0}
+  #tela .filtros.umalinha>.campo.c-busca{flex:2.2 1 180px}
+  #tela .filtros.umalinha .campo .sel,#tela .filtros.umalinha .campo .busca{width:100%;max-width:none;min-width:0}
+  #tela .filtros.umalinha .campo:has(select)>span,#tela .filtros.umalinha .campo.c-busca>span{display:none}
+  #tela .filtros.umalinha>.campo:has(input[type=date]){flex:0 0 auto}
+  #tela .filtros.umalinha>.campo.chk{flex:0 0 auto}#tela .filtros.umalinha>.campo.chk>span{white-space:nowrap}
+  #tela .filtros.umalinha>.btn,#tela .filtros.umalinha>.botao{flex:0 0 auto;margin-left:0}
+}
+
+/* valor ainda não confirmado: escrito por extenso em vez da bolinha */
+@media (min-width:861px){.tabela.lped.larga td.r .selo{display:inline-block!important;font-size:10px!important;width:auto!important;height:auto!important;min-height:0;padding:0 6px!important;border-radius:6px!important;background:var(--n-bg)!important;color:var(--n)!important;margin-left:6px}}
