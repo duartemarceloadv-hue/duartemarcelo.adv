@@ -952,5 +952,6 @@ input[type=file].ent::file-selector-button:hover{background:var(--surface-2)}
   #tela .filtros.umalinha>.btn,#tela .filtros.umalinha>.botao{flex:0 0 auto;margin-left:0}
 }
 
-/* valor ainda não confirmado: escrito por extenso em vez da bolinha */
-@media (min-width:861px){.tabela.lped.larga td.r .selo{display:inline-block!important;font-size:10px!important;width:auto!important;height:auto!important;min-height:0;padding:0 6px!important;border-radius:6px!important;background:var(--n-bg)!important;color:var(--n)!important;margin-left:6px}}
+
+/* lista de Pedidos: sem selo no valor (a pendência já está em "O que fazer") */
+.tabela.lped.larga td.r .selo{display:none!important}
