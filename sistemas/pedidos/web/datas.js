@@ -2,7 +2,7 @@
    saída pelo rastreio (a que vale) e entrega. Preenche as colunas da aba Pedidos e monta a linha do tempo da ficha. Só leitura. */
 (function(){
 "use strict";
-var D=window.DH, esc=D.esc, cache={}, cols={};
+var D=window.DH, esc=D.esc, cache={}, cols={}, extra={};
 var traco='<span class="fraco">—</span>';
 function baixa(n,t){if(!t) return traco; return n>=t?'<span class="verde">baixado</span>':(n?n+' de '+t:'<span class="vermelho">falta</span>')}
 var CEL={
@@ -37,6 +37,8 @@ function preenche(){
 }
 async function lista(ids){
   if(!podeLer()||!ids.length) return;
+  // texto de busca: sócio, prescritor, produto, arquivos etc. (o que não é coluna)
+  api({ids:ids,texto:true}).then(function(c){for(var k in c.itens) extra[k]=limpo(c.itens[k]);filtra()}).catch(function(){});
   api({ids:ids,colunas:true}).then(function(c){for(var k in c.itens) cols[k]=c.itens[k];preenche()}).catch(function(){document.querySelectorAll('[data-c]').forEach(function(el){if(el.textContent==='…')el.textContent='—'})});
   try{var r=await api({ids:ids});for(var k in r.itens) cache[k]=r.itens[k];preenche()}catch(e){}
 }
@@ -144,7 +146,7 @@ function filtra(){
   var total=0, vis=0;
   [].forEach.call(t.tBodies[0].rows,function(tr){
     if(!tr.dataset.p) return; total++;
-    var txt=[].map.call(tr.cells,textoDe), tudo=txt.join(' | ');
+    var txt=[].map.call(tr.cells,textoDe), tudo=txt.join(' | ')+' | '+(extra[tr.dataset.p]||'');
     var ok=palavras.every(function(p){return casa(tudo,p)})&&cols.every(function(k){if(txt[k]===undefined)return false;var f=fc[k];return f.charAt(0)==='='?valorCel(tr.cells[k])===f.slice(1):casa(txt[k],limpo(f))});
     tr.style.display=ok?'':'none'; if(ok) vis++;
   });
