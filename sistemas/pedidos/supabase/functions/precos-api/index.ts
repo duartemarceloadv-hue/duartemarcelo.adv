@@ -17,7 +17,7 @@ const ORIGENS = [
 class Erro extends Error { constructor(public status: number, msg: string) { super(msg); } }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const txt = (v: unknown, max: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
-type Ctx = { uid: string; email: string; edita: boolean; vc: boolean };
+type Ctx = { uid: string; email: string; edita: boolean; vc: boolean; unidades: string[] | null };
 
 async function sessao(req: Request): Promise<Ctx> {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
@@ -33,7 +33,7 @@ async function sessao(req: Request): Promise<Ctx> {
   try { const p = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); aal = JSON.parse(atob(p + "===".slice((p.length + 3) % 4))).aal || "aal1"; } catch { /* token sem aal */ }
   if (a.mfa && aal !== "aal2") throw new Erro(403, "Confirme o código do aplicativo autenticador para continuar.");
   const edita = a.gravar === true && (a.papeis || []).some((p: string) => p === "admin" || p === "operacoes");
-  return { uid: u.id, email, edita, vc: !!(req.headers.get("x-ver-como") || "").trim() };
+  return { uid: u.id, email, unidades: a.unidades ?? null, edita, vc: !!(req.headers.get("x-ver-como") || "").trim() };
 }
 
 async function grava<T>(c: Ctx, b: any, fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T> {
@@ -71,6 +71,20 @@ async function historico() {
     left join pedidos_novo.produto pr2 on e.tabela = 'preco' and pr2.id::text = coalesce(e.depois, e.antes)->>'produto_id'
     where e.tabela in ('preco', 'produto', 'laboratorio') order by e.em desc, e.id desc limit 200`;
   return { itens: l };
+}
+
+// cartão do Início: cobrado acima da tabela (preço da data de emissão da nota) e marcado para cobrar o laboratório.
+// Cada conjunto de notas conta uma vez, mesmo que sirva a mais de um pedido.
+async function cobrarPreco(c: Ctx, b: any) {
+  const un = UUID.test(String(b.unidade_id || "")) ? String(b.unidade_id) : null;
+  const esc = c.unidades === null ? null : "{" + c.unidades.join(",") + "}";
+  const [r] = await sql`select count(*)::int n, coalesce(sum(v), 0)::float8 v from (
+      select d.dados->>'nfs' nfs, max((d.dados->>'difPrecoTotal')::numeric) v
+      from pedidos_novo.divergencia d join pedidos_novo.pedido p on p.id = d.pedido_id
+      where d.tipo = 'nf' and d.status = 'cobrar_lab' and coalesce((d.dados->>'difPrecoTotal')::numeric, 0) > 0
+        and ${esc === null ? sql`true` : sql`p.unidade_id = any(${esc}::uuid[])`} and ${un ? sql`p.unidade_id = ${un}` : sql`true`}
+      group by 1) x`;
+  return { n: r.n, v: Math.round(r.v * 100) / 100 };
 }
 
 async function precoSalvar(c: Ctx, b: any) {
@@ -161,7 +175,7 @@ Deno.serve(async (req) => {
     let b: any; try { b = await req.json(); } catch { throw new Erro(400, "Pedido inválido."); }
     const c = await sessao(req);
     const acoes: Record<string, () => Promise<unknown>> = {
-      precos_lista: () => lista(c), precos_historico: () => historico(), preco_salvar: () => precoSalvar(c, b), preco_excluir: () => precoExcluir(c, b),
+      precos_lista: () => lista(c), precos_cobrar: () => cobrarPreco(c, b), precos_historico: () => historico(), preco_salvar: () => precoSalvar(c, b), preco_excluir: () => precoExcluir(c, b),
       produto_salvar: () => produtoSalvar(c, b), fornecedor_salvar: () => fornecedorSalvar(c, b),
     };
     const f = acoes[String(b?.acao || "")];

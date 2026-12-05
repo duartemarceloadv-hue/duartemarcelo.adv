@@ -267,7 +267,8 @@ function defCartoes(d){
    {g:'Notas e pedido de venda',so:!!c.nfDiv,itens:[
     {acao:'Conferir diferenças pedido × nota fiscal',det:'A nota do laboratório não bate com o pedido (itens, preço, frete ou valor). Decidir: aceitar, cobrar o laboratório ou corrigir.',c:'--amber',r:c.nfDiv||{n:0,v:0},ir:['notas','nf']},
     {acao:'Conferir diferenças com o pedido de venda',det:'O pedido de venda do laboratório veio diferente do que o sistema tinha (abertas no sistema antigo).',c:'--amber',r:c.pvDiv||{n:0,v:0},ir:['notas','pv'],semValor:'diferenças de itens, datas e valores',oculto:!c.pvDiv},
-    {acao:'Cobrar o laboratório — diferenças',det:'Diferenças marcadas para o laboratório corrigir.',c:'--blue',r:c.labDiv||{n:0,v:0},ir:['notas','lab']}]},
+    {acao:'Cobrar o laboratório — diferenças',det:'Diferenças marcadas para o laboratório corrigir. O valor é a nota menos o pedido.',c:'--blue',r:c.labDiv||{n:0,v:0},ir:['notas','lab']},
+    {acao:'Cobrado acima da tabela — pedir ao laboratório',det:'Preço da nota maior que a tabela da data de emissão, marcado para cobrar o laboratório.',c:'--amber',r:c.precoAcima||{n:0,v:0},ir:['notas','lab'],oculto:!c.precoAcima}]},
    {g:'Cadastro',itens:[
     {acao:'Completar itens — pedidos sem itens',det:'Sem produtos cadastrados; o total mostrado é o valor informado no sistema antigo, a validar com o pedido recebido e a nota.',c:'--gray',r:c.semitens,ir:['pedidos','semitens'],semValor:true},
     {acao:'Confirmar recebimento',det:'O laboratório marcou como enviado, mas não temos data de envio nem de entrega.',c:'--amber',r:c.labEnviou,ir:['pedidos','labEnviou']}]}];
@@ -1205,7 +1206,7 @@ async function ir(t,recarregar){
   render(); if(!recarregar) window.scrollTo(0,0);
   if(t==='pedidos'){cache.pedidos=null;render();carregarPedidos()}
   else if(t==='pagamentos'){if(!cache.pag||recarregar)carregarPagamentos();else if(estado.grupo){var g=$('#g-'+estado.grupo);if(g)g.scrollIntoView({block:'start'})}}
-  else{try{var d=await api('inicio',{unidade_id:estado.unidade});if(EU&&((EU.permissoes||[]).indexOf('ped_solicitar')>=0||(EU.permissoes||[]).indexOf('ped_atender')>=0)){try{d.solic=await api('sol_resumo',{unidade_id:estado.unidade},SOL_API)}catch(e){d.solic=null}}cache.inicio=d;if(estado.tela==='inicio')render()}catch(x){if(estado.tela==='inicio'&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}}
+  else{try{var d=await api('inicio',{unidade_id:estado.unidade});if(EU&&((EU.permissoes||[]).indexOf('ped_solicitar')>=0||(EU.permissoes||[]).indexOf('ped_atender')>=0)){try{d.solic=await api('sol_resumo',{unidade_id:estado.unidade},SOL_API)}catch(e){d.solic=null}}if(EU&&!EU.ver_como){try{d.cartoes.precoAcima=await api('precos_cobrar',{unidade_id:estado.unidade},SUPA_URL+'/functions/v1/precos-api')}catch(e){}}cache.inicio=d;if(estado.tela==='inicio')render()}catch(x){if(estado.tela==='inicio'&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}}
 }
 function rota(){
   var h=(location.hash||'').slice(1), m=/^pedido\/([0-9a-f-]{36})$/i.exec(h);
