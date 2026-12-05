@@ -47,7 +47,7 @@ async function ficha(id){
   // saída: de onde vem a data e se a planilha diz outra coisa
   if(x.saida){var s=li[2].querySelector('small');s.innerHTML=[s.innerHTML,x.rast_saida?'entrada na transportadora':'informada pelo laboratório',x.informada&&x.informada!==x.saida?'planilha: '+v(x.informada):''].filter(Boolean).join(' · ')}
   if(x.nova) li[1].insertAdjacentHTML('afterend',passo('Nova previsão',x.nova,'depto. técnico','prev'));
-  if(prog){var atr=en.some(atrasoTransp);ol.insertAdjacentHTML('beforeend',passo('Programada',prog,atr?'transporte atrasou':'transportadora',atr?'ruim':'prev'))}
+  if(prog){var atr=en.some(atrasoTransp);ol.lastElementChild.insertAdjacentHTML('beforebegin',passo('Programada',prog,atr?'transporte atrasou':'transportadora',atr?'ruim':'prev'))}
 }
 // rascunho aberto na tela de pedido: o aviso de possível duplicidade aparece no topo (novo-pedido.js chama ao desenhar)
 async function avisaRascunho(){
