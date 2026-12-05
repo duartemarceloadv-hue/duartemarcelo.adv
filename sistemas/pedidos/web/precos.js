@@ -4,7 +4,9 @@
 "use strict";
 var D=window.DH, M=D.MOD, $=function(s){return document.querySelector(s)}, esc=D.esc;
 function api(a,d){return D.api(a,d,D.precosApi)}
-var est={d:null,hist:null,lab:'CP',aberto:'',dlg:null};
+var est={d:null,hist:null,lab:'CP',aberto:'',dlg:null,modo:'geral'};
+var TELAS={precos:'geral',fornecedores:'lista',fornecedor:'ficha'};
+function pinta(){var m=TELAS[D.estado.tela];if(!m)return;est.modo=m;$('#tela').innerHTML=m==='lista'?D.forn.lista(est.d):tela();if(m==='ficha'&&est.d)D.forn.ficha(forn(est.lab))}
 
 function vigente(p){var h=est.d.hoje;return p.precos.filter(function(v){return v.de<=h})[0]||null}
 function futuro(p){var h=est.d.hoje,f=p.precos.filter(function(v){return v.de>h});return f[f.length-1]||null}
@@ -13,13 +15,14 @@ function forn(id){return est.d.labs.filter(function(l){return l.id===id})[0]}
 function btn(txt,attr,sec){return '<button type="button" class="botao mini'+(sec?' sec':'')+'" '+attr+'>'+txt+'</button>'}
 
 function tela(){
-  var d=est.d, ed=d&&d.pode_editar;
-  var h=D.titulo('Produtos e preços',ed?'<button type="button" class="botao sec" data-pr-forn="">Novo fornecedor</button><button type="button" class="botao" data-pr-prod="">Novo produto</button>':'',
-    'Um preço novo vale a partir da data informada. Pedidos já feitos guardam o preço da época.');
+  var d=est.d, naFicha=est.modo==='ficha', ed=d&&d.pode_editar&&naFicha;
+  var fx=d&&forn(est.lab);
+  var h=naFicha?'<nav class="migalha" aria-label="Caminho"><button type="button" data-ir="fornecedores">Fornecedores</button><span aria-hidden="true">›</span><span>'+esc(fx?fx.nome:'')+'</span></nav>'+D.titulo(fx?fx.nome:'Fornecedor',ed?'<button type="button" class="botao" data-pr-prod="">Novo produto</button><button type="button" class="botao sec" data-pr-forn="'+esc(est.lab)+'">Editar nome, CNPJ e prazo</button>':'','')
+    :D.titulo('Produtos e preços','','Só consulta. Para mudar um preço, abra o fornecedor em Fornecedores.');
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando…</div></div>';
   var f=forn(est.lab)||d.labs[0]; est.lab=f.id;
-  h+='<div class="filtros">'+D.campo('Fornecedor','<select class="sel" id="pr-lab">'+d.labs.map(function(l){return D.opt(l.id,l.nome+(l.ativo?'':' (inativo)'),est.lab)}).join('')+'</select>')+
-    (ed?btn('Editar fornecedor','data-pr-forn="'+esc(f.id)+'"',true):'')+'</div>';
+  if(naFicha) h+='<div id="forn-extra"></div><h2>Produtos e preços</h2>';
+  else h+='<div class="filtros">'+D.campo('Fornecedor','<select class="sel" id="pr-lab">'+d.labs.map(function(l){return D.opt(l.id,l.nome+(l.ativo?'':' (inativo)'),est.lab)}).join('')+'</select>')+'</div>';
   var l=d.produtos.filter(function(p){return p.lab===est.lab});
   h+='<div class="tabela cartoes"><table><thead><tr><th>Produto</th><th class="r">Preço atual</th><th>Vale desde</th><th>Próximo preço</th><th>Situação</th><th class="r">Ações</th></tr></thead><tbody>';
   if(!l.length) h+='<tr><td colspan="6" class="vazio">Nenhum produto cadastrado neste fornecedor.</td></tr>';
@@ -57,9 +60,9 @@ function valTxt(v){return v===true?'sim':v===false?'não':(v==null||v===''?'—'
 
 async function carrega(){
   try{
-    est.d=await api('precos_lista'); if(D.estado.tela==='precos') $('#tela').innerHTML=tela();
-    est.hist=(await api('precos_historico')).itens; if(D.estado.tela==='precos') $('#tela').innerHTML=tela();
-  }catch(x){if(D.estado.tela==='precos') $('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
+    est.d=await api('precos_lista'); pinta();
+    est.hist=(await api('precos_historico')).itens; if(TELAS[D.estado.tela]!=='lista') pinta();
+  }catch(x){if(TELAS[D.estado.tela]) $('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
 }
 function dialogo(titulo,campos,rotulo,envia){
   est.dlg=envia;
@@ -70,11 +73,16 @@ function dialogo(titulo,campos,rotulo,envia){
 function inp(id,val,extra){return '<input class="ent" id="'+id+'" value="'+esc(val==null?'':val)+'" '+(extra||'')+'>'}
 function ativoSel(v){return D.campoD('Situação','<select class="sel" id="pr-ativo">'+D.opt('1','Ativo',v?'1':'0')+D.opt('0','Inativo',v?'1':'0')+'</select>')}
 
-M.telas.precos={render:function(){$('#tela').innerHTML=tela()},abrir:function(){est.aberto='';carrega()}};
-M.mudancas.push(function(t){if(t.id==='pr-lab'){est.lab=t.value;est.aberto='';$('#tela').innerHTML=tela()}});
+M.telas.precos={render:pinta,abrir:function(){est.aberto='';carrega()}};
+M.telas.fornecedores={render:pinta,abrir:function(){pinta();carrega()}};
+M.telas.fornecedor={render:pinta,abrir:function(){carrega()}};
+function abrirForn(id,sem){est.lab=id;est.aberto='';D.estado.tela='fornecedor';D.estado.menu='fornecedores';D.marcaMenu();if(!sem)D.navega('#fornecedor/'+id);window.scrollTo(0,0);$('#tela').innerHTML='<p class="vazio">Carregando…</p>';carrega()}
+M.rotas.push([/^fornecedor\/([A-Za-z0-9]{2,10})$/,function(m,sem){abrirForn(m[1],sem)}]);
+M.mudancas.push(function(t){if(t.id==='pr-lab'){est.lab=t.value;est.aberto='';pinta()}});
 M.cliques.push(function(b){
   var ds=b.dataset;
-  if(ds.prVer!==undefined){est.aberto=est.aberto===ds.prVer?'':ds.prVer;$('#tela').innerHTML=tela();return true}
+  if(ds.forn!==undefined){abrirForn(ds.forn);return true}
+  if(ds.prVer!==undefined){est.aberto=est.aberto===ds.prVer?'':ds.prVer;pinta();return true}
   if(ds.prPreco!==undefined){var p=prod(ds.prPreco);
     dialogo('Novo preço — '+p.descricao,D.campoD('Vale a partir de',inp('pr-de',est.d.hoje,'type="date"'))+D.campoD('Preço (R$)',inp('pr-valor','','inputmode="decimal" autocomplete="off"'))+D.campoD('Observação (opcional)',inp('pr-obs','','maxlength="300" placeholder="Ex.: tabela enviada pelo laboratório"')),'Gravar preço',
       function(){return api('preco_salvar',{produto_id:p.id,de:$('#pr-de').value,valor:D.numBR($('#pr-valor').value),obs:$('#pr-obs').value,justificativa:$('#pr-just').value})});return true}
