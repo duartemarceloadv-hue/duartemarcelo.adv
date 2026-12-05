@@ -923,3 +923,11 @@ input[type=file].ent::file-selector-button:hover{background:var(--surface-2)}
 /* o botão único substitui os antigos 'Limpar filtros' de cada tela */
 #tela:has(#limpa-tudo) :is(#limpar-filtros,#limpar-g,#nt-limpar,#u-limpar,#p-limpar){display:none}
 #limpa-tudo{border-color:var(--primary);color:var(--primary)}
+
+/* lista de Pedidos: mesmo alinhamento e mesmo espaço em todas as colunas */
+@media (min-width:861px){
+  .tabela.lped.larga table th,.tabela.lped.larga table td,.tabela.lped.larga table td.r,.tabela.lped.larga table th.r,.tabela.lped.larga table td.num,.tabela.lped.larga table td .c2l{text-align:left!important}
+  .tabela.lped.larga table th,.tabela.lped.larga table td{padding-left:12px!important;padding-right:12px!important}
+  .tabela.lped.larga table td.obs,.tabela.lped.larga table th.obs{min-width:200px}
+  .tabela.lped.larga table thead th{white-space:nowrap}
+}
