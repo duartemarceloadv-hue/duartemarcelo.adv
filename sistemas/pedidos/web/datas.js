@@ -14,7 +14,7 @@ function textoDup(d){return 'Pode já ter sido enviado: a planilha tem o pedido 
 // aba Pedidos: completa as células marcadas, sem redesenhar a tela (não tira o foco da busca)
 function preenche(){
   document.querySelectorAll('tr[data-p]').forEach(function(tr){
-    var x=cache[tr.dataset.p], c=tr.querySelector('.c1 .c2l'); if(!x||!x.parecido||!c||c.querySelector('.dup')) return;
+    var x=cache[tr.dataset.p], c=tr.querySelector('.c1 .c2l')||tr.querySelector('.c1'); if(!x||!x.parecido||!c||c.querySelector('.dup')) return;
     c.insertAdjacentHTML('beforeend',' <span class="vermelho dup" title="'+esc(textoDup(x.parecido))+'">dup.?</span>');
   });
   document.querySelectorAll('[data-de]').forEach(function(s){
@@ -60,5 +60,13 @@ async function ficha(id){
   if(hi.length) h+='<ul class="arqs">'+hi.map(function(e){return '<li><span class="nm">'+esc(CAMPO[e.campo]||e.campo)+': '+v(e.de)+' → '+v(e.para)+' <small class="fraco">'+D.dtHora(e.em)+' · '+esc(D.porHist(e.por)||e.por||'—')+(e.justificativa?' · '+esc(e.justificativa):'')+'</small></span></li>'}).join('')+'</ul>';
   alvo.insertAdjacentHTML('afterend',h+'</section>');
 }
+// rascunho aberto na tela de pedido: o aviso de possível duplicidade aparece no topo
+async function avisaRascunho(){
+  var m=location.hash.match(/^#novo-pedido\/([0-9a-f-]{36})$/i); if(!m||!podeLer()) return;
+  var r; try{r=await api({ids:[m[1]]})}catch(e){return}
+  var x=r.itens[m[1]], alvo=document.querySelector('main');
+  if(x&&x.parecido&&alvo&&location.hash===m[0]&&!alvo.querySelector('.dup-av')) alvo.insertAdjacentHTML('afterbegin','<div class="alerta dup-av">'+esc(textoDup(x.parecido))+'</div>');
+}
+window.addEventListener('hashchange',function(){setTimeout(avisaRascunho,1500)});
 D.datas={lista:lista,ficha:ficha,preenche:preenche};
 })();
