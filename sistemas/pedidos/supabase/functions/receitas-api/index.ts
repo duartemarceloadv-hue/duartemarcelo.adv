@@ -162,12 +162,24 @@ async function recLista(c: Ctx, b: any) {
     order by (s.estado = any(${arr(VIVAS)}::text[])) desc, s.num desc limit 500`;
   // receitas do sistema antigo (uma por unidade e mês): só consulta
   const ant = await sql`select s.id, 'antiga' estado, u.nome un, s.legado->>'status' situacao_antiga, 'Sistema antigo' por, coalesce(s.legado->>'emitidaEm', s.criado_em::date::text) aberta_em,
-      null::uuid pedido_id, s.legado->>'interno' pedido_num, to_char(s.mes, 'MM/YYYY') mes, (select nome from pedidos_novo.laboratorio where id = s.laboratorio_id) lab,
+      lp.id pedido_id, coalesce(lp.num_interno, s.legado->>'interno') pedido_num,
+      (select count(*) from pedidos_novo.pedido_arquivo pa join pedidos_novo.arquivo a on a.id = pa.arquivo_id and a.categoria = 'receita' where pa.pedido_id = lp.id)::int arquivos, to_char(s.mes, 'MM/YYYY') mes, (select nome from pedidos_novo.laboratorio where id = s.laboratorio_id) lab,
       (select coalesce(sum(qtd), 0)::float8 from pedidos_novo.receita_item i where i.receita_id = s.id) qtd, 0 valor,
       (select string_agg(p.descricao, ' · ') from pedidos_novo.receita_item i join pedidos_novo.produto p on p.id = i.produto_id where i.receita_id = s.id and i.qtd > 0) produtos
     from pedidos_novo.receita s join nucleo.unidade u on u.id = s.unidade_id
+    left join lateral (select p.id, p.num_interno from pedidos_novo.pedido_receita x join pedidos_novo.pedido p on p.id = x.pedido_id where x.receita_id = s.id order by p.cancelado_em nulls first limit 1) lp on true
     where s.legado_ref like 'receitas:%' and ${filtro(c)} and ${un ? sql`s.unidade_id = ${un}` : sql`true`} order by s.mes desc, u.nome`;
-  return { pode_abrir: pode(c), atende: atende(c), itens: [...l.map((x: any) => ({ ...x, numero: num(x.num) })), ...ant.map((x: any) => ({ ...x, numero: x.mes }))] };
+  // arquivos de receita anexados a pedidos que não têm receita registrada: aparecem uma linha por pedido
+  const anex = await sql`select s.id, 'arquivo' estado, u.nome un, 'Anexo do pedido' por, coalesce(s.enviado_em, s.criado_em::date)::text aberta_em, s.id pedido_id, s.num_interno pedido_num,
+      count(a.id)::int arquivos, (select nome from pedidos_novo.laboratorio where id = s.laboratorio_id) lab,
+      (select coalesce(sum(qtd), 0)::float8 from pedidos_novo.pedido_item i where i.pedido_id = s.id) qtd, 0 valor,
+      (select string_agg(p.descricao, ' · ') from pedidos_novo.pedido_item i join pedidos_novo.produto p on p.id = i.produto_id where i.pedido_id = s.id) produtos
+    from pedidos_novo.pedido s join nucleo.unidade u on u.id = s.unidade_id
+    join pedidos_novo.pedido_arquivo pa on pa.pedido_id = s.id join pedidos_novo.arquivo a on a.id = pa.arquivo_id and a.categoria = 'receita'
+    where ${filtro(c)} and ${un ? sql`s.unidade_id = ${un}` : sql`true`} and not exists (select 1 from pedidos_novo.pedido_receita x where x.pedido_id = s.id)
+      and not exists (select 1 from pedidos_novo.solicitacao q where q.pedido_id = s.id)
+    group by s.id, u.nome order by 5 desc`;
+  return { pode_abrir: pode(c), atende: atende(c), itens: [...anex.map((x: any) => ({ ...x, numero: x.pedido_num })), ...l.map((x: any) => ({ ...x, numero: num(x.num) })), ...ant.map((x: any) => ({ ...x, numero: x.mes }))] };
 }
 
 async function achar(tx: any, c: Ctx, id: string, travar = false) {
@@ -181,14 +193,17 @@ const itensDe = (tx: any, rec: string, data: string) => tx`select i.produto_id i
   from pedidos_novo.receita_item i join pedidos_novo.produto p on p.id = i.produto_id where i.receita_id = ${rec} and i.qtd > 0 order by p.descricao`;
 
 async function fichaAntiga(c: Ctx, id: string) {
-  const [s] = await sql`select s.id, s.unidade_id, to_char(s.mes, 'MM/YYYY') mes, s.legado->>'status' situacao, s.legado->>'interno' interno, s.legado->'assinante'->>'nome' assinante, s.criado_em::text criado_em
+  const [s] = await sql`select s.id, s.unidade_id, to_char(s.mes, 'MM/YYYY') mes,
+      (select x.pedido_id from pedidos_novo.pedido_receita x where x.receita_id = s.id limit 1) pedido_id,
+      (select p.num_interno from pedidos_novo.pedido_receita x join pedidos_novo.pedido p on p.id = x.pedido_id where x.receita_id = s.id limit 1) pedido_novo, s.legado->>'status' situacao, s.legado->>'interno' interno, s.legado->'assinante'->>'nome' assinante, s.criado_em::text criado_em
     from pedidos_novo.receita s where s.id = ${id} and s.legado_ref like 'receitas:%' and ${filtro(c)}`;
   if (!s) return null;
   const h = await hoje();
   const e = await empresa(sql, s.unidade_id, h);
   return {
-    receita: { id: s.id, estado: "antiga", numero: s.mes, un: e?.nome, cnpj: e?.cnpj ?? null, assinante: s.assinante, lab_nome: "Centro Paulista", por: "Sistema antigo", aberta_em: s.criado_em, situacao_antiga: s.situacao, pedido_num: s.interno },
+    receita: { id: s.id, estado: "antiga", numero: s.mes, un: e?.nome, cnpj: e?.cnpj ?? null, assinante: s.assinante, lab_nome: "Centro Paulista", por: "Sistema antigo", aberta_em: s.criado_em, situacao_antiga: s.situacao, pedido_num: s.pedido_novo || s.interno, pedido_id: s.pedido_id },
     itens: await itensDe(sql, s.id, h), msgs: [], pode: {},
+    arquivos: s.pedido_id ? await sql`select a.id, a.nome from pedidos_novo.pedido_arquivo pa join pedidos_novo.arquivo a on a.id = pa.arquivo_id and a.categoria = 'receita' where pa.pedido_id = ${s.pedido_id}` : [],
   };
 }
 
@@ -603,6 +618,7 @@ async function recArquivo(c: Ctx, b: any) {
   const [a] = await sql`select a.bucket, a.path, a.nome from pedidos_novo.arquivo a where a.id = ${id} and (
     exists (select 1 from pedidos_novo.solicitacao_msg_arquivo x join pedidos_novo.solicitacao_msg m on m.id = x.msg_id join pedidos_novo.solicitacao s on s.id = m.solicitacao_id where x.arquivo_id = a.id and ${filtro(c)})
     or exists (select 1 from pedidos_novo.termo s where s.arquivo_id = a.id and ${filtro(c)})
+    or exists (select 1 from pedidos_novo.pedido_arquivo pa join pedidos_novo.pedido s on s.id = pa.pedido_id where pa.arquivo_id = a.id and a.categoria = 'receita' and ${filtro(c)})
     or exists (select 1 from pedidos_novo.unidade_documento s where s.arquivo_id = a.id and ${filtro(c)})
     or exists (select 1 from pedidos_novo.termo_pedido_arquivo y join pedidos_novo.termo_pedido s on s.id = y.termo_pedido_id where y.arquivo_id = a.id and ${filtro(c)}))`;
   if (!a) throw new Erro(404, "Arquivo não encontrado.", "nao_encontrado");

@@ -8,7 +8,7 @@ function api(a,d){return D.api(a,d,D.recApi)}
 function fmtN(v){return Number(v||0).toLocaleString('pt-BR')}
 var ocupado=false;
 function pesa(inputs){var t=0;inputs.forEach(function(i){[].forEach.call((i&&i.files)||[],function(f){t+=f.size})});return t>20*1024*1024}
-var ST={antiga:['Sistema antigo','n','Só consulta'],rascunho:['Rascunho','n','Terminar e gerar a receita'],aguardando_assinatura:['Pré-pedido','a','Anexar a receita assinada ou cancelar'],devolvida:['Devolvida à unidade','d','Corrigir, assinar e anexar'],
+var ST={antiga:['Sistema antigo','n','Só consulta'],arquivo:['Receita anexada ao pedido','i','Abrir o pedido para ver o arquivo'],rascunho:['Rascunho','n','Terminar e gerar a receita'],aguardando_assinatura:['Pré-pedido','a','Anexar a receita assinada ou cancelar'],devolvida:['Devolvida à unidade','d','Corrigir, assinar e anexar'],
   aberta:['Pré-pedido','a','Anexar a receita assinada ou cancelar'],assinada_recebida:['Pré-pedido','a','Anexar a receita assinada ou cancelar'],pedido_criado:['Pedido criado','s','—'],cancelada:['Cancelada','n','—']};
 var STT={documentos:['Falta enviar documentos','a','Unidade: preencher, anexar e enviar'],compras:['Com o Compras','i','Compras: aprovar o cadastro e fazer o termo'],laboratorio:['No laboratório','i','Compras: anexar o termo assinado'],concluido:['Concluído','s','—'],cancelado:['Cancelado','n','—']};
 var TIPO={abertura:'Gerou a receita',devolucao:'Devolveu à unidade',resposta:'Respondeu',assinada:'Anexou a receita assinada',recebida:'Anexou a receita assinada',mensagem:'Mensagem',pedido:'Pedido criado',cancelamento:'Cancelou'};
@@ -39,7 +39,7 @@ function telaLista(){
   var sel=function(k,rot,ops){return D.campo(rot,'<select class="sel" data-rcf="'+k+'">'+D.opt('','Todos',f[k])+ops.map(function(o){return D.opt(o[0],o[1],f[k])}).join('')+'</select>')};
   var igual=function(a){return a.map(function(x){return [x,x]})};
   h+='<div class="filtros"><input class="sel" id="rc-busca" type="search" placeholder="Buscar nº, unidade, pessoa, produto… (use ; para vários)" value="'+esc(est.busca)+'">'+
-    sel('lab','Laboratório',igual(labs))+sel('sit','Situação',[['rascunho','Rascunho'],['aguardando_assinatura','Pré-pedido'],['devolvida','Devolvida'],['pedido_criado','Pedido criado'],['antiga','Sistema antigo'],['cancelada','Cancelada']])+
+    sel('lab','Laboratório',igual(labs))+sel('sit','Situação',[['rascunho','Rascunho'],['aguardando_assinatura','Pré-pedido'],['devolvida','Devolvida'],['pedido_criado','Pedido criado'],['antiga','Sistema antigo'],['arquivo','Anexada ao pedido'],['cancelada','Cancelada']])+
     D.campo('De','<input class="sel" type="date" data-rcf="de" value="'+esc(f.de)+'">')+D.campo('até','<input class="sel" type="date" data-rcf="ate" value="'+esc(f.ate)+'">')+sel('prod','Produto',igual(prods))+
     (est.so?'<span class="selo i">Mostrando só o que falta anexar</span>'+bt('rc-todas','Mostrar todas'):'')+'</div>';
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando…</div></div>';
@@ -47,8 +47,8 @@ function telaLista(){
   h+='<div class="tabela cartoes rc-lista"><table><thead><tr><th>Nº</th><th>Data</th><th>Unidade</th><th>Aberta por</th><th>Laboratório</th><th>Produtos</th><th class="r">Unidades</th><th>Situação</th><th>Pedido</th><th>O que fazer</th></tr></thead><tbody>';
   if(!l.length) h+='<tr><td colspan="10" class="vazio">Nenhuma receita'+(est.so?' nesta situação':' ainda')+'.</td></tr>';
   l.forEach(function(x){var s=ST[x.estado]||[x.estado,'n','—'];
-    h+='<tr class="lp" data-rc="'+esc(x.id)+'" tabindex="0"><td class="c1"><b class="dh">'+esc(x.numero)+'</b></td><td class="cl num">'+D.dt(x.aberta_em)+'</td><td class="cl">'+esc(x.un)+'</td><td class="cl">'+esc(x.por)+'</td><td class="cl">'+esc(x.lab)+'</td>'+
-      '<td class="cl" title="'+esc(x.produtos||'')+'"><span class="rc-corta">'+esc(x.produtos||'—')+'</span></td><td class="cl r num">'+fmtN(x.qtd)+'</td><td class="cl">'+D.tag(s)+'</td><td class="cl">'+(x.pedido_id?esc(x.pedido_num||'rascunho'):esc(x.pedido_num||'—'))+'</td><td class="cl">'+esc(s[2])+'</td></tr>'});
+    h+='<tr class="lp" '+(x.estado==='arquivo'?'data-p="':'data-rc="')+esc(x.id)+'" tabindex="0"><td class="c1"><b class="dh">'+esc(x.numero)+'</b></td><td class="cl num">'+D.dt(x.aberta_em)+'</td><td class="cl">'+esc(x.un)+'</td><td class="cl">'+esc(x.por)+'</td><td class="cl">'+esc(x.lab)+'</td>'+
+      '<td class="cl" title="'+esc(x.produtos||'')+'"><span class="rc-corta">'+esc(x.produtos||'—')+'</span></td><td class="cl r num">'+fmtN(x.qtd)+'</td><td class="cl">'+D.tag(s)+'</td><td class="cl">'+(x.pedido_id?esc(x.pedido_num||'rascunho'):esc(x.pedido_num||'—'))+'</td><td class="cl">'+esc(x.estado==='antiga'?(x.arquivos?'Com arquivo de receita':'Sem arquivo'):(x.estado==='arquivo'?x.arquivos+' arquivo(s): abrir o pedido':s[2]))+'</td></tr>'});
   h+='</tbody></table></div>';
   var t=est.termos;
   if(t&&t.itens.length){
@@ -137,7 +137,7 @@ function pintaFicha(){
   if(p.devolver) ac+=bt('rc-devolver','Devolver à unidade');
   if(p.mensagem) ac+=bt('rc-msg','Escrever mensagem');
   if(p.cancelar) ac+=bt('rc-cancelar',pre?'Cancelar pré-pedido':'Cancelar receita','perigo rc-fim');
-  if(r.estado==='antiga') topo='<p>'+D.tag(s)+' Receita do mês '+esc(r.numero)+' · situação no antigo: '+esc(r.situacao_antiga||'—')+'. Somente consulta.</p><dl class="kv kv3">'+D.kvi('CNPJ',esc(r.cnpj||'não cadastrado'))+D.kvi('Quem assinava',esc(r.assinante||'não informado'))+D.kvi('Nº de pedido no antigo',esc(r.pedido_num||'—'))+'</dl>';
+  if(r.estado==='antiga') topo='<p>'+D.tag(s)+' Receita do mês '+esc(r.numero)+' · situação no antigo: '+esc(r.situacao_antiga||'—')+'. Somente consulta.</p><dl class="kv kv3">'+D.kvi('CNPJ',esc(r.cnpj||'não cadastrado'))+D.kvi('Quem assinava',esc(r.assinante||'não informado'))+D.kvi('Pedido',esc(r.pedido_num||'não virou pedido'))+'</dl>'+'<div class="acoes-f">'+(r.pedido_id?bt('rc-pedido','Abrir o pedido','pri'):'')+(f.arquivos||[]).map(function(a){return ver(a.id,a.nome)}).join('')+'</div>'+(r.pedido_id&&!(f.arquivos||[]).length?'<p class="fraco">O pedido ainda não tem a receita assinada anexada.</p>':'');
   h+=caixa('Situação',topo+'<div class="acoes-f">'+ac+'</div>');
   var tot=0,n=0;
   var linhas=f.itens.map(function(i){tot+=i.qtd*(i.preco||0);n+=i.qtd;return '<tr><td>'+esc(i.nome)+'</td><td class="r num">'+fmtN(i.qtd)+'</td></tr>'}).join('');
