@@ -172,6 +172,26 @@ async function documento(fmt,botao){
   botao.disabled=false; botao.textContent=rot;
 }
 
+/* ---------- ligar receita antiga a um pedido, comparando produto a produto ---------- */
+var lig=null;
+function compara(rec,itens){
+  var m={}; rec.forEach(function(x){m[x.nome]=[x.qtd,0]}); itens.forEach(function(x){(m[x.nome]=m[x.nome]||[0,0])[1]=x.qtd});
+  var l=Object.keys(m).sort().map(function(n){return {nome:n,r:m[n][0],p:m[n][1]}});
+  return {linhas:l,dif:l.filter(function(x){return x.r!==x.p}).length};
+}
+function abrirLigar(r){
+  if(!r.pedidos.length){D.avisar('Não há pedido desta unidade sem receita.');return}
+  r.pedidos.forEach(function(p){p.c=compara(r.receita,p.itens)});
+  r.pedidos.sort(function(a,b){return a.c.dif-b.c.dif}); // os mais parecidos primeiro; empate mantém a ordem por data
+  lig=r;
+  D.abrirDlg('Ligar a um pedido','<form id="f-rc-lig" novalidate><div class="dlg-corpo"><p class="nota">Pedidos desta unidade sem receita, os mais parecidos primeiro.</p>'+D.campoD('Pedido','<select class="ent" id="rc-lig-ped">'+D.opt('','— escolha —','')+r.pedidos.map(function(p){return D.opt(p.id,(p.num||'sem número')+' · '+D.dt(p.dia)+' · '+(p.c.dif?p.c.dif+' produto(s) diferente(s)':'produtos iguais'),'')}).join('')+'</select>')+'<div id="rc-lig-cmp"></div>'+D.rodapeDlg('Ligar'));
+}
+function mostraComparacao(pid){
+  var a=$('#rc-lig-cmp'); if(!a||!lig) return;
+  var p=lig.pedidos.filter(function(x){return x.id===pid})[0];
+  a.innerHTML=p?'<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Produto</th><th class="r">Receita</th><th class="r">Pedido</th><th></th></tr></thead><tbody>'+p.c.linhas.map(function(x){return '<tr><td>'+esc(x.nome)+'</td><td class="r num">'+fmtN(x.r)+'</td><td class="r num">'+fmtN(x.p)+'</td><td>'+(x.r===x.p?D.tag(['Igual','s']):D.tag(['Diferente','d']))+'</td></tr>'}).join('')+'</tbody></table></div>':'';
+}
+
 /* ---------- solicitação de novo termo ---------- */
 var CAMPOS=[['razao_social','Razão social'],['cnpj','CNPJ'],['endereco','Endereço com CEP'],['rt_nome','Nome completo do responsável técnico'],['conselho','Profissão e conselho'],['numero','Número de inscrição no conselho'],['uf','UF do conselho'],['email','E-mail'],['celular','Telefone celular']];
 var CONTATOS=[['rt_endereco','Endereço do responsável com CEP'],['rt_endereco_tipo','Esse endereço é'],['tel_comercial','Telefones comerciais (fixo e celular)'],['tel_particular','Telefones particulares (fixo e celular)']];
@@ -317,10 +337,7 @@ M.cliques.push(function(b){
   if(id==='rc-cancelar'){dialogo('cancelar');return true}
   if(id==='rc-pdf'){documento('pdf',b);return true}
   if(id==='rc-docx'){documento('docx',b);return true}
-  if(id==='rc-ligar'){api('pedidos_livres',{id:est.ficha.receita.id}).then(function(r){
-    if(!r.pedidos.length){D.avisar('Não há pedido desta unidade sem receita.');return}
-    D.abrirDlg('Ligar a um pedido','<form id="f-rc-lig" novalidate><div class="dlg-corpo"><p class="nota">Pedidos desta unidade sem receita, os mais próximos do mês primeiro. Confira os produtos antes de ligar.</p>'+D.campoD('Pedido','<select class="ent" id="rc-lig-ped">'+D.opt('','— escolha —','')+r.pedidos.map(function(p){return D.opt(p.id,(p.num||'sem número')+' · '+D.dt(p.dia)+' · '+fmtN(p.qtd)+' unidades'+(p.num_lab?' · lab '+p.num_lab:''),'')}).join('')+'</select>')+D.rodapeDlg('Ligar'));
-  }).catch(function(x){D.avisar(x.message)});return true}
+  if(id==='rc-ligar'){api('pedidos_livres',{id:est.ficha.receita.id}).then(abrirLigar).catch(function(x){D.avisar(x.message)});return true}
   if(id==='rc-desligar'){D.abrirDlg('Desfazer ligação','<form id="f-rc-deslig" novalidate><div class="dlg-corpo"><p class="nota">A receita deixa de apontar para o pedido. Nada é apagado no pedido.</p>'+D.rodapeDlg('Desfazer'));return true}
   if(id==='rc-pedido'){D.abrirFicha(est.ficha.receita.pedido_id);return true}
   if(id==='tc-devolver'||id==='tc-cancelar'){D.abrirDlg(id==='tc-devolver'?'Devolver à unidade':'Cancelar solicitação','<form id="f-tc-mot" data-t="'+id.slice(3)+'" novalidate><div class="dlg-corpo">'+D.campoD(id==='tc-devolver'?'O que falta ou está errado':'Motivo','<textarea class="ent" id="tc-motivo" maxlength="1000"></textarea>')+D.rodapeDlg('Confirmar'));return true}
@@ -342,7 +359,8 @@ M.envios.push(function(e){
   return false;
 });
 M.mudancas.push(function(t){
-  if(t.dataset&&t.dataset.rcf){est.f[t.dataset.rcf]=t.value;pintaLista()}
+  if(t.id==='rc-lig-ped'){mostraComparacao(t.value)}
+  else if(t.dataset&&t.dataset.rcf){est.f[t.dataset.rcf]=t.value;pintaLista()}
   else if(t.id==='rc-rt'){est.form.rt=t.value;pintaForm()}
   else if(t.id==='rc-lab'){est.form.lab=t.value;est.form.q={};pintaForm()}
   else if(t.id==='rc-un'){est.form.un=t.value;api('opcoes',{unidade_id:t.value||null}).then(function(o){est.form.o=o;pintaForm()}).catch(function(x){D.avisar(x.message)})}

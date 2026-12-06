@@ -617,8 +617,10 @@ async function antigaDe(tx: any, c: Ctx, id: string) {
 }
 async function pedidosLivres(c: Ctx, b: any) {
   const r = await antigaDe(sql, c, uuid(b.id, "receita"));
-  return { pedidos: await sql`select p.id, p.num_interno num, p.num_lab, coalesce(p.enviado_em, p.criado_em::date)::text dia,
-      (select coalesce(sum(qtd), 0)::float8 from pedidos_novo.pedido_item i where i.pedido_id = p.id) qtd
+  const receita = await sql`select p.descricao nome, i.qtd::float8 qtd from pedidos_novo.receita_item i join pedidos_novo.produto p on p.id = i.produto_id where i.receita_id = ${r.id} and i.qtd > 0 order by 1`;
+  return { receita, pedidos: await sql`select p.id, p.num_interno num, p.num_lab, coalesce(p.enviado_em, p.criado_em::date)::text dia,
+      (select coalesce(sum(qtd), 0)::float8 from pedidos_novo.pedido_item i where i.pedido_id = p.id) qtd,
+      coalesce((select json_agg(json_build_object('nome', x.nome, 'qtd', x.qtd)) from (select pr.descricao nome, sum(i.qtd)::float8 qtd from pedidos_novo.pedido_item i join pedidos_novo.produto pr on pr.id = i.produto_id where i.pedido_id = p.id group by 1) x), '[]'::json) itens
     from pedidos_novo.pedido p where p.unidade_id = ${r.unidade_id} and p.laboratorio_id = ${r.lab} and p.cancelado_em is null
       and not exists (select 1 from pedidos_novo.pedido_receita x where x.pedido_id = p.id)
     order by abs(coalesce(p.enviado_em, p.criado_em::date) - ${r.mes}::date), p.num_interno limit 40` };
