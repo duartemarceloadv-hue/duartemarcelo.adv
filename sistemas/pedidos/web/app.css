@@ -47,7 +47,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 
 /* ---------- casca ---------- */
 .app{display:flex;min-height:100vh}
-.menu{width:216px;flex:none;background:var(--menu);color:var(--menu-fg);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding-left:env(safe-area-inset-left,0px)}
+.menu{width:188px;flex:none;background:var(--menu);color:var(--menu-fg);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding-left:env(safe-area-inset-left,0px)}
 .logo{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:14px 12px 12px;border-bottom:1px solid rgba(255,255,255,.08)}
 .logo .lg-t{color:var(--gold);font-size:var(--f3);font-weight:600;letter-spacing:.2px;white-space:nowrap}
 .logo .lg-g{height:70px;width:auto;display:block}
@@ -1006,7 +1006,7 @@ button.sel.multi::after{content:" ▾";color:var(--muted)}button.sel.multi.ativo
   #tela .tabela.lped.larga.cabe table tbody td{white-space:normal!important;padding-top:0!important;padding-bottom:0!important}
   #tela .tabela.lped.larga.cabe table tbody td .c2l{display:block!important;-webkit-line-clamp:unset;white-space:normal!important;max-width:none!important;max-height:39px;overflow:hidden;line-height:13px;overflow-wrap:break-word;font-size:10px}
   #tela .tabela.lped.larga.cabe table tbody td .c2l .corta{max-width:none!important;white-space:normal!important}
-  #tela .tabela.lped.larga.cabe table tbody td .selo,#tela .tabela.lped.larga.cabe table tbody td .tag{font-size:10px;padding:0 5px;white-space:normal}
+  #tela .tabela.lped.larga.cabe table tbody td .selo,#tela .tabela.lped.larga.cabe table tbody td .tag{font-size:10px;padding:0 5px;white-space:nowrap;overflow:visible}
   #tela .tabela.lped.larga.cabe table .dh{font-size:10px}
   #tela .tabela.lped.larga.cabe table td.acao .acoes3>span{font-size:10px}
   #tela .tabela.lped.larga.cabe table thead .funil{margin-left:0;width:11px;height:11px}
@@ -1119,3 +1119,4 @@ html{scrollbar-gutter:stable}
 .li-doc .li-dif{color:#b3261e;font-weight:600;margin:4px 0}
 
 #tela .tabela td .selo,#tela .tabela td .tag{white-space:nowrap}
+@media (min-width:861px){.tabela.lped .w-dh{width:calc(var(--f3)*7.6)}.tabela.lped .w-sit{min-width:calc(var(--f3)*11.2)}}
