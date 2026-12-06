@@ -380,7 +380,7 @@ async function enviarLote(e){
       ok++;
     }catch(x){falhas.push(p.num+': '+x.message)}
   }
-  estado.selPed={};cache.pedidos=null;cache.inicio=null;cache.pag=null;
+  estado.selPed={};estado.modoLote=false;cache.pedidos=null;cache.inicio=null;cache.pag=null;
   var txt=plural(ok,'pedido','pedidos')+(tipo==='excluir'?' excluído(s).':' cancelado(s).');
   if(falhas.length) abrirDlg('Resultado','<div class="dlg-corpo"><p>'+txt+' '+falhas.length+' não deu(ram) certo:</p><p>'+falhas.map(esc).join('<br>')+'</p></div>');
   else{fecharDlg();avisar(txt)}
@@ -388,7 +388,7 @@ async function enviarLote(e){
 }
 function telaPedidos(d){
   var comUn=!estado.unidade;
-  var h=titulo('Pedidos',podeCriar()?'<button type="button" class="botao sec" id="planilha-rel">Planilha do laboratório</button><button type="button" class="botao sec" id="rastreio-rel">Rastreio da Quality</button><button type="button" class="botao sec" id="omie-rel">Portal Omie</button><button type="button" class="btn pri" id="novo">Novo pedido</button>':'',
+  var h=titulo('Pedidos',(podeLote()?'<button type="button" class="botao sec" id="lote-modo">'+(estado.modoLote?'Sair da seleção':'Selecionar vários')+'</button>':'')+(podeCriar()?'<button type="button" class="botao sec" id="planilha-rel">Planilha do laboratório</button><button type="button" class="botao sec" id="rastreio-rel">Rastreio da Quality</button><button type="button" class="botao sec" id="omie-rel">Portal Omie</button><button type="button" class="btn pri" id="novo">Novo pedido</button>':''),
     d?plural(d.qtd,'pedido','pedidos')+' · total '+R(d.total)+(escopoTxt()?' · '+escopoTxt():''):'');
   if(estado.especial) h+='<div class="filtros"><span class="fraco">Vindo do Início:</span><button type="button" class="botao sec mini" data-f="esp" data-v="">'+esc(FILTRO_NOME[estado.especial])+' — tirar filtro</button></div>';
   h+='<div class="filtros extras umalinha">'+
@@ -411,7 +411,7 @@ function telaPedidos(d){
   var nc=comUn?19:18;
   // uma informação por coluna, todos veem o mesmo (decisão do dono, 05/12/2026); Nº DH, unidade e "O que fazer" ficam fixos
   var tit=['Nº lab.','NF','Valor total','Parcelas','Valor pago','Falta pagar','Próx. venc.','Modalidade','Pedido','Prazo','Nova prev.','Saída','Atraso','Situação','Etapa no lab.','Obs. do lab.'];
-  var lote=podeLote(); if(lote) h+=barraLote();
+  var lote=podeLote()&&!!estado.modoLote; if(lote) h+=barraLote(); // sem selecionar, a planilha fica sem caixinhas
   h+='<div class="tabela cartoes t12 lped larga"><table><thead><tr><th class="fx1">Nº DH</th>'+(comUn?'<th class="fx2">Unidade</th>':'')+tit.map(function(t){return '<th>'+t+'</th>'}).join('')+'<th class="fxd">O que fazer</th></tr></thead><tbody>';
   if(!d.itens.length) h+='<tr><td colspan="'+nc+'" class="vazio">Nenhum pedido com esses filtros.</td></tr>';
   var cel=function(rot,v,cls){return '<td class="cl'+(cls?' '+cls:'')+(v?'':' vz')+'"><span class="rot-m">'+rot+' </span>'+(v||'<span class="fraco">—</span>')+'</td>'};
@@ -1331,6 +1331,7 @@ document.addEventListener('click',function(e){
   if(b.id==='vc-ir'){entraVC();return}
   if(b.id==='vc-sair'||b.id==='vc-sair2'){limpaVC();location.reload();return}
   if(b.id==='recarregar'){iniciar();return}
+  if(b.id==='lote-modo'){estado.modoLote=!estado.modoLote;estado.selPed={};render();return}
   if(b.id==='lote-canc'){abrirLote('cancelar');return}
   if(b.id==='lote-exc'){abrirLote('excluir');return}
   if(b.id==='lote-limpa'){estado.selPed={};document.querySelectorAll('input.selped').forEach(function(c){c.checked=false});pintaLote();return}
