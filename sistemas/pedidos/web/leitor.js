@@ -35,9 +35,18 @@ function unicos(a){return a.filter(function(x,i){return a.indexOf(x)===i})}
 function cnpjFmt(d){return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5')}
 function primeiro(re,t){var m=re.exec(t);return m?m[1]:null}
 
+// chave de acesso da NF-e: 44 dígitos em grupos de 4; vale a que fecha o dígito verificador (módulo 11)
+function dvChave(d){var p=2,soma=0;for(var i=42;i>=0;i--){soma+=Number(d[i])*p;p=p===9?2:p+1}var r=soma%11,dv=(r===0||r===1)?0:11-r;return dv===Number(d[43])}
 function chave(t){
-  var m=/(?:\d[\s.]*){44}/.exec(t); if(!m) return null;
-  var d=m[0].replace(/\D/g,''); return d.length===44?d:null;
+  var g=t.replace(/\n/g,' ').match(/\b\d{4}\b/g)||[];
+  for(var i=0;i+11<=g.length;i++){var d=g.slice(i,i+11).join('');if(d.length===44&&dvChave(d))return d}
+  return null;
+}
+// valor que está logo abaixo do rótulo (o DANFE imprime os rótulos numa linha e os valores na seguinte)
+function abaixo(linhas,rotulo,ultimo){
+  var i=linhas.findIndex(function(l){return rotulo.test(l)}); if(i<0) return null;
+  for(var j=i+1;j<=i+2&&j<linhas.length;j++){var m=linhas[j].match(MONEY); if(m&&m.length) return num(ultimo?m[m.length-1]:m[0])}
+  return null;
 }
 function dataBoleto(fator){
   var f=Number(fator); if(!f) return null;
@@ -52,9 +61,9 @@ function analisar(t){
   var k=chave(t);
   if(/DANFE|DOCUMENTO AUXILIAR DA NOTA FISCAL/i.test(plano)&&k){
     r.tipo='nf'; r.rotulo='Nota fiscal (DANFE)'; r.chave=k; r.numero=String(Number(k.slice(25,34)));
-    var tot=primeiro(/VALOR TOTAL DA NOTA[^\d]{0,40}(\d{1,3}(?:\.\d{3})*,\d{2})/i,plano), em=primeiro(/DATA (?:DA )?EMISS[ÃA]O[^\d]{0,30}(\d{2}\/\d{2}\/\d{4})/i,plano)||primeiro(/(\d{2}\/\d{2}\/\d{4})/,plano);
-    r.valor=tot?num(tot):null; r.data=iso(em);
-    r.campos=[['Número da nota',r.numero],['Série',String(Number(k.slice(22,25)))],['Emissão',em||'—'],['Valor total',tot?brl(num(tot)):'não achei'],['CNPJ de quem emitiu',cnpjFmt(k.slice(6,20))],['Chave de acesso',k.replace(/(\d{4})(?=\d)/g,'$1 ')]];
+    var L=t.split('\n'), vt=abaixo(L,/VALOR TOTAL DA NOTA/i,true), fr=abaixo(L,/VALOR DO FRETE/i,false), tot=vt!=null?vt.toLocaleString('pt-BR',{minimumFractionDigits:2}):null, em=primeiro(/DATA (?:DA )?EMISS[ÃA]O[^\d]{0,30}(\d{2}\/\d{2}\/\d{4})/i,plano)||primeiro(/(\d{2}\/\d{2}\/\d{4})/,plano);
+    r.valor=vt; r.data=iso(em);
+    r.frete=fr; r.campos=[['Número da nota',r.numero],['Série',String(Number(k.slice(22,25)))],['Emissão',em||'—'],['Valor total da nota',vt!=null?brl(vt):'não achei'],['Frete',fr!=null?brl(fr):'não achei'],['CNPJ de quem emitiu',cnpjFmt(k.slice(6,20))],['Chave de acesso',k.replace(/(\d{4})(?=\d)/g,'$1 ')]];
     var ped=primeiro(/(?:PEDIDO|PED\.?|xPed)[^\d]{0,15}(\d{3,10})/i,plano); if(ped) r.campos.push(['Pedido citado',ped]);
     return r;
   }
