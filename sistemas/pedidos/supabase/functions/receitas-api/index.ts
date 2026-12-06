@@ -181,7 +181,7 @@ async function recLista(c: Ctx, b: any) {
       (select string_agg(p.descricao, ' · ') from pedidos_novo.receita_item i join pedidos_novo.produto p on p.id = i.produto_id where i.receita_id = s.id and i.qtd > 0) produtos,
       ${andamento("lp.id")} andamento
     from pedidos_novo.receita s join nucleo.unidade u on u.id = s.unidade_id
-    left join lateral (select p.id, p.num_interno from pedidos_novo.pedido_receita x join pedidos_novo.pedido p on p.id = x.pedido_id where x.receita_id = s.id order by p.cancelado_em nulls first limit 1) lp on true
+    left join lateral (select p.id, p.num_interno from pedidos_novo.pedido_receita x join pedidos_novo.pedido p on p.id = x.pedido_id where x.receita_id = s.id and p.cancelado_em is null limit 1) lp on true
     where s.legado_ref like 'receitas:%' and ${filtro(c)} and ${un ? sql`s.unidade_id = ${un}` : sql`true`} order by s.mes desc, u.nome`;
   // arquivos de receita anexados a pedidos que não têm receita registrada: aparecem uma linha por pedido
   const anex = await sql`select s.id, 'arquivo' estado, u.nome un, 'Anexo do pedido' por, coalesce(s.enviado_em, s.criado_em::date)::text aberta_em, s.id pedido_id, s.num_interno pedido_num,
@@ -209,8 +209,8 @@ const itensDe = (tx: any, rec: string, data: string) => tx`select i.produto_id i
 
 async function fichaAntiga(c: Ctx, id: string) {
   const [s] = await sql`select s.id, s.unidade_id, to_char(s.mes, 'MM/YYYY') mes,
-      (select x.pedido_id from pedidos_novo.pedido_receita x where x.receita_id = s.id limit 1) pedido_id,
-      (select p.num_interno from pedidos_novo.pedido_receita x join pedidos_novo.pedido p on p.id = x.pedido_id where x.receita_id = s.id limit 1) pedido_novo, s.legado->>'status' situacao, s.legado->>'interno' interno, s.legado->'assinante'->>'nome' assinante, s.criado_em::text criado_em, s.status, s.cancelada_motivo
+      (select x.pedido_id from pedidos_novo.pedido_receita x join pedidos_novo.pedido p on p.id = x.pedido_id and p.cancelado_em is null where x.receita_id = s.id limit 1) pedido_id,
+      (select p.num_interno from pedidos_novo.pedido_receita x join pedidos_novo.pedido p on p.id = x.pedido_id and p.cancelado_em is null where x.receita_id = s.id limit 1) pedido_novo, s.legado->>'status' situacao, s.legado->>'interno' interno, s.legado->'assinante'->>'nome' assinante, s.criado_em::text criado_em, s.status, s.cancelada_motivo
     from pedidos_novo.receita s where s.id = ${id} and s.legado_ref like 'receitas:%' and ${filtro(c)}`;
   if (!s) return null;
   const h = await hoje();
@@ -760,7 +760,7 @@ async function ligarPedido(c: Ctx, b: any) {
     return await comAuditoria(c, async (tx) => {
       for (const um of ids) {
         await antigaDe(tx, c, um);
-        const [x] = await tx`select 1 from pedidos_novo.pedido_receita where receita_id = ${um}`;
+        const [x] = await tx`select 1 from pedidos_novo.pedido_receita pr join pedidos_novo.pedido p on p.id = pr.pedido_id and p.cancelado_em is null where pr.receita_id = ${um}`;
         if (x) throw new Erro(409, "Há receita já vinculada a pedido na lista. Atualize a tela; nada foi cancelado.");
         await tx`update pedidos_novo.receita set status = 'cancelada', cancelada_motivo = ${motivo + " — por " + c.email}, atualizado_em = now() where id = ${um}`;
       }
@@ -772,7 +772,7 @@ async function ligarPedido(c: Ctx, b: any) {
     if (!motivo || motivo.length < 5) throw new Erro(400, "Escreva o motivo do cancelamento (pelo menos 5 letras).");
     return await comAuditoria(c, async (tx) => {
       await antigaDe(tx, c, id);
-      const [x] = await tx`select 1 from pedidos_novo.pedido_receita where receita_id = ${id}`;
+      const [x] = await tx`select 1 from pedidos_novo.pedido_receita pr join pedidos_novo.pedido p on p.id = pr.pedido_id and p.cancelado_em is null where pr.receita_id = ${id}`;
       if (x) throw new Erro(409, "Receita vinculada a pedido não é cancelada.");
       await tx`update pedidos_novo.receita set status = 'cancelada', cancelada_motivo = ${motivo + " — por " + c.email}, atualizado_em = now() where id = ${id}`;
       return { ok: true, mensagem: "Receita cancelada." };
@@ -781,7 +781,7 @@ async function ligarPedido(c: Ctx, b: any) {
   if (b.desfazer && (!motivo || motivo.length < 5)) throw new Erro(400, "Escreva a justificativa (pelo menos 5 letras).");
   return await comAuditoria(c, async (tx) => {
     const r = await antigaDe(tx, c, id);
-    const [ja] = await tx`select 1 from pedidos_novo.pedido_receita where receita_id = ${id}`;
+    const [ja] = await tx`select 1 from pedidos_novo.pedido_receita x join pedidos_novo.pedido p on p.id = x.pedido_id and p.cancelado_em is null where x.receita_id = ${id}`;
     if (b.desfazer) {
       if (!ja) throw new Erro(409, "Esta receita não está ligada a pedido.");
       await tx`delete from pedidos_novo.pedido_receita where receita_id = ${id}`;
