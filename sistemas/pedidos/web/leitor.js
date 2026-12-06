@@ -161,7 +161,7 @@ document.addEventListener('click',function(e){
   if(e.target&&e.target.id==='li-usar'&&ultimo&&ultimo.ok){
     var v=document.getElementById('a-valor'), d=document.getElementById('a-data');
     if(v&&ultimo.valor!=null) v.value=ultimo.valor.toLocaleString('pt-BR',{minimumFractionDigits:2});
-    if(d&&ultimo.data&&(!d.max||ultimo.data<=d.max)) d.value=ultimo.data;
+    if(d&&ultimo.tipo==='comprovante'&&ultimo.data&&(!d.max||ultimo.data<=d.max)) d.value=ultimo.data; // a data do boleto é o vencimento, não o pagamento
     e.target.textContent='Valores usados'; e.target.disabled=true;
   }
 });
