@@ -48,7 +48,7 @@ function telaLista(){
   if(!l.length) h+='<tr><td colspan="10" class="vazio">Nenhuma receita'+(est.so?' nesta situação':' ainda')+'.</td></tr>';
   l.forEach(function(x){var s=ST[x.estado]||[x.estado,'n','—'];
     h+='<tr class="lp" '+(x.estado==='arquivo'?'data-p="':'data-rc="')+esc(x.id)+'" tabindex="0"><td class="c1"><b class="dh">'+esc(x.numero)+'</b></td><td class="cl num">'+D.dt(x.aberta_em)+'</td><td class="cl">'+esc(x.un)+'</td><td class="cl">'+esc(x.por)+'</td><td class="cl">'+esc(x.lab)+'</td>'+
-      '<td class="cl" title="'+esc(x.produtos||'')+'"><span class="rc-corta">'+esc(x.produtos||'—')+'</span></td><td class="cl r num">'+fmtN(x.qtd)+'</td><td class="cl">'+D.tag(s)+'</td><td class="cl">'+(x.pedido_id?esc(x.pedido_num||'rascunho'):esc(x.pedido_num||'—'))+'</td><td class="cl">'+esc(x.estado==='antiga'?(x.arquivos?'Com arquivo de receita':'Sem arquivo'):(x.estado==='arquivo'?x.arquivos+' arquivo(s): abrir o pedido':s[2]))+'</td></tr>'});
+      '<td class="cl" title="'+esc((x.produtos||'')+(x.nomes?' | '+x.nomes:''))+'"><span class="rc-corta">'+(x.pacientes?'<b>'+D.plural(x.pacientes,'paciente','pacientes')+'</b> · ':'')+esc(x.produtos||'—')+'</span></td><td class="cl r num">'+fmtN(x.qtd)+'</td><td class="cl">'+D.tag(s)+'</td><td class="cl">'+(x.pedido_id?esc(x.pedido_num||'rascunho'):esc(x.pedido_num||'—'))+'</td><td class="cl">'+esc(x.estado==='antiga'?(x.arquivos?'Com arquivo de receita':'Sem arquivo'):(x.estado==='arquivo'?x.arquivos+' arquivo(s): abrir o pedido':s[2]))+'</td></tr>'});
   h+='</tbody></table></div>';
   var t=est.termos;
   if(t&&t.itens.length){
@@ -78,17 +78,39 @@ async function abrirForm(id){
     var o=await api('opcoes',{unidade_id:un||null});
     if(!un&&o.unidades.length===1){un=o.unidades[0].id;o=await api('opcoes',{unidade_id:un})}
     var q={}; if(f) f.itens.forEach(function(i){q[i.id]=i.qtd});
-    est.form={id:id||null,un:un,lab:f?f.receita.lab:'',rt:f?(f.receita.rt_id||''):'',o:o,q:q,numero:f?f.receita.numero:'',estado:f?f.receita.estado:''}; pintaForm();
+    var pac=f&&f.pacientes&&f.pacientes.length?f.pacientes.map(function(p){var m={};p.itens.forEach(function(i){m[i.id]=i.por});return {nome:p.nome,sessoes:p.sessoes,q:m,aberto:false}}):null;
+    est.form={tipo:pac?'pac':'un',pac:pac||[pacienteNovo()],id:id||null,un:un,lab:f?f.receita.lab:'',rt:f?(f.receita.rt_id||''):'',o:o,q:q,numero:f?f.receita.numero:'',estado:f?f.receita.estado:''}; pintaForm();
   }catch(x){erroTela(x)}
+}
+function pacienteNovo(base){return {nome:'',sessoes:base?base.sessoes:1,q:base?Object.assign({},base.q):{},aberto:true}}
+function prodsLab(){var f=est.form;return f.o.produtos.filter(function(p){return p.lab===f.lab})}
+function unidadesDe(pac){var n=0;prodsLab().forEach(function(p){n+=(+pac.q[p.id]||0)*(+pac.sessoes||0)});return n}
+function quantidade(p){var f=est.form;if(f.tipo!=='pac')return +f.q[p.id]||0;return f.pac.reduce(function(t,x){return t+(+x.q[p.id]||0)*(+x.sessoes||0)},0)}
+function resumoPac(x){var n=unidadesDe(x);return (x.nome.trim()||'sem nome')+' · '+(+x.sessoes||0)+' sessão(ões) · '+fmtN(n)+' unidades'}
+function lotes(){var f=est.form,m=f.o.max_pacientes||30;return Math.max(1,Math.ceil(f.pac.length/m))}
+function formPacientes(){
+  var f=est.form, m=f.o.max_pacientes||30;
+  var h='<p class="nota">Uma receita por paciente, cada uma assinada. Cada lote vira um pedido e aceita até '+m+' pacientes'+(f.id?'':'; acima disso o sistema abre outro lote')+'.</p>';
+  f.pac.forEach(function(x,k){
+    h+='<details class="rc-pac" data-pac="'+k+'"'+(x.aberto?' open':'')+'><summary><b>Paciente '+(k+1)+'</b> <span class="rc-pac-res">'+esc(resumoPac(x))+'</span></summary>'+
+      '<div class="rc-pac-cab"><label>Nome do paciente<input class="ent rc-pn" maxlength="120" autocomplete="off" data-k="'+k+'" value="'+esc(x.nome)+'"></label>'+
+      '<label>Sessões<input class="ent rc-ps" type="number" min="1" max="100" step="1" inputmode="numeric" data-k="'+k+'" value="'+esc(x.sessoes)+'"></label></div>'+
+      '<div class="tabela sem-borda rc-prod"><table data-funil="nao"><thead><tr><th>Produto</th><th class="r">Unidades por sessão</th></tr></thead><tbody>'+
+      prodsLab().map(function(p){return '<tr><td>'+esc(p.nome)+'</td><td class="r"><input class="ent rc-q rc-pq" type="number" min="0" step="1" inputmode="numeric" data-k="'+k+'" data-pid="'+esc(p.id)+'" value="'+esc(x.q[p.id]||'')+'" aria-label="'+esc(p.nome)+'"></td></tr>'}).join('')+
+      '</tbody></table></div>'+(f.pac.length>1?'<button type="button" class="btn sm" data-rc-tira="'+k+'">Retirar este paciente</button>':'')+'</details>';
+  });
+  return h+'<div class="acoes-f">'+bt('rc-pac-mais','Adicionar paciente')+bt('rc-pac-igual','Adicionar com os mesmos produtos')+'</div>';
 }
 function totalForm(){
   var f=est.form,n=0,v=0;
-  f.o.produtos.forEach(function(p){if(p.lab!==f.lab)return;var q=+f.q[p.id]||0;if(q>0){n+=q;v+=q*(p.preco||0)}});
-  var e=$('#rc-total'); if(e) e.textContent=fmtN(n)+' unidades · '+D.R(v);
+  f.o.produtos.forEach(function(p){if(p.lab!==f.lab)return;var q=quantidade(p);if(q>0){n+=q;v+=q*(p.preco||0)}});
+  var e=$('#rc-total'); if(e) e.textContent=(f.tipo==='pac'?D.plural(f.pac.length,'paciente','pacientes')+(lotes()>1?' em '+lotes()+' lotes':'')+' · ':'')+fmtN(n)+' unidades · '+D.R(v);
+  if(f.tipo==='pac') [].forEach.call(document.querySelectorAll('.rc-pac'),function(d){var x=f.pac[+d.dataset.pac];if(x)$('.rc-pac-res',d).textContent=resumoPac(x)});
 }
 function pintaForm(){
   var f=est.form,o=f.o,u=o.unidade;
   var h=trilha(f.numero||'Nova receita')+D.titulo(f.numero?'Alterar '+f.numero:'Nova receita','','Digite só as quantidades. Unidade, CNPJ, quem assina, data e preços o sistema preenche.');
+  if(!f.id) h+='<div class="acoes-f" role="group" aria-label="Tipo de receita">'+bt('rc-tipo-un','Da unidade',f.tipo==='un'?'pri':'')+bt('rc-tipo-pac','Por paciente',f.tipo==='pac'?'pri':'')+'</div>';
   var cab=D.campoD('Unidade','<select class="ent" id="rc-un"'+(f.id?' disabled':'')+'>'+D.opt('','— escolha —',f.un)+o.unidades.map(function(x){return D.opt(x.id,x.nome,f.un)}).join('')+'</select>');
   var labs=[]; o.produtos.forEach(function(p){if(!labs.some(function(l){return l.id===p.lab}))labs.push({id:p.lab,nome:p.lab_nome})});
   cab+=D.campoD('Laboratório','<select class="ent" id="rc-lab">'+D.opt('','— escolha —',f.lab)+labs.map(function(l){return D.opt(l.id,l.nome,f.lab)}).join('')+'</select>');
@@ -103,18 +125,47 @@ function pintaForm(){
   var tab='<div class="tabela sem-borda rc-prod"><table data-funil="nao"><thead><tr><th>Produto</th><th class="r">Média por mês (3 meses)</th><th class="r">Quantidade</th></tr></thead><tbody>'+
     o.produtos.filter(function(p){return p.lab===f.lab}).map(function(p){
       return '<tr><td>'+esc(p.nome)+'</td><td class="r num">'+(u&&u.media[p.id]?u.media[p.id]:'—')+'</td><td class="r"><input class="ent rc-q" type="number" min="0" step="1" inputmode="numeric" data-rcq="'+esc(p.id)+'" value="'+esc(f.q[p.id]||'')+'" aria-label="Quantidade de '+esc(p.nome)+'"></td></tr>'}).join('')+'</tbody></table></div>';
-  h+=caixa('Produtos',tab+'<p class="rc-tot">Total: <b id="rc-total"></b></p>');
+  h+=caixa(f.tipo==='pac'?'Pacientes':'Produtos',(f.tipo==='pac'?formPacientes():tab)+'<p class="rc-tot">Total: <b id="rc-total"></b></p>');
   h+='<div class="acoes-f">'+bt('rc-gerar','Gerar receita (pré-pedido)','pri')+(!f.estado||f.estado==='rascunho'?bt('rc-rascunho','Salvar rascunho'):'')+bt('rc-assinada','Já está assinada: anexar e criar o pedido')+bt('rc-voltar','Voltar','rc-fim')+'</div>';
   tela().innerHTML=h; totalForm();
 }
 async function salvar(modo,arquivos,botao){
-  var f=est.form, itens=Object.keys(f.q).filter(function(k){return +f.q[k]>0&&f.o.produtos.some(function(p){return p.id===k&&p.lab===f.lab})}).map(function(k){return {id:k,qtd:+f.q[k]}});
+  var f=est.form;
+  if(f.tipo==='pac') return salvarPacientes(modo,arquivos,botao);
+  var itens=Object.keys(f.q).filter(function(k){return +f.q[k]>0&&f.o.produtos.some(function(p){return p.id===k&&p.lab===f.lab})}).map(function(k){return {id:k,qtd:+f.q[k]}});
   if(ocupado) return; ocupado=true;
   var rot=botao.textContent; botao.disabled=true; botao.textContent='Gravando…';
   try{
     var r=await api('salvar',{id:f.id,unidade_id:f.un,rt_id:f.rt||null,modo:modo,itens:itens,arquivos:arquivos});
     D.fecharDlg(); D.avisar(r.mensagem); abrirFicha(r.id);
   }catch(x){botao.disabled=false;botao.textContent=rot;if($('#dlg-erro'))D.erroDlg(x);else D.avisar(x.message)}
+  ocupado=false;
+}
+
+// por paciente: um envio por lote
+async function salvarPacientes(modo,arquivos,botao){
+  var f=est.form, m=f.o.max_pacientes||30, ids=prodsLab().map(function(p){return p.id});
+  var pac=f.pac.map(function(x){return {nome:x.nome.trim(),sessoes:+x.sessoes,itens:ids.filter(function(i){return +x.q[i]>0}).map(function(i){return {id:i,por:+x.q[i]}})}});
+  var falha='';
+  pac.some(function(x,k){falha=!x.nome?'Paciente '+(k+1)+': digite o nome.':(!(x.sessoes>=1)?'Paciente '+(k+1)+': informe as sessões.':(!x.itens.length?'Paciente '+(k+1)+': escolha os produtos.':''));return !!falha});
+  if(!falha&&modo==='assinada'&&pac.length>m) falha='Para anexar já assinada, faça um lote de cada vez (até '+m+' pacientes).';
+  if(falha){if($('#dlg-erro'))D.erroDlg(falha);else D.avisar(falha);return}
+  if(ocupado) return; ocupado=true;
+  var rot=botao.textContent; botao.disabled=true; botao.textContent='Gravando…';
+  var feitos=0, r=null, total=pac.length;
+  try{
+    while(feitos<total){
+      r=await api('salvar',{id:f.id,unidade_id:f.un,rt_id:f.rt||null,modo:modo,pacientes:pac.slice(feitos,feitos+m),arquivos:arquivos});
+      feitos+=m;
+    }
+    D.fecharDlg();
+    if(total>m){D.avisar(Math.ceil(total/m)+' lotes criados.');D.ir('receitas')}else{D.avisar(r.mensagem);abrirFicha(r.id)}
+  }catch(x){
+    botao.disabled=false;botao.textContent=rot;
+    // o que já foi gravado sai do formulário, para não gravar duas vezes
+    if(feitos){f.pac.splice(0,feitos);pintaForm();D.avisar('Gravei os primeiros '+feitos+' pacientes. O restante falhou: '+x.message)}
+    else if($('#dlg-erro'))D.erroDlg(x);else D.avisar(x.message);
+  }
   ocupado=false;
 }
 
@@ -141,7 +192,11 @@ function pintaFicha(){
   h+=caixa('Situação',topo+'<div class="acoes-f">'+ac+'</div>');
   var tot=0,n=0;
   var linhas=f.itens.map(function(i){tot+=i.qtd*(i.preco||0);n+=i.qtd;return '<tr><td>'+esc(i.nome)+'</td><td class="r num">'+fmtN(i.qtd)+'</td></tr>'}).join('');
-  h+=caixa('Produtos','<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Produto</th><th class="r">Quantidade</th></tr></thead><tbody>'+linhas+'</tbody></table></div><p class="rc-tot">Total: <b>'+fmtN(n)+' unidades · '+D.R(tot)+'</b></p>');
+  if(f.qtd_pacientes){
+    var nomes={};f.itens.forEach(function(i){nomes[i.id]=i.nome});
+    h+=caixa('Pacientes ('+f.qtd_pacientes+')',f.pacientes.length?'<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Paciente</th><th class="r">Sessões</th><th>Produtos (total)</th></tr></thead><tbody>'+f.pacientes.map(function(x){return '<tr><td>'+esc(x.nome)+'</td><td class="r num">'+x.sessoes+'</td><td>'+x.itens.map(function(i){return esc(nomes[i.id]||'')+': '+fmtN(i.por*x.sessoes)}).join('<br>')+'</td></tr>'}).join('')+'</tbody></table></div>':'<p class="fraco">Os nomes são visíveis só para a unidade e o Compras.</p>');
+  }
+  h+=caixa(f.qtd_pacientes?'Soma dos produtos':'Produtos','<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Produto</th><th class="r">Quantidade</th></tr></thead><tbody>'+linhas+'</tbody></table></div><p class="rc-tot">Total: <b>'+fmtN(n)+' unidades · '+D.R(tot)+'</b></p>');
   var m=f.msgs.map(function(x){return '<div class="so-msg"><div class="so-cab"><b>'+esc(TIPO[x.tipo]||x.tipo)+'</b> · '+esc(x.autor)+' · '+D.dtHora(x.em)+'</div>'+(x.texto?'<p>'+esc(x.texto).replace(/\n/g,'<br>')+'</p>':'')+(x.arquivos.length?'<div class="acoes-f">'+x.arquivos.map(function(a){return ver(a.id,a.nome)}).join('')+'</div>':'')+'</div>'}).join('');
   if(r.estado!=='antiga') h+=caixa('Conversa e arquivos',m||'<p class="fraco">Nada ainda.</p>');
   tela().innerHTML=h;
@@ -325,6 +380,9 @@ M.cliques.push(function(b){
   if(id==='rc-nova'){D.navega('#rec/nova');abrirForm(null);return true}
   if(id==='rc-todas'){est.so='';pintaLista();return true}
   if(id==='rc-termo-novo'){novoTermo(false);return true}
+  if(id==='rc-tipo-un'||id==='rc-tipo-pac'){est.form.tipo=id==='rc-tipo-pac'?'pac':'un';pintaForm();return true}
+  if(id==='rc-pac-mais'||id==='rc-pac-igual'){var lp=est.form.pac,ult=lp[lp.length-1];lp.forEach(function(x){x.aberto=false});lp.push(pacienteNovo(id==='rc-pac-igual'?ult:null));pintaForm();var ns=document.querySelectorAll('.rc-pn');ns[ns.length-1].focus();return true}
+  if(d.rcTira!==undefined){est.form.pac.splice(+d.rcTira,1);pintaForm();return true}
   if(id==='rc-gerar'){salvar('gerar',[],b);return true}
   if(id==='rc-rascunho'){salvar('rascunho',[],b);return true}
   if(id==='rc-assinada'){D.abrirDlg('Receita já assinada','<form id="f-rc-ass" novalidate><div class="dlg-corpo"><p class="nota">Os produtos e quantidades digitados precisam ser iguais aos da receita anexada.</p>'+D.campoD('Receita assinada',campoArq('rc-arqs'))+D.rodapeDlg('Criar o pedido'));return true}
@@ -362,14 +420,19 @@ M.mudancas.push(function(t){
   if(t.id==='rc-lig-ped'){mostraComparacao(t.value)}
   else if(t.dataset&&t.dataset.rcf){est.f[t.dataset.rcf]=t.value;pintaLista()}
   else if(t.id==='rc-rt'){est.form.rt=t.value;pintaForm()}
-  else if(t.id==='rc-lab'){est.form.lab=t.value;est.form.q={};pintaForm()}
+  else if(t.id==='rc-lab'){est.form.lab=t.value;est.form.q={};est.form.pac.forEach(function(x){x.q={}});pintaForm()}
   else if(t.id==='rc-un'){est.form.un=t.value;api('opcoes',{unidade_id:t.value||null}).then(function(o){est.form.o=o;pintaForm()}).catch(function(x){D.avisar(x.message)})}
   else if(t.id==='tn-un'){rts(t.value);alvaraDlg(t.value)}
   else if(t.id==='tn-rt') $('#tn-novo').hidden=!!t.value;
 });
+document.addEventListener('toggle',function(e){var d=e.target;if(est.form&&d.classList&&d.classList.contains('rc-pac')&&est.form.pac[+d.dataset.pac])est.form.pac[+d.dataset.pac].aberto=d.open},true);
 document.addEventListener('input',function(e){
   var t=e.target;
   if(t.id==='rc-busca'){est.busca=t.value;buscar()}
+  else if(est.form&&t.classList&&(t.classList.contains('rc-pn')||t.classList.contains('rc-ps')||t.classList.contains('rc-pq'))){
+    var x=est.form.pac[+t.dataset.k];
+    if(t.classList.contains('rc-pn'))x.nome=t.value;else if(t.classList.contains('rc-ps'))x.sessoes=t.value;else x.q[t.dataset.pid]=t.value;
+    totalForm()}
   else if(t.classList&&t.classList.contains('rc-q')&&est.form){est.form.q[t.dataset.rcq]=t.value;totalForm()}
 });
 document.addEventListener('keydown',function(e){if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('tr.lp[data-rc],tr.lp[data-rc-termo]')){e.preventDefault();e.target.dataset.rc?abrirFicha(e.target.dataset.rc):abrirTermo(e.target.dataset.rcTermo)}});

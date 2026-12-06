@@ -33,16 +33,22 @@ function modelo(D){
     itens:itens.map(function(x,i){return {n:String(i+1).padStart(2,'0'),nome:x.nome,qtd:undTxt(x.qtd)}}),
     total:undTxt(itens.reduce(function(t,x){return t+x.qtd},0)),
     posologia:limpo(D.posologia)?'Posologia: '+limpo(D.posologia):'',
+    paciente:D.paciente?'Paciente: '+limpo(D.paciente.nome)+' · '+D.paciente.sessoes+(D.paciente.sessoes>1?' sessões':' sessão'):'', declaracao:limpo(D.declaracao),
     local:local, nome:nomeAssina(A.nome), ident:ident, rodape:[l1,l2].filter(Boolean), arquivo:D.nome_arquivo
   };
 }
 
 /* ---------- PDF (jsPDF, A4 em pontos; medidas do desenho aprovado: 1 px do desenho = 1 pt) ---------- */
 var NAVY=[27,58,75],GOLD=[184,150,62],GOLD2=[200,169,110],SOFT=[248,244,234],LINHA=[226,222,212],ZEBRA=[252,250,245],TXT=[24,36,43],MUTED=[93,107,114];
-function pdf(D){
+// por paciente: cada um vira uma receita, com os produtos dele
+function partes(D){return D.pacientes&&D.pacientes.length?D.pacientes.map(function(p){return Object.assign({},D,{paciente:p,itens:p.itens,pacientes:null})}):[D]}
+function pdf(D,anterior){
+  if(!anterior&&D.pacientes&&D.pacientes.length){var d=null;partes(D).forEach(function(x){d=pdf(x,d||'novo')});return d}
   var M=modelo(D), J=window.jspdf&&window.jspdf.jsPDF;
   if(!J) throw new Error('A biblioteca de PDF não foi carregada.');
-  var doc=new J({unit:'pt',format:'a4'}), PW=doc.internal.pageSize.getWidth(), PH=doc.internal.pageSize.getHeight();
+  var doc=anterior&&anterior!=='novo'?anterior:new J({unit:'pt',format:'a4'});
+  if(anterior&&anterior!=='novo') doc.addPage();
+  var PW=doc.internal.pageSize.getWidth(), PH=doc.internal.pageSize.getHeight();
   var X0=50.6, X1=PW-50.6, W=X1-X0, C=PW/2;
   function cor(c){doc.setTextColor(c[0],c[1],c[2])}
   // jsPDF não conta o espaçamento entre letras ao centralizar/alinhar à direita; o HTML do desenho conta: compensa aqui
@@ -65,6 +71,7 @@ function pdf(D){
   txt('SOLICITO PARA',X0+20.9,base(yS+9,11.2,8.3),8.3,false,MUTED,null,.9);
   lin.forEach(function(t,i){txt(t,X0+20.9,base(yS+10.7+11.2+3.6+i*17.3,17.3,fR),fR,true,TXT)});
   // tabela
+  if(M.paciente){txt(M.paciente,X0,yS+hS+20,11.3,true,NAVY);hS+=26}
   var cN=35.7, cQ=101, xA=X0+cN, xQ=X1-cQ, y=yS+hS+19, PAD=10.7, LH=11.6, RP=7.4;
   function cabTab(){
     rect(X0,y,W,28.4,NAVY);
@@ -93,6 +100,7 @@ function pdf(D){
   txt(M.total,X1-PAD,y+2.4+11.4+3.6,10.4,true,NAVY,'right');
   y+=2.4+26.4;
   if(M.posologia){y+=9.5;txt(M.posologia,X0,y+9.5,9.5,false,TXT);y+=14}
+  if(M.declaracao){doc.setFontSize(8.6);var dl=doc.splitTextToSize(M.declaracao,W);y+=8;dl.forEach(function(t){y+=11;txt(t,X0,y,8.6,false,MUTED)})}
   if(M.local){y+=9.7;txt(M.local,X1,y+9.5,9.5,false,TXT,'right');y+=13}
   // assinatura (fixa na parte de baixo; desce uma folha se a tabela for longa)
   var yA=741.8;
@@ -112,6 +120,11 @@ function baixarPdf(D){var M=modelo(D);pdf(D).save(M.arquivo+'.pdf')}
 
 /* ---------- Word (docx 8.5.0): mesmo conteúdo e mesmas medidas, A4 ---------- */
 function docx(D){
+  var X0=window.docx;
+  if(!X0) throw new Error('A biblioteca de Word não foi carregada.');
+  return new X0.Document({styles:{default:{document:{run:{font:'Arial'}}}},sections:partes(D).map(secao)});
+}
+function secao(D){
   var M=modelo(D), X=window.docx;
   if(!X) throw new Error('A biblioteca de Word não foi carregada.');
   var navy='1B3A4B',gold='B8963E',gold2='C8A96E',soft='F8F4EA',txt='18242B',muted='5D6B72',linha='E2DED4',zebra='FCFAF5',F='Arial',FULL=9882;
@@ -131,6 +144,7 @@ function docx(D){
   corpo.push(new X.Table({width:{size:FULL,type:X.WidthType.DXA},columnWidths:[FULL],layout:X.TableLayoutType.FIXED,rows:[new X.TableRow({children:[
     cel([par(run('SOLICITO PARA',{sz:17,c:muted,cs:18}),{af:70}),par(run(M.solicitante,{sz:26,b:true}))],{w:FULL,fill:soft,borders:{top:NB,bottom:NB,right:NB,left:{style:X.BorderStyle.SINGLE,size:43,color:gold}},mt:210,mb:210,ml:300})]})]}));
   corpo.push(par(run('',{sz:4}),{line:60,af:300}));
+  if(M.paciente) corpo.push(par(run(M.paciente,{sz:23,b:true,c:navy}),{af:200}));
   // tabela
   var cw=[714,7148,2020], lb={top:NB,left:NB,right:NB,bottom:{style:X.BorderStyle.SINGLE,size:4,color:linha}};
   var rows=[new X.TableRow({tableHeader:true,cantSplit:true,children:[
@@ -148,6 +162,7 @@ function docx(D){
     cel([par(run(M.total,{b:true,c:navy}),{al:R})],{w:cw[2],borders:tb})]}));
   corpo.push(new X.Table({width:{size:FULL,type:X.WidthType.DXA},columnWidths:cw,layout:X.TableLayoutType.FIXED,rows:rows}));
   if(M.posologia) corpo.push(par(run(M.posologia,{sz:19}),{bf:190}));
+  if(M.declaracao) corpo.push(par(run(M.declaracao,{sz:17,c:muted}),{bf:150}));
   if(M.local) corpo.push(par(run(M.local,{sz:19}),{al:R,bf:214}));
   // rodapé do Word: assinatura (sempre embaixo) + régua dourada + dados da clínica
   var rod=[par(run(''),{line:240,indent:{left:2470,right:2470},border:{top:{style:X.BorderStyle.SINGLE,size:12,color:navy,space:1}},af:130})];
@@ -155,10 +170,9 @@ function docx(D){
   if(M.ident) rod.push(par(run(M.ident,{sz:18,c:muted}),{al:CEN,af:0}));
   M.rodape.forEach(function(t,i){rod.push(par(run(t,{sz:15,c:muted}),{al:CEN,line:216,bf:i?0:(M.ident||M.nome?240:0),
     border:i?undefined:{top:{style:X.BorderStyle.SINGLE,size:12,color:gold2,space:6}}}))});
-  var d=new X.Document({styles:{default:{document:{run:{font:F}}}},sections:[{
+  return {
     properties:{page:{size:{width:11906,height:16838},margin:{top:654,bottom:1900,left:1012,right:1012,header:400,footer:480}}},
-    footers:{default:new X.Footer({children:rod})},children:corpo}]});
-  return d;
+    footers:{default:new X.Footer({children:rod})},children:corpo};
 }
 async function baixarDocx(D){
   var M=modelo(D), blob=await window.docx.Packer.toBlob(docx(D));

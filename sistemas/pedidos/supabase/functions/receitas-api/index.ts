@@ -125,6 +125,10 @@ const rtsDe = (tx: any, un: string) => tx`select p.id, p.nome from nucleo.pessoa
     exists (select 1 from nucleo.unidade_rt r where r.unidade_id = ${un} and r.pessoa_id = p.id and (r.ate is null or r.ate >= pedidos_novo.hoje()))
         or exists (select 1 from pedidos_novo.termo_pedido q where q.unidade_id = ${un} and q.rt_id = p.id and q.estado not in ('concluido', 'cancelado')) order by p.nome`;
 
+const maxPacientes = async (tx: any = sql) => Number((await tx`select valor from pedidos_novo.parametro where chave = 'max_pacientes_lote'`)[0]?.valor) || 30;
+// pacientes do lote (só o nome é guardado). Quantidade de cada produto = por sessão × sessões.
+const pacientesDe = (tx: any, rec: string) => tx`select ordem, nome, sessoes, itens from pedidos_novo.receita_paciente where receita_id = ${rec} order by ordem`;
+
 // unidades, catálogo com o preço de hoje e, escolhida a unidade, a sugestão pelo consumo dos últimos 3 meses
 async function recOpcoes(c: Ctx, b: any) {
   const h = await hoje();
@@ -145,7 +149,7 @@ async function recOpcoes(c: Ctx, b: any) {
     const termo = await sql`select rt_id from pedidos_novo.v_termo where unidade_id = ${un} and laboratorio_id = 'CP' and situacao in ('vigente', 'vencendo')`;
     dados = { cnpj: e?.cnpj ?? null, assinantes: quem, padrao, rts: await rtsDe(sql, un), com_termo: termo.map((x: any) => x.rt_id), media: Object.fromEntries(media.map((m: any) => [m.id, m.q])) };
   }
-  return { hoje: h, unidades, produtos, unidade: dados, pode_abrir: pode(c) };
+  return { hoje: h, unidades, produtos, unidade: dados, pode_abrir: pode(c), max_pacientes: await maxPacientes() };
 }
 
 async function recLista(c: Ctx, b: any) {
@@ -156,7 +160,10 @@ async function recLista(c: Ctx, b: any) {
       (select coalesce(sum(qtd), 0)::float8 from pedidos_novo.receita_item i where i.receita_id = s.receita_id) qtd,
       (select coalesce(sum(i.qtd * coalesce((select valor from pedidos_novo.preco x where x.produto_id = i.produto_id and x.de <= pedidos_novo.hoje() order by x.de desc limit 1), 0)), 0)::float8
          from pedidos_novo.receita_item i where i.receita_id = s.receita_id) valor,
-      (select string_agg(p.descricao, ' · ') from pedidos_novo.receita_item i join pedidos_novo.produto p on p.id = i.produto_id where i.receita_id = s.receita_id and i.qtd > 0) produtos
+      (select string_agg(p.descricao, ' · ') from pedidos_novo.receita_item i join pedidos_novo.produto p on p.id = i.produto_id where i.receita_id = s.receita_id and i.qtd > 0) produtos,
+      (select count(*) from pedidos_novo.receita_paciente x where x.receita_id = s.receita_id)::int pacientes,
+      -- nomes só para quem abre ou atende receita (unidade e Compras)
+      ${pode(c) ? sql`(select string_agg(x.nome, ' · ') from pedidos_novo.receita_paciente x where x.receita_id = s.receita_id)` : sql`null`} nomes
     from pedidos_novo.solicitacao s join nucleo.unidade u on u.id = s.unidade_id left join pedidos_novo.pedido pe on pe.id = s.pedido_id
     where ${filtro(c)} and ${un ? sql`s.unidade_id = ${un}` : sql`true`}
     order by (s.estado = any(${arr(VIVAS)}::text[])) desc, s.num desc limit 500`;
@@ -223,7 +230,9 @@ async function recFicha(c: Ctx, b: any) {
     from pedidos_novo.solicitacao_msg m where m.solicitacao_id = ${s.id} order by m.criado_em, m.id`;
   const viva = VIVAS.includes(s.estado), ok = pode(c);
   const [pd] = await sql`select rascunho and cancelado_em is null r from pedidos_novo.pedido where id = ${s.pedido_id}`;
+  const pac = s.receita_id ? await pacientesDe(sql, s.receita_id) : [];
   return {
+    qtd_pacientes: pac.length, pacientes: pode(c) ? pac : [],
     receita: { ...s, numero: num(s.num), un: e?.nome, cnpj: e?.cnpj ?? null, assinante: quem?.nome ?? null, rt_id: rg?.prescritor_id ?? null, ...x },
     itens: s.receita_id ? await itensDe(sql, s.receita_id, h) : [], msgs,
     pode: {
@@ -290,7 +299,28 @@ async function recSalvar(c: Ctx, b: any) {
   if (!pode(c)) throw new Erro(403, "Você não tem permissão para fazer receita.", "sem_permissao");
   const modo = String(b.modo || "");
   if (!["rascunho", "gerar", "assinada"].includes(modo)) throw new Erro(400, "Ação desconhecida.");
-  const itens = (Array.isArray(b.itens) ? b.itens : []).map((i: any) => ({ id: uuid(i.id, "produto"), qtd: Number(i.qtd) })).filter((i: any) => i.qtd > 0);
+  const porPaciente = Array.isArray(b.pacientes);
+  const pacientes = (porPaciente ? b.pacientes : []).map((p: any) => ({
+    nome: String(p?.nome || "").replace(/\s+/g, " ").trim(), sessoes: Number(p?.sessoes),
+    itens: (Array.isArray(p?.itens) ? p.itens : []).map((i: any) => ({ id: uuid(i.id, "produto"), por: Number(i.por) })).filter((i: any) => i.por > 0),
+  }));
+  let brutos = b.itens;
+  if (porPaciente) {
+    const max = await maxPacientes();
+    if (!pacientes.length) throw new Erro(400, "Inclua pelo menos um paciente.");
+    if (pacientes.length > max) throw new Erro(400, `Cada lote aceita até ${max} pacientes.`);
+    const soma: Record<string, number> = {};
+    pacientes.forEach((p: any, k: number) => {
+      const quem = `Paciente ${k + 1}`;
+      if (p.nome.length < 2 || p.nome.length > 120) throw new Erro(400, `${quem}: digite o nome.`);
+      if (!Number.isInteger(p.sessoes) || p.sessoes < 1 || p.sessoes > 100) throw new Erro(400, `${quem}: informe o número de sessões.`);
+      if (!p.itens.length) throw new Erro(400, `${quem}: escolha pelo menos um produto.`);
+      if (p.itens.some((i: any) => !Number.isInteger(i.por) || i.por > 1000) || new Set(p.itens.map((i: any) => i.id)).size !== p.itens.length) throw new Erro(400, `${quem}: confira as quantidades.`);
+      for (const i of p.itens) soma[i.id] = (soma[i.id] || 0) + i.por * p.sessoes;
+    });
+    brutos = Object.entries(soma).map(([id, qtd]) => ({ id, qtd }));
+  }
+  const itens = (Array.isArray(brutos) ? brutos : []).map((i: any) => ({ id: uuid(i.id, "produto"), qtd: Number(i.qtd) })).filter((i: any) => i.qtd > 0);
   if (!itens.length) throw new Erro(400, "Digite a quantidade de pelo menos um produto.");
   if (itens.some((i: any) => !Number.isInteger(i.qtd) || i.qtd > 100000)) throw new Erro(400, "As quantidades devem ser números inteiros.");
   const prods = await sql`select id, laboratorio_id lab from pedidos_novo.produto where ativo and id = any(${arr(itens.map((i: any) => i.id))}::uuid[])`;
@@ -324,6 +354,8 @@ async function recSalvar(c: Ctx, b: any) {
           values (${unidade}, ${lab}, ${quem?.id ?? null}, 'mensal', date_trunc('month', ${h}::date)::date, ${status}, ${status === "gerada" ? h : null}) returning id`;
       }
       for (const i of itens) await tx`insert into pedidos_novo.receita_item (receita_id, produto_id, qtd) values (${rec!}, ${i.id}, ${i.qtd})`;
+      await tx`delete from pedidos_novo.receita_paciente where receita_id = ${rec!}`;
+      for (const [k, p] of pacientes.entries()) await tx`insert into pedidos_novo.receita_paciente (receita_id, ordem, nome, sessoes, itens) values (${rec!}, ${k + 1}, ${p.nome}, ${p.sessoes}, ${tx.json(p.itens)})`;
       const estado = modo === "rascunho" ? "rascunho" : "aguardando_assinatura";
       if (s) await tx`update pedidos_novo.solicitacao set estado = ${estado}, laboratorio_id = ${lab}, receita_id = ${rec!}, atualizado_em = now() where id = ${s.id}`;
       else [s] = await tx`insert into pedidos_novo.solicitacao (unidade_id, laboratorio_id, receita_id, estado, aberta_por) values (${unidade}, ${lab}, ${rec!}, ${estado}, ${c.email}) returning id, num`;
@@ -404,7 +436,13 @@ async function recDocumento(c: Ctx, b: any) {
   const cargo = a?.cargo ? String(a.cargo).trim() : null;
   const tag = String(u.nome).normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
   const [aa, mm, dd] = r.data.split("-");
+  const pac = await pacientesDe(sql, s.receita_id);
+  if (pac.length && !pode(c)) throw new Erro(403, "O documento com nomes de pacientes é só da unidade e do Compras.", "sem_permissao");
+  const nomeProd = Object.fromEntries(itens.map((x: any) => [x.id, x.nome]));
   return {
+    pacientes: pac.map((p: any) => ({ nome: p.nome, sessoes: p.sessoes, itens: p.itens.map((i: any) => ({ nome: nomeProd[i.id], qtd: i.por * p.sessoes })).sort((x: any, y: any) => String(x.nome).localeCompare(String(y.nome))) })),
+    // declaração exigida no modelo da Injemed para receita individualizada
+    declaracao: pac.length && s.lab === "INJ" ? "Assumo a responsabilidade de que esses medicamentos serão utilizados somente em clínica médica para fins de tratamento específico dos pacientes por mim atendidos de acordo com a RDC 67/2007-5.10." : null,
     referencia: "RECEITA " + num(s.num), titulo: "PRESCRIÇÃO", data: r.data, posologia: l?.posologia ?? null,
     unidade: u.nome, razao_social: u.razao_social, cnpj: u.cnpj, cidade: u.cidade, uf: u.uf,
     endereco: [[rua, u.bairro].filter(Boolean).join(" – "), [u.municipio, u.uf_end].filter(Boolean).join("/")].filter(Boolean).join(", ") || null, cep: u.cep,
