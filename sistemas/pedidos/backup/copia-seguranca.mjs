@@ -32,12 +32,14 @@ console.log("1/2 Dados das tabelas...");
 const { tabelas } = await (await chama({ acao: "tabelas" })).json();
 const resumo = [];
 for (const { s, t } of tabelas) {
-  const linhas = []; let de = 0, lote = 1000;
+  if (s === "pedidos_copia") { console.log(`  ${s}.${t}: pulada (retratos internos, muito pesados; ficam no Supabase)`); continue; }
+  const linhas = []; let de = 0, lote = 500;
   for (;;) {
     let j;
     try { j = await (await chama({ acao: "linhas", s, t, de, limite: lote })).json(); }
     catch (e) { if (lote > 20) { lote = Math.floor(lote / 4); continue; } throw e; }
     for (const l of j.linhas) linhas.push(JSON.stringify(l));
+    await new Promise((ok) => setTimeout(ok, 400)); // não sobrecarrega o banco
     if (j.linhas.length < lote) break;
     de += j.linhas.length;
   }
