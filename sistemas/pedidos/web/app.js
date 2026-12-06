@@ -888,7 +888,7 @@ function enviarSitPag(e){e.preventDefault();var d=$('#sp-data');
 function abrirNfPedido(acao,num){
   var p=fichaAtual.pedido, lig=acao==='ligar';
   abrirDlg((lig?'Ligar nota fiscal ao pedido ':'Desligar a NF '+num+' do pedido ')+p.num,'<form id="f-nfped"><div class="dlg-corpo">'+
-    (lig?'<p class="nota">Use quando a nota não chegou pela Omie ou ficou ligada ao pedido errado. Uma mesma NF pode valer para vários pedidos.</p>'+campoD('Número da NF','<input class="ent" id="nf-num" inputmode="numeric" maxlength="12" autocomplete="off">')
+    (lig?'<p class="nota">Use quando a nota não chegou pela Omie ou ficou ligada ao pedido errado. Uma mesma NF pode valer para vários pedidos.</p>'+campoD('Ler a nota de um PDF ou foto (opcional: só lê, não anexa)','<input class="ent" type="file" id="nf-arq" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">')+campoD('Número da NF','<input class="ent" id="nf-num" inputmode="numeric" maxlength="12" autocomplete="off">')
         :'<p class="nota">A nota continua no sistema; só deixa de valer para este pedido. A conferência pedido × NF é refeita.</p>')+
     campoD('Justificativa','<textarea class="ent txt-cob" id="nf-just" maxlength="500" rows="2"></textarea>','obrigatória')+
     rodapeDlg(lig?'Ligar NF':'Desligar NF'));
