@@ -142,30 +142,17 @@ function mostrar(inp,html){
   a.innerHTML=html;
 }
 
-// ---- ler pelo Claude, só quando alguém clica e confirma o aviso (a função leitura-api guarda só o registro de uso) ----
-var LEIT=D.fornApi.replace('fornecedores-api','leitura-api'), statusIA=null, arqAtual=null, campoAtual=null;
-function statusClaude(){return statusIA||(statusIA=D.api('status',{},LEIT).then(function(r){return !!r.ativo}).catch(function(){return false}))}
-function b64(f){return new Promise(function(ok,no){var r=new FileReader();r.onload=function(){ok(String(r.result).replace(/^data:[^,]*,/,''))};r.onerror=function(){no(new Error('Não consegui ler o arquivo.'))};r.readAsDataURL(f)})}
-function mimeDe(f){var n=(f.name||'').toLowerCase();return f.type||(/\.pdf$/.test(n)?'application/pdf':(/\.png$/.test(n)?'image/png':'image/jpeg'))}
-function doClaude(r){return {ok:true,origem:'claude',tipo:r.tipo==='nota_fiscal'?'nf':r.tipo,rotulo:{nota_fiscal:'Nota fiscal',boleto:'Boleto',comprovante:'Comprovante de pagamento',pedido_venda:'Pedido de venda do laboratório',receita:'Receita',outro:'Documento'}[r.tipo]||'Documento',
-  numero:r.numero,valor:r.valor,data:r.data,campos:[].concat(r.numero?[['Número',r.numero]]:[],r.valor!=null?[['Valor',brl(r.valor)]]:[],r.data?[['Data',D.dt(r.data)]]:[],r.campos)}}
-function botaoClaude(ativo){
-  return ativo?'<div class="acoes-f"><button type="button" class="btn sm" id="li-claude">Rodar no Claude</button></div>'
-    :'<p class="fraco">Leitura pelo Claude: ainda não foi ativada (o administrador precisa configurar a chave).</p>';
-}
+// ---- leitura só no navegador, sem custo: o que não dá para ler fica para preenchimento manual ----
+var arqAtual=null, campoAtual=null;
 function conferir(t,r){
   var c=[];
   if(t.id==='a-arq'&&r.ok&&r.valor!=null){var dig=D.numBR((document.getElementById('a-valor')||{}).value||'');if(!isNaN(dig)){var ig=Math.abs(dig-r.valor)<0.005;c.push([ig,ig?'O valor digitado ('+brl(dig)+') bate com o do documento.':'Atenção: o documento diz '+brl(r.valor)+' e o valor digitado é '+brl(dig)+'.'])}}
   return c;
 }
-async function pinta(t,r){
+function pinta(t,r){
   ultimo=r;
-  var precisaClaude=!r.ok&&(r.motivo==='sem_texto'||r.motivo==='erro'||r.motivo==='imagem')||(r.ok&&r.tipo==='outro'&&r.origem!=='claude');
   var usar=r.ok&&((t.id==='a-arq'&&r.valor!=null)||(t.id==='nf-arq'&&r.numero))?function(){}:null;
-  var h=quadro(r,usar,conferir(t,r));
-  if(r.ok&&r.origem==='claude') h=h.replace('Leitura automática:','Lido pelo Claude (pode errar):');
-  if(precisaClaude) h+=botaoClaude(await statusClaude());
-  mostrar(t,h);
+  mostrar(t,quadro(r,usar,conferir(t,r)));
 }
 async function processa(t){
   var f=t.files[0]; campoAtual=t; arqAtual=f||null;
@@ -186,19 +173,6 @@ document.addEventListener('click',async function(e){
     if(d&&ultimo.tipo==='comprovante'&&ultimo.data&&(!d.max||ultimo.data<=d.max)) d.value=ultimo.data; // a data do boleto é o vencimento, não o pagamento
     if(n&&ultimo.numero) n.value=String(ultimo.numero).replace(/\D/g,'');
     e.target.textContent='Valores usados'; e.target.disabled=true;
-  }
-  if(id==='li-claude'&&arqAtual){
-    e.target.closest('.acoes-f').innerHTML='<p><b>Antes de enviar:</b> este documento vai sair do sistema e ser lido pelo Claude (serviço da Anthropic), com custo por leitura. Pode conter dados de clientes, CNPJ e valores. Só é enviado este arquivo, só agora.</p><button type="button" class="btn sm pri" id="li-claude-ok">Enviar e ler</button> <button type="button" class="btn sm" id="li-claude-nao">Não enviar</button>';
-  }
-  if(id==='li-claude-nao'&&campoAtual){processa(campoAtual)}
-  if(id==='li-claude-ok'&&arqAtual&&campoAtual){
-    var t=campoAtual, f=arqAtual, caixa=e.target.parentNode; caixa.innerHTML='<span class="fraco">Enviando ao Claude e lendo…</span>';
-    try{
-      if(f.size>(/pdf/i.test(mimeDe(f))?10:5)*1024*1024) throw new Error('Arquivo grande demais para a leitura (PDF até 10 MB, foto até 5 MB).');
-      var r=await D.api('ler',{mime:mimeDe(f),base64:await b64(f)},LEIT);
-      if(campoAtual!==t||t.files[0]!==f) return;
-      pinta(t,doClaude(r));
-    }catch(x){caixa.innerHTML='<div class="erro">'+esc(x.message)+'</div>'}
   }
 });
 D.leitor={ler:ler,analisar:analisar,texto:texto,quadro:quadro,mostrar:mostrar,brl:brl};
