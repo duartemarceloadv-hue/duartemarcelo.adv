@@ -65,7 +65,7 @@ function telaLista(){
   // só aparece em "Pendentes de ação"; vale para as antigas que os filtros e a busca estão mostrando
   if(d.atende&&f.sit==='pendente'&&l.some(function(x){return x.estado==='antiga'})) h+='<div class="acoes-f">'+bt('rc-canc-lote','Cancelar antigas sem pedido','perigo')+'</div>';
   h+='<div class="tabela cartoes rc-lista"><table><thead><tr><th>Nº</th><th>Data</th><th>Unidade</th><th>Aberta por</th><th>Laboratório</th><th>Produtos</th><th class="r">Unidades</th><th>Situação</th><th>Pedido</th><th>O que fazer</th></tr></thead><tbody>';
-  if(!l.length) h+='<tr><td colspan="10" class="vazio">Nenhuma receita'+(est.so?' nesta situação':' ainda')+'.</td></tr>';
+  if(!l.length) h+='<tr><td colspan="10" class="vazio">Nenhuma receita'+(est.so||f.sit||f.lab||f.de||f.ate||f.prod?' com esses filtros':' ainda')+'.</td></tr>';
   l.sort(function(a,b){return (grupo(b)==='pendente'?1:0)-(grupo(a)==='pendente'?1:0)});
   l.forEach(function(x){var st=situacao(x), s=st[0];
     h+='<tr class="lp" '+(x.estado==='arquivo'?'data-p="':'data-rc="')+esc(x.id)+'" tabindex="0"><td class="c1"><b class="dh">'+esc(x.numero)+'</b></td><td class="cl num">'+D.dt(x.aberta_em)+'</td><td class="cl">'+esc(x.un)+'</td><td class="cl">'+esc(x.por)+'</td><td class="cl">'+esc(x.lab)+'</td>'+
@@ -85,7 +85,8 @@ function buscar(){
 function pintaLista(){tela().innerHTML=telaLista();buscar()}
 async function abrirLista(){
   var f=D.estado.solFiltro; D.estado.solFiltro=''; est.so=f==='unidade'?f:'';
-  est.lista=null; pintaLista();
+  // mantém a lista na tela enquanto atualiza (só esvazia se mudou a unidade)
+  if(est.listaUn!==D.estado.unidade){est.lista=null;est.listaUn=D.estado.unidade} pintaLista();
   try{var r=await Promise.all([api('lista',{unidade_id:D.estado.unidade}),api('termo_lista',{unidade_id:D.estado.unidade})]);est.lista=r[0];est.termos=r[1];if(D.estado.tela==='receitas')pintaLista()}catch(x){erroTela(x)}
 }
 

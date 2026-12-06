@@ -1084,3 +1084,22 @@ details.recolhe>summary h2{margin:0;font-size:15px}
 /* campos de quantidade sem as setas de aumentar/diminuir (pedido do dono, 06/12/2026) */
 input[type=number]{-moz-appearance:textfield;appearance:textfield}
 input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+
+/* Receitas: colunas com largura fixa, não mudam com filtro nem atualização */
+@media (min-width:861px){
+  #tela .tabela.rc-lista table{table-layout:fixed!important;width:100%!important;min-width:1180px!important}
+  #tela .tabela.rc-lista table th:nth-child(1),#tela .tabela.rc-lista table td:nth-child(1){width:7%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table th:nth-child(2),#tela .tabela.rc-lista table td:nth-child(2){width:7%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table th:nth-child(3),#tela .tabela.rc-lista table td:nth-child(3){width:11%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table th:nth-child(4),#tela .tabela.rc-lista table td:nth-child(4){width:10%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table th:nth-child(5),#tela .tabela.rc-lista table td:nth-child(5){width:11%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table th:nth-child(6),#tela .tabela.rc-lista table td:nth-child(6){width:19%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table th:nth-child(7),#tela .tabela.rc-lista table td:nth-child(7){width:6%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table th:nth-child(8),#tela .tabela.rc-lista table td:nth-child(8){width:11%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table th:nth-child(9),#tela .tabela.rc-lista table td:nth-child(9){width:8%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table th:nth-child(10),#tela .tabela.rc-lista table td:nth-child(10){width:10%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table td{white-space:normal!important;overflow:hidden;overflow-wrap:break-word;vertical-align:middle}
+  #tela .tabela.rc-lista table td .selo,#tela .tabela.rc-lista table td .tag{white-space:normal}
+  #tela .tabela.rc-lista{overflow-x:auto;scrollbar-gutter:stable}
+}
+html{scrollbar-gutter:stable}
