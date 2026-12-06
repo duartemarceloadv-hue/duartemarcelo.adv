@@ -342,6 +342,49 @@ function pagCurto(p){var s=p.pagEf||'pendente',t=PAG_NOME[s]||s,dica=pagTxt(p).r
   var c=s==='pago'?'ok':(s==='pendente'||s==='aguardando_omie'||s==='sem_parcela'?'fraco':(s==='parcial'||s==='cobrar_omie'?'ambar':''));
   return '<span class="'+c+'" title="'+esc(dica)+'">'+esc(t)+'</span>'}
 var SIT_CURTA={E:'No laboratório',L:'Confirmado pelo lab.',C:'A caminho',R:'Recebido',X:'Cancelado',D:'Rascunho'};
+/* ---------- vários pedidos de uma vez: cancelar ou excluir (pedido do dono, 05/12/2026) ---------- */
+function podeLote(){return !!(EU&&!EU.ver_como&&(EU.permissoes||[]).indexOf('ped_excluir')>=0)}
+function marcados(){var d=cache.pedidos;if(!d)return [];return d.itens.filter(function(p){return estado.selPed&&estado.selPed[p.id]})}
+function barraLote(){
+  var l=marcados(), n=l.length;
+  return '<div id="lote" class="lote'+(n?' on':'')+'"><button type="button" class="botao sec mini" id="lote-todos">Marcar todos os mostrados</button>'+
+    (n?'<b>'+plural(n,'pedido marcado','pedidos marcados')+'</b><button type="button" class="botao sec mini" id="lote-canc">Cancelar</button><button type="button" class="botao sec mini" id="lote-exc">Excluir</button><button type="button" class="botao sec mini" id="lote-limpa">Desmarcar</button>':'')+'</div>';
+}
+function pintaLote(){var a=$('#lote');if(a)a.outerHTML=barraLote()}
+var loteAlvo=null;
+function abrirLote(tipo){
+  var l=marcados(), vale, fora;
+  if(tipo==='excluir'){vale=l.filter(function(p){return !p.env&&(p.sit==='D'||p.sit==='X')})}
+  else vale=l.filter(function(p){return p.sit!=='X'});
+  fora=l.length-vale.length;
+  if(!vale.length){avisar(tipo==='excluir'?'Nenhum dos marcados pode ser excluído: só rascunho ou cancelado que nunca foi ao laboratório.':'Os marcados já estão cancelados.');return}
+  loteAlvo={tipo:tipo,itens:vale};
+  var enviados=vale.filter(function(p){return p.env}).length;
+  abrirDlg((tipo==='excluir'?'Excluir ':'Cancelar ')+plural(vale.length,'pedido','pedidos'),'<form id="f-lote" novalidate><div class="dlg-corpo">'+
+    '<p style="margin:0 0 8px">'+vale.map(function(p){return esc(p.num+' · '+p.un)}).join('<br>')+'</p>'+
+    (fora?'<p class="fraco">'+plural(fora,'marcado fica','marcados ficam')+' de fora '+(tipo==='excluir'?'(já foi ao laboratório ou não é rascunho: cancele em vez de excluir).':'(já cancelado).')+'</p>':'')+
+    (tipo!=='excluir'&&enviados?'<p><b>'+plural(enviados,'deles já foi enviado','deles já foram enviados')+' ao laboratório.</b> Cancelar aqui não avisa o laboratório.</p>':'')+
+    (tipo==='excluir'?'<p class="fraco">Excluir não tem volta. O número não é reaproveitado. Pedido com parcela, nota ou arquivo fica só cancelado.</p>':'')+
+    campoD('Motivo (vale para todos)','<textarea class="ent" id="lote-mot" maxlength="500"></textarea>')+
+    rodapeDlg(tipo==='excluir'?'Excluir '+vale.length:'Cancelar '+vale.length));
+}
+async function enviarLote(e){
+  e.preventDefault();var m=$('#lote-mot').value.trim();if(m.length<5){erroDlg('Escreva o motivo (pelo menos 5 letras).');return}
+  var bt=$('#f-lote button[type=submit]');if(bt.disabled)return;bt.disabled=true;
+  var ok=0, falhas=[], tipo=loteAlvo.tipo, l=loteAlvo.itens;
+  for(var i=0;i<l.length;i++){var p=l[i];bt.textContent=(i+1)+' de '+l.length+'…';
+    try{
+      if(p.sit!=='X') await api('cancelar_pedido',{pedido_id:p.id,motivo:m});
+      if(tipo==='excluir') await api('excluir_pedido',{pedido_id:p.id,motivo:m});
+      ok++;
+    }catch(x){falhas.push(p.num+': '+x.message)}
+  }
+  estado.selPed={};cache.pedidos=null;cache.inicio=null;cache.pag=null;
+  var txt=plural(ok,'pedido','pedidos')+(tipo==='excluir'?' excluído(s).':' cancelado(s).');
+  if(falhas.length) abrirDlg('Resultado','<div class="dlg-corpo"><p>'+txt+' '+falhas.length+' não deu(ram) certo:</p><p>'+falhas.map(esc).join('<br>')+'</p></div>');
+  else{fecharDlg();avisar(txt)}
+  ir('pedidos',true);
+}
 function telaPedidos(d){
   var comUn=!estado.unidade;
   var h=titulo('Pedidos',podeCriar()?'<button type="button" class="botao sec" id="planilha-rel">Planilha do laboratório</button><button type="button" class="botao sec" id="rastreio-rel">Rastreio da Quality</button><button type="button" class="botao sec" id="omie-rel">Portal Omie</button><button type="button" class="btn pri" id="novo">Novo pedido</button>':'',
@@ -367,6 +410,7 @@ function telaPedidos(d){
   var nc=comUn?19:18;
   // uma informação por coluna, todos veem o mesmo (decisão do dono, 05/12/2026); Nº DH, unidade e "O que fazer" ficam fixos
   var tit=['Nº lab.','NF','Valor total','Parcelas','Valor pago','Falta pagar','Próx. venc.','Modalidade','Pedido','Prazo','Nova prev.','Saída','Atraso','Situação','Etapa no lab.','Obs. do lab.'];
+  var lote=podeLote(); if(lote) h+=barraLote();
   h+='<div class="tabela cartoes t12 lped larga"><table><thead><tr><th class="fx1">Nº DH</th>'+(comUn?'<th class="fx2">Unidade</th>':'')+tit.map(function(t){return '<th>'+t+'</th>'}).join('')+'<th class="fxd">O que fazer</th></tr></thead><tbody>';
   if(!d.itens.length) h+='<tr><td colspan="'+nc+'" class="vazio">Nenhum pedido com esses filtros.</td></tr>';
   var cel=function(rot,v,cls){return '<td class="cl'+(cls?' '+cls:'')+(v?'':' vz')+'"><span class="rot-m">'+rot+' </span>'+(v||'<span class="fraco">—</span>')+'</td>'};
@@ -380,7 +424,7 @@ function telaPedidos(d){
     var ol=p.obsLab&&aberto?esc(limpaTxt(p.obsLab)):'';
     var falta=!canc&&p.parc.n&&p.parc.falta>0?R(p.parc.falta):'';
     h+='<tr class="lp'+(canc?' canc':'')+'" data-p="'+esc(p.id)+'"'+(p.sit==='D'?' data-rasc="1"':'')+' tabindex="0">'+
-     '<td class="c1 fx1"><b class="dh">'+esc(p.num)+'</b></td>'+
+     '<td class="c1 fx1">'+(lote?'<input type="checkbox" class="selped" data-selped="'+esc(p.id)+'" aria-label="Marcar pedido '+esc(p.num)+'"'+(estado.selPed&&estado.selPed[p.id]?' checked':'')+'>':'')+'<b class="dh">'+esc(p.num)+'</b>'+(p.sit==='D'?'<span class="num-ant" data-c="antigo" data-id="'+esc(p.id)+'"></span>':'')+'</td>'+
      (comUn?'<td class="cl fx2 quebra3"><span class="rot-m">Unidade </span>'+esc(p.un)+'</td>':'')+
      cel('Nº no laboratório',p.numLab?esc(p.numLab):'')+
      cel('NF',nf,'nfl')+
@@ -390,7 +434,7 @@ function telaPedidos(d){
      cel('Valor pago',!canc&&p.parc.n&&p.parc.valor-p.parc.falta>0.009?R(p.parc.valor-p.parc.falta):'','r')+
      cel('Falta pagar',falta,'r')+
      cel('Próximo vencimento',!canc&&p.parc.prox?(p.parc.venc?'<b class="vermelho">'+dt(p.parc.prox)+'</b>':dt(p.parc.prox)):'')+col('Modalidade','forma',p.id)+
-     cel('Pedido em',p.env?dt(p.env):'')+
+     (p.sit==='D'&&!p.env?col('Pedido criado em','criado',p.id):cel('Pedido em',p.env?dt(p.env):''))+
      cel('Prazo',p.prazo&&!canc?(aberto&&p.atraso>0?'<b class="vermelho">'+dt(p.prazo)+'</b>':dt(p.prazo)):'')+
      col('Nova previsão','nova',p.id)+
      cel('Saída',p.exp?dt(p.exp):'')+
@@ -1271,7 +1315,8 @@ document.addEventListener('click',function(e){
   if(!b) return;
   if(b.matches('input[type=checkbox]')){
     if(b.id==='so-acao'){estado.acao=b.checked;cache.pedidos=null;render();carregarPedidos();e.stopPropagation();return}
-    if(b.dataset.selp){estado.sel[b.dataset.selp]=b.checked;var y=window.scrollY;render();window.scrollTo(0,y)}
+    if(b.dataset.selped){estado.selPed=estado.selPed||{};estado.selPed[b.dataset.selped]=b.checked;pintaLote()}
+    else if(b.dataset.selp){estado.sel[b.dataset.selp]=b.checked;var y=window.scrollY;render();window.scrollTo(0,y)}
     else if(b.dataset.anx) atualizaValorAnexo();
     e.stopPropagation(); return;
   }
@@ -1283,6 +1328,10 @@ document.addEventListener('click',function(e){
   if(b.id==='vc-ir'){entraVC();return}
   if(b.id==='vc-sair'||b.id==='vc-sair2'){limpaVC();location.reload();return}
   if(b.id==='recarregar'){iniciar();return}
+  if(b.id==='lote-canc'){abrirLote('cancelar');return}
+  if(b.id==='lote-exc'){abrirLote('excluir');return}
+  if(b.id==='lote-limpa'){estado.selPed={};document.querySelectorAll('input.selped').forEach(function(c){c.checked=false});pintaLote();return}
+  if(b.id==='lote-todos'){estado.selPed=estado.selPed||{};document.querySelectorAll('input.selped').forEach(function(c){if(c.offsetParent){c.checked=true;estado.selPed[c.dataset.selped]=true}});pintaLote();return}
   if(b.id==='tema'||b.id==='tema2'){trocaTema();return}
   if(b.id==='menu-recolher'){menuEsc=document.querySelector('.app').getAttribute('data-menu')==='rec'?'amp':'rec';try{localStorage.setItem('dh-menu',menuEsc)}catch(e){}aplicaMenu();return}
   if(b.id==='dlg-fechar'||b.id==='dlg-cancela'){fecharDlg();return}
@@ -1360,6 +1409,7 @@ document.addEventListener('keydown',function(e){
 $('#dlg-fundo').addEventListener('click',fecharDlg);
 document.addEventListener('submit',function(e){
   var id=e.target.id;
+  if(id==='f-lote'){enviarLote(e);return}
   if(id==='f-login')entrar(e); else if(id==='f-senha')salvarSenha(e); else if(id==='f-mfa')confirmarMfa(e);
   else if(MOD.envios.some(function(f){return f(e)})){}
   else if(id==='f-receber')enviarReceber(e); else if(id==='f-baixa')enviarBaixa(e); else if(id==='f-edped')enviarEditarPedido(e); else if(id==='f-nfped')enviarNfPedido(e); else if(id==='f-sitpag')enviarSitPag(e); else if(id==='f-canc')enviarCancelar(e); else if(id==='f-parc')enviarParcela(e); else if(id==='f-itens')enviarItens(e); else if(id==='f-anexo')enviarAnexo(e); else if(id==='f-doc')enviarDoc(e);

@@ -6,6 +6,8 @@ var D=window.DH, esc=D.esc, cache={}, cols={}, extra={};
 var traco='<span class="fraco">—</span>';
 function baixa(n,t){if(!t) return traco; return n>=t?'<span class="verde">baixado</span>':(n?n+' de '+t:'<span class="vermelho">falta</span>')}
 var CEL={
+  criado:function(x){return x.criado?'<span title="Rascunho: data em que foi criado">criado '+v(x.criado)+'</span>':traco},
+  antigo:function(x){return x.antigo&&x.antigo!==x.num?'<span class="fraco" title="Número deste pedido no sistema antigo">antigo '+esc(x.antigo)+'</span>':''},
   nova:function(x){return x.nova?v(x.nova):traco},
   forma:function(x){return x.forma?esc(x.forma):traco},
   plan:function(x){return baixa(x.plan_n,x.plan_t)}, plan_d:function(x){return x.plan_d?v(x.plan_d):traco},

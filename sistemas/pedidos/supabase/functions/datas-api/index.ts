@@ -75,7 +75,7 @@ async function planilha(un: string[] | null) {
 async function colunas(un: string[] | null, ids: string[]) {
   const arr = "{" + ids.join(",") + "}";
   const esc = un === null ? null : "{" + un.join(",") + "}";
-  const l = await sql`with p as (select id, pag_forma from pedidos_novo.pedido
+  const l = await sql`with p as (select id, pag_forma, num_interno, criado_em, legado_ref from pedidos_novo.pedido
         where id = any(${arr}::uuid[]) and ${esc === null ? sql`true` : sql`unidade_id = any(${esc}::uuid[])`}),
       pc as (select v.pedido_id, count(*)::int total, count(*) filter (where v.situacao = 'quitada')::int pagas,
           min(v.vencimento) filter (where v.situacao <> 'quitada')::text prox,
@@ -86,7 +86,10 @@ async function colunas(un: string[] | null, ids: string[]) {
         from pedidos_novo.v_parcela v join p on p.id = v.pedido_id where v.situacao <> 'cancelada' group by v.pedido_id),
       nf as (select np.pedido_id, count(*)::int n, count(n.omie_em)::int omie, count(*) filter (where n.danfe_id is not null or n.xml_id is not null)::int arq
         from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id and not n.cancelada join p on p.id = np.pedido_id group by np.pedido_id)
-    select p.id, p.pag_forma forma, pc.total, pc.pagas, pc.prox, pc.omie_t, pc.omie_n, pc.omie_d, pc.plan_t, pc.plan_n, pc.plan_d, pc.dh_n, pc.dh_d,
+    select p.id, p.pag_forma forma, p.num_interno num, p.criado_em::date::text criado,
+      -- número que o pedido tem no sistema antigo (o novo assume esse número no dia da troca)
+      (select d.data->>'interno' from pedidos_novo.legado_doc d where d.col = 'pedidos' and 'cp:' || d.id = p.legado_ref limit 1) antigo,
+      pc.total, pc.pagas, pc.prox, pc.omie_t, pc.omie_n, pc.omie_d, pc.plan_t, pc.plan_n, pc.plan_d, pc.dh_n, pc.dh_d,
       nf.n nfs, nf.omie nf_omie, nf.arq nf_arq,
       (select e.previsao::text from pedidos_novo.etapa_lab e where e.pedido_id = p.id and e.previsao is not null order by e.em desc, e.id desc limit 1) nova,
       (select c.ok from pedidos_novo.conferencia_nf c where c.pedido_id = p.id) conf,
