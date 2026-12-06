@@ -112,3 +112,4 @@ Leia isto primeiro ao abrir uma conversa nova (no computador ou na nuvem). Detal
 - datas-api e receitas-api publicadas como importação do GitHub fixada em commit (trocar depois).
 - Limpeza dos rascunhos antigos: fazer DEPOIS da troca.
 - Receita por paciente construída (migração 0064). Limite do lote: parametro max_pacientes_lote (30).
+- Receita vinculada: não se apaga, só substitui com justificativa (migração 0065). "Gerar" mostra conferência antes de gravar.

@@ -188,6 +188,24 @@ async function salvarPacientes(modo,arquivos,botao){
   ocupado=false;
 }
 
+// antes de gerar: mostra o que vai sair na receita; só grava quando a pessoa confirma
+function conferir(){
+  var f=est.form,o=f.o,u=o.unidade, nome=function(l,id){return (l.filter(function(x){return x.id===id})[0]||{}).nome||'—'};
+  var prods=prodsLab(), falha='';
+  if(f.tipo==='pac') f.pac.some(function(x,k){falha=!x.nome.trim()?'Paciente '+(k+1)+': digite o nome.':(!(+x.sessoes>=1)?'Paciente '+(k+1)+': informe as sessões.':(!unidadesDe(x)?'Paciente '+(k+1)+': escolha os produtos.':''));return !!falha});
+  var itens=prods.filter(function(p){return quantidade(p)>0});
+  if(!falha&&!itens.length) falha='Digite a quantidade de pelo menos um produto.';
+  if(!falha&&!f.rt) falha='Escolha quem assina.';
+  if(falha){D.avisar(falha);return}
+  var n=0,v=0;
+  var tab=function(linhas){return '<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Produto</th><th class="r">Quantidade</th></tr></thead><tbody>'+linhas+'</tbody></table></div>'};
+  var linha=function(nm,q){return '<tr><td>'+esc(nm)+'</td><td class="r num">'+fmtN(q)+'</td></tr>'};
+  var soma=itens.map(function(p){var q=quantidade(p);n+=q;v+=q*(p.preco||0);return linha(p.nome,q)}).join('');
+  var pac=f.tipo!=='pac'?'':f.pac.map(function(x,k){return '<p><b>'+(k+1)+'. '+esc(x.nome.trim())+'</b> · '+(+x.sessoes)+' sessão(ões)</p>'+tab(prods.filter(function(p){return +x.q[p.id]>0}).map(function(p){return linha(p.nome,x.q[p.id]*x.sessoes)}).join(''))}).join('');
+  D.abrirDlg('Conferir antes de gerar','<form id="f-rc-conf" novalidate><div class="dlg-corpo"><dl class="kv">'+D.kvi('Unidade',esc(nome(o.unidades,f.un)))+D.kvi('CNPJ',esc(u.cnpj||'não cadastrado'))+D.kvi('Laboratório',esc(prods[0].lab_nome))+D.kvi('Quem assina',esc(nome(u.rts,f.rt)))+D.kvi('Data',D.dt(o.hoje))+'</dl>'+
+    (pac?pac+'<p><b>Soma do'+(lotes()>1?'s '+lotes()+' lotes':' lote')+'</b></p>':'')+tab(soma)+'<p class="rc-tot">Total: <b>'+fmtN(n)+' unidades · '+D.R(v)+'</b></p><p class="nota">Nada foi gravado ainda. Para corrigir, feche esta janela.</p>'+D.rodapeDlg('Confirmar e gerar'));
+}
+
 /* ---------- ficha ---------- */
 async function abrirFicha(id,sem){
   entra('rec','#rec/'+id,sem); tela().innerHTML='<p class="vazio">Carregando…</p>';
@@ -410,7 +428,7 @@ M.cliques.push(function(b){
   if(id==='rc-ver-ant'){abrirFicha(est.ficha.substitui.id);return true}
   if(id==='rc-ver-nova'){abrirFicha(est.ficha.substituta.id);return true}
   if(id==='rc-substituir'){D.abrirDlg('Substituir receita','<form id="f-rc-sub" novalidate><div class="dlg-corpo"><p class="nota">Abre uma cópia para corrigir. Esta receita continua valendo até a nova ser anexada assinada; depois fica guardada como substituída.</p>'+D.campoD('Justificativa','<textarea class="ent" id="rc-sub-mot" maxlength="500"></textarea>')+D.rodapeDlg('Abrir substituta'));return true}
-  if(id==='rc-gerar'){salvar('gerar',[],b);return true}
+  if(id==='rc-gerar'){conferir();return true}
   if(id==='rc-rascunho'){salvar('rascunho',[],b);return true}
   if(id==='rc-assinada'){D.abrirDlg('Receita já assinada','<form id="f-rc-ass" novalidate><div class="dlg-corpo"><p class="nota">Os produtos e quantidades digitados precisam ser iguais aos da receita anexada.</p>'+D.campoD('Receita assinada',campoArq('rc-arqs'))+D.rodapeDlg('Criar o pedido'));return true}
   if(id==='rc-nova-rt'){novoTermo(true);return true}
@@ -439,6 +457,7 @@ M.envios.push(function(e){
     api('ligar_pedido',{id:est.ficha.receita.id,pedido_id:pid,desfazer:des,motivo:des?$('#rc-des-mot').value:null}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);abrirFicha(est.ficha.receita.id,true)}).catch(function(x){bl.disabled=false;D.erroDlg(x)});return true}
   if(f.id==='f-rc-sub'){e.preventDefault();var bs=f.querySelector('button[type=submit]');if(bs.disabled)return true;bs.disabled=true;
     api('substituir',{id:est.ficha.receita.id,motivo:$('#rc-sub-mot').value}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);abrirForm(r.id)}).catch(function(x){bs.disabled=false;D.erroDlg(x)});return true}
+  if(f.id==='f-rc-conf'){e.preventDefault();var bc=f.querySelector('button[type=submit]');if(!bc.disabled)salvar('gerar',[],bc);return true}
   if(f.id==='f-rc'){e.preventDefault();enviaAcao();return true}
   if(f.id==='f-rc-ass'){e.preventDefault();var b=f.querySelector('button[type=submit]');if(b.disabled)return true;if(pesa([$('#rc-arqs')])){D.erroDlg('Os arquivos somam mais de 20 MB. Envie arquivos menores.');return true}lerArquivos($('#rc-arqs')).then(function(a){if(!a.length)return D.erroDlg('Anexe o arquivo.');salvar('assinada',a,b)}).catch(function(x){D.erroDlg(x)});return true}
   if(f.id==='f-tc-mot'){e.preventDefault();gravaTermo(f.dataset.t,f.querySelector('button[type=submit]'),$('#tc-motivo').value);return true}
