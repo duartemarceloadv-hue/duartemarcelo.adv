@@ -1080,3 +1080,7 @@ details.recolhe>summary::-webkit-details-marker{display:none}
 details.recolhe>summary::before{content:"▸";color:var(--muted,#666)}
 details.recolhe[open]>summary::before{content:"▾"}
 details.recolhe>summary h2{margin:0;font-size:15px}
+
+/* campos de quantidade sem as setas de aumentar/diminuir (pedido do dono, 06/12/2026) */
+input[type=number]{-moz-appearance:textfield;appearance:textfield}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
