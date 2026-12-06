@@ -1,6 +1,6 @@
 # Dia da virada (escolher um horário sem uso)
 
-Antes (qualquer dia): logins (1-logins.sql) e teste do dono com unidade, Compras e financeiro.
+Antes (qualquer dia): senhas temporárias pela tela de usuários (cada pessoa cria a sua no 1º acesso; sem copiar do antigo) e teste do dono com unidade, Compras e financeiro.
 
 1. Avisar todos para parar de usar o antigo.
 2. Recopiar dados, histórico e arquivos (Claude; função temporária no antigo, já autorizada para a recópia de 05/12 — pedir nova confirmação).
