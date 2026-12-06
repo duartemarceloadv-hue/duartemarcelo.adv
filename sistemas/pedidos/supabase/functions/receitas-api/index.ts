@@ -158,7 +158,7 @@ const andamento = (col: string) => sql`(select case when q.cancelado_em is not n
 
 async function recLista(c: Ctx, b: any) {
   const un = b?.unidade_id ? uuid(b.unidade_id, "unidade") : null;
-  const l = await sql`select s.id, s.num, s.estado, u.nome un, s.aberta_por, s.aberta_em::text aberta_em, s.pedido_id, pe.num_interno pedido_num,
+  const l = await sql`select s.id, s.num, s.estado, u.nome un, s.aberta_por, (s.aberta_em at time zone 'America/Sao_Paulo')::text aberta_em, s.pedido_id, pe.num_interno pedido_num,
       coalesce((select nome from nucleo.usuario where email = s.aberta_por), s.aberta_por) por,
       (select nome from pedidos_novo.laboratorio where id = s.laboratorio_id) lab,
       (select coalesce(sum(qtd), 0)::float8 from pedidos_novo.receita_item i where i.receita_id = s.receita_id) qtd,
@@ -198,7 +198,7 @@ async function recLista(c: Ctx, b: any) {
 }
 
 async function achar(tx: any, c: Ctx, id: string, travar = false) {
-  const [s] = await tx`select s.id, s.num, s.estado, s.unidade_id, s.laboratorio_id lab, s.receita_id, s.obs, s.aberta_por, s.aberta_em::text aberta_em, s.pedido_id, s.cancelada_motivo, s.substitui_id, s.substituicao_motivo
+  const [s] = await tx`select s.id, s.num, s.estado, s.unidade_id, s.laboratorio_id lab, s.receita_id, s.obs, s.aberta_por, (s.aberta_em at time zone 'America/Sao_Paulo')::text aberta_em, s.pedido_id, s.cancelada_motivo, s.substitui_id, s.substituicao_motivo
     from pedidos_novo.solicitacao s where s.id = ${id} and ${filtro(c)} ${travar ? sql`for update of s` : sql``}`;
   if (!s) throw new Erro(404, "Receita não encontrada (ou fora das suas unidades).", "nao_encontrado");
   return s;

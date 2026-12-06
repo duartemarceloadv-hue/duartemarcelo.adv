@@ -567,7 +567,9 @@ var API_CON=SUPA_URL+'/functions/v1/conectores';
 // aceita '2026-11-27 01:37:25.123+00' (texto do Postgres) e ISO
 function quando(s){return new Date(String(s||'').trim().replace(' ','T').replace(/([+-]\d{2})$/,'$1:00'))}
 function dtHora(s){if(!s)return '—';var d=quando(s);return isNaN(d)?esc(s):d.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}
-function secao(id,tit,q,ac,corpo){return '<section class="sec" id="'+id+'"><div class="sh"><h2>'+esc(tit)+'</h2>'+(q?'<span class="q">'+q+'</span>':'')+(ac||'')+'</div>'+corpo+'</section>'}
+// histórico vem recolhido (pedido do dono, 05/12/2026): quem tiver dúvida abre
+function recolhido(tit,q,corpo){return '<details class="recolhe"><summary><h2>'+esc(tit)+'</h2>'+(q?'<span class="q">'+q+'</span>':'')+'</summary>'+corpo+'</details>'}
+function secao(id,tit,q,ac,corpo){if(tit==='Histórico')return '<section class="sec" id="'+id+'">'+recolhido(tit,q,corpo)+'</section>';return '<section class="sec" id="'+id+'"><div class="sh"><h2>'+esc(tit)+'</h2>'+(q?'<span class="q">'+q+'</span>':'')+(ac||'')+'</div>'+corpo+'</section>'}
 function kvi(k,v,cls){return '<div><dt>'+esc(k)+'</dt><dd'+(cls?' class="'+cls+'"':'')+'>'+v+'</dd></div>'}
 var SIT_PC_CURTA={V:'Vencida',A:'A vencer',P:'Cobrar baixa Omie',N:'Falta nossa baixa',B:'Falta planilha',Q:'Paga',X:'Cancelada'};
 function ficha(d,hist){
@@ -810,7 +812,7 @@ function ficha(d,hist){
   h+=qd(5,'sec-anexos','fout',
     cab2('Outros anexos',plural(outros.length,'arquivo','arquivos'))+sOut+
     (sAnt?'<div class="sep" id="sec-antigo">'+cab2('Do sistema antigo','nº '+esc(H.id)+' · somente leitura')+sAnt+'</div>':'')+
-    '<div class="sep" id="sec-hist">'+cab2('Histórico',plural(ev.length,'registro','registros'))+sHist+'</div>');
+    '<div class="sep" id="sec-hist">'+recolhido('Histórico',plural(ev.length,'registro','registros'),sHist)+'</div>');
   return h;
 }
 var seqFicha=0;

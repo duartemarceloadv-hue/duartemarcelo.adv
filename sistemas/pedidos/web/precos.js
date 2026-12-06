@@ -40,12 +40,12 @@ function tela(){
       return '<div>'+D.dt(x.de)+' · <b>'+D.R(Number(x.valor))+'</b> · '+esc(x.obs||'sem observação')+(x.por?' · lançado por '+esc(x.por):'')+(ed?' '+btn('Retirar','data-pr-del="'+esc(x.id)+'"',true):'')+'</div>'}).join(''):'<span class="fraco">Nenhum preço cadastrado.</span>')+'</td></tr>';
   });
   h+='</tbody></table></div>';
-  h+='<h2>Histórico de alterações</h2><div class="tabela cartoes"><table><thead><tr><th>Quando</th><th>Quem</th><th>O que mudou</th><th>Justificativa</th></tr></thead><tbody>';
+  h+='<details class="recolhe"><summary><h2>Histórico de alterações</h2></summary><div class="tabela cartoes"><table><thead><tr><th>Quando</th><th>Quem</th><th>O que mudou</th><th>Justificativa</th></tr></thead><tbody>';
   if(!est.hist) h+='<tr><td colspan="4" class="vazio">Carregando…</td></tr>';
   else if(!est.hist.length) h+='<tr><td colspan="4" class="vazio">Nenhuma alteração registrada.</td></tr>';
   else est.hist.forEach(function(e){
     h+='<tr><td class="c1 num">'+D.dtHora(e.em)+'</td><td class="cl"><span class="rot-m">Quem </span>'+esc(D.porHist(e.por)||e.por||'—')+'</td><td class="cl"><span class="rot-m">Mudou </span>'+esc(descreve(e))+'</td><td class="cl"><span class="rot-m">Justificativa </span>'+esc(e.justificativa||'—')+'</td></tr>'});
-  return h+'</tbody></table></div>';
+  return h+'</tbody></table></div></details>';
 }
 function descreve(e){
   var a=e.antes||{}, b=e.depois||{}, x=e.depois||e.antes||{};

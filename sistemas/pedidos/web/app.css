@@ -1073,3 +1073,10 @@ input.selped{width:15px;height:15px;margin:0 6px 0 0;vertical-align:-2px;cursor:
 .rc-pac-cab{display:flex;gap:12px;flex-wrap:wrap;margin:10px 0}
 .rc-pac-cab label{display:flex;flex-direction:column;gap:4px;font-size:13px}
 .rc-pac-cab label:first-child{flex:1;min-width:220px}
+
+/* histórico recolhido */
+details.recolhe>summary{cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 14px;list-style:none}
+details.recolhe>summary::-webkit-details-marker{display:none}
+details.recolhe>summary::before{content:"▸";color:var(--muted,#666)}
+details.recolhe[open]>summary::before{content:"▾"}
+details.recolhe>summary h2{margin:0;font-size:15px}
