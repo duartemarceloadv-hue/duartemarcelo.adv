@@ -102,3 +102,12 @@ Leia isto primeiro ao abrir uma conversa nova (no computador ou na nuvem). Detal
 - legado_doc/legado_log recopiados do antigo (7.166 logs; 104 receitas arquivadas). A cópia anterior está em pedidos_novo.legado_doc_base (usada por troca_diferencas).
 - 23 arquivos que faltavam copiados; anexos e documentos de unidade registrados. Funções temporárias (receber-copia-temp / enviar-copia-temp) desativadas.
 - Falta: ligar/trazer os pedidos do laboratório criados depois (3 com anexos sem pedido), conferência tela a tela, logins, simulação da troca, virada e aviso de redirecionamento no antigo.
+
+## 05/12/2026 (fim do dia)
+
+- Troca marcada pelo dono para 06/12/2026 (roteiro em virada/2-dia-da-virada.md).
+- Perfis testados com "ver como" e pessoas de teste sem login (já apagadas). Gravação por perfil não foi testada: "ver como" é só leitura.
+- Corrigido: Financeiro lia receitas; telas escondidas abriam pelo endereço.
+- Pedidos: marcar vários para cancelar/excluir (quem tem ped_excluir); rascunho mostra data de criação e número antigo.
+- datas-api e receitas-api publicadas como importação do GitHub fixada em commit (trocar depois).
+- Limpeza dos rascunhos antigos: fazer DEPOIS da troca.
