@@ -1,4 +1,4 @@
-# Receita por paciente (definido com o dono em 05/12/2026) — construir depois da troca de 06/12
+# Receita por paciente (definido com o dono em 05/12/2026) — CONSTRUÍDO e testado em 05-06/12
 
 - Em "Nova receita": "Da unidade" (como hoje) ou "Por paciente".
 - Vale para os dois laboratórios (Centro Paulista e Injemed).
