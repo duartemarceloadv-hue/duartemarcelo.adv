@@ -654,6 +654,35 @@ async function recResumo(c: Ctx, b: any) {
   return { ...r, termos: t.n, atende: atende(c) };
 }
 
+// Aviso de termo para a unidade (só o Centro Paulista usa termo). Não bloqueia pedido.
+// ausente | vencido | rt_saiu | divergente (o termo é de uma pessoa e a RT titular é outra) = urgente; vencendo = atenção
+async function termoAlertas(c: Ctx, b: any) {
+  if (!pode(c)) return { itens: [] };
+  const un = b?.unidade_id ? uuid(b.unidade_id, "unidade") : null;
+  const l = await sql`
+    with s as (select u.id, u.nome from nucleo.unidade u where u.ativo
+        and ${c.todas ? sql`true` : sql`u.id = any(${arr(c.unidades)}::uuid[])`} and ${un ? sql`u.id = ${un}` : sql`true`}),
+    t as (select v.unidade_id, v.rt_id, v.situacao, v.vence, v.de, p.nome rt from pedidos_novo.v_termo v join nucleo.pessoa p on p.id = v.rt_id
+        where v.laboratorio_id = 'CP' and v.situacao <> 'encerrado'),
+    tit as (select distinct on (r.unidade_id) r.unidade_id, r.pessoa_id, p.nome from nucleo.unidade_rt r join nucleo.pessoa p on p.id = r.pessoa_id
+        where r.tipo = 'titular' and (r.de is null or r.de <= pedidos_novo.hoje()) and (r.ate is null or r.ate >= pedidos_novo.hoje()) order by r.unidade_id, r.de desc nulls last),
+    x as (select s.id, s.nome, tit.nome titular,
+        (select row_to_json(g) from (select t.rt, t.situacao, t.vence::text vence, t.rt_id from t where t.unidade_id = s.id
+           order by t.situacao in ('vigente', 'vencendo') desc, (t.rt_id = tit.pessoa_id) desc nulls last, t.de desc limit 1) g) termo,
+        tit.pessoa_id titular_id
+      from s left join tit on tit.unidade_id = s.id)
+    select x.id unidade_id, x.nome un, x.titular, x.termo->>'rt' rt, x.termo->>'vence' vence,
+      case when x.termo is null then 'ausente'
+           when x.termo->>'situacao' = 'vencido' then 'vencido'
+           when x.termo->>'situacao' = 'rt_saiu' then 'rt_saiu'
+           when x.titular_id is not null and x.titular_id::text <> x.termo->>'rt_id' then 'divergente'
+           when x.termo->>'situacao' = 'vencendo' then 'vencendo' end tipo,
+      (select row_to_json(g) from (select q.id, q.num, q.estado from pedidos_novo.termo_pedido q where q.unidade_id = x.id and q.laboratorio_id = 'CP'
+         and q.estado = any(${arr(TERMO_ABERTO)}::text[]) order by q.num desc limit 1) g) aberta
+    from x order by x.nome`;
+  return { itens: l.filter((i: any) => i.tipo).map((i: any) => ({ ...i, aberta: i.aberta ? { id: i.aberta.id, numero: numT(i.aberta.num), estado: i.aberta.estado } : null })) };
+}
+
 // documentos da unidade (ficha do cadastro)
 async function unidadeDocs(c: Ctx, b: any) {
   if (!c.perm.includes("cad_ver")) throw new Erro(403, "Seu acesso não inclui os cadastros.", "sem_permissao");
@@ -788,7 +817,7 @@ async function recArquivo(c: Ctx, b: any) {
 }
 
 const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { opcoes: recOpcoes, lista: recLista, ficha: recFicha, documento: recDocumento, arquivo: recArquivo,
-  resumo: recResumo, termo_lista: termoLista, termo_ficha: termoFicha, termo_rts: termoRts, unidade_docs: unidadeDocs, termo_alvara: termoAlvara, termo_validade: termoValidade, pedidos_livres: pedidosLivres };
+  resumo: recResumo, termo_lista: termoLista, termo_ficha: termoFicha, termo_rts: termoRts, unidade_docs: unidadeDocs, termo_alvara: termoAlvara, termo_validade: termoValidade, termo_alertas: termoAlertas, pedidos_livres: pedidosLivres };
 const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { salvar: recSalvar, acao: recAcao, termo: termoGravar, nova_rt: novaRt, ligar_pedido: ligarPedido, substituir: recSubstituir };
 
 Deno.serve(async (req) => {

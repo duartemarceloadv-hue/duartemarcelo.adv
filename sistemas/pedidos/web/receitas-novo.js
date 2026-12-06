@@ -335,10 +335,10 @@ async function gravaTermo(tipo,botao,motivo){
 }
 var CONSELHOS=[['','— escolha —'],['CRBM','Biomédica (CRBM)'],['CRM','Médica (CRM)'],['CRF','Farmacêutica (CRF)'],['COREN','Enfermeira (COREN)'],['outro','Outro']];
 var daReceita=false;
-async function novoTermo(naReceita){
+async function novoTermo(naReceita,unFixa){
   daReceita=!!naReceita;
   try{
-    var o=await api('opcoes',{}), un=naReceita?est.form.un:(D.estado.unidade||'');
+    var o=await api('opcoes',{}), un=naReceita?est.form.un:(unFixa||D.estado.unidade||'');
     var novo=D.campoD('Nome completo','<input class="ent" id="nr-nome" maxlength="150">')+D.campoD('Conselho','<select class="ent" id="nr-cons">'+CONSELHOS.map(function(c){return D.opt(c[0],c[1],'')}).join('')+'</select>')+D.campoD('Número de inscrição','<input class="ent" id="nr-reg" maxlength="30">')+D.campoD('UF do conselho','<input class="ent" id="nr-uf" maxlength="2">')+D.campoD('E-mail','<input class="ent" id="nr-email" type="email" maxlength="150">')+D.campoD('Telefone celular','<input class="ent" id="nr-cel" maxlength="40">')+DOCS.slice(0,4).map(function(d){return '<div id="nr-c-'+d[0]+'">'+D.campoD(d[1],campoArq('nr-'+d[0]))+'</div>'}).join('')+'<p class="nota" id="nr-alvara"></p>';
     D.abrirDlg('Solicitar novo termo','<form id="f-tc-novo" novalidate><div class="dlg-corpo"><p class="nota">O Compras aprova o cadastro e a confecção do termo. O pedido não é bloqueado.</p>'+
       D.campoD('Unidade','<select class="ent" id="tn-un"'+(naReceita?' disabled':'')+'>'+D.opt('','— escolha —',un)+o.unidades.map(function(x){return D.opt(x.id,x.nome,un)}).join('')+'</select>')+
@@ -420,6 +420,7 @@ M.cliques.push(function(b){
   var d=b.dataset, id=b.id||'';
   if(d.rc){abrirFicha(d.rc);return true}
   if(d.rcTermo){abrirTermo(d.rcTermo);return true}
+  if(d.rcRegular){novoTermo(false,d.rcRegular);return true}
   if(d.rcArq){abrirArq(d.rcArq);return true}
   if(id==='rc-nova'){D.navega('#rec/nova');abrirForm(null);return true}
   if(id==='rc-todas'){est.so='';pintaLista();return true}
@@ -457,6 +458,40 @@ M.cliques.push(function(b){
   if(id.indexOf('tc-')===0&&b.tagName==='BUTTON'){gravaTermo(id.slice(3),b);return true}
   return false;
 });
+/* ---------- aviso de termo no Início e em Receitas (pedido do dono, 06/12/2026) ---------- */
+var AL={ausente:'Sem termo',vencido:'Termo vencido',rt_saiu:'A RT do termo saiu da unidade',divergente:'O termo não é da RT titular',vencendo:'Termo vence em até 30 dias'};
+var alertas={chave:null,itens:[],em:0,buscando:false,aberto:false};
+function textoAlerta(x){
+  var d=x.tipo==='divergente'?' (termo: '+x.rt+'; titular: '+x.titular+')':(x.tipo==='rt_saiu'?' ('+x.rt+')':(x.tipo==='vencido'?' em '+D.dt(x.vence):(x.tipo==='vencendo'?' ('+D.dt(x.vence)+')':'')));
+  return '<b>'+esc(x.un)+'</b> · '+esc(AL[x.tipo]+d)+(x.aberta?' · '+esc(x.aberta.numero+': '+(STT[x.aberta.estado]||['em andamento'])[0]):'');
+}
+function botaoAlerta(x){return x.aberta?'<button type="button" class="btn sm" data-rc-termo="'+esc(x.aberta.id)+'">Ver solicitação</button>':'<button type="button" class="btn sm" data-rc-regular="'+esc(x.unidade_id)+'">Regularizar</button>'}
+function htmlAlertas(){
+  var l=alertas.itens; if(!l.length) return '';
+  var urg=l.filter(function(x){return x.tipo!=='vencendo'&&!x.aberta}).length;
+  var ordem=l.slice().sort(function(a,b){var p=function(x){return x.aberta?2:(x.tipo==='vencendo'?1:0)};return p(a)-p(b)});
+  var linhas=ordem.map(function(x){return '<li><span>'+textoAlerta(x)+'</span>'+botaoAlerta(x)+'</li>'}).join('');
+  var cls='aviso-termos'+(urg?' urgente':'');
+  if(l.length<=3) return '<div id="aviso-termos" class="'+cls+'"><strong>'+(urg?'URGENTE: regularizar o termo':'Termo: atenção')+'</strong><ul>'+linhas+'</ul></div>';
+  return '<details id="aviso-termos" class="'+cls+'"'+(alertas.aberto?' open':'')+'><summary><strong>'+(urg?'URGENTE: '+D.plural(urg,'unidade precisa','unidades precisam')+' regularizar o termo':'Termos em acompanhamento')+'</strong>'+(l.length>urg?' <span>· mais '+(l.length-urg)+' em andamento ou a vencer</span>':'')+'</summary><ul>'+linhas+'</ul></details>';
+}
+function podeVerAlerta(){var e=D.eu();return !!e&&((e.permissoes||[]).indexOf('ped_solicitar')>=0||(e.permissoes||[]).indexOf('ped_atender')>=0)}
+function marcaAlertas(){
+  var t=D.estado.tela; if((t!=='inicio'&&t!=='receitas')||!podeVerAlerta()) return;
+  var alvo=$('#tela'), chave=D.estado.unidade||'';
+  if(!alvo||!alvo.querySelector('h1')) return;
+  if(alertas.chave!==chave||Date.now()-alertas.em>60000){
+    if(alertas.buscando) return; alertas.buscando=true;
+    api('termo_alertas',{unidade_id:D.estado.unidade}).then(function(r){alertas.itens=r.itens}).catch(function(){alertas.itens=[]}).then(function(){
+      alertas.chave=chave;alertas.em=Date.now();alertas.buscando=false;var v=$('#aviso-termos');if(v)v.remove();marcaAlertas()});
+    return;
+  }
+  if($('#aviso-termos')) return;
+  var h=htmlAlertas(); if(h) alvo.insertAdjacentHTML('afterbegin',h);
+}
+new MutationObserver(marcaAlertas).observe(document.getElementById('tela'),{childList:true});
+document.addEventListener('toggle',function(e){if(e.target.id==='aviso-termos')alertas.aberto=e.target.open},true);
+
 // linha transparente (inserida depois do desenho da lista): abre a receita
 document.addEventListener('click',function(e){var tr=e.target.closest&&e.target.closest('tr.pre-ped');if(tr){e.stopPropagation();abrirFicha(tr.dataset.rc)}},true);
 document.addEventListener('click',function(e){if(D.estado.tela==='receitas'&&e.target.closest&&e.target.closest('#limpa-tudo')){est.busca='';est.so='';est.f={lab:'',sit:'',de:'',ate:'',prod:''};setTimeout(pintaLista,0)}},true);

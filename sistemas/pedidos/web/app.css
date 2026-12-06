@@ -1103,3 +1103,10 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
   
 }
 html{scrollbar-gutter:stable}
+
+/* aviso de termo */
+.aviso-termos{border:1px solid #d9a21b;background:#fff8e6;color:#4a3500;border-radius:8px;padding:10px 14px;margin:0 0 14px}
+.aviso-termos.urgente{border:1px solid #c0392b;border-left-width:6px;background:#fdeeec;color:#7d1d13}
+.aviso-termos summary{cursor:pointer}
+.aviso-termos ul{list-style:none;margin:8px 0 0;padding:0;max-height:260px;overflow:auto}
+.aviso-termos li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:5px 0;border-top:1px solid rgba(0,0,0,.08)}
