@@ -722,8 +722,23 @@ async function pedidosLivres(c: Ctx, b: any) {
     order by abs(coalesce(p.enviado_em, p.criado_em::date) - ${r.mes}::date), p.num_interno limit 40` };
 }
 async function ligarPedido(c: Ctx, b: any) {
-  const id = uuid(b.id, "receita");
   const motivo = txt(b.motivo, 500);
+  // várias antigas de uma vez, um motivo só: ou todas são canceladas ou nenhuma
+  if (b.cancelar && Array.isArray(b.ids)) {
+    const ids = [...new Set((b.ids as unknown[]).map((x) => uuid(x, "receita")))];
+    if (!ids.length || ids.length > 500) throw new Erro(400, "Escolha as receitas.");
+    if (!motivo || motivo.length < 5) throw new Erro(400, "Escreva o motivo do cancelamento (pelo menos 5 letras).");
+    return await comAuditoria(c, async (tx) => {
+      for (const um of ids) {
+        await antigaDe(tx, c, um);
+        const [x] = await tx`select 1 from pedidos_novo.pedido_receita where receita_id = ${um}`;
+        if (x) throw new Erro(409, "Há receita já vinculada a pedido na lista. Atualize a tela; nada foi cancelado.");
+        await tx`update pedidos_novo.receita set status = 'cancelada', cancelada_motivo = ${motivo + " — por " + c.email}, atualizado_em = now() where id = ${um}`;
+      }
+      return { ok: true, mensagem: `${ids.length} receita(s) cancelada(s).` };
+    }, motivo);
+  }
+  const id = uuid(b.id, "receita");
   if (b.cancelar) {
     if (!motivo || motivo.length < 5) throw new Erro(400, "Escreva o motivo do cancelamento (pelo menos 5 letras).");
     return await comAuditoria(c, async (tx) => {

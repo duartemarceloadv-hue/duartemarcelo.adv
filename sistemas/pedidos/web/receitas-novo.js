@@ -62,6 +62,8 @@ function telaLista(){
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando…</div></div>';
   h+='<div class="acoes-f rc-grupos" role="group" aria-label="Situação">'+GRUPOS.map(function(g){var n=itens.filter(function(x){return !g[0]||grupo(x)===g[0]}).length;return '<button type="button" class="btn sm'+((f.sit||'')===g[0]?' pri':'')+'" data-rc-grupo="'+g[0]+'">'+g[1]+' ('+n+')</button>'}).join('')+'</div>';
   var l=d.itens.filter(function(x){var dia=String(x.aberta_em).slice(0,10);return (!est.so||x.estado==='aguardando_assinatura'||x.estado==='devolvida')&&(!f.lab||x.lab===f.lab)&&(!f.sit||grupo(x)===f.sit)&&(!f.de||dia>=f.de)&&(!f.ate||dia<=f.ate)&&(!f.prod||String(x.produtos||'').split(' · ').indexOf(f.prod)>=0)});
+  // só aparece em "Pendentes de ação"; vale para as antigas que os filtros e a busca estão mostrando
+  if(d.atende&&f.sit==='pendente'&&l.some(function(x){return x.estado==='antiga'})) h+='<div class="acoes-f">'+bt('rc-canc-lote','Cancelar antigas sem pedido','perigo')+'</div>';
   h+='<div class="tabela cartoes rc-lista"><table><thead><tr><th>Nº</th><th>Data</th><th>Unidade</th><th>Aberta por</th><th>Laboratório</th><th>Produtos</th><th class="r">Unidades</th><th>Situação</th><th>Pedido</th><th>O que fazer</th></tr></thead><tbody>';
   if(!l.length) h+='<tr><td colspan="10" class="vazio">Nenhuma receita'+(est.so?' nesta situação':' ainda')+'.</td></tr>';
   l.sort(function(a,b){return (grupo(b)==='pendente'?1:0)-(grupo(a)==='pendente'?1:0)});
@@ -427,6 +429,12 @@ M.cliques.push(function(b){
   if(d.rcGrupo!==undefined){est.f.sit=d.rcGrupo;est.so='';pintaLista();return true}
   if(id==='rc-ver-ant'){abrirFicha(est.ficha.substitui.id);return true}
   if(id==='rc-ver-nova'){abrirFicha(est.ficha.substituta.id);return true}
+  if(id==='rc-canc-lote'){
+    var vis=[].map.call(document.querySelectorAll('.rc-lista tbody tr.lp[data-rc]'),function(tr){return tr.offsetParent?tr.dataset.rc:null}).filter(Boolean);
+    var al=est.lista.itens.filter(function(x){return x.estado==='antiga'&&grupo(x)==='pendente'&&vis.indexOf(x.id)>=0});
+    if(!al.length){D.avisar('Não há receita antiga sem pedido na lista mostrada.');return true}
+    est.lote=al.map(function(x){return x.id});
+    D.abrirDlg('Cancelar '+D.plural(al.length,'receita antiga','receitas antigas'),'<form id="f-rc-lote" novalidate><div class="dlg-corpo"><p class="nota">Só as antigas sem pedido que estão na lista. Elas continuam guardadas, marcadas como canceladas, e não há botão para reabrir.</p><p style="max-height:200px;overflow:auto">'+al.map(function(x){return esc(x.numero+' · '+x.un)}).join('<br>')+'</p>'+D.campoD('Motivo (vale para todas)','<textarea class="ent" id="rc-lote-mot" maxlength="500"></textarea>')+D.rodapeDlg('Cancelar '+al.length));return true}
   if(id==='rc-canc-ant'){D.abrirDlg('Cancelar receita','<form id="f-rc-canc-ant" novalidate><div class="dlg-corpo"><p class="nota">A receita continua guardada, marcada como cancelada.</p>'+D.campoD('Motivo','<textarea class="ent" id="rc-ca-mot" maxlength="500"></textarea>')+D.rodapeDlg('Confirmar cancelamento'));return true}
   if(id==='rc-substituir'){D.abrirDlg('Substituir receita','<form id="f-rc-sub" novalidate><div class="dlg-corpo"><p class="nota">Abre uma cópia para corrigir. Esta receita continua valendo até a nova ser anexada assinada; depois fica guardada como substituída.</p>'+D.campoD('Justificativa','<textarea class="ent" id="rc-sub-mot" maxlength="500"></textarea>')+D.rodapeDlg('Abrir substituta'));return true}
   if(id==='rc-gerar'){conferir();return true}
@@ -456,6 +464,8 @@ M.envios.push(function(e){
   if(f.id==='f-rc-lig'||f.id==='f-rc-deslig'){e.preventDefault();var des=f.id==='f-rc-deslig',pid=des?null:$('#rc-lig-ped').value;if(!des&&!pid){D.erroDlg('Escolha o pedido.');return true}
     var bl=f.querySelector('button[type=submit]');if(bl.disabled)return true;bl.disabled=true;
     api('ligar_pedido',{id:est.ficha.receita.id,pedido_id:pid,desfazer:des,motivo:des?$('#rc-des-mot').value:null}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);abrirFicha(est.ficha.receita.id,true)}).catch(function(x){bl.disabled=false;D.erroDlg(x)});return true}
+  if(f.id==='f-rc-lote'){e.preventDefault();var bo=f.querySelector('button[type=submit]');if(bo.disabled)return true;bo.disabled=true;
+    api('ligar_pedido',{ids:est.lote,cancelar:true,motivo:$('#rc-lote-mot').value}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);abrirLista()}).catch(function(x){bo.disabled=false;D.erroDlg(x)});return true}
   if(f.id==='f-rc-canc-ant'){e.preventDefault();var bk=f.querySelector('button[type=submit]');if(bk.disabled)return true;bk.disabled=true;
     api('ligar_pedido',{id:est.ficha.receita.id,cancelar:true,motivo:$('#rc-ca-mot').value}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);abrirFicha(est.ficha.receita.id,true)}).catch(function(x){bk.disabled=false;D.erroDlg(x)});return true}
   if(f.id==='f-rc-sub'){e.preventDefault();var bs=f.querySelector('button[type=submit]');if(bs.disabled)return true;bs.disabled=true;
