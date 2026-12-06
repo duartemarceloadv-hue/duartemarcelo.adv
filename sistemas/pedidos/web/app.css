@@ -1110,3 +1110,10 @@ html{scrollbar-gutter:stable}
 .aviso-termos summary{cursor:pointer}
 .aviso-termos ul{list-style:none;margin:8px 0 0;padding:0;max-height:260px;overflow:auto}
 .aviso-termos li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:5px 0;border-top:1px solid rgba(0,0,0,.08)}
+
+/* leitura de PDF anexado */
+.li-doc{border:1px solid var(--line);border-left:4px solid #2e7d32;background:var(--surface-2,#f6f7f8);border-radius:8px;padding:10px 12px;margin:8px 0}
+.li-doc.li-aviso{border-left-color:#d9a21b}
+.li-doc dl{margin:6px 0}
+.li-doc .li-ok{color:#1b5e20;margin:4px 0}
+.li-doc .li-dif{color:#b3261e;font-weight:600;margin:4px 0}

@@ -36,7 +36,13 @@ function cnpjFmt(d){return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1
 function primeiro(re,t){var m=re.exec(t);return m?m[1]:null}
 
 // chave de acesso da NF-e: 44 dígitos em grupos de 4; vale a que fecha o dígito verificador (módulo 11)
-function dvChave(d){var p=2,soma=0;for(var i=42;i>=0;i--){soma+=Number(d[i])*p;p=p===9?2:p+1}var r=soma%11,dv=(r===0||r===1)?0:11-r;return dv===Number(d[43])}
+function dvChave(d){var p=2,soma=0;for(var i=42;i>=0;i--){soma+=Number(d[i])*p;p=p===9?2:p+1}var r=soma%11,dv=(r===0||r===1)?0:11-r;if(dv!==Number(d[43])) return false;
+  var mes=Number(d.slice(4,6)), ano=Number(d.slice(2,4)), mod=d.slice(20,22);
+  return mes>=1&&mes<=12&&ano>=15&&ano<=40&&(mod==='55'||mod==='65')&&cnpjOk(d.slice(6,20))}
+function cnpjOk(c){
+  var calc=function(n){var p=n-7,soma=0;for(var i=0;i<n;i++){soma+=Number(c[i])*p;p=p===2?9:p-1}var r=soma%11;return r<2?0:11-r};
+  return calc(12)===Number(c[12])&&calc(13)===Number(c[13]);
+}
 function chave(t){
   var g=t.replace(/\n/g,' ').match(/\b\d{4}\b/g)||[];
   for(var i=0;i+11<=g.length;i++){var d=g.slice(i,i+11).join('');if(d.length===44&&dvChave(d))return d}
@@ -135,5 +141,29 @@ function mostrar(inp,html){
   if(!a){a=document.createElement('div');a.id=id;inp.closest('.campo,label,div').insertAdjacentElement('afterend',a)}
   a.innerHTML=html;
 }
+
+// ao escolher o arquivo no comprovante (a-arq) ou no documento do pedido (d-arq), mostra o que foi lido
+var ultimo=null;
+document.addEventListener('change',async function(e){
+  var t=e.target; if(!t||t.type!=='file'||!/^(a-arq|d-arq)$/.test(t.id)) return;
+  var f=t.files[0]; if(!f){mostrar(t,'');return}
+  if(!/\.pdf$/i.test(f.name)){mostrar(t,'');return}
+  mostrar(t,'<div class="li-doc fraco">Lendo o PDF…</div>');
+  var r=await ler(f); if(t.files[0]!==f) return; ultimo=r;
+  var conf=[];
+  if(t.id==='a-arq'&&r.ok&&r.valor!=null){
+    var dig=D.numBR((document.getElementById('a-valor')||{}).value||'');
+    if(!isNaN(dig)) conf.push([Math.abs(dig-r.valor)<0.005,Math.abs(dig-r.valor)<0.005?'O valor digitado ('+brl(dig)+') bate com o do documento.':'Atenção: o documento diz '+brl(r.valor)+' e o valor digitado é '+brl(dig)+'.']);
+  }
+  mostrar(t,quadro(r,t.id==='a-arq'&&r.ok&&r.valor!=null?function(){}:null,conf));
+});
+document.addEventListener('click',function(e){
+  if(e.target&&e.target.id==='li-usar'&&ultimo&&ultimo.ok){
+    var v=document.getElementById('a-valor'), d=document.getElementById('a-data');
+    if(v&&ultimo.valor!=null) v.value=ultimo.valor.toLocaleString('pt-BR',{minimumFractionDigits:2});
+    if(d&&ultimo.data&&(!d.max||ultimo.data<=d.max)) d.value=ultimo.data;
+    e.target.textContent='Valores usados'; e.target.disabled=true;
+  }
+});
 D.leitor={ler:ler,analisar:analisar,texto:texto,quadro:quadro,mostrar:mostrar,brl:brl};
 })();
