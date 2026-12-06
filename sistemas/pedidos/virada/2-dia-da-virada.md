@@ -10,5 +10,5 @@ Antes (qualquer dia): logins (1-logins.sql) e teste do dono com unidade, Compras
 6. Com o "sim" do dono: `select set_config('pedidos_novo.troca_confirmo','SIM',true); select pedidos_novo.troca_laboratorios(false);` (mesma transação).
 7. Tirar o aviso de "Ambiente de teste".
 8. Desligar no antigo: planilha-horaria, rastreio-manha, rastreio-tarde, receitas-dia-01. NÃO desligar compras-* nem nut-* (Estoque Nutra).
-9. Colocar no antigo a mensagem que manda para o novo (não apagar nada).
+9. Antigo SÓ PARA CONSULTA (decisão do dono): mensagem mandando fazer tudo no novo; o Compras continua entrando para conferir divergências; bloquear gravação (políticas docs_inserir, docs_alterar, docs_excluir) sem apagar nada. Conferir onde o site antigo está publicado para pôr a mensagem.
 10. Acompanhar um dia útil (Omie, planilha, rastreio, cópia diária).
