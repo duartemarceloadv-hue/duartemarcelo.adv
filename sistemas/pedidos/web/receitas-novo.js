@@ -9,7 +9,7 @@ function fmtN(v){return Number(v||0).toLocaleString('pt-BR')}
 var ocupado=false;
 function pesa(inputs){var t=0;inputs.forEach(function(i){[].forEach.call((i&&i.files)||[],function(f){t+=f.size})});return t>20*1024*1024}
 var ST={antiga:['Sistema antigo','n','Só consulta'],arquivo:['Receita anexada ao pedido','i','Abrir o pedido para ver o arquivo'],rascunho:['Rascunho','n','Terminar e gerar a receita'],aguardando_assinatura:['Pré-pedido','a','Anexar a receita assinada ou cancelar'],devolvida:['Devolvida à unidade','d','Corrigir, assinar e anexar'],
-  aberta:['Pré-pedido','a','Anexar a receita assinada ou cancelar'],assinada_recebida:['Pré-pedido','a','Anexar a receita assinada ou cancelar'],pedido_criado:['Pedido criado','s','—'],cancelada:['Cancelada','n','—']};
+  aberta:['Pré-pedido','a','Anexar a receita assinada ou cancelar'],assinada_recebida:['Pré-pedido','a','Anexar a receita assinada ou cancelar'],pedido_criado:['Vinculada a pedido','s','—'],substituida:['Substituída','n','—'],cancelada:['Cancelada','n','—']};
 var STT={documentos:['Falta enviar documentos','a','Unidade: preencher, anexar e enviar'],compras:['Com o Compras','i','Compras: aprovar o cadastro e fazer o termo'],laboratorio:['No laboratório','i','Compras: anexar o termo assinado'],concluido:['Concluído','s','—'],cancelado:['Cancelado','n','—']};
 var TIPO={abertura:'Gerou a receita',devolucao:'Devolveu à unidade',resposta:'Respondeu',assinada:'Anexou a receita assinada',recebida:'Anexou a receita assinada',mensagem:'Mensagem',pedido:'Pedido criado',cancelamento:'Cancelou'};
 var est={lista:null,termos:null,busca:'',so:'',f:{lab:'',sit:'',de:'',ate:'',prod:''},ficha:null,form:null,termo:null};
@@ -31,6 +31,23 @@ function ver(id,nome){return '<button type="button" class="btn sm" data-rc-arq="
 function abrirArq(id){D.abrirArquivo(id,function(i){return api('arquivo',{arquivo_id:i})})}
 
 /* ---------- lista ---------- */
+var ANDA={rascunho:'pedido em rascunho',laboratorio:'no laboratório',caminho:'a caminho',recebido:'recebido na unidade',cancelado:'pedido cancelado'};
+function grupo(x){
+  if(x.estado==='substituida') return 'substituida';
+  if(x.estado==='cancelada') return 'cancelada';
+  if(x.estado==='pedido_criado'||x.estado==='arquivo') return 'vinculada';
+  if(x.estado==='antiga') return x.pedido_id?'vinculada':'sem';
+  return 'pendente';
+}
+var GRUPOS=[['','Todas'],['pendente','Pendentes de ação'],['vinculada','Vinculadas a pedido'],['sem','Antigas sem pedido'],['substituida','Substituídas'],['cancelada','Canceladas']];
+// [selo, o que fazer]
+function situacao(x){
+  var g=grupo(x), s=ST[x.estado]||[x.estado,'n','—'];
+  if(g==='vinculada'){var a=ANDA[x.andamento]||'';return [[('Vinculada'+(a?' · '+a:'')),x.andamento==='cancelado'?'d':'s'],x.andamento==='rascunho'?'Compras: enviar o pedido ao laboratório':'—']}
+  if(g==='sem') return [['Antiga sem pedido','n'],'—'];
+  if(g==='substituida') return [['Substituída'+(x.nova_num?' por REC-'+String(x.nova_num).padStart(4,'0'):''),'n'],'—'];
+  return [s,(x.substitui?'Substituta: ':'')+s[2]];
+}
 function telaLista(){
   var d=est.lista;
   var h=D.titulo('Receitas',d&&d.pode_abrir?bt('rc-nova','Nova receita','pri')+' '+bt('rc-termo-novo','Solicitar novo termo'):'','Gerar a receita cria um pré-pedido. Com a receita assinada anexada, ele vira pedido.');
@@ -39,16 +56,18 @@ function telaLista(){
   var sel=function(k,rot,ops){return D.campo(rot,'<select class="sel" data-rcf="'+k+'">'+D.opt('','Todos',f[k])+ops.map(function(o){return D.opt(o[0],o[1],f[k])}).join('')+'</select>')};
   var igual=function(a){return a.map(function(x){return [x,x]})};
   h+='<div class="filtros"><input class="sel" id="rc-busca" type="search" placeholder="Buscar nº, unidade, pessoa, produto… (use ; para vários)" value="'+esc(est.busca)+'">'+
-    sel('lab','Laboratório',igual(labs))+sel('sit','Situação',[['rascunho','Rascunho'],['aguardando_assinatura','Pré-pedido'],['devolvida','Devolvida'],['pedido_criado','Pedido criado'],['antiga','Sistema antigo'],['arquivo','Anexada ao pedido'],['cancelada','Cancelada']])+
+    sel('lab','Laboratório',igual(labs))+
     D.campo('De','<input class="sel" type="date" data-rcf="de" value="'+esc(f.de)+'">')+D.campo('até','<input class="sel" type="date" data-rcf="ate" value="'+esc(f.ate)+'">')+sel('prod','Produto',igual(prods))+
     (est.so?'<span class="selo i">Mostrando só o que falta anexar</span>'+bt('rc-todas','Mostrar todas'):'')+'</div>';
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando…</div></div>';
-  var l=d.itens.filter(function(x){var dia=String(x.aberta_em).slice(0,10);return (!est.so||x.estado==='aguardando_assinatura'||x.estado==='devolvida')&&(!f.lab||x.lab===f.lab)&&(!f.sit||x.estado===f.sit)&&(!f.de||dia>=f.de)&&(!f.ate||dia<=f.ate)&&(!f.prod||String(x.produtos||'').split(' · ').indexOf(f.prod)>=0)});
+  h+='<div class="acoes-f rc-grupos" role="group" aria-label="Situação">'+GRUPOS.map(function(g){var n=itens.filter(function(x){return !g[0]||grupo(x)===g[0]}).length;return '<button type="button" class="btn sm'+((f.sit||'')===g[0]?' pri':'')+'" data-rc-grupo="'+g[0]+'">'+g[1]+' ('+n+')</button>'}).join('')+'</div>';
+  var l=d.itens.filter(function(x){var dia=String(x.aberta_em).slice(0,10);return (!est.so||x.estado==='aguardando_assinatura'||x.estado==='devolvida')&&(!f.lab||x.lab===f.lab)&&(!f.sit||grupo(x)===f.sit)&&(!f.de||dia>=f.de)&&(!f.ate||dia<=f.ate)&&(!f.prod||String(x.produtos||'').split(' · ').indexOf(f.prod)>=0)});
   h+='<div class="tabela cartoes rc-lista"><table><thead><tr><th>Nº</th><th>Data</th><th>Unidade</th><th>Aberta por</th><th>Laboratório</th><th>Produtos</th><th class="r">Unidades</th><th>Situação</th><th>Pedido</th><th>O que fazer</th></tr></thead><tbody>';
   if(!l.length) h+='<tr><td colspan="10" class="vazio">Nenhuma receita'+(est.so?' nesta situação':' ainda')+'.</td></tr>';
-  l.forEach(function(x){var s=ST[x.estado]||[x.estado,'n','—'];
+  l.sort(function(a,b){return (grupo(b)==='pendente'?1:0)-(grupo(a)==='pendente'?1:0)});
+  l.forEach(function(x){var st=situacao(x), s=st[0];
     h+='<tr class="lp" '+(x.estado==='arquivo'?'data-p="':'data-rc="')+esc(x.id)+'" tabindex="0"><td class="c1"><b class="dh">'+esc(x.numero)+'</b></td><td class="cl num">'+D.dt(x.aberta_em)+'</td><td class="cl">'+esc(x.un)+'</td><td class="cl">'+esc(x.por)+'</td><td class="cl">'+esc(x.lab)+'</td>'+
-      '<td class="cl" title="'+esc((x.produtos||'')+(x.nomes?' | '+x.nomes:''))+'"><span class="rc-corta">'+(x.pacientes?'<b>'+D.plural(x.pacientes,'paciente','pacientes')+'</b> · ':'')+esc(x.produtos||'—')+'</span></td><td class="cl r num">'+fmtN(x.qtd)+'</td><td class="cl">'+D.tag(s)+'</td><td class="cl">'+(x.pedido_id?esc(x.pedido_num||'rascunho'):esc(x.pedido_num||'—'))+'</td><td class="cl">'+esc(x.estado==='antiga'?(x.arquivos?'Com arquivo de receita':'Sem arquivo'):(x.estado==='arquivo'?x.arquivos+' arquivo(s): abrir o pedido':s[2]))+'</td></tr>'});
+      '<td class="cl" title="'+esc((x.produtos||'')+(x.nomes?' | '+x.nomes:''))+'"><span class="rc-corta">'+(x.pacientes?'<b>'+D.plural(x.pacientes,'paciente','pacientes')+'</b> · ':'')+esc(x.produtos||'—')+'</span></td><td class="cl r num">'+fmtN(x.qtd)+'</td><td class="cl">'+D.tag(s)+'</td><td class="cl">'+(x.pedido_id?esc(x.pedido_num||'rascunho'):esc(x.pedido_num||'—'))+'</td><td class="cl">'+esc(x.estado==='antiga'?(x.arquivos?'Com arquivo de receita':'Sem arquivo'):st[1])+'</td></tr>'});
   h+='</tbody></table></div>';
   var t=est.termos;
   if(t&&t.itens.length){
@@ -179,12 +198,16 @@ function pintaFicha(){
   var pre=r.estado==='aguardando_assinatura'||r.estado==='devolvida';
   var h=trilha(r.numero)+D.titulo('Receita '+r.numero,'',esc(r.un)+' · '+esc(r.lab_nome)+' · aberta por '+esc(r.por)+' em '+D.dt(r.aberta_em));
   var topo='<p>'+D.tag(s)+(s[2]!=='—'?' <b>'+esc(s[2])+'</b>':'')+'</p><dl class="kv kv3">'+D.kvi('CNPJ',esc(r.cnpj||'não cadastrado'))+D.kvi('Quem assina',esc(r.assinante||'ninguém cadastrado'))+(r.pedido_id?D.kvi('Pedido',esc(r.pedido_num||'rascunho')):'')+'</dl>';
+  if(r.pedido_id&&f.andamento) topo+='<p>Pedido: <b>'+esc(ANDA[f.andamento]||'')+'</b></p>';
+  if(f.substitui) topo+='<p>Substitui a '+bt('rc-ver-ant',f.substitui.numero,'sm')+' · justificativa: '+esc(f.substitui.motivo||'')+'</p>';
+  if(f.substituta) topo+='<div class="alerta">'+(r.estado==='substituida'?'Substituída por ':'Substituição em andamento: ')+bt('rc-ver-nova',f.substituta.numero,'sm')+' · justificativa: '+esc(f.substituta.motivo||'')+'</div>';
   if(r.cancelada_motivo) topo+='<div class="alerta">Cancelada: '+esc(r.cancelada_motivo)+'</div>';
   var ac='';
   if(p.assinada) ac+=bt('rc-anexar','Anexar receita assinada',r.estado==='rascunho'?'':'pri');
   if(r.pedido_id) ac+=bt('rc-pedido','Abrir o pedido','pri');
   if(p.documento) ac+=bt('rc-pdf','Baixar PDF')+bt('rc-docx','Baixar Word');
   if(p.editar) ac+=bt('rc-editar','Alterar produtos');
+  if(p.substituir) ac+=bt('rc-substituir','Substituir receita');
   if(p.devolver) ac+=bt('rc-devolver','Devolver à unidade');
   if(p.mensagem) ac+=bt('rc-msg','Escrever mensagem');
   if(p.cancelar) ac+=bt('rc-cancelar',pre?'Cancelar pré-pedido':'Cancelar receita','perigo rc-fim');
@@ -338,7 +361,7 @@ function marcaPre(){
   var t=$('#tela .tabela.lped table'); if(!t||!t.tHead||!t.tBodies[0]||t.querySelector('tr.pre-ped')) return;
   if(!pre||Date.now()-preEm>15000){
     if(preBusca) return; preBusca=true;
-    api('lista',{}).then(function(r){pre=r.itens.filter(function(x){return x.estado==='aguardando_assinatura'||x.estado==='devolvida'});preEm=Date.now();preBusca=false;marcaPre()}).catch(function(){pre=[];preEm=Date.now();preBusca=false});
+    api('lista',{}).then(function(r){pre=r.itens.filter(function(x){return !x.substitui&&(x.estado==='aguardando_assinatura'||x.estado==='devolvida')});preEm=Date.now();preBusca=false;marcaPre()}).catch(function(){pre=[];preEm=Date.now();preBusca=false});
     return;
   }
   var nomes=[].map.call(t.tHead.rows[0].cells,function(c){return c.textContent.trim()});
@@ -383,6 +406,10 @@ M.cliques.push(function(b){
   if(id==='rc-tipo-un'||id==='rc-tipo-pac'){est.form.tipo=id==='rc-tipo-pac'?'pac':'un';pintaForm();return true}
   if(id==='rc-pac-mais'||id==='rc-pac-igual'){var lp=est.form.pac,ult=lp[lp.length-1];lp.forEach(function(x){x.aberto=false});lp.push(pacienteNovo(id==='rc-pac-igual'?ult:null));pintaForm();var ns=document.querySelectorAll('.rc-pn');ns[ns.length-1].focus();return true}
   if(d.rcTira!==undefined){est.form.pac.splice(+d.rcTira,1);pintaForm();return true}
+  if(d.rcGrupo!==undefined){est.f.sit=d.rcGrupo;est.so='';pintaLista();return true}
+  if(id==='rc-ver-ant'){abrirFicha(est.ficha.substitui.id);return true}
+  if(id==='rc-ver-nova'){abrirFicha(est.ficha.substituta.id);return true}
+  if(id==='rc-substituir'){D.abrirDlg('Substituir receita','<form id="f-rc-sub" novalidate><div class="dlg-corpo"><p class="nota">Abre uma cópia para corrigir. Esta receita continua valendo até a nova ser anexada assinada; depois fica guardada como substituída.</p>'+D.campoD('Justificativa','<textarea class="ent" id="rc-sub-mot" maxlength="500"></textarea>')+D.rodapeDlg('Abrir substituta'));return true}
   if(id==='rc-gerar'){salvar('gerar',[],b);return true}
   if(id==='rc-rascunho'){salvar('rascunho',[],b);return true}
   if(id==='rc-assinada'){D.abrirDlg('Receita já assinada','<form id="f-rc-ass" novalidate><div class="dlg-corpo"><p class="nota">Os produtos e quantidades digitados precisam ser iguais aos da receita anexada.</p>'+D.campoD('Receita assinada',campoArq('rc-arqs'))+D.rodapeDlg('Criar o pedido'));return true}
@@ -396,7 +423,7 @@ M.cliques.push(function(b){
   if(id==='rc-pdf'){documento('pdf',b);return true}
   if(id==='rc-docx'){documento('docx',b);return true}
   if(id==='rc-ligar'){api('pedidos_livres',{id:est.ficha.receita.id}).then(abrirLigar).catch(function(x){D.avisar(x.message)});return true}
-  if(id==='rc-desligar'){D.abrirDlg('Desfazer ligação','<form id="f-rc-deslig" novalidate><div class="dlg-corpo"><p class="nota">A receita deixa de apontar para o pedido. Nada é apagado no pedido.</p>'+D.rodapeDlg('Desfazer'));return true}
+  if(id==='rc-desligar'){D.abrirDlg('Desfazer ligação','<form id="f-rc-deslig" novalidate><div class="dlg-corpo"><p class="nota">A receita deixa de apontar para o pedido. Nada é apagado no pedido.</p>'+D.campoD('Justificativa','<textarea class="ent" id="rc-des-mot" maxlength="500"></textarea>')+D.rodapeDlg('Desfazer'));return true}
   if(id==='rc-pedido'){D.abrirFicha(est.ficha.receita.pedido_id);return true}
   if(id==='tc-devolver'||id==='tc-cancelar'){D.abrirDlg(id==='tc-devolver'?'Devolver à unidade':'Cancelar solicitação','<form id="f-tc-mot" data-t="'+id.slice(3)+'" novalidate><div class="dlg-corpo">'+D.campoD(id==='tc-devolver'?'O que falta ou está errado':'Motivo','<textarea class="ent" id="tc-motivo" maxlength="1000"></textarea>')+D.rodapeDlg('Confirmar'));return true}
   if(id.indexOf('tc-')===0&&b.tagName==='BUTTON'){gravaTermo(id.slice(3),b);return true}
@@ -409,7 +436,9 @@ M.envios.push(function(e){
   var f=e.target;
   if(f.id==='f-rc-lig'||f.id==='f-rc-deslig'){e.preventDefault();var des=f.id==='f-rc-deslig',pid=des?null:$('#rc-lig-ped').value;if(!des&&!pid){D.erroDlg('Escolha o pedido.');return true}
     var bl=f.querySelector('button[type=submit]');if(bl.disabled)return true;bl.disabled=true;
-    api('ligar_pedido',{id:est.ficha.receita.id,pedido_id:pid,desfazer:des}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);abrirFicha(est.ficha.receita.id,true)}).catch(function(x){bl.disabled=false;D.erroDlg(x)});return true}
+    api('ligar_pedido',{id:est.ficha.receita.id,pedido_id:pid,desfazer:des,motivo:des?$('#rc-des-mot').value:null}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);abrirFicha(est.ficha.receita.id,true)}).catch(function(x){bl.disabled=false;D.erroDlg(x)});return true}
+  if(f.id==='f-rc-sub'){e.preventDefault();var bs=f.querySelector('button[type=submit]');if(bs.disabled)return true;bs.disabled=true;
+    api('substituir',{id:est.ficha.receita.id,motivo:$('#rc-sub-mot').value}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);abrirForm(r.id)}).catch(function(x){bs.disabled=false;D.erroDlg(x)});return true}
   if(f.id==='f-rc'){e.preventDefault();enviaAcao();return true}
   if(f.id==='f-rc-ass'){e.preventDefault();var b=f.querySelector('button[type=submit]');if(b.disabled)return true;if(pesa([$('#rc-arqs')])){D.erroDlg('Os arquivos somam mais de 20 MB. Envie arquivos menores.');return true}lerArquivos($('#rc-arqs')).then(function(a){if(!a.length)return D.erroDlg('Anexe o arquivo.');salvar('assinada',a,b)}).catch(function(x){D.erroDlg(x)});return true}
   if(f.id==='f-tc-mot'){e.preventDefault();gravaTermo(f.dataset.t,f.querySelector('button[type=submit]'),$('#tc-motivo').value);return true}
