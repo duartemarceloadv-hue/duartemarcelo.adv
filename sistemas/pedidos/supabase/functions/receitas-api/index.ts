@@ -160,7 +160,14 @@ async function recLista(c: Ctx, b: any) {
     from pedidos_novo.solicitacao s join nucleo.unidade u on u.id = s.unidade_id left join pedidos_novo.pedido pe on pe.id = s.pedido_id
     where ${filtro(c)} and ${un ? sql`s.unidade_id = ${un}` : sql`true`}
     order by (s.estado = any(${arr(VIVAS)}::text[])) desc, s.num desc limit 500`;
-  return { pode_abrir: pode(c), atende: atende(c), itens: l.map((x: any) => ({ ...x, numero: num(x.num) })) };
+  // receitas do sistema antigo (uma por unidade e mês): só consulta
+  const ant = await sql`select s.id, 'antiga' estado, u.nome un, s.legado->>'status' situacao_antiga, 'Sistema antigo' por, coalesce(s.legado->>'emitidaEm', s.criado_em::date::text) aberta_em,
+      null::uuid pedido_id, s.legado->>'interno' pedido_num, to_char(s.mes, 'MM/YYYY') mes, (select nome from pedidos_novo.laboratorio where id = s.laboratorio_id) lab,
+      (select coalesce(sum(qtd), 0)::float8 from pedidos_novo.receita_item i where i.receita_id = s.id) qtd, 0 valor,
+      (select string_agg(p.descricao, ' · ') from pedidos_novo.receita_item i join pedidos_novo.produto p on p.id = i.produto_id where i.receita_id = s.id and i.qtd > 0) produtos
+    from pedidos_novo.receita s join nucleo.unidade u on u.id = s.unidade_id
+    where s.legado_ref like 'receitas:%' and ${filtro(c)} and ${un ? sql`s.unidade_id = ${un}` : sql`true`} order by s.mes desc, u.nome`;
+  return { pode_abrir: pode(c), atende: atende(c), itens: [...l.map((x: any) => ({ ...x, numero: num(x.num) })), ...ant.map((x: any) => ({ ...x, numero: x.mes }))] };
 }
 
 async function achar(tx: any, c: Ctx, id: string, travar = false) {
@@ -173,8 +180,23 @@ const itensDe = (tx: any, rec: string, data: string) => tx`select i.produto_id i
     (select valor::float8 from pedidos_novo.preco x where x.produto_id = i.produto_id and x.de <= ${data}::date order by x.de desc limit 1) preco
   from pedidos_novo.receita_item i join pedidos_novo.produto p on p.id = i.produto_id where i.receita_id = ${rec} and i.qtd > 0 order by p.descricao`;
 
+async function fichaAntiga(c: Ctx, id: string) {
+  const [s] = await sql`select s.id, s.unidade_id, to_char(s.mes, 'MM/YYYY') mes, s.legado->>'status' situacao, s.legado->>'interno' interno, s.legado->'assinante'->>'nome' assinante, s.criado_em::text criado_em
+    from pedidos_novo.receita s where s.id = ${id} and s.legado_ref like 'receitas:%' and ${filtro(c)}`;
+  if (!s) return null;
+  const h = await hoje();
+  const e = await empresa(sql, s.unidade_id, h);
+  return {
+    receita: { id: s.id, estado: "antiga", numero: s.mes, un: e?.nome, cnpj: e?.cnpj ?? null, assinante: s.assinante, lab_nome: "Centro Paulista", por: "Sistema antigo", aberta_em: s.criado_em, situacao_antiga: s.situacao, pedido_num: s.interno },
+    itens: await itensDe(sql, s.id, h), msgs: [], pode: {},
+  };
+}
+
 async function recFicha(c: Ctx, b: any) {
-  const s = await achar(sql, c, uuid(b.id, "receita"));
+  const idr = uuid(b.id, "receita");
+  const velha = await fichaAntiga(c, idr);
+  if (velha) return velha;
+  const s = await achar(sql, c, idr);
   const h = await hoje();
   const e = await empresa(sql, s.unidade_id, h);
   const [rg] = await sql`select prescritor_id from pedidos_novo.receita where id = ${s.receita_id}`;

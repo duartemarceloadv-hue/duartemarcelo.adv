@@ -8,7 +8,7 @@ function api(a,d){return D.api(a,d,D.recApi)}
 function fmtN(v){return Number(v||0).toLocaleString('pt-BR')}
 var ocupado=false;
 function pesa(inputs){var t=0;inputs.forEach(function(i){[].forEach.call((i&&i.files)||[],function(f){t+=f.size})});return t>20*1024*1024}
-var ST={rascunho:['Rascunho','n','Terminar e gerar a receita'],aguardando_assinatura:['Pré-pedido','a','Anexar a receita assinada ou cancelar'],devolvida:['Devolvida à unidade','d','Corrigir, assinar e anexar'],
+var ST={antiga:['Sistema antigo','n','Só consulta'],rascunho:['Rascunho','n','Terminar e gerar a receita'],aguardando_assinatura:['Pré-pedido','a','Anexar a receita assinada ou cancelar'],devolvida:['Devolvida à unidade','d','Corrigir, assinar e anexar'],
   aberta:['Pré-pedido','a','Anexar a receita assinada ou cancelar'],assinada_recebida:['Pré-pedido','a','Anexar a receita assinada ou cancelar'],pedido_criado:['Pedido criado','s','—'],cancelada:['Cancelada','n','—']};
 var STT={documentos:['Falta enviar documentos','a','Unidade: preencher, anexar e enviar'],compras:['Com o Compras','i','Compras: aprovar o cadastro e fazer o termo'],laboratorio:['No laboratório','i','Compras: anexar o termo assinado'],concluido:['Concluído','s','—'],cancelado:['Cancelado','n','—']};
 var TIPO={abertura:'Gerou a receita',devolucao:'Devolveu à unidade',resposta:'Respondeu',assinada:'Anexou a receita assinada',recebida:'Anexou a receita assinada',mensagem:'Mensagem',pedido:'Pedido criado',cancelamento:'Cancelou'};
@@ -39,7 +39,7 @@ function telaLista(){
   var sel=function(k,rot,ops){return D.campo(rot,'<select class="sel" data-rcf="'+k+'">'+D.opt('','Todos',f[k])+ops.map(function(o){return D.opt(o[0],o[1],f[k])}).join('')+'</select>')};
   var igual=function(a){return a.map(function(x){return [x,x]})};
   h+='<div class="filtros"><input class="sel" id="rc-busca" type="search" placeholder="Buscar nº, unidade, pessoa, produto… (use ; para vários)" value="'+esc(est.busca)+'">'+
-    sel('lab','Laboratório',igual(labs))+sel('sit','Situação',[['rascunho','Rascunho'],['aguardando_assinatura','Pré-pedido'],['devolvida','Devolvida'],['pedido_criado','Pedido criado'],['cancelada','Cancelada']])+
+    sel('lab','Laboratório',igual(labs))+sel('sit','Situação',[['rascunho','Rascunho'],['aguardando_assinatura','Pré-pedido'],['devolvida','Devolvida'],['pedido_criado','Pedido criado'],['antiga','Sistema antigo'],['cancelada','Cancelada']])+
     D.campo('De','<input class="sel" type="date" data-rcf="de" value="'+esc(f.de)+'">')+D.campo('até','<input class="sel" type="date" data-rcf="ate" value="'+esc(f.ate)+'">')+sel('prod','Produto',igual(prods))+
     (est.so?'<span class="selo i">Mostrando só o que falta anexar</span>'+bt('rc-todas','Mostrar todas'):'')+'</div>';
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando…</div></div>';
@@ -48,7 +48,7 @@ function telaLista(){
   if(!l.length) h+='<tr><td colspan="10" class="vazio">Nenhuma receita'+(est.so?' nesta situação':' ainda')+'.</td></tr>';
   l.forEach(function(x){var s=ST[x.estado]||[x.estado,'n','—'];
     h+='<tr class="lp" data-rc="'+esc(x.id)+'" tabindex="0"><td class="c1"><b class="dh">'+esc(x.numero)+'</b></td><td class="cl num">'+D.dt(x.aberta_em)+'</td><td class="cl">'+esc(x.un)+'</td><td class="cl">'+esc(x.por)+'</td><td class="cl">'+esc(x.lab)+'</td>'+
-      '<td class="cl" title="'+esc(x.produtos||'')+'"><span class="rc-corta">'+esc(x.produtos||'—')+'</span></td><td class="cl r num">'+fmtN(x.qtd)+'</td><td class="cl">'+D.tag(s)+'</td><td class="cl">'+(x.pedido_id?esc(x.pedido_num||'rascunho'):'—')+'</td><td class="cl">'+esc(s[2])+'</td></tr>'});
+      '<td class="cl" title="'+esc(x.produtos||'')+'"><span class="rc-corta">'+esc(x.produtos||'—')+'</span></td><td class="cl r num">'+fmtN(x.qtd)+'</td><td class="cl">'+D.tag(s)+'</td><td class="cl">'+(x.pedido_id?esc(x.pedido_num||'rascunho'):esc(x.pedido_num||'—'))+'</td><td class="cl">'+esc(s[2])+'</td></tr>'});
   h+='</tbody></table></div>';
   var t=est.termos;
   if(t&&t.itens.length){
@@ -137,12 +137,13 @@ function pintaFicha(){
   if(p.devolver) ac+=bt('rc-devolver','Devolver à unidade');
   if(p.mensagem) ac+=bt('rc-msg','Escrever mensagem');
   if(p.cancelar) ac+=bt('rc-cancelar',pre?'Cancelar pré-pedido':'Cancelar receita','perigo rc-fim');
+  if(r.estado==='antiga') topo='<p>'+D.tag(s)+' Receita do mês '+esc(r.numero)+' · situação no antigo: '+esc(r.situacao_antiga||'—')+'. Somente consulta.</p><dl class="kv kv3">'+D.kvi('CNPJ',esc(r.cnpj||'não cadastrado'))+D.kvi('Quem assinava',esc(r.assinante||'não informado'))+D.kvi('Nº de pedido no antigo',esc(r.pedido_num||'—'))+'</dl>';
   h+=caixa('Situação',topo+'<div class="acoes-f">'+ac+'</div>');
   var tot=0,n=0;
   var linhas=f.itens.map(function(i){tot+=i.qtd*(i.preco||0);n+=i.qtd;return '<tr><td>'+esc(i.nome)+'</td><td class="r num">'+fmtN(i.qtd)+'</td></tr>'}).join('');
   h+=caixa('Produtos','<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Produto</th><th class="r">Quantidade</th></tr></thead><tbody>'+linhas+'</tbody></table></div><p class="rc-tot">Total: <b>'+fmtN(n)+' unidades · '+D.R(tot)+'</b></p>');
   var m=f.msgs.map(function(x){return '<div class="so-msg"><div class="so-cab"><b>'+esc(TIPO[x.tipo]||x.tipo)+'</b> · '+esc(x.autor)+' · '+D.dtHora(x.em)+'</div>'+(x.texto?'<p>'+esc(x.texto).replace(/\n/g,'<br>')+'</p>':'')+(x.arquivos.length?'<div class="acoes-f">'+x.arquivos.map(function(a){return ver(a.id,a.nome)}).join('')+'</div>':'')+'</div>'}).join('');
-  h+=caixa('Conversa e arquivos',m||'<p class="fraco">Nada ainda.</p>');
+  if(r.estado!=='antiga') h+=caixa('Conversa e arquivos',m||'<p class="fraco">Nada ainda.</p>');
   tela().innerHTML=h;
 }
 var DLG={assinada:['Anexar receita assinada','Anexe a receita assinada (PDF, JPG ou PNG). O pré-pedido vira pedido.',false,true,'Anexar'],devolver:['Devolver à unidade','Escreva o que precisa ser corrigido.',true,false,'Devolver'],
