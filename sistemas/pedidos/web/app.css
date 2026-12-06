@@ -1060,11 +1060,11 @@ button.sel.multi::after{content:" ▾";color:var(--muted)}button.sel.multi.ativo
 @media (min-width:861px){#tela .tabela.lped.larga table thead tr th,#tela .tabela.lped.larga table thead tr th.fx1,#tela .tabela.lped.larga table thead tr th.fx2,#tela .tabela.lped.larga table thead tr th.fxd{box-shadow:none!important;border:0!important;border-bottom:1px solid var(--line)!important;background:var(--surface-2)!important}
 #tela .tabela.lped.larga table{border-collapse:separate!important;border-spacing:0}}
 
-/* vários pedidos de uma vez */
-input.selped{width:15px;height:15px;margin:0 6px 0 0;vertical-align:-2px;cursor:pointer}
-.lote{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 8px}
-.lote.on{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:40;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:0;box-shadow:0 6px 24px rgba(0,0,0,.18);max-width:94vw}
-@media (max-width:860px){.lote.on{bottom:70px}}
+/* vários pedidos de uma vez: caixinha discreta; a barra só existe com algo marcado */
+#tela input.selped{width:14px;height:14px;margin:0 8px 0 0;padding:0;vertical-align:-2px;cursor:pointer;opacity:.55}
+#tela input.selped:checked,#tela input.selped:hover,#tela input.selped:focus-visible{opacity:1}
+.barra-marcados{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:40;display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;background:var(--surface);color:var(--text,inherit);border:1px solid var(--line);border-radius:10px;padding:10px 14px;box-shadow:0 6px 24px rgba(0,0,0,.18);width:max-content;max-width:94vw}
+@media (max-width:860px){.barra-marcados{bottom:70px}}
 .num-ant{display:block;font-size:11px;line-height:1.25;white-space:nowrap}
 
 /* receita por paciente */

@@ -347,8 +347,9 @@ function podeLote(){return !!(EU&&!EU.ver_como&&(EU.permissoes||[]).indexOf('ped
 function marcados(){var d=cache.pedidos;if(!d)return [];return d.itens.filter(function(p){return estado.selPed&&estado.selPed[p.id]})}
 function barraLote(){
   var l=marcados(), n=l.length;
-  return '<div id="lote" class="lote'+(n?' on':'')+'"><button type="button" class="botao sec mini" id="lote-todos">Marcar todos os mostrados</button>'+
-    (n?'<b>'+plural(n,'pedido marcado','pedidos marcados')+'</b><button type="button" class="botao sec mini" id="lote-canc">Cancelar</button><button type="button" class="botao sec mini" id="lote-exc">Excluir</button><button type="button" class="botao sec mini" id="lote-limpa">Desmarcar</button>':'')+'</div>';
+  // sem nada marcado não aparece nada na tela
+  if(!n) return '<div id="lote" hidden></div>';
+  return '<div id="lote" class="barra-marcados"><b>'+plural(n,'pedido marcado','pedidos marcados')+'</b><button type="button" class="botao sec mini" id="lote-canc">Cancelar</button><button type="button" class="botao sec mini" id="lote-exc">Excluir</button><button type="button" class="botao sec mini" id="lote-todos">Marcar todos</button><button type="button" class="botao sec mini" id="lote-limpa">Desmarcar</button></div>';
 }
 function pintaLote(){var a=$('#lote');if(a)a.outerHTML=barraLote()}
 var loteAlvo=null;
