@@ -202,7 +202,7 @@ async function fichaAntiga(c: Ctx, id: string) {
   const e = await empresa(sql, s.unidade_id, h);
   return {
     receita: { id: s.id, estado: "antiga", numero: s.mes, un: e?.nome, cnpj: e?.cnpj ?? null, assinante: s.assinante, lab_nome: "Centro Paulista", por: "Sistema antigo", aberta_em: s.criado_em, situacao_antiga: s.situacao, pedido_num: s.pedido_novo || s.interno, pedido_id: s.pedido_id },
-    itens: await itensDe(sql, s.id, h), msgs: [], pode: {},
+    itens: await itensDe(sql, s.id, h), msgs: [], pode: { ligar: atende(c) && !s.pedido_id, desligar: atende(c) && !!s.pedido_id },
     arquivos: s.pedido_id ? await sql`select a.id, a.nome from pedidos_novo.pedido_arquivo pa join pedidos_novo.arquivo a on a.id = pa.arquivo_id and a.categoria = 'receita' where pa.pedido_id = ${s.pedido_id}` : [],
   };
 }
@@ -608,6 +608,41 @@ async function termoValidade(c: Ctx) {
   return { itens: await sql`select s.id, s.vence::text vence, s.situacao from pedidos_novo.v_termo s where ${filtro(c)}` };
 }
 
+// receita do sistema antigo: o Compras liga (ou desfaz) o pedido à mão
+async function antigaDe(tx: any, c: Ctx, id: string) {
+  if (!atende(c)) throw new Erro(403, "Só o Compras liga a receita ao pedido.", "sem_permissao");
+  const [r] = await tx`select s.id, s.unidade_id, s.laboratorio_id lab, s.mes::text mes from pedidos_novo.receita s where s.id = ${id} and s.legado_ref like 'receitas:%' and ${filtro(c)}`;
+  if (!r) throw new Erro(404, "Receita não encontrada.", "nao_encontrado");
+  return r;
+}
+async function pedidosLivres(c: Ctx, b: any) {
+  const r = await antigaDe(sql, c, uuid(b.id, "receita"));
+  return { pedidos: await sql`select p.id, p.num_interno num, p.num_lab, coalesce(p.enviado_em, p.criado_em::date)::text dia,
+      (select coalesce(sum(qtd), 0)::float8 from pedidos_novo.pedido_item i where i.pedido_id = p.id) qtd
+    from pedidos_novo.pedido p where p.unidade_id = ${r.unidade_id} and p.laboratorio_id = ${r.lab} and p.cancelado_em is null
+      and not exists (select 1 from pedidos_novo.pedido_receita x where x.pedido_id = p.id)
+    order by abs(coalesce(p.enviado_em, p.criado_em::date) - ${r.mes}::date), p.num_interno limit 40` };
+}
+async function ligarPedido(c: Ctx, b: any) {
+  const id = uuid(b.id, "receita");
+  return await comAuditoria(c, async (tx) => {
+    const r = await antigaDe(tx, c, id);
+    const [ja] = await tx`select 1 from pedidos_novo.pedido_receita where receita_id = ${id}`;
+    if (b.desfazer) {
+      if (!ja) throw new Erro(409, "Esta receita não está ligada a pedido.");
+      await tx`delete from pedidos_novo.pedido_receita where receita_id = ${id}`;
+      return { ok: true, mensagem: "Ligação desfeita." };
+    }
+    if (ja) throw new Erro(409, "Esta receita já está ligada a um pedido. Desfaça antes.");
+    const pid = uuid(b.pedido_id, "pedido");
+    const [p] = await tx`select p.id, p.num_interno from pedidos_novo.pedido p where p.id = ${pid} and p.unidade_id = ${r.unidade_id} and p.laboratorio_id = ${r.lab} and p.cancelado_em is null
+      and not exists (select 1 from pedidos_novo.pedido_receita x where x.pedido_id = p.id) for update of p`;
+    if (!p) throw new Erro(409, "Esse pedido não pode ser ligado: precisa ser da mesma unidade, ativo e sem outra receita.");
+    await tx`insert into pedidos_novo.pedido_receita (pedido_id, receita_id) values (${pid}, ${id})`;
+    return { ok: true, mensagem: `Receita ligada ao pedido ${p.num_interno || ""}.` };
+  });
+}
+
 async function recArquivo(c: Ctx, b: any) {
   if (b.termo_id) {
     const [t] = await sql`select s.arquivo_id from pedidos_novo.termo s where s.id = ${uuid(b.termo_id, "termo")} and ${filtro(c)}`;
@@ -628,8 +663,8 @@ async function recArquivo(c: Ctx, b: any) {
 }
 
 const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { opcoes: recOpcoes, lista: recLista, ficha: recFicha, documento: recDocumento, arquivo: recArquivo,
-  resumo: recResumo, termo_lista: termoLista, termo_ficha: termoFicha, termo_rts: termoRts, unidade_docs: unidadeDocs, termo_alvara: termoAlvara, termo_validade: termoValidade };
-const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { salvar: recSalvar, acao: recAcao, termo: termoGravar, nova_rt: novaRt };
+  resumo: recResumo, termo_lista: termoLista, termo_ficha: termoFicha, termo_rts: termoRts, unidade_docs: unidadeDocs, termo_alvara: termoAlvara, termo_validade: termoValidade, pedidos_livres: pedidosLivres };
+const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { salvar: recSalvar, acao: recAcao, termo: termoGravar, nova_rt: novaRt, ligar_pedido: ligarPedido };
 
 Deno.serve(async (req) => {
   const origem = req.headers.get("Origin") || "";
