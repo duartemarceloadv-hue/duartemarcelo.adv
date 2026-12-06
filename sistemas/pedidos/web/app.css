@@ -1093,13 +1093,13 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
   #tela .tabela.rc-lista table th:nth-child(3),#tela .tabela.rc-lista table td:nth-child(3){width:11%!important;min-width:0!important;max-width:none!important}
   #tela .tabela.rc-lista table th:nth-child(4),#tela .tabela.rc-lista table td:nth-child(4){width:10%!important;min-width:0!important;max-width:none!important}
   #tela .tabela.rc-lista table th:nth-child(5),#tela .tabela.rc-lista table td:nth-child(5){width:11%!important;min-width:0!important;max-width:none!important}
-  #tela .tabela.rc-lista table th:nth-child(6),#tela .tabela.rc-lista table td:nth-child(6){width:19%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table th:nth-child(6),#tela .tabela.rc-lista table td:nth-child(6){width:16%!important;min-width:0!important;max-width:none!important}
   #tela .tabela.rc-lista table th:nth-child(7),#tela .tabela.rc-lista table td:nth-child(7){width:6%!important;min-width:0!important;max-width:none!important}
-  #tela .tabela.rc-lista table th:nth-child(8),#tela .tabela.rc-lista table td:nth-child(8){width:11%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table th:nth-child(8),#tela .tabela.rc-lista table td:nth-child(8){width:14%!important;min-width:0!important;max-width:none!important}
   #tela .tabela.rc-lista table th:nth-child(9),#tela .tabela.rc-lista table td:nth-child(9){width:8%!important;min-width:0!important;max-width:none!important}
   #tela .tabela.rc-lista table th:nth-child(10),#tela .tabela.rc-lista table td:nth-child(10){width:10%!important;min-width:0!important;max-width:none!important}
   #tela .tabela.rc-lista table td{white-space:normal!important;overflow:hidden;overflow-wrap:break-word;vertical-align:middle}
-  #tela .tabela.rc-lista table td .selo,#tela .tabela.rc-lista table td .tag{white-space:normal}
+  #tela .tabela.rc-lista table td .selo,#tela .tabela.rc-lista table td .tag{white-space:nowrap}
   
 }
 html{scrollbar-gutter:stable}
@@ -1117,3 +1117,5 @@ html{scrollbar-gutter:stable}
 .li-doc dl{margin:6px 0}
 .li-doc .li-ok{color:#1b5e20;margin:4px 0}
 .li-doc .li-dif{color:#b3261e;font-weight:600;margin:4px 0}
+
+#tela .tabela td .selo,#tela .tabela td .tag{white-space:nowrap}
