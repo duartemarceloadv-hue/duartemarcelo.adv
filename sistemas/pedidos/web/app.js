@@ -1244,6 +1244,10 @@ function render(){
 async function ir(t,recarregar){
   if(t==='notas') t='pedidos';  // tela retirada do menu (05/12/2026); as diferenças são decididas dentro do pedido
   if(TELAS.indexOf(t)<0&&!MOD.telas[t]) t='inicio';
+  // tela que o menu não mostra para este acesso também não abre pelo endereço
+  var itens=[].slice.call(document.querySelectorAll('a[data-ir="'+t+'"][data-acesso]'));
+  if(EU&&itens.length&&itens.every(function(a){return a.hidden})) t='inicio';
+  if(EU&&!EU.cadastros&&['unidades','pessoas','fornecedores','precos','pendencias'].indexOf(t)>=0) t='inicio';
   estado.menu=''; estado.tela=t; fichaAtual=null; navega('#'+t);
   if(MOD.telas[t]){marcaMenu();if(!recarregar)window.scrollTo(0,0);MOD.telas[t].abrir(recarregar);return}
   render(); if(!recarregar) window.scrollTo(0,0);

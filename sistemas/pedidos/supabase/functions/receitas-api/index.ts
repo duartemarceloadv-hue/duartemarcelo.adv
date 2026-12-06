@@ -692,6 +692,8 @@ Deno.serve(async (req) => {
     const f = LEITURA[acao] || GRAVA[acao];
     if (!f) throw new Erro(400, "Ação desconhecida.");
     if (!c.perm.includes("ped_ver")) throw new Erro(403, "Você não tem permissão para esta ação.", "sem_permissao");
+    // o Financeiro não vê receitas nem prescritores
+    if (!c.receitas && !pode(c)) throw new Erro(403, "Seu acesso não inclui as receitas.", "sem_permissao");
     if (c.vc && GRAVA[acao]) throw new Erro(403, "Modo “Ver como outra pessoa”: só consulta, nada é gravado.", "so_vercomo");
     return resp(200, await f(c, b));
   } catch (e) {
