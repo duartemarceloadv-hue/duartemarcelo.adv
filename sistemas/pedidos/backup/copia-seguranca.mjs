@@ -1,82 +1,65 @@
-// Cópia de segurança do Pedidos novo para o seu PC. Rode uma vez por semana.
-// Guarda: (1) os dados de todas as tabelas (arquivos .ndjson.gz) e (2) todos os arquivos anexados.
-// Nada é enviado para fora: ele só LÊ do Supabase e grava na pasta ao lado deste arquivo.
-// Pede duas coisas, digitadas na hora (não ficam salvas em lugar nenhum):
-//   1) endereço de conexão do banco (Supabase > Connect > "Session pooler", com a senha do banco)
-//   2) chave service_role (Supabase > Project Settings > API Keys)
-import { createInterface } from "node:readline";
+// Cópia de segurança do Pedidos novo para este PC. Só LÊ do Supabase (função copia-api) e grava na pasta ao lado.
+// Guarda (1) os dados de todas as tabelas (.ndjson.gz, uma pasta por data) e (2) todos os anexos (pasta única, só baixa o que falta).
 import { mkdirSync, existsSync, statSync, writeFileSync, createWriteStream } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createGzip } from "node:zlib";
+import { gzipSync } from "node:zlib";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
-import { createRequire } from "node:module";
 
 const aqui = dirname(fileURLToPath(import.meta.url));
-const require = createRequire(join(aqui, "node_modules") + "/");
-const PROJETO = "https://xqxjmeioodmdhxhivyqu.supabase.co";
-const ESQUEMAS = ["pedidos_novo", "nucleo", "pedidos_copia", "public"];
+const URL_API = "https://xqxjmeioodmdhxhivyqu.supabase.co/functions/v1/copia-api";
+const token = process.env.COPIA_TOKEN;
+if (!token) { console.log("Falta COPIA_TOKEN."); process.exit(1); }
 
-function pergunta(txt, oculto) {
-  return new Promise((ok) => {
-    const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-    if (oculto) { rl._writeToOutput = (s) => { if (s.includes(txt)) rl.output.write(s); }; }
-    rl.question(txt, (r) => { rl.close(); if (oculto) console.log(""); ok(r.trim()); });
-  });
+async function chama(corpo, tentativas = 4) {
+  for (let i = 1; ; i++) {
+    try {
+      const r = await fetch(URL_API, { method: "POST", headers: { "x-copia-token": token, "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+      if (r.status === 401) { console.log("Chave recusada (401). Nada feito."); process.exit(1); }
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r;
+    } catch (e) { if (i >= tentativas) throw e; await new Promise((ok) => setTimeout(ok, 2000 * i)); }
+  }
 }
 
-const url = process.env.COPIA_DB_URL || await pergunta("Endereço de conexão do banco (postgresql://...): ", true);
-const chave = process.env.COPIA_CHAVE || await pergunta("Chave service_role: ", true);
-if (!url || !chave) { console.log("Faltou algum dado. Nada foi feito."); process.exit(1); }
-
-const { Client } = require("pg");
-const Cursor = require("pg-cursor");
 const hoje = new Date().toISOString().slice(0, 10);
-const pasta = join(aqui, "copias", hoje);
-mkdirSync(join(pasta, "dados"), { recursive: true });
-const anexos = join(aqui, "copias", "arquivos-anexados"); // única pasta, só baixa o que ainda não tem
-mkdirSync(anexos, { recursive: true });
-
-const db = new Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
-await db.connect();
+const pasta = join(aqui, "copias", hoje, "dados");
+const anexos = join(aqui, "copias", "arquivos-anexados");
+mkdirSync(pasta, { recursive: true }); mkdirSync(anexos, { recursive: true });
 
 console.log("1/2 Dados das tabelas...");
-const { rows: tabelas } = await db.query(
-  `select table_schema s, table_name t from information_schema.tables where table_type='BASE TABLE' and table_schema = any($1) order by 1,2`, [ESQUEMAS]);
+const { tabelas } = await (await chama({ acao: "tabelas" })).json();
 const resumo = [];
 for (const { s, t } of tabelas) {
-  const cur = db.query(new Cursor(`select row_to_json(x) j from "${s}"."${t}" x`));
-  const gz = createGzip();
-  const saida = createWriteStream(join(pasta, "dados", `${s}.${t}.ndjson.gz`));
-  const fim = pipeline(gz, saida);
-  let n = 0;
+  const linhas = []; let de = 0, lote = 1000;
   for (;;) {
-    const lote = await new Promise((ok, err) => cur.read(2000, (e, r) => (e ? err(e) : ok(r))));
-    if (!lote.length) break;
-    for (const l of lote) { gz.write(JSON.stringify(l.j) + "\n"); n++; }
+    let j;
+    try { j = await (await chama({ acao: "linhas", s, t, de, limite: lote })).json(); }
+    catch (e) { if (lote > 20) { lote = Math.floor(lote / 4); continue; } throw e; }
+    for (const l of j.linhas) linhas.push(JSON.stringify(l));
+    if (j.linhas.length < lote) break;
+    de += j.linhas.length;
   }
-  gz.end(); await fim; await new Promise((ok) => cur.close(ok));
-  resumo.push(`${s}.${t}: ${n} linhas`);
-  console.log(`  ${s}.${t}: ${n}`);
+  writeFileSync(join(pasta, `${s}.${t}.ndjson.gz`), gzipSync(linhas.join("\n") + (linhas.length ? "\n" : "")));
+  resumo.push(`${s}.${t}: ${linhas.length} linhas`);
+  console.log(`  ${s}.${t}: ${linhas.length}`);
 }
-writeFileSync(join(pasta, "RESUMO.txt"), `Cópia de ${hoje}\n` + resumo.join("\n") + "\n");
+writeFileSync(join(aqui, "copias", hoje, "RESUMO.txt"), `Cópia de ${hoje}\n` + resumo.join("\n") + "\n");
 
 console.log("2/2 Arquivos anexados...");
-const { rows: objs } = await db.query(`select bucket_id b, name n, coalesce((metadata->>'size')::bigint,0) tam from storage.objects where name not like '%/.emptyFolderPlaceholder' order by 1,2`);
-await db.end();
+const { arquivos } = await (await chama({ acao: "arquivos" })).json();
 let baixou = 0, pulou = 0, falhou = 0;
-for (const o of objs) {
+for (const o of arquivos) {
   const destino = join(anexos, o.b, ...o.n.split("/"));
   if (existsSync(destino) && statSync(destino).size === Number(o.tam)) { pulou++; continue; }
   mkdirSync(dirname(destino), { recursive: true });
   try {
-    const r = await fetch(`${PROJETO}/storage/v1/object/${o.b}/${o.n.split("/").map(encodeURIComponent).join("/")}`, { headers: { Authorization: `Bearer ${chave}`, apikey: chave } });
-    if (!r.ok) throw new Error(String(r.status));
+    const r = await chama({ acao: "arquivo", b: o.b, n: o.n });
     await pipeline(Readable.fromWeb(r.body), createWriteStream(destino));
     baixou++;
   } catch (e) { falhou++; console.log(`  falhou: ${o.b}/${o.n} (${e.message})`); }
 }
-console.log(`Arquivos: ${baixou} baixados, ${pulou} já estavam, ${falhou} falharam (de ${objs.length}).`);
-console.log(`Pronto. Dados em: ${pasta}`);
+console.log(`Arquivos: ${baixou} baixados, ${pulou} já estavam, ${falhou} falharam (de ${arquivos.length}).`);
+console.log(`Pronto (${new Date().toISOString()}). Dados em: ${join(aqui, "copias", hoje)}`);
 process.exit(falhou ? 2 : 0);
