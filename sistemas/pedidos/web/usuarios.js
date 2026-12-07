@@ -4,7 +4,8 @@
 "use strict";
 var D=window.DH, M=D.MOD, $=function(s,r){return (r||document).querySelector(s)}, esc=D.esc;
 function api(a,d){return D.api(a,d,D.usuariosApi)}
-var est={cat:null,lista:null,busca:'',fPerfil:'',fSit:'ativos',f:null,ed:null,ped:null,dj:null};
+function apiLib(a,d){return D.api(a,d,D.usuariosApi.replace('usuarios-api','acesso-liberacao'))}
+var est={pend:null,cat:null,lista:null,busca:'',fPerfil:'',fSit:'ativos',f:null,ed:null,ped:null,dj:null};
 
 function pode(p){var e=D.eu();return !!(e&&(e.permissoes||[]).indexOf(p)>=0)}
 function perfilPor(id){var l=(est.cat&&est.cat.perfis)||[];return l.filter(function(p){return p.id===id})[0]}
@@ -34,10 +35,24 @@ function mostraSenha(r){
   D.abrirDlg('Senha provisória','<div class="dlg-corpo"><p>'+esc(r.mensagem)+'</p>'+(r.senha_provisoria?'<p class="nota">Esta senha aparece só agora. Anote ou copie e entregue à pessoa por um canal seguro.</p><p><span class="segredo" id="us-senha-v">'+esc(r.senha_provisoria)+'</span></p>':'')+'</div><div class="dlg-pe"><button type="button" class="botao" id="dlg-cancela">Fechar</button></div>');
 }
 
+/* ---------- pedidos de acesso (primeiro acesso: a pessoa escolheu a senha, a Operações libera) ---------- */
+function caixaPend(){
+  var l=est.pend||[]; if(!l.length) return '';
+  return '<div class="alerta" id="us-pend"><b>'+D.plural(l.length,'pedido de acesso aguardando liberação','pedidos de acesso aguardando liberação')+'</b><br><span class="fraco">Quem pediu escolheu a própria senha e só entra depois que você liberar. Confirme com a pessoa que foi ela mesma.</span>'+
+    l.map(function(p){return '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px"><span><b>'+esc(p.nome)+'</b> · '+esc(p.email)+(p.perfil?' · '+esc(p.perfil):'')+'</span>'+
+      '<button type="button" class="botao mini" data-lib-acesso="'+esc(p.email)+'" data-nome="'+esc(p.nome)+'">Liberar</button>'+
+      '<button type="button" class="botao mini sec" data-rec-acesso="'+esc(p.email)+'" data-nome="'+esc(p.nome)+'">Recusar</button></div>'}).join('')+'</div>';
+}
+function decideAcesso(acao,em,nome){
+  var lib=acao==='liberar';
+  pedeJust((lib?'Liberar acesso — ':'Recusar pedido — ')+nome,lib?'A pessoa passa a entrar com a senha que ela escolheu. Confirme que foi ela mesma quem pediu.':'O pedido é desfeito e a pessoa precisará pedir de novo.','',lib?'Liberar':'Recusar',function(j){return apiLib(acao,{email:em,justificativa:j}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);carregaLista()})});
+}
+
 /* ---------- lista de usuários ---------- */
 function telaLista(){
   var c=est.cat,d=est.lista;
   var h=D.titulo('Acessos ao sistema','',d?D.plural(d.usuarios.length,'acesso','acessos')+' · para dar acesso a alguém, cadastre a pessoa em Pessoas':'');
+  h+=caixaPend();
   h+='<div class="filtros">'+D.campo('Buscar','<input class="busca" id="us-busca" type="search" placeholder="Nome ou e-mail" value="'+esc(est.busca)+'">','c-busca')+
     D.campo('Perfil','<select class="sel" id="us-fperfil">'+D.opt('','Todos',est.fPerfil)+(c?c.perfis.map(function(p){return D.opt(p.nome,p.nome,est.fPerfil)}).join(''):'')+'</select>')+
     D.campo('Situação','<select class="sel" id="us-fsit">'+D.opt('','Todos',est.fSit)+D.opt('ativos','Ativos',est.fSit)+D.opt('inativos','Desativados',est.fSit)+'</select>')+'</div>';
@@ -63,7 +78,7 @@ function telaLista(){
 }
 async function carregaLista(){
   est.lista=null; if(D.estado.tela==='usuarios') $('#tela').innerHTML=telaLista();
-  try{await carregaCat();est.lista=await api('usuarios_lista');if(D.estado.tela==='usuarios')$('#tela').innerHTML=telaLista()}catch(x){erroTela(x,'usuarios')}
+  try{await carregaCat();est.lista=await api('usuarios_lista');if(pode('usr_gerir')){try{est.pend=(await apiLib('listar',{})).itens}catch(y){est.pend=null}}if(D.estado.tela==='usuarios')$('#tela').innerHTML=telaLista()}catch(x){erroTela(x,'usuarios')}
 }
 
 /* ---------- ficha do usuário ---------- */
@@ -271,6 +286,8 @@ M.telas.perfis={render:function(){$('#tela').innerHTML=telaPerfis()},abrir:funct
 M.rotas.push([/^nova-pessoa$/i,function(m,s){abrirNovaPessoa(s)}]);
 M.rotas.push([/^usuario\/(.+)$/i,function(m,s){abrirUsuario(decodeURIComponent(m[1]),s)}]);
 M.cliques.push(function(b){
+  if(b.dataset.libAcesso){decideAcesso('liberar',b.dataset.libAcesso,b.dataset.nome);return true}
+  if(b.dataset.recAcesso){decideAcesso('recusar',b.dataset.recAcesso,b.dataset.nome);return true}
   if(b.dataset.usr){abrirUsuario(b.dataset.usr);return true}
   if(b.id==='us-salvar'){salvarAcesso();return true}
   if(b.id==='pa-dar'){est.dar=true;iniciaNovoAcesso(est.pa.pessoa.email);pintaAcessoPessoa();return true}
