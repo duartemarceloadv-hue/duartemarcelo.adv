@@ -151,8 +151,9 @@ function telaPessoas(){
     D.campo('Função','<select class="sel" id="p-papel">'+[['','Todas'],['RT','RT vigente'],['Prescritor','Prescritor'],['Sócio','Sócio'],['pend','Com pendência'],['juntada','Juntadas a outra']].map(function(o){return D.opt(o[0],o[1],est.ppapel)}).join('')+'</select>')+
     D.campo('Situação','<select class="sel" id="p-sit">'+D.opt('','Todas',est.pSit)+D.opt('ativa','Ativas',est.pSit)+D.opt('inativa','Inativas',est.pSit)+'</select>')+
     D.campo('Registro no conselho','<select class="sel" id="p-reg">'+D.opt('','Todos',est.pReg)+D.opt('com','Com registro',est.pReg)+D.opt('sem','Sem registro',est.pReg)+'</select>')+
-    (D.acessoMapa&&D.acessoMapa()?D.campo('Acesso ao sistema','<select class="sel" id="p-ac">'+D.opt('','Todos',est.pAc)+D.opt('com','Com acesso',est.pAc)+D.opt('sem','Sem acesso',est.pAc)+'</select>'):'')+
+    (D.acessoMapa&&D.acessoMapa()?D.campo('Acesso ao sistema','<select class="sel" id="p-ac">'+D.opt('','Todos',est.pAc)+D.opt('com','Com acesso',est.pAc)+D.opt('sem','Sem acesso',est.pAc)+perfisDoMapa().map(function(n){return D.opt('p:'+n,'Perfil: '+n,est.pAc)}).join('')+'</select>'):'')+
     ((est.ppapel||est.pSit||est.pReg||est.pAc)?'<button type="button" class="botao sec mini" id="p-limpar">Limpar filtros</button>':'')+'</div>';
+  if(D.caixaPend) h+=D.caixaPend();
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando as pessoas…</div></div>';
   var am=D.acessoMapa&&D.acessoMapa(), q=nrm(est.pbusca).trim(), un=D.estado.unidade?D.nomeUnidade(D.estado.unidade):'';
   var l=d.pessoas.filter(function(p){
@@ -161,7 +162,7 @@ function telaPessoas(){
     if(est.ppapel&&['RT','Prescritor','Sócio'].indexOf(est.ppapel)>=0&&p.papeis.indexOf(est.ppapel)<0) return false;
     if(est.pSit&&(est.pSit==='ativa')!==!!p.ativo) return false;
     if(est.pReg&&(est.pReg==='com')!==!!p.registros.length) return false;
-    if(est.pAc&&am&&(est.pAc==='com')!==!!am[p.id]) return false;
+    if(est.pAc&&am){if(est.pAc.indexOf('p:')===0){if(!am[p.id]||am[p.id].perfil!==est.pAc.slice(2))return false}else if((est.pAc==='com')!==!!am[p.id]) return false}
     if(un&&p.unidades.indexOf(un)<0) return false;
     return !q||D.acha(q,p,'pessoa',p.id)});
   h+='<div class="tabela cartoes lcad"><table><thead><tr><th>Nome</th><th>Situação</th>'+(am?'<th>Acesso</th>':'')+'<th>Função</th><th>Registro no conselho</th><th>Onde atua</th><th class="r">Pendências</th></tr></thead><tbody>';
@@ -170,14 +171,17 @@ function telaPessoas(){
   l.slice(0,300).forEach(function(p){
     h+='<tr class="lp" data-pes="'+esc(p.id)+'" tabindex="0"><td class="c1"><b>'+esc(p.nome)+'</b></td>'+
       '<td class="c2">'+D.tag(p.juntada?['Juntada','n']:(p.ativo?['Ativa','s']:['Inativa','n']))+'</td>'+
-      (am?'<td class="cl'+(am[p.id]?'':' vz')+'"><span class="rot-m">Acesso </span>'+(am[p.id]?(am[p.id].ativo?esc(am[p.id].perfil):'Desativado'):'<span class="fraco">sem acesso</span>')+'</td>':'')+
+      (am?'<td class="cl'+(am[p.id]?'':' vz')+'"><span class="rot-m">Acesso </span>'+(am[p.id]?(am[p.id].ativo?esc(am[p.id].perfil)+(am[p.id].cargo?' <span class="fraco">· '+esc(am[p.id].cargo)+'</span>':''):'Desativado'):'<span class="fraco">sem acesso</span>')+'</td>':'')+
       '<td class="cl'+(p.papeis.length?'':' vz')+'"><span class="rot-m">Função </span>'+(esc(p.papeis.join(', '))||'<span class="fraco">—</span>')+'</td>'+
       '<td class="cl"><span class="rot-m">Registro </span>'+(p.registros.length?esc(p.registros.join(', ')):'<span class="fraco">não informado</span>')+'</td>'+
       '<td class="cl w'+(p.unidades.length?'':' vz')+'"><span class="rot-m">Onde atua </span>'+(p.unidades.length?esc(p.unidades.join(', ')):'<span class="fraco">—</span>')+'</td>'+
       '<td class="cl r'+(p.pend?'':' vz')+'"><span class="rot-m">Pendências </span>'+(p.pend?'<span class="selo a">'+p.pend+'</span>':'<span class="fraco">—</span>')+'</td></tr>'});
   if(l.length>300) h+='<tr><td colspan="'+nc+'" class="vazio">Mostrando 300 de '+l.length+'. Use a busca ou os filtros.</td></tr>';
-  return h+'</tbody></table></div>';
+  h+='</tbody></table></div>';
+  return h+(D.loginsSemPessoa?D.loginsSemPessoa():'');
 }
+function perfisDoMapa(){var m=(D.acessoMapa&&D.acessoMapa())||{},s={};Object.keys(m).forEach(function(k){if(m[k].perfil)s[m[k].perfil]=1});return Object.keys(s).sort()}
+D.filtroAcesso=function(v){est.pAc=v};
 async function carregarPessoas(){
   est.pes=null; if(D.estado.tela==='pessoas') $('#tela').innerHTML=telaPessoas();
   try{var rr=await Promise.all([D.api('cad_pessoas'),D.carregaAcessos?D.carregaAcessos():0]);est.pes=rr[0];if(D.estado.tela==='pessoas')$('#tela').innerHTML=telaPessoas()}catch(x){erroTela(x,'pessoas')}
