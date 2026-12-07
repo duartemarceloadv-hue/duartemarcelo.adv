@@ -146,3 +146,11 @@ Legenda: **pronto** = feito e conferido no sistema novo · **falta** = trabalho 
 - Cópia: `pedidos_copia.fazer(7)` (migração 0036), rotina diária 06:40 UTC (03:40 em Brasília). Guarda as 56 tabelas dos esquemas pedidos_novo e nucleo (sem a sessão do Portal Omie), 1 linha por tabela por dia, em jsonb comprimido: 6 MB por dia, 7 dias. Primeira cópia em 04/12: 42.880 linhas; contagem igual em todas as tabelas e pedido, parcela e usuário restaurados sem nenhuma diferença.
 - Limite: a cópia fica no mesmo projeto. Protege contra erro de dado e exclusão; não protege contra perda do projeto inteiro. A cópia para o Drive de Operações (D2) segue em aberto.
 - Logins: roteiro §4 atualizado. 16 contas recebem a senha do antigo no dia; 4 só do novo recebem senha temporária pela tela de usuários; Operações fica como está.
+
+## B49 — Rastreio Quality: página nova e correção dos dados (07/12)
+- Causa: a Quality mudou a página de rastreio em 07/12 (etapas "NF emitido / Coletado / Transferido / A caminho / Entregue" com data dd/mm/aa; "Previsão de Entrega" no lugar de "Data programada"). O robô não reconhecia mais a página e tratava toda NF como "não encontrada".
+- Efeito: o "Rodar rastreio completo" (botão da tela, acionado 6 vezes no dia, a última às 13h58) gravou "— NÃO RASTREADA" em 331 pedidos, inclusive já entregues. A NF 77281 (Patos de Minas, DH-2026-0382) não foi atualizada.
+- Correção: conectores v13 e quality-programada v2 leem a página nova (testado na página real: 77281 entrada 04/12, entregue 07/12; NF inexistente = não encontrada). Página que não for reconhecida vira erro e nada é gravado.
+- Regra do dono: pedido entregue não é rastreado de novo. O rastreio diário e o completo só consultam pedidos sem data de recebimento; o rastreio de um pedido entregue é recusado.
+- Dados: os 331 pedidos voltaram ao rastreio de antes das 13h49 (pelo registro de alterações; justificativa gravada, autor correcao-rastreio-0712).
+- Conferência (rodada 473, 14h20): 30 lidos, 13 alterados, 0 erros. DH-2026-0382 e outro pedido de Patos (NFs 77282/77283) passaram a entregue em 07/12; nenhum pedido entregue antes foi alterado. As "não rastreadas" novas são NFs emitidas em 07/12 ainda sem entrada na Quality (72287 e 77010 conferidas na página: não encontradas).
