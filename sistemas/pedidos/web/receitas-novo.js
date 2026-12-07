@@ -218,7 +218,7 @@ function pintaFicha(){
   var f=est.ficha,r=f.receita,p=f.pode,s=ST[r.estado]||[r.estado,'n','—'];
   var pre=r.estado==='aguardando_assinatura'||r.estado==='devolvida';
   var h=trilha(r.numero)+D.titulo('Receita '+r.numero,'',esc(r.un)+' · '+esc(r.lab_nome)+' · aberta por '+esc(r.por)+' em '+D.dt(r.aberta_em));
-  var topo='<p>'+D.tag(s)+(s[2]!=='—'?' <b>'+esc(s[2])+'</b>':'')+'</p><dl class="kv kv3">'+D.kvi('CNPJ',esc(r.cnpj||'não cadastrado'))+D.kvi('Quem assina',esc(r.assinante||'ninguém cadastrado'))+(r.pedido_id?D.kvi('Pedido',esc(r.pedido_num||'rascunho')):'')+'</dl>';
+  var topo='<p>'+D.tag(s)+(s[2]!=='—'?' <b>'+esc(s[2])+'</b>':'')+'</p><dl class="kv kv3">'+D.kvi('CNPJ',esc(r.cnpj||'não cadastrado'))+D.kvi('Quem assina',esc(r.assinante||'ninguém cadastrado'))+(r.pedido_id||r.pedido_num?D.kvi('Pedido',esc(r.pedido_num||'rascunho')+(r.pedido_id?'':' <span class="fraco">(número reservado; o pedido nasce com a receita assinada)</span>')):'')+'</dl>';
   if(r.pedido_id&&f.andamento) topo+='<p>Pedido: <b>'+esc(ANDA[f.andamento]||'')+'</b></p>';
   if(f.substitui) topo+='<p>Substitui a '+bt('rc-ver-ant',f.substitui.numero,'sm')+' · justificativa: '+esc(f.substitui.motivo||'')+'</p>';
   if(f.substituta) topo+='<div class="alerta">'+(r.estado==='substituida'?'Substituída por ':'Substituição em andamento: ')+bt('rc-ver-nova',f.substituta.numero,'sm')+' · justificativa: '+esc(f.substituta.motivo||'')+'</div>';
@@ -387,7 +387,7 @@ function marcaPre(){
   }
   var nomes=[].map.call(t.tHead.rows[0].cells,function(c){return c.textContent.trim()});
   pre.filter(function(x){return !D.estado.unidade||x.un===(D.nomeUnidade?D.nomeUnidade(D.estado.unidade):x.un)}).reverse().forEach(function(x){
-    var v={'Nº DH':x.numero,'Unidade':x.un,'Valor total':D.R(x.valor),'Pedido':D.dt(x.aberta_em),'Situação':'Pré-pedido','O que fazer':'Anexar a receita assinada ou cancelar'};
+    var v={'Nº DH':x.pedido_num||x.numero,'Unidade':x.un,'Valor total':D.R(x.valor),'Pedido':D.dt(x.aberta_em),'Situação':'Pré-pedido','O que fazer':'Anexar a receita assinada ou cancelar'};
     var tr=document.createElement('tr'); tr.className='lp pre-ped'; tr.tabIndex=0; tr.dataset.rc=x.id; tr.title='Pré-pedido: não entra em totais nem pendências';
     tr.innerHTML=nomes.map(function(n){return '<td class="cl">'+(v[n]?'<span class="c2l">'+esc(v[n])+'</span>':'—')+'</td>'}).join('');
     t.tBodies[0].insertBefore(tr,t.tBodies[0].firstChild);
