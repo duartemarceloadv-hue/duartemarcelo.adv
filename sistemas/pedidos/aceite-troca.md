@@ -162,3 +162,8 @@ Legenda: **pronto** = feito e conferido no sistema novo · **falta** = trabalho 
 - NFs antigas (ex.: entregas de setembro) podem não ter canhoto na Quality.
 - Primeira rodada (475): 6 canhotos anexados (0382 Patos de Minas 77280/77281, 0390 Maringá 77282/77283, 0436 Criciúma 77122, 0211 Foz do Iguaçu 72976), 0 erros.
 - Tela: o canhoto já aparece na ficha, na lista de arquivos (abrir na tela). O link "canhoto" junto de "Recebido na unidade" está no código (web/app.js, commit 1a795cd) e só entra no ar quando a sessão do computador publicar o site (o site no ar tem mudanças dela ainda fora do repositório).
+
+## B51 — Faixa de atenção na tela Pedidos (07/12)
+- Pedido do dono: aviso dentro do sistema, na tela mais usada. Faixa laranja no topo da tela Pedidos, só para Administrador e Superadministrador: "Atenção: N pedidos aguardando envio ao laboratório · R$ total", com o botão "Ver pedidos" (abre a lista filtrada em Rascunhos). Some quando não há nenhum. Respeita o filtro de unidade.
+- Conta os pedidos em rascunho (não cancelados), inclusive os criados quando a receita assinada é anexada. Em 07/12 eram 29, todos vindos do antigo (receitas do mês 12, criados de 26/11 a 04/12, ainda não enviados).
+- Só tela (web/app.js e web/app.css, commit 6340a0d); a API não mudou. Entra no ar quando a sessão do computador publicar o site.
