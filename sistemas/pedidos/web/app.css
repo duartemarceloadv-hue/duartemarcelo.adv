@@ -1122,3 +1122,8 @@ html{scrollbar-gutter:stable}
 @media (min-width:861px){.tabela.lped .w-dh{width:calc(var(--f3)*7.6)}.tabela.lped .w-sit{min-width:calc(var(--f3)*11.2)}}
 
 .us-perm .perm .exp,.perm .exp{display:block;font-style:normal;font-family:inherit;font-size:var(--f4);line-height:1.4;color:var(--muted);margin-top:2px;font-weight:400}
+
+/* unidade em destaque no azul da marca (segue o tema: azul-marinho no claro, azul claro no escuro) */
+.unid .lb{color:var(--primary);font-weight:600}
+#unid-sel{background:var(--primary);color:var(--primary-ink);border:1px solid var(--primary);font-weight:600;border-radius:6px}
+#unid-sel option{background:var(--surface);color:var(--fg);font-weight:400}
