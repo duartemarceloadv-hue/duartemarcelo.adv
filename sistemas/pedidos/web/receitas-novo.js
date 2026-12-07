@@ -393,6 +393,8 @@ function marcaPre(){
     t.tBodies[0].insertBefore(tr,t.tBodies[0].firstChild);
   });
 }
+// a aba Pedidos busca os pré-pedidos antes de desenhar (app.js), para as linhas não aparecerem depois
+D.prePedidos={prepara:function(){if(pre&&Date.now()-preEm<15000) return Promise.resolve(); preBusca=true; return api('lista',{}).then(function(r){pre=r.itens.filter(function(x){return !x.substitui&&(x.estado==='aguardando_assinatura'||x.estado==='devolvida')});preEm=Date.now();preBusca=false}).catch(function(){pre=[];preEm=Date.now();preBusca=false})},marca:marcaPre};
 var tPre; new MutationObserver(function(){clearTimeout(tPre);tPre=setTimeout(marcaPre,200)}).observe($('#tela'),{childList:true,subtree:true});
 
 /* ---------- documentos da unidade na ficha do cadastro ---------- */

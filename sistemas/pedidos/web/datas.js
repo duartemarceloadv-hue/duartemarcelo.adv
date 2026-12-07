@@ -41,10 +41,18 @@ async function lista(ids){
   if(!podeLer()||!ids.length) return;
   // texto de busca: sócio, prescritor, produto, arquivos etc. (o que não é coluna)
   api({ids:ids,texto:true}).then(function(c){for(var k in c.itens) extra[k]=limpo(c.itens[k]);filtra()}).catch(function(){});
-  api({ids:ids,colunas:true}).then(function(c){for(var k in c.itens) cols[k]=c.itens[k];preenche()}).catch(function(){document.querySelectorAll('[data-c]').forEach(function(el){if(el.textContent==='…')el.textContent='—'})});
+  if(ids.some(function(i){return !cols[i]})) api({ids:ids,colunas:true}).then(function(c){for(var k in c.itens) cols[k]=c.itens[k];preenche()}).catch(function(){document.querySelectorAll('[data-c]').forEach(function(el){if(el.textContent==='…')el.textContent='—'})});
   try{var r=await api({ids:ids});for(var k in r.itens) cache[k]=r.itens[k];preenche()}catch(e){}
 }
 
+// antes de desenhar a lista: busca as colunas e os filtros extras, para a tela aparecer pronta de uma vez (sem mudar depois)
+function prepara(ids){
+  if(!podeLer()) return Promise.resolve();
+  var falta=ids.filter(function(i){return !cols[i]}), l=[];
+  if(falta.length) l.push(api({ids:falta,colunas:true}).then(function(c){for(var k in c.itens) cols[k]=c.itens[k]}).catch(function(){}));
+  if(!valores&&!pedindoX){pedindoX=true;l.push(D.api('filtros',{},D.SUPA_FILTROS).then(function(r){valores=r}).catch(function(){pedindoX=false}))}
+  return Promise.all(l);
+}
 var CAMPO={enviado_em:'Pedido em',previsao_envio:'Prazo de entrega',expedido_em:'Saída do laboratório',saida_informada_em:'Saída informada pelo laboratório',recebido_em:'Entrega'};
 function passo(nome,data,nota,classe){
   return '<li class="'+(classe||'')+(data?'':' sem')+'"><span class="n">'+nome+'</span><b>'+v(data)+'</b><small>'+nota+'</small></li>';
@@ -237,6 +245,7 @@ var CALC=[['baixas','Baixas',function(x){var l=[];if(x.omie_t&&x.omie_n<x.omie_t
   ['nota','Nota',function(x){if(!x.nfs)return ['sem nota'];var l=[];if(x.nf_omie<x.nfs)l.push('não está na Omie');if(x.nf_arq<x.nfs)l.push('sem arquivo');if(!l.length)l.push('completa');return l}]];
 function calculado(k,id){var c=CALC.filter(function(z){return z[0]===k})[0], x=cols[id];return c?(x?c[2](x):null):undefined}
 function montaCalculados(){
+  if(!document.querySelector('#tela .tabela.lped table')) return;  // enquanto carrega, a barra não muda
   var barra=document.querySelector('#tela .filtros.extras'); if(!barra||!Object.keys(cols).length||barra.querySelector('[data-fx=baixas]')) return;
   var antes=barra.querySelector('.chk');
   CALC.forEach(function(e){
@@ -250,6 +259,7 @@ function montaCalculados(){
   });
 }
 function montaExtras(){
+  if(!document.querySelector('#tela .tabela.lped table')) return;  // enquanto carrega, a barra não muda
   var barra=document.querySelector('#tela .filtros.extras'); if(!barra) return;
   if(!valores){
     if(!pedindoX){pedindoX=true;D.api('filtros',{},D.SUPA_FILTROS).then(function(r){valores=r;montaExtras();filtra()}).catch(function(){pedindoX=false})}
@@ -373,8 +383,7 @@ function acaoSemComprovante(){
   });
 }
 function filtra(){
-  acaoSemComprovante(); acoesDaNota(); larguras(); montaCalculados();
-  montaExtras();
+  acaoSemComprovante(); acoesDaNota(); larguras(); montaExtras(); montaCalculados();
   var t=document.querySelector('.tabela.lped table'); if(!t||!t.tBodies[0]) return;
   var palavras=limpo(D.estado.busca).split(' ').filter(Boolean), fc=D.estado.fc||{};
   var cols=Object.keys(fc).filter(function(k){return fc[k].length});
@@ -393,5 +402,5 @@ function filtra(){
   if(a) a.textContent=(palavras.length||cols.length||Object.keys(D.estado.fx||{}).length)?'Mostrando '+vis+' de '+total+' pedidos':'';
   botaoLimpar();
 }
-D.datas={filtra:filtra,inicio:inicio,avisaRascunho:avisaRascunho,lista:lista,ficha:ficha,preenche:preenche};
+D.datas={prepara:prepara,filtra:filtra,inicio:inicio,avisaRascunho:avisaRascunho,lista:lista,ficha:ficha,preenche:preenche};
 })();

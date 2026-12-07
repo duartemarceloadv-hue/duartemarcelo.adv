@@ -485,23 +485,34 @@ function telaPedidos(d){
 }
 var seqPed=0, avisoRasc=null;
 function veAvisoRasc(){return !!(EU&&(EU.papeis||[EU.papel]).some(function(p){return p==='admin'||p==='operacoes'}))}
+// a contagem vem junto com a lista (a tela é desenhada uma vez só; antes redesenhava quando a contagem chegava)
 async function carregarAvisoRasc(){
   if(!veAvisoRasc()){avisoRasc=null;return}
-  try{var r=await api('pedidos',{sit:'D',limite:1,unidade_id:estado.unidade});var n={n:r.qtd||0,v:r.total||0};
-    var mudou=!avisoRasc||avisoRasc.n!==n.n||avisoRasc.v!==n.v; avisoRasc=n; if(mudou&&estado.tela==='pedidos'&&cache.pedidos) render()}
+  try{var r=await api('pedidos',{sit:'D',limite:1,unidade_id:estado.unidade});avisoRasc={n:r.qtd||0,v:r.total||0}}
   catch(e){}
 }
+var tDataPf;
 async function carregarPedidos(anexar){
-  if(!anexar) carregarAvisoRasc();
+  var pAviso=anexar?null:carregarAvisoRasc();
   var meu=++seqPed, f=filtrosPedidos();
   var ini=anexar&&cache.pedidos?cache.pedidos.itens.length:0;
   try{
     var d=await api('pedidos',Object.assign({inicio:ini,limite:2000},f));
+    // tudo o que completa a lista chega antes de desenhar: a tela aparece uma vez só (limite de 6 s)
+    var DD=window.DH, prep=[pAviso];
+    if(DD.datas&&DD.datas.prepara) prep.push(DD.datas.prepara(d.itens.map(function(x){return x.id})));
+    if(DD.prePedidos&&!anexar) prep.push(DD.prePedidos.prepara());
+    await Promise.race([Promise.all(prep),new Promise(function(ok){setTimeout(ok,6000)})]);
     if(meu!==seqPed) return;
-    setTimeout(function(){if(window.DH.datas&&cache.pedidos&&estado.tela==='pedidos')window.DH.datas.lista(cache.pedidos.itens.map(function(x){return x.id}))},0);
     if(anexar&&cache.pedidos){cache.pedidos.itens=cache.pedidos.itens.concat(d.itens);cache.pedidos.qtd=d.qtd;cache.pedidos.total=d.total}
     else cache.pedidos=d;
-    if(estado.tela==='pedidos') render();
+    if(estado.tela!=='pedidos') return;
+    var foco=document.activeElement&&document.activeElement.dataset&&document.activeElement.dataset.pf;
+    render();
+    if(DD.datas&&DD.datas.preenche) DD.datas.preenche();
+    if(DD.prePedidos) DD.prePedidos.marca();
+    if(foco){var fe=$('[data-pf="'+foco+'"]');if(fe)fe.focus()}
+    if(DD.datas) DD.datas.lista(cache.pedidos.itens.map(function(x){return x.id}));
   }catch(x){if(meu===seqPed&&estado.tela==='pedidos'&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
 }
 
@@ -1478,6 +1489,8 @@ document.addEventListener('change',function(e){
     estado.unidade=t.value; guardaUnidade(); montaUnidades(); estado.sel={}; cache.inicio=null; cache.pedidos=null;
     ir(estado.tela==='pedido'||estado.menu?(estado.menu||estado.voltar):estado.tela,true); return}
   if(t.classList&&t.classList.contains('it-prod')){var o=t.selectedOptions[0],pi=t.closest('tr').querySelector('.it-preco');if(o&&o.dataset.preco!==''&&o.dataset.preco!=null)pi.value=valBR(Number(o.dataset.preco));totalItens();return}
+  // data: o Chrome avisa a cada número digitado (ano 0002, 0020...). Só filtra com o ano completo e depois de uma pausa, sem redesenhar enquanto digita
+  if(t.dataset.pf&&t.type==='date'){estado[t.dataset.pf]=t.value;clearTimeout(tDataPf);if(t.value&&+t.value.slice(0,4)<2000)return;tDataPf=setTimeout(carregarPedidos,700);return}
   if(t.dataset.pf){estado[t.dataset.pf]=t.value;cache.pedidos=null;render();carregarPedidos();return}
   if(t.dataset.gf){estado[t.dataset.gf]=t.value;render();return}
   MOD.mudancas.forEach(function(f){f(t,e)});
