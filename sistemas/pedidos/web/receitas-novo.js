@@ -100,7 +100,7 @@ async function abrirForm(id){
     var o=await api('opcoes',{unidade_id:un||null});
     if(!un&&o.unidades.length===1){un=o.unidades[0].id;o=await api('opcoes',{unidade_id:un})}
     var q={}; if(f) f.itens.forEach(function(i){q[i.id]=i.qtd});
-    var pac=f&&f.pacientes&&f.pacientes.length?f.pacientes.map(function(p){var m={};p.itens.forEach(function(i){m[i.id]=i.por});return {nome:p.nome,sessoes:p.sessoes,q:m,aberto:false}}):null;
+    var pac=f&&f.pacientes&&f.pacientes.length?f.pacientes.map(function(p){var m={};p.itens.forEach(function(i){m[i.id]=i.por*p.sessoes});return {nome:p.nome,sessoes:1,q:m,aberto:false}}):null;
     est.form={tipo:pac?'pac':'un',pac:pac||[pacienteNovo()],id:id||null,un:un,lab:f?f.receita.lab:'',rt:f?(f.receita.rt_id||''):'',o:o,q:q,numero:f?f.receita.numero:'',estado:f?f.receita.estado:''}; pintaForm();
   }catch(x){erroTela(x)}
 }
@@ -108,16 +108,15 @@ function pacienteNovo(base){return {nome:'',sessoes:base?base.sessoes:1,q:base?O
 function prodsLab(){var f=est.form;return f.o.produtos.filter(function(p){return p.lab===f.lab})}
 function unidadesDe(pac){var n=0;prodsLab().forEach(function(p){n+=(+pac.q[p.id]||0)*(+pac.sessoes||0)});return n}
 function quantidade(p){var f=est.form;if(f.tipo!=='pac')return +f.q[p.id]||0;return f.pac.reduce(function(t,x){return t+(+x.q[p.id]||0)*(+x.sessoes||0)},0)}
-function resumoPac(x){var n=unidadesDe(x);return (x.nome.trim()||'sem nome')+' · '+(+x.sessoes||0)+' sessão(ões) · '+fmtN(n)+' unidades'}
+function resumoPac(x){var n=unidadesDe(x);return (x.nome.trim()||'sem nome')+' · '+fmtN(n)+' unidades'}
 function lotes(){var f=est.form,m=f.o.max_pacientes||30;return Math.max(1,Math.ceil(f.pac.length/m))}
 function formPacientes(){
   var f=est.form, m=f.o.max_pacientes||30;
   var h='<p class="nota">Uma receita por paciente, cada uma assinada. Cada lote vira um pedido e aceita até '+m+' pacientes'+(f.id?'':'; acima disso o sistema abre outro lote')+'.</p>';
   f.pac.forEach(function(x,k){
     h+='<details class="rc-pac" data-pac="'+k+'"'+(x.aberto?' open':'')+'><summary><b>Paciente '+(k+1)+'</b> <span class="rc-pac-res">'+esc(resumoPac(x))+'</span></summary>'+
-      '<div class="rc-pac-cab"><label>Nome do paciente<input class="ent rc-pn" maxlength="120" autocomplete="off" data-k="'+k+'" value="'+esc(x.nome)+'"></label>'+
-      '<label>Sessões<input class="ent rc-ps" type="number" min="1" max="100" step="1" inputmode="numeric" data-k="'+k+'" value="'+esc(x.sessoes)+'"></label></div>'+
-      '<div class="tabela sem-borda rc-prod"><table data-funil="nao"><thead><tr><th>Produto</th><th class="r">Unidades por sessão</th></tr></thead><tbody>'+
+      '<div class="rc-pac-cab"><label>Nome do paciente<input class="ent rc-pn" maxlength="120" autocomplete="off" data-k="'+k+'" value="'+esc(x.nome)+'"></label>'+'</div>'+
+      '<div class="tabela sem-borda rc-prod"><table data-funil="nao"><thead><tr><th>Produto</th><th class="r">Quantidade</th></tr></thead><tbody>'+
       prodsLab().map(function(p){return '<tr><td>'+esc(p.nome)+'</td><td class="r"><input class="ent rc-q rc-pq" type="number" min="0" step="1" inputmode="numeric" data-k="'+k+'" data-pid="'+esc(p.id)+'" value="'+esc(x.q[p.id]||'')+'" aria-label="'+esc(p.nome)+'"></td></tr>'}).join('')+
       '</tbody></table></div>'+(f.pac.length>1?'<button type="button" class="btn sm" data-rc-tira="'+k+'">Retirar este paciente</button>':'')+'</details>';
   });
@@ -167,7 +166,7 @@ async function salvar(modo,arquivos,botao){
 // por paciente: um envio por lote
 async function salvarPacientes(modo,arquivos,botao){
   var f=est.form, m=f.o.max_pacientes||30, ids=prodsLab().map(function(p){return p.id});
-  var pac=f.pac.map(function(x){return {nome:x.nome.trim(),sessoes:+x.sessoes,itens:ids.filter(function(i){return +x.q[i]>0}).map(function(i){return {id:i,por:+x.q[i]}})}});
+  var pac=f.pac.map(function(x){return {nome:x.nome.trim(),sessoes:1,itens:ids.filter(function(i){return +x.q[i]>0}).map(function(i){return {id:i,por:+x.q[i]}})}});
   var falha='';
   pac.some(function(x,k){falha=!x.nome?'Paciente '+(k+1)+': digite o nome.':(!(x.sessoes>=1)?'Paciente '+(k+1)+': informe as sessões.':(!x.itens.length?'Paciente '+(k+1)+': escolha os produtos.':''));return !!falha});
   if(!falha&&modo==='assinada'&&pac.length>m) falha='Para anexar já assinada, faça um lote de cada vez (até '+m+' pacientes).';
@@ -204,7 +203,7 @@ function conferir(){
   var tab=function(linhas){return '<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Produto</th><th class="r">Quantidade</th></tr></thead><tbody>'+linhas+'</tbody></table></div>'};
   var linha=function(nm,q){return '<tr><td>'+esc(nm)+'</td><td class="r num">'+fmtN(q)+'</td></tr>'};
   var soma=itens.map(function(p){var q=quantidade(p);n+=q;v+=q*(p.preco||0);return linha(p.nome,q)}).join('');
-  var pac=f.tipo!=='pac'?'':f.pac.map(function(x,k){return '<p><b>'+(k+1)+'. '+esc(x.nome.trim())+'</b> · '+(+x.sessoes)+' sessão(ões)</p>'+tab(prods.filter(function(p){return +x.q[p.id]>0}).map(function(p){return linha(p.nome,x.q[p.id]*x.sessoes)}).join(''))}).join('');
+  var pac=f.tipo!=='pac'?'':f.pac.map(function(x,k){return '<p><b>'+(k+1)+'. '+esc(x.nome.trim())+'</b></p>'+tab(prods.filter(function(p){return +x.q[p.id]>0}).map(function(p){return linha(p.nome,x.q[p.id]*x.sessoes)}).join(''))}).join('');
   D.abrirDlg('Conferir antes de gerar','<form id="f-rc-conf" novalidate><div class="dlg-corpo"><dl class="kv">'+D.kvi('Unidade',esc(nome(o.unidades,f.un)))+D.kvi('CNPJ',esc(u.cnpj||'não cadastrado'))+D.kvi('Laboratório',esc(prods[0].lab_nome))+D.kvi('Quem assina',esc(nome(u.rts,f.rt)))+D.kvi('Data',D.dt(o.hoje))+'</dl>'+
     (pac?pac+'<p><b>Soma do'+(lotes()>1?'s '+lotes()+' lotes':' lote')+'</b></p>':'')+tab(soma)+'<p class="rc-tot">Total: <b>'+fmtN(n)+' unidades · '+D.R(v)+'</b></p><p class="nota">Nada foi gravado ainda. Para corrigir, feche esta janela.</p>'+D.rodapeDlg('Confirmar e gerar'));
 }
@@ -238,7 +237,7 @@ function pintaFicha(){
   var linhas=f.itens.map(function(i){tot+=i.qtd*(i.preco||0);n+=i.qtd;return '<tr><td>'+esc(i.nome)+'</td><td class="r num">'+fmtN(i.qtd)+'</td></tr>'}).join('');
   if(f.qtd_pacientes){
     var nomes={};f.itens.forEach(function(i){nomes[i.id]=i.nome});
-    h+=caixa('Pacientes ('+f.qtd_pacientes+')',f.pacientes.length?'<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Paciente</th><th class="r">Sessões</th><th>Produtos (total)</th></tr></thead><tbody>'+f.pacientes.map(function(x){return '<tr><td>'+esc(x.nome)+'</td><td class="r num">'+x.sessoes+'</td><td>'+x.itens.map(function(i){return esc(nomes[i.id]||'')+': '+fmtN(i.por*x.sessoes)}).join('<br>')+'</td></tr>'}).join('')+'</tbody></table></div>':'<p class="fraco">Os nomes são visíveis só para a unidade e o Compras.</p>');
+    h+=caixa('Pacientes ('+f.qtd_pacientes+')',f.pacientes.length?'<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Paciente</th><th>Produtos</th></tr></thead><tbody>'+f.pacientes.map(function(x){return '<tr><td>'+esc(x.nome)+'</td><td>'+x.itens.map(function(i){return esc(nomes[i.id]||'')+': '+fmtN(i.por*x.sessoes)}).join('<br>')+'</td></tr>'}).join('')+'</tbody></table></div>':'<p class="fraco">Os nomes são visíveis só para a unidade e o Compras.</p>');
   }
   h+=caixa(f.qtd_pacientes?'Soma dos produtos':'Produtos','<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Produto</th><th class="r">Quantidade</th></tr></thead><tbody>'+linhas+'</tbody></table></div><p class="rc-tot">Total: <b>'+fmtN(n)+' unidades · '+D.R(tot)+'</b></p>');
   var m=f.msgs.map(function(x){return '<div class="so-msg"><div class="so-cab"><b>'+esc(TIPO[x.tipo]||x.tipo)+'</b> · '+esc(x.autor)+' · '+D.dtHora(x.em)+'</div>'+(x.texto?'<p>'+esc(x.texto).replace(/\n/g,'<br>')+'</p>':'')+(x.arquivos.length?'<div class="acoes-f">'+x.arquivos.map(function(a){return ver(a.id,a.nome)}).join('')+'</div>':'')+'</div>'}).join('');
