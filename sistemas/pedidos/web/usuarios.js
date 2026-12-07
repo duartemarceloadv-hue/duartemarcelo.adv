@@ -17,7 +17,28 @@ function explica(k){return EXPLICA[k]?'<br><em class="exp">'+esc(EXPLICA[k])+'</
 function pode(p){var e=D.eu();return !!(e&&(e.permissoes||[]).indexOf(p)>=0)}
 function perfilPor(id){var l=(est.cat&&est.cat.perfis)||[];return l.filter(function(p){return p.id===id})[0]}
 function setDe(l){var s={};(l||[]).forEach(function(k){s[k]=1});return s}
-function grupos(){var g=[],m={};est.cat.permissoes.forEach(function(p){if(!m[p.grupo]){m[p.grupo]={nome:p.grupo,itens:[]};g.push(m[p.grupo])}m[p.grupo].itens.push(p)});return g}
+var ORG=[
+  {g:'Laboratórios',blocos:[
+    {t:'Pedidos',itens:[['ped_ver',['valores','notas','pagamentos']],['ped_criar'],['ped_editar'],['ped_excluir'],['anexar']]},
+    {t:'Pagamento e cobrança',itens:[['baixa'],['cobrar']]},
+    {t:'Receitas e solicitações',itens:[['rec_ver',['rec_gerar','rec_excluir']],['ped_solicitar'],['ped_atender']]},
+    {t:'Rotinas',itens:[['robos']]}]},
+  {g:'Cadastros',blocos:[{t:'',itens:[['cad_ver',['cad_editar','cad_juntar']]]}]},
+  {g:'Acesso',blocos:[{t:'',itens:[['usr_ver',['usr_gerir']],['usr_vercomo']]}]}];
+// organiza as permissões do catálogo: grupos > blocos > permissão (nível 0) e subpermissões (nível 1, recuadas)
+function grupos(){
+  var cat={};est.cat.permissoes.forEach(function(p){cat[p.codigo]=p});var usada={},g=[];
+  ORG.forEach(function(og){
+    var it=[];
+    og.blocos.forEach(function(b){var primeiro=true;b.itens.forEach(function(x){
+      [x[0]].concat(x[1]||[]).forEach(function(k,i){var p=cat[k];if(!p)return;usada[k]=1;
+        it.push(Object.assign({},p,{nivel:i?1:0,bloco:primeiro?b.t:''}));primeiro=false})})});
+    if(it.length) g.push({nome:og.g,itens:it});
+  });
+  var resto=est.cat.permissoes.filter(function(p){return !usada[p.codigo]});
+  if(resto.length) g.push({nome:'Outras',itens:resto.map(function(p){return Object.assign({},p,{nivel:0,bloco:''})})});
+  return g;
+}
 function nPerm(s){return Object.keys(s).length}
 async function carregaCat(){est.cat=await api('acesso_catalogo')}
 function erroTela(x,tela){if(D.estado.tela===tela&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>';else if(x.status===403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
@@ -107,10 +128,10 @@ function iniciaEdicao(){
 function baseEd(){var p=perfilPor(est.ed.perfil);return setDe(p?p.permissoes:[])}
 function ajustesEd(){var b=baseEd(),a={};est.cat.permissoes.forEach(function(p){var k=p.codigo,c=!!est.ed.cur[k],bb=!!b[k];if(c&&!bb)a[k]='liberar';else if(!c&&bb)a[k]='bloquear'});return a}
 function htmlPerm(){
-  var b=baseEd(),cur=est.ed.cur,pg=pode('usr_gerir'),h='';
+  var b=baseEd(),cur=est.ed.cur,pg=pode('usr_gerir'),h='<p class="nota" style="padding:8px 16px 0">As permissões recuadas (↳) são partes da de cima e normalmente só funcionam com ela marcada.</p>';
   grupos().forEach(function(g){h+='<div class="grupo">'+esc(g.nome)+'</div>'+g.itens.map(function(p){
     var k=p.codigo,bb=!!b[k],cc=!!cur[k],cls=(cc&&!bb)?'mais':((!cc&&bb)?'menos':'');
-    return '<label class="perm '+cls+'"><input type="checkbox" data-up="'+k+'"'+(cc?' checked':'')+(pg?'':' disabled')+'><span>'+esc(p.descricao)+explica(k)+'</span><small>'+(cls==='mais'?'liberado além do perfil':(cls==='menos'?'bloqueado do perfil':(bb?'do perfil':'')))+'</small></label>'}).join('')});
+    return (p.bloco?'<div class="subgrupo">'+esc(p.bloco)+'</div>':'')+'<label class="perm '+cls+(p.nivel?' filho':'')+'"><input type="checkbox" data-up="'+k+'"'+(cc?' checked':'')+(pg?'':' disabled')+'><span>'+esc(p.descricao)+explica(k)+'</span><small>'+(cls==='mais'?'liberado além do perfil':(cls==='menos'?'bloqueado do perfil':(bb?'do perfil':'')))+'</small></label>'}).join('')});
   return h;
 }
 function htmlResumo(){
@@ -166,7 +187,7 @@ async function salvarAcesso(){
 function iniciaPerfil(p){est.ped=p?{id:p.id,nome:p.nome,descricao:p.descricao||'',perms:setDe(p.permissoes),sistema:p.sistema,chave:p.chave,pessoas:p.pessoas}:{id:null,nome:'',descricao:'',perms:{},sistema:false,chave:null,pessoas:0}}
 function htmlEditorPerfil(){
   var e=est.ped,fixo=e.chave==='operacoes'||e.chave==='admin',pg=pode('usr_gerir'),dis=(pg&&!fixo)?'':' disabled',h='';
-  grupos().forEach(function(g){h+='<div class="grupo">'+esc(g.nome)+'</div>'+g.itens.map(function(p){return '<label class="perm"><input type="checkbox" data-pp="'+p.codigo+'"'+(e.perms[p.codigo]?' checked':'')+dis+'><span>'+esc(p.descricao)+explica(p.codigo)+'</span><small></small></label>'}).join('')});
+  grupos().forEach(function(g){h+='<div class="grupo">'+esc(g.nome)+'</div>'+g.itens.map(function(p){return (p.bloco?'<div class="subgrupo">'+esc(p.bloco)+'</div>':'')+'<label class="perm'+(p.nivel?' filho':'')+'"><input type="checkbox" data-pp="'+p.codigo+'"'+(e.perms[p.codigo]?' checked':'')+dis+'><span>'+esc(p.descricao)+explica(p.codigo)+'</span><small></small></label>'}).join('')});
   return '<div class="cp"><div class="duas">'+D.campoD('Nome do perfil','<input class="ent" id="pf-nome" maxlength="60" value="'+esc(e.nome)+'"'+dis+'>')+D.campoD('Descrição','<input class="ent" id="pf-desc" maxlength="200" value="'+esc(e.descricao)+'"'+dis+'>','opcional')+'</div>'+
     (fixo?'<p class="nota">Este perfil tem todas as permissões e não muda. Duplique para criar um parecido.</p>':'')+'</div><div class="tabela sem-borda us-perm" id="pf-perm">'+h+'</div>'+
     '<div class="cp"><span class="tag w" id="pf-cont">'+nPerm(e.perms)+' de '+est.cat.permissoes.length+' permissões</span>'+(e.id&&e.pessoas?' <span class="nota">Usado por '+D.plural(e.pessoas,'pessoa','pessoas')+': a mudança vale para todas.</span>':'')+

@@ -1135,3 +1135,8 @@ html{scrollbar-gutter:stable}
 #tela .tabela.lped td.fx2 button.un-filtro:hover{text-decoration:underline}
 #tela .tabela.lped.larga table th.fx1,#tela .tabela.lped.larga table td.fx1{border-right:1px solid var(--line)}
 #tela .tabela.lped.larga table th.fx2,#tela .tabela.lped.larga table td.fx2{padding-left:14px!important}
+
+/* permissões organizadas: blocos e subpermissões recuadas */
+.us-perm .subgrupo{padding:10px 16px 2px;font-size:var(--f4);font-weight:600;color:var(--muted);letter-spacing:.02em}
+.us-perm .perm.filho{padding-left:44px}
+.us-perm .perm.filho>span::before{content:"\21B3  ";color:var(--muted)}
