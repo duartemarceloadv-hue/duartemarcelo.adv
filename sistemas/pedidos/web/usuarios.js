@@ -14,15 +14,18 @@ function abreUsuarioOuPessoa(email){
 }
 var EXPLICA={"usr_ver":"Ver a lista de pessoas com acesso, os perfis e os cargos. Não deixa alterar nada.","usr_gerir":"Dar e tirar acesso, mudar perfil, cargo, unidades e ajustes de qualquer pessoa, redefinir senha e liberar os pedidos de acesso.","usr_vercomo":"Entrar no sistema “como” outra pessoa, só para olhar o que ela vê. Nada é gravado nesse modo.","cad_ver":"Ver os cadastros de unidades, pessoas, fornecedores e termos.","cad_editar":"Alterar os dados de unidades, pessoas e fornecedores e anexar documentos de cadastro.","cad_juntar":"Juntar duas fichas da mesma pessoa em uma só.","ped_ver":"Ver a lista e a ficha dos pedidos, com notas fiscais, boletos, pagamentos, termos e anexos. Sem isto a pessoa não vê pedido nenhum. Hoje isto inclui os valores e as notas.","ped_criar":"Criar pedido novo e enviar ao laboratório, ou criar o pedido a partir de uma receita assinada.","ped_editar":"Alterar um pedido: itens, datas, observações, recebimento, situação de pagamento e número da nota. Também reabrir pedido.","ped_excluir":"Cancelar ou excluir um pedido.","anexar":"Anexar arquivos: comprovante de pagamento, receita assinada e outros documentos.","baixa":"Dar baixa de pagamento: marcar a parcela como paga, desfazer a baixa, editar ou cancelar parcela.","cobrar":"Registrar a cobrança ao laboratório e gerar a mensagem de cobrança.","exportar":"Baixar relatórios em planilha. AINDA NÃO FUNCIONA: marcar ou desmarcar não muda nada hoje.","ped_atender":"Ser o Compras nas solicitações de receita: enviar para assinar, devolver e criar o pedido.","ped_solicitar":"Abrir uma solicitação de receita para o Compras (a unidade pede os produtos do mês).","rec_ver":"Ver as receitas e os termos.","rec_gerar":"Gerar a receita (do mês ou por paciente), ajustar as quantidades e baixar o documento.","rec_excluir":"Excluir uma receita que ainda está em rascunho.","robos":"Atualizar à mão a planilha do laboratório e o rastreio das entregas.","notas":"Ver as notas fiscais e os pedidos de venda do pedido (números, arquivos e diferenças). AINDA NÃO FUNCIONA: hoje quem vê pedidos vê as notas, marcando ou não.","pagamentos":"Ver os pagamentos, parcelas, boletos e comprovantes do pedido. AINDA NÃO FUNCIONA: hoje quem vê pedidos vê os pagamentos, marcando ou não.","valores":"Ver os valores em R$. AINDA NÃO FUNCIONA: hoje quem vê pedidos vê todos os valores, marcando ou não."};
 function explica(k){return EXPLICA[k]?'<br><em class="exp">'+esc(EXPLICA[k])+'</em>':''}
+// o perfil Superadministrador só aparece para escolher se quem está mexendo também é superadministrador (ou já é o perfil atual)
+function ehSuper(){var e=D.eu();return !!(e&&(e.papeis||[e.papel]).indexOf('operacoes')>=0)}
+function perfisSel(atual){return est.cat.perfis.filter(function(p){return p.chave!=='operacoes'||ehSuper()||p.id===atual})}
 function pode(p){var e=D.eu();return !!(e&&(e.permissoes||[]).indexOf(p)>=0)}
 function perfilPor(id){var l=(est.cat&&est.cat.perfis)||[];return l.filter(function(p){return p.id===id})[0]}
 function setDe(l){var s={};(l||[]).forEach(function(k){s[k]=1});return s}
 var ORG=[
-  {g:'Laboratórios',blocos:[
-    {t:'Pedidos',itens:[['ped_ver',['valores','notas','pagamentos']],['ped_criar'],['ped_editar'],['ped_excluir'],['anexar']]},
-    {t:'Pagamento e cobrança',itens:[['baixa'],['cobrar']]},
-    {t:'Receitas e solicitações',itens:[['rec_ver',['rec_gerar','rec_excluir']],['ped_solicitar'],['ped_atender']]},
-    {t:'Rotinas',itens:[['robos']]}]},
+  {g:'Pedidos',blocos:[{t:'',itens:[['ped_ver',['valores','notas','pagamentos']],['ped_criar'],['ped_editar'],['ped_excluir'],['anexar']]}]},
+  {g:'Pagamento',blocos:[{t:'',itens:[['baixa']]}]},
+  {g:'Cobrança',blocos:[{t:'',itens:[['cobrar']]}]},
+  {g:'Receitas e solicitações',blocos:[{t:'',itens:[['rec_ver',['rec_gerar','rec_excluir']],['ped_solicitar'],['ped_atender']]}]},
+  {g:'Rotinas',blocos:[{t:'',itens:[['robos']]}]},
   {g:'Cadastros',blocos:[{t:'',itens:[['cad_ver',['cad_editar','cad_juntar']]]}]},
   {g:'Acesso',blocos:[{t:'',itens:[['usr_ver',['usr_gerir']],['usr_vercomo']]}]}];
 // organiza as permissões do catálogo: grupos > blocos > permissão (nível 0) e subpermissões (nível 1, recuadas)
@@ -158,7 +161,7 @@ function blocoAcesso(){
   var ro=pg&&u.email!==f.eu?'':' disabled';
   var cargos=est.cat.cargos.filter(function(c){return c.ativo||c.id===e.cargo});
   var sA='<div class="cp"><div class="duas">'+D.campoD('Cargo ou função','<select class="ent" id="us-cargo"'+ro+'>'+D.opt('','Sem cargo',e.cargo)+cargos.map(function(c){return D.opt(c.id,c.nome,e.cargo)}).join('')+'</select>','o cargo sugere o perfil')+
-    D.campoD('Perfil base','<select class="ent" id="us-perfil"'+ro+'>'+est.cat.perfis.map(function(p){return D.opt(p.id,p.nome,e.perfil)}).join('')+'</select>')+'</div>'+
+    D.campoD('Perfil base','<select class="ent" id="us-perfil"'+ro+'>'+perfisSel(e.perfil).map(function(p){return D.opt(p.id,p.nome,e.perfil)}).join('')+'</select>')+'</div>'+
     '<div id="us-un">'+htmlUnidades()+'</div>'+(u.email===f.eu?'<p class="nota">Você não altera o próprio acesso. Peça a outra pessoa com essa permissão.</p>':'')+'</div>';
   h+=D.secao('us-acesso','Acesso','perfil, cargo e unidades','',sA);
   var sP='<div class="resumo-us" id="us-resumo">'+htmlResumo()+'</div><div class="tabela sem-borda us-perm" id="us-perm">'+htmlPerm()+'</div>'+
@@ -186,7 +189,7 @@ async function salvarAcesso(){
 /* ---------- perfis e cargos ---------- */
 function iniciaPerfil(p){est.ped=p?{id:p.id,nome:p.nome,descricao:p.descricao||'',perms:setDe(p.permissoes),sistema:p.sistema,chave:p.chave,pessoas:p.pessoas}:{id:null,nome:'',descricao:'',perms:{},sistema:false,chave:null,pessoas:0}}
 function htmlEditorPerfil(){
-  var e=est.ped,fixo=e.chave==='operacoes'||e.chave==='admin',pg=pode('usr_gerir'),dis=(pg&&!fixo)?'':' disabled',h='';
+  var e=est.ped,fixo=e.chave==='operacoes',pg=pode('usr_gerir'),dis=(pg&&!fixo)?'':' disabled',h='';
   grupos().forEach(function(g){h+='<div class="grupo">'+esc(g.nome)+'</div>'+g.itens.map(function(p){return (p.bloco?'<div class="subgrupo">'+esc(p.bloco)+'</div>':'')+'<label class="perm'+(p.nivel?' filho':'')+'"><input type="checkbox" data-pp="'+p.codigo+'"'+(e.perms[p.codigo]?' checked':'')+dis+'><span>'+esc(p.descricao)+explica(p.codigo)+'</span><small></small></label>'}).join('')});
   return '<div class="cp"><div class="duas">'+D.campoD('Nome do perfil','<input class="ent" id="pf-nome" maxlength="60" value="'+esc(e.nome)+'"'+dis+'>')+D.campoD('Descrição','<input class="ent" id="pf-desc" maxlength="200" value="'+esc(e.descricao)+'"'+dis+'>','opcional')+'</div>'+
     (fixo?'<p class="nota">Este perfil tem todas as permissões e não muda. Duplique para criar um parecido.</p>':'')+'</div><div class="tabela sem-borda us-perm" id="pf-perm">'+h+'</div>'+
@@ -235,7 +238,7 @@ function iniciaNovoAcesso(email){var p=perfilPadrao();est.ed={cargo:'',perfil:p,
 function corpoDarAcesso(comEmail,pg){
   var e=est.ed,c=est.cat,h='<div class="cp">'+(comEmail?D.campoD('E-mail de login','<input class="ent" id="pa-email" type="email" maxlength="120" value="'+esc(est.novoEmail)+'">','a pessoa entra com este e-mail; recebe uma senha provisória'):'')+
     '<div class="duas">'+D.campoD('Cargo ou função','<select class="ent" id="us-cargo">'+D.opt('','Sem cargo',e.cargo)+c.cargos.filter(function(x){return x.ativo}).map(function(x){return D.opt(x.id,x.nome,e.cargo)}).join('')+'</select>','o cargo sugere o perfil')+
-    D.campoD('Perfil base','<select class="ent" id="us-perfil">'+c.perfis.map(function(p){return D.opt(p.id,p.nome,e.perfil)}).join('')+'</select>')+'</div><div id="us-un">'+htmlUnidades()+'</div></div>'+
+    D.campoD('Perfil base','<select class="ent" id="us-perfil">'+perfisSel(e.perfil).map(function(p){return D.opt(p.id,p.nome,e.perfil)}).join('')+'</select>')+'</div><div id="us-un">'+htmlUnidades()+'</div></div>'+
     '<div class="resumo-us" id="us-resumo">'+htmlResumo()+'</div><div class="tabela sem-borda us-perm" id="us-perm">'+htmlPerm()+'</div>';
   return h;
 }
