@@ -252,7 +252,57 @@ async function consultaQuality(nf: string, cnpj: string, base: string | null, ho
   const entrada = passo(["coletado", "entrada transportadora"]), rota = passo(["a caminho", "rota entrega"]), entrega = passo(["entregue", "entrega destino"]);
   const reconhecida = ls.some((x) => ["nf emitido", "coletado", "transferido", "a caminho", "entregue", "entrada transportadora", "rota entrega", "entrega destino"].includes(nrm(x)));
   if (!reconhecida) throw new Error(`página da Quality sem etapas reconhecíveis (NF ${nf}) — nada gravado`);
-  return { achou: !!(entrada || rota || entrega), entrada, rota, entrega } as const;
+  // canhoto (comprovante de entrega): a página passou a trazer a foto em 07/12/2026; só aceita arquivo do próprio site da Quality
+  const cm = html.match(/https:\/\/sistema\.qualityentregas\.com\.br\/canhotos\/[A-Za-z0-9_\/.-]+\.(jpe?g|png|pdf)/i);
+  return { achou: !!(entrada || rota || entrega), entrada, rota, entrega, canhoto: cm ? cm[0] : null } as const;
+}
+// guarda o canhoto da NF no pedido (uma vez por NF; mesmo arquivo pelo conteúdo é reaproveitado). Erro aqui não para o rastreio.
+const BUCKET = "pedidos-novo";
+const hexHash = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
+async function guardaCanhoto(pedidoId: string, nf: string, url: string, POR: string): Promise<boolean> {
+  const nfS = String(nf).replace(/[^0-9A-Za-z-]/g, "");
+  const [ja] = await sql`select 1 from pedidos_novo.pedido_arquivo pa join pedidos_novo.arquivo a on a.id = pa.arquivo_id
+     where pa.pedido_id = ${pedidoId} and a.categoria = 'canhoto' and a.nome like ${"Canhoto NF " + nfS + ".%"} limit 1`;
+  if (ja) return false;
+  const r = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(30000) });
+  if (!r.ok) throw new Error(`canhoto da NF ${nf}: a Quality respondeu ${r.status}`);
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  if (!bytes.length || bytes.length > 15e6) throw new Error(`canhoto da NF ${nf}: arquivo vazio ou grande demais`);
+  const ext = (url.match(/\.(jpe?g|png|pdf)$/i)?.[1] || "jpg").toLowerCase().replace("jpeg", "jpg");
+  const tipo = ext === "pdf" ? "application/pdf" : ext === "png" ? "image/png" : "image/jpeg";
+  const nome = `Canhoto NF ${nfS}.${ext}`;
+  const sha = await hexHash(bytes);
+  let [arq] = await sql`select id from pedidos_novo.arquivo where sha256 = ${sha} limit 1`;
+  let path: string | null = null;
+  if (!arq) {
+    path = `quality/canhoto/${nfS}/${crypto.randomUUID()}.${ext}`;
+    const up = await fetch(`${Deno.env.get("SUPABASE_URL")}/storage/v1/object/${BUCKET}/${path}`, {
+      method: "POST", body: bytes,
+      headers: { Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`, "Content-Type": tipo, "x-upsert": "false" },
+    });
+    if (!up.ok) throw new Error(`canhoto da NF ${nf}: não consegui guardar o arquivo (${up.status})`);
+  }
+  try {
+    await comAuditoria(POR, async (tx) => {
+      if (!arq) [arq] = await tx`insert into pedidos_novo.arquivo (bucket, path, nome, tipo, tamanho, sha256, categoria, enviado_por)
+          values (${BUCKET}, ${path}, ${nome}, ${tipo}, ${bytes.length}, ${sha}, 'canhoto', ${POR}) returning id`;
+      await tx`insert into pedidos_novo.pedido_arquivo (pedido_id, arquivo_id) values (${pedidoId}, ${arq.id}) on conflict do nothing`;
+    }, `Canhoto da NF ${nfS} baixado da página de rastreio da Quality`);
+  } catch (e) {
+    if (path) await fetch(`${Deno.env.get("SUPABASE_URL")}/storage/v1/object/${BUCKET}/${path}`, { method: "DELETE", headers: { Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}` } }).catch(() => {});
+    throw e;
+  }
+  return true;
+}
+async function canhotosDe(p: any, res: any[], c: Ctx, POR: string) {
+  if (c.simular) return 0;
+  let n = 0;
+  for (const q of res) {
+    if (!q.achou || !q.entrega || !q.canhoto) continue;
+    try { if (await guardaCanhoto(p.id, q.nf, q.canhoto, POR)) { n++; c.mudancas.push(`${p.num_interno} (${p.un}): canhoto da NF ${q.nf} anexado`); } }
+    catch (e) { c.alertas.push(`${p.num_interno}: ${(e as Error).message}`); }
+  }
+  return n;
 }
 // "Seguiu junto" (regra do antigo): NF não encontrada na Quality, com frete zero, mesma emissão e mesma unidade
 // de outra NF já entregue = foi na mesma caixa; vale a entrega da outra.
@@ -322,6 +372,7 @@ async function rastrearUm(p: any, c: Ctx, POR: string, HOJE: string, justificati
       if (expedido) await tx`update pedidos_novo.pedido set expedido_em = ${expedido} where id = ${p.id} and expedido_em is null`;
       if (recebido) await tx`update pedidos_novo.pedido set recebido_em = ${recebido}, recebido_por = ${recPor} where id = ${p.id} and recebido_em is null`;
     }, justificativa);
+    await canhotosDe(p, res, c, POR);
   }
   return { sit, res, mud, expedido, recebido };
 }
@@ -349,6 +400,27 @@ async function rastreio(c: Ctx, completo = false) {
   };
   const fila2 = [...fila];
   await Promise.all([0, 1, 2].map(async () => { while (fila2.length && (!completo || Date.now() < fimEm)) await trabalha(fila2.shift()); }));
+  // canhoto de pedido já entregue (entregas a partir de 04/12/2026, últimos 10 dias) que ainda não tem o arquivo:
+  // consulta a página só para baixar o canhoto; o rastreio e as datas do pedido não são alterados (regra do dono, 07/12).
+  if (!completo) {
+    const desde = [addD(HOJE, -10), "2026-12-04"].sort().pop()!;
+    const ent = await pedidosRastreio(HOJE, sql`p.cancelado_em is null and not p.rascunho and p.laboratorio_id = 'CP' and p.recebido_em >= ${desde}::date`);
+    for (const p of ent) {
+      if (!p.cnpj || !p.nfs?.length) continue;
+      const det = await sql`select e->>'nf' nf from pedidos_novo.pedido x, jsonb_array_elements(coalesce(x.rastreio_detalhe->'nfs','[]')) e
+          where x.id = ${p.id} and e->>'achou' = 'true' and e->>'entrega' is not null`;
+      for (const { nf } of det) {
+        const [ja] = await sql`select 1 from pedidos_novo.pedido_arquivo pa join pedidos_novo.arquivo a on a.id = pa.arquivo_id
+            where pa.pedido_id = ${p.id} and a.categoria = 'canhoto' and a.nome like ${"Canhoto NF " + String(nf).replace(/[^0-9A-Za-z-]/g, "") + ".%"} limit 1`;
+        if (ja) continue;
+        try {
+          const q = await consultaQuality(nf, p.cnpj, null, HOJE);
+          await canhotosDe(p, [{ nf, ...q }], c, POR);
+        } catch (e) { c.alertas.push(`${p.num_interno}: canhoto da NF ${nf}: ${(e as Error).message}`); }
+        await new Promise((ok) => setTimeout(ok, 300));
+      }
+    }
+  }
   if (completo) {
     c.alertas.unshift(`Rastreio completo: ${lidos} de ${fila.length} pedidos consultados` + (fila2.length ? `; faltam ${fila2.length} (rode de novo para continuar)` : "; todos consultados") +
       ". NFs por situação: " + (Object.entries(cont).map(([k, v]) => `${k}: ${v}`).join("; ") || "nenhuma"));

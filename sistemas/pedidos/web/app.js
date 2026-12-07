@@ -649,10 +649,13 @@ function ficha(d,hist){
   var diasAt=atrasou?(p.rec?diasEntre(p.prazo,p.rec):p.atraso):0;
   var depois=function(a,b){return a&&b&&diasEntre(a,b)>=0?plural(diasEntre(a,b),'dia','dias')+' depois':''};
   var passo=function(nome,data,notas,cls){return '<li class="'+(cls||'')+(data?'':' sem')+'"><span class="n">'+nome+'</span><b>'+ver(data)+'</b><small>'+juntar(notas)+'</small></li>'};
+  // canhoto da Quality (comprovante de entrega, anexado pelo robô do rastreio desde 07/12/2026): abre na tela
+  var canhL=arqPor(['canhoto']);
+  var canhotos=canhL.map(function(a){var m=String(a.nome).match(/NF\s*(\S+?)\.\w+$/);return abre(a,canhL.length>1&&m?'canhoto NF '+m[1]:'canhoto')}).join(' · ');
   var passos=passo('Pedido enviado ao laboratório',p.env,[p.conf?'confirmado em '+ver(p.conf):''],p.env?'feito':'')+
     passo('Prazo de entrega do laboratório',p.prazo,[p.prev?'':(p.env&&lab.prazo?lab.prazo+' dias corridos depois do envio do pedido':''),atrasou?(p.rec?'o pedido chegou depois deste prazo':'prazo vencido'):''],atrasou?'ruim':'')+
     passo('Saiu do laboratório',p.exp,[depois(p.env,p.exp)?depois(p.env,p.exp)+' do pedido enviado':'',p.diasCaminho?'a caminho há '+plural(p.diasCaminho,'dia','dias'):'',!p.rec&&rastSit?esc(limpaTxt(rastSit)):''],p.exp?'feito':'')+
-    passo('Recebido na unidade',p.rec,[depois(p.exp,p.rec)?depois(p.exp,p.rec)+' da saída do laboratório':'',p.rec&&p.recPor?esc(p.recPor):'',p.recObs?esc(p.recObs):''],p.rec?'bom':'');
+    passo('Recebido na unidade',p.rec,[depois(p.exp,p.rec)?depois(p.exp,p.rec)+' da saída do laboratório':'',p.rec&&p.recPor?esc(p.recPor):'',p.recObs?esc(p.recObs):'',canhotos],p.rec?'bom':'');
   var q1='<div class="l1"><h1>'+esc(p.num)+'</h1>'+tag(SIT_P[p.sit]||SIT_P.E)+(atrasou&&diasAt>0?tag([plural(diasAt,'dia','dias')+' de atraso','d']):'')+(vencidas.length&&!canc?tag([plural(vencidas.length,'parcela vencida','parcelas vencidas'),'d']):'')+(p.teste?tag(['Teste — não enviado ao laboratório','a']):'')+(p.tipo?'<span class="selo n">'+(p.tipo==='mae'?'Pedido mãe':'Remessa de pedido mãe')+'</span>':'')+'</div>'+
     '<dl class="kvf">'+kvi('Unidade',esc(p.un))+kvi('Laboratório',esc(lab.nomeLongo||lab.nome))+(p.numLab?kvi(lab.numNome||'Nº no laboratório',esc(p.numLab)):'')+(nfsOk.length?kvi(nfsOk.length>1?'Notas fiscais':'Nota fiscal',nfsOk.map(function(n){return esc(n.num)}).join(', ')):kvi('Nota fiscal','<span class="fraco">sem nota</span>'))+(p.ant?kvi('Nº anterior',esc(p.ant)):'')+(!p.rec&&!canc&&p.etapa?kvi('Etapa no laboratório',esc(etapaTxt(p.etapa))):'')+(!p.rec&&!canc&&obsLab?kvi('Observação do laboratório',esc(limpaTxt(obsLab))):'')+
       kvi('Valor total',p.sub===0&&!canc?semItens(p):R(p.total),'valor')+'</dl>'+
