@@ -153,4 +153,12 @@ Legenda: **pronto** = feito e conferido no sistema novo · **falta** = trabalho 
 - Correção: conectores v13 e quality-programada v2 leem a página nova (testado na página real: 77281 entrada 04/12, entregue 07/12; NF inexistente = não encontrada). Página que não for reconhecida vira erro e nada é gravado.
 - Regra do dono: pedido entregue não é rastreado de novo. O rastreio diário e o completo só consultam pedidos sem data de recebimento; o rastreio de um pedido entregue é recusado.
 - Dados: os 331 pedidos voltaram ao rastreio de antes das 13h49 (pelo registro de alterações; justificativa gravada, autor correcao-rastreio-0712).
-- Conferência (rodada 473, 14h20): 30 lidos, 13 alterados, 0 erros. DH-2026-0382 e outro pedido de Patos (NFs 77282/77283) passaram a entregue em 07/12; nenhum pedido entregue antes foi alterado. As "não rastreadas" novas são NFs que a Quality não encontra (72287 e 77010 conferidas na página: não encontradas).
+- Conferência (rodada 473, 14h20): 30 lidos, 13 alterados, 0 erros. DH-2026-0382 (Patos de Minas) e DH-2026-0390 (Maringá, NFs 77282/77283) passaram a entregue em 07/12; nenhum pedido entregue antes foi alterado. As "não rastreadas" novas são NFs que a Quality não encontra (72287 e 77010 conferidas na página: não encontradas).
+
+## B50 — Canhoto da Quality anexado ao pedido (07/12)
+- A página de rastreio da Quality passou a mostrar a foto do canhoto (comprovante de entrega) com botão de baixar.
+- Migração 0073: categoria de arquivo "canhoto". Função conectores v14: ao rastrear, se a NF está entregue e a página tem canhoto, o arquivo é baixado (só do endereço da própria Quality), guardado no armazenamento do sistema e ligado ao pedido com o nome "Canhoto NF <número>". Uma vez por NF; falha no canhoto vira alerta e não para o rastreio.
+- Pedidos já entregues (desde 04/12, últimos 10 dias) sem o canhoto: o robô diário consulta a página só para baixar o arquivo; rastreio e datas não mudam (regra de 07/12 mantida).
+- NFs antigas (ex.: entregas de setembro) podem não ter canhoto na Quality.
+- Primeira rodada (475): 6 canhotos anexados (0382 Patos de Minas 77280/77281, 0390 Maringá 77282/77283, 0436 Criciúma 77122, 0211 Foz do Iguaçu 72976), 0 erros.
+- Tela: o canhoto já aparece na ficha, na lista de arquivos (abrir na tela). O link "canhoto" junto de "Recebido na unidade" está no código (web/app.js, commit 1a795cd) e só entra no ar quando a sessão do computador publicar o site (o site no ar tem mudanças dela ainda fora do repositório).
