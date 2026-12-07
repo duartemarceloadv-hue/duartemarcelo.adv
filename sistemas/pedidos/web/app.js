@@ -412,7 +412,7 @@ async function enviarLote(e){
   ir('pedidos',true);
 }
 function telaPedidos(d){
-  var comUn=!estado.unidade;
+  var comUn=true; // a unidade fica sempre visível na tabela, mesmo com o filtro de unidade ligado
   var h=titulo('Pedidos',(podeLote()?'<button type="button" class="botao sec" id="lote-modo">'+(estado.modoLote?'Sair da seleção':'Selecionar vários')+'</button>':'')+(podeCriar()?'<button type="button" class="botao sec" id="planilha-rel">Planilha do laboratório</button><button type="button" class="botao sec" id="rastreio-rel">Rastreio da Quality</button><button type="button" class="botao sec" id="omie-rel">Portal Omie</button><button type="button" class="btn pri" id="novo">Novo pedido</button>':''),
     d?plural(d.qtd,'pedido','pedidos')+' · total '+R(d.total)+(escopoTxt()?' · '+escopoTxt():''):'');
   if(estado.especial) h+='<div class="filtros"><span class="fraco">Vindo do Início:</span><button type="button" class="botao sec mini" data-f="esp" data-v="">'+esc(FILTRO_NOME[estado.especial])+' — tirar filtro</button></div>';
