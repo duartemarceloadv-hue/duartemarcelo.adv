@@ -48,14 +48,16 @@ function caixaPend(){
       '<button type="button" class="botao mini" data-lib-acesso="'+esc(p.email)+'" data-nome="'+esc(p.nome)+'">Liberar</button>'+
       '<button type="button" class="botao mini sec" data-rec-acesso="'+esc(p.email)+'" data-nome="'+esc(p.nome)+'">Recusar</button></div>'}).join('')+'</div>';
 }
-function loginsSemPessoa(){
+function loginsSemPessoa(filtro){
   var l=((est.lista&&est.lista.usuarios)||[]).filter(function(x){return !x.pessoa_id});
+  if(filtro&&filtro.indexOf('p:')===0) l=l.filter(function(x){return x.ativo&&x.perfis.indexOf(filtro.slice(2))>=0});
+  else if(filtro==='com') l=[];
   if(!l.length) return '';
   var t='<div class="tabela sem-borda cartoes lcad"><table><thead><tr><th>Login</th><th>E-mail</th><th>Perfil</th><th>Situação</th></tr></thead><tbody>'+l.map(function(x){return '<tr class="lp" data-usr="'+esc(x.email)+'" tabindex="0"><td class="c1"><b>'+esc(x.nome)+'</b></td><td class="cl">'+esc(x.email)+'</td><td class="cl">'+(esc(x.perfis.join(', '))||'<span class="fraco">—</span>')+'</td><td class="c2">'+D.tag(x.ativo?['Ativo','s']:['Desativado','n'])+'</td></tr>'}).join('')+'</tbody></table></div>';
   return D.secao('lg-sem','Logins sem pessoa ligada','contas compartilhadas ou de quem ainda não está em Pessoas','',t);
 }
 D.caixaPend=function(){return caixaPend()};
-D.loginsSemPessoa=function(){return loginsSemPessoa()};
+D.loginsSemPessoa=function(f){return loginsSemPessoa(f)};
 function decideAcesso(acao,em,nome){
   var lib=acao==='liberar';
   pedeJust((lib?'Liberar acesso — ':'Recusar pedido — ')+nome,lib?'A pessoa passa a entrar com a senha que ela escolheu. Confirme que foi ela mesma quem pediu.':'O pedido é desfeito e a pessoa precisará pedir de novo.','',lib?'Liberar':'Recusar',function(j){return apiLib(acao,{email:em,justificativa:j}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);D.carregaAcessos().then(function(){D.ir('pessoas',true)})})});
@@ -168,6 +170,8 @@ function htmlEditorPerfil(){
     '<div class="cp"><span class="tag w" id="pf-cont">'+nPerm(e.perms)+' de '+est.cat.permissoes.length+' permissões</span>'+(e.id&&e.pessoas?' <span class="nota">Usado por '+D.plural(e.pessoas,'pessoa','pessoas')+': a mudança vale para todas.</span>':'')+
     (pg&&!fixo?'<div class="duas" style="margin-top:10px">'+D.campoD('Justificativa','<input class="ent" id="pf-just" maxlength="500">','obrigatória')+'</div><button type="button" class="botao" id="pf-salvar">'+(e.id?'Salvar perfil':'Criar perfil')+'</button> <span class="nota" id="pf-msg"></span>':'')+'</div>';
 }
+// logins ativos com este perfil (se a lista ainda não chegou, usa a contagem do catálogo)
+function nAtivos(p){if(!(est.lista&&est.lista.usuarios))return p.pessoas;return est.lista.usuarios.filter(function(x){return x.ativo&&x.perfis.indexOf(p.nome)>=0}).length}
 function telaPerfis(){
   var c=est.cat,pg=pode('usr_gerir');
   var h=D.titulo('Perfis e cargos',pg?'<button type="button" class="btn pri" id="pf-novo">Novo perfil do zero</button>':'',c?D.plural(c.perfis.length,'perfil','perfis'):'');
@@ -175,7 +179,7 @@ function telaPerfis(){
   var t='<div class="tabela cartoes lcad"><table><thead><tr><th>Perfil</th><th>Cargos ligados</th><th class="r">Pessoas</th><th class="r">Permissões</th><th>Origem</th><th></th></tr></thead><tbody>';
   c.perfis.forEach(function(p){
     t+='<tr class="lp'+(est.ped&&est.ped.id===p.id?' sel':'')+'" data-perf="'+esc(p.id)+'" tabindex="0"><td class="c1"><b>'+esc(p.nome)+'</b></td><td class="cl'+(p.cargos.length?'':' vz')+'"><span class="rot-m">Cargos </span>'+(esc(p.cargos.join(', '))||'<span class="fraco">—</span>')+'</td>'+
-      '<td class="cl r num"><span class="rot-m">Pessoas </span>'+(p.pessoas?'<button type="button" class="link" data-pf-us="'+esc(p.nome)+'" title="Ver quem tem este perfil">'+p.pessoas+'</button>':'0')+'</td><td class="cl r num"><span class="rot-m">Permissões </span>'+p.permissoes.length+' de '+c.permissoes.length+'</td>'+
+      '<td class="cl r num"><span class="rot-m">Pessoas </span>'+(nAtivos(p)?'<button type="button" class="link" data-pf-us="'+esc(p.nome)+'" title="Ver quem tem este perfil">'+nAtivos(p)+'</button>':'0')+'</td><td class="cl r num"><span class="rot-m">Permissões </span>'+p.permissoes.length+' de '+c.permissoes.length+'</td>'+
       '<td class="c2">'+D.tag(p.sistema?['Do sistema','n']:['Criado por você','s'])+'</td><td class="cl">'+(pg?'<button type="button" class="botao sec mini" data-pfdup="'+esc(p.id)+'">Duplicar</button>'+(p.sistema?'':' <button type="button" class="botao sec mini" data-pfdel="'+esc(p.id)+'">Apagar</button>'):'')+'</td></tr>'});
   t+='</tbody></table></div>';
   h+=D.secao('pf-lista','Perfis','clique em um perfil para ver e editar as permissões','',t);
@@ -187,7 +191,7 @@ function telaPerfis(){
 }
 async function carregaPerfis(){
   if(D.estado.tela==='perfis') $('#tela').innerHTML=telaPerfis();
-  try{await carregaCat();if(D.estado.tela==='perfis')$('#tela').innerHTML=telaPerfis()}catch(x){erroTela(x,'perfis')}
+  try{await carregaCat();try{est.lista=await api('usuarios_lista')}catch(y){}if(D.estado.tela==='perfis')$('#tela').innerHTML=telaPerfis()}catch(x){erroTela(x,'perfis')}
 }
 async function salvarPerfil(){
   var e=est.ped,j=($('#pf-just').value||'').trim(),m=$('#pf-msg');

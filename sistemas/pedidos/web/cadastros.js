@@ -178,7 +178,7 @@ function telaPessoas(){
       '<td class="cl r'+(p.pend?'':' vz')+'"><span class="rot-m">Pendências </span>'+(p.pend?'<span class="selo a">'+p.pend+'</span>':'<span class="fraco">—</span>')+'</td></tr>'});
   if(l.length>300) h+='<tr><td colspan="'+nc+'" class="vazio">Mostrando 300 de '+l.length+'. Use a busca ou os filtros.</td></tr>';
   h+='</tbody></table></div>';
-  return h+(D.loginsSemPessoa?D.loginsSemPessoa():'');
+  return h+(D.loginsSemPessoa?D.loginsSemPessoa(est.pAc):'');
 }
 function perfisDoMapa(){var m=(D.acessoMapa&&D.acessoMapa())||{},s={};Object.keys(m).forEach(function(k){if(m[k].perfil)s[m[k].perfil]=1});return Object.keys(s).sort()}
 D.filtroAcesso=function(v){est.pAc=v};
