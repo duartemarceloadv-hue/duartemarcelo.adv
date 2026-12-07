@@ -1129,3 +1129,9 @@ html{scrollbar-gutter:stable}
 .unid .lb{color:var(--primary);font-weight:600}
 #unid-sel{background:var(--primary);color:var(--primary-ink);border:1px solid var(--primary);font-weight:600;border-radius:6px}
 #unid-sel option{background:var(--surface);color:var(--fg);font-weight:400}
+
+/* Pedidos: clicar na unidade filtra por ela; Nº DH e Unidade um pouco separados (só estas duas colunas) */
+#tela .tabela.lped td.fx2 button.un-filtro{background:none;border:0;padding:0;margin:0;font:inherit;font-weight:600;color:inherit;text-align:left;cursor:pointer}
+#tela .tabela.lped td.fx2 button.un-filtro:hover{text-decoration:underline}
+#tela .tabela.lped.larga table th.fx1,#tela .tabela.lped.larga table td.fx1{border-right:1px solid var(--line)}
+#tela .tabela.lped.larga table th.fx2,#tela .tabela.lped.larga table td.fx2{padding-left:14px!important}

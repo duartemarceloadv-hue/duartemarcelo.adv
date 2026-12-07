@@ -451,7 +451,7 @@ function telaPedidos(d){
     var falta=!canc&&p.parc.n&&p.parc.falta>0?R(p.parc.falta):'';
     h+='<tr class="lp'+(canc?' canc':'')+'" data-p="'+esc(p.id)+'"'+(p.sit==='D'?' data-rasc="1"':'')+' tabindex="0">'+
      '<td class="c1 fx1">'+(lote?'<input type="checkbox" class="selped" data-selped="'+esc(p.id)+'" aria-label="Marcar pedido '+esc(p.num)+'"'+(estado.selPed&&estado.selPed[p.id]?' checked':'')+'>':'')+'<b class="dh">'+esc(p.num)+'</b>'+(p.sit==='D'?'<span class="num-ant" data-c="antigo" data-id="'+esc(p.id)+'"></span>':'')+'</td>'+
-     (comUn?'<td class="cl fx2 quebra3"><span class="rot-m">Unidade </span>'+esc(p.un)+'</td>':'')+
+     (comUn?'<td class="cl fx2 quebra3"><span class="rot-m">Unidade </span>'+(p.unidade_id?'<button type="button" class="link un-filtro" data-un-filtro="'+esc(p.unidade_id)+'" title="Ver todos os pedidos de '+esc(p.un)+'">'+esc(p.un)+'</button>':esc(p.un))+'</td>':'')+
      cel('Nº no laboratório',p.numLab?esc(p.numLab):'')+
      cel('NF',nf,'nfl')+
      cel('Valor total',p.sub===0&&!canc?semItens(p):R(p.total),'r')+
@@ -1375,6 +1375,7 @@ document.addEventListener('click',function(e){
   if(b.id==='b-receber'||b.dataset.receber){formReceber();var bx=$('#f-receber-box');if(bx)bx.scrollIntoView({block:'center'});return}
   if(b.id==='r-cancela'){$('#f-receber-box').innerHTML='';return}
   if(b.dataset.cobPed){abrirCobranca({pedido_id:b.dataset.cobPed});return}
+  if(b.dataset.unFiltro){e.preventDefault();estado.unidade=b.dataset.unFiltro;guardaUnidade();montaUnidades();estado.sel={};cache.inicio=null;cache.pedidos=null;ir('pedidos',true);return}
   if(b.dataset.cobUn){abrirCobranca({unidade_id:b.dataset.cobUn});return}
   if(b.dataset.anexarParc||b.dataset.anexarPed){
     var p=fichaAtual.pedido, lista=p.parc.filter(function(x){return x.livre>0}).map(function(x){return {id:x.id,num:p.num,un:p.un,unidade_id:p.unidade_id,n:x.n,de:x.de,venc:x.venc,valor:x.valor,livre:x.livre,forma:x.forma}});
