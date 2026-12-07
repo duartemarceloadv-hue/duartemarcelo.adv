@@ -126,7 +126,7 @@ const rtsDe = (tx: any, un: string) => tx`select p.id, p.nome from nucleo.pessoa
         or exists (select 1 from pedidos_novo.termo_pedido q where q.unidade_id = ${un} and q.rt_id = p.id and q.estado not in ('concluido', 'cancelado')) order by p.nome`;
 
 const maxPacientes = async (tx: any = sql) => Number((await tx`select valor from pedidos_novo.parametro where chave = 'max_pacientes_lote'`)[0]?.valor) || 30;
-// pacientes do lote (só o nome é guardado). Quantidade de cada produto = por sessão × sessões.
+// pacientes do lote (só o nome é guardado). Sessões é só informação da receita; "por" é a quantidade total do produto para o paciente (decisão do dono, 07/12).
 const pacientesDe = (tx: any, rec: string) => tx`select ordem, nome, sessoes, itens from pedidos_novo.receita_paciente where receita_id = ${rec} order by ordem`;
 
 // unidades, catálogo com o preço de hoje e, escolhida a unidade, a sugestão pelo consumo dos últimos 3 meses
@@ -372,7 +372,7 @@ async function recSalvar(c: Ctx, b: any) {
       if (!Number.isInteger(p.sessoes) || p.sessoes < 1 || p.sessoes > 100) throw new Erro(400, `${quem}: informe o número de sessões.`);
       if (!p.itens.length) throw new Erro(400, `${quem}: escolha pelo menos um produto.`);
       if (p.itens.some((i: any) => !Number.isInteger(i.por) || i.por > 1000) || new Set(p.itens.map((i: any) => i.id)).size !== p.itens.length) throw new Erro(400, `${quem}: confira as quantidades.`);
-      for (const i of p.itens) soma[i.id] = (soma[i.id] || 0) + i.por * p.sessoes;
+      for (const i of p.itens) soma[i.id] = (soma[i.id] || 0) + i.por;
     });
     brutos = Object.entries(soma).map(([id, qtd]) => ({ id, qtd }));
   }
@@ -520,7 +520,7 @@ async function recDocumento(c: Ctx, b: any) {
   if (pac.length && !pode(c)) throw new Erro(403, "O documento com nomes de pacientes é só da unidade e do Compras.", "sem_permissao");
   const nomeProd = Object.fromEntries(itens.map((x: any) => [x.id, x.nome]));
   return {
-    pacientes: pac.map((p: any) => ({ nome: p.nome, sessoes: p.sessoes, itens: p.itens.map((i: any) => ({ nome: nomeProd[i.id], qtd: i.por * p.sessoes })).sort((x: any, y: any) => String(x.nome).localeCompare(String(y.nome))) })),
+    pacientes: pac.map((p: any) => ({ nome: p.nome, sessoes: p.sessoes, itens: p.itens.map((i: any) => ({ nome: nomeProd[i.id], qtd: i.por })).sort((x: any, y: any) => String(x.nome).localeCompare(String(y.nome))) })),
     // declaração exigida no modelo da Injemed para receita individualizada
     declaracao: pac.length && s.lab === "INJ" ? "Assumo a responsabilidade de que esses medicamentos serão utilizados somente em clínica médica para fins de tratamento específico dos pacientes por mim atendidos de acordo com a RDC 67/2007-5.10." : null,
     referencia: "PEDIDO INTERNO " + numP, titulo: "PRESCRIÇÃO", data: r.data, posologia: l?.posologia ?? null,

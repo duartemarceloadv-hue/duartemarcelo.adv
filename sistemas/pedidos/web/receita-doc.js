@@ -33,7 +33,7 @@ function modelo(D){
     itens:itens.map(function(x,i){return {n:String(i+1).padStart(2,'0'),nome:x.nome,qtd:undTxt(x.qtd)}}),
     total:undTxt(itens.reduce(function(t,x){return t+x.qtd},0)),
     posologia:limpo(D.posologia)?'Posologia: '+limpo(D.posologia):'',
-    paciente:D.paciente?'Paciente: '+limpo(D.paciente.nome):'', declaracao:limpo(D.declaracao),
+    paciente:D.paciente?'Paciente: '+limpo(D.paciente.nome)+(D.paciente.sessoes?' · '+D.paciente.sessoes+(D.paciente.sessoes>1?' sessões':' sessão'):''):'', declaracao:limpo(D.declaracao),
     local:local, nome:nomeAssina(A.nome), ident:ident, rodape:[l1,l2].filter(Boolean), arquivo:D.nome_arquivo
   };
 }
