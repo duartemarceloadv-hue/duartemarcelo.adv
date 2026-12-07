@@ -1,0 +1,3 @@
+-- Um catálogo de cargos só (aplicada no banco em 07/12/2026): unidade_rt.cargo (texto livre) passa a apontar para nucleo.cargo por cargo_id.
+-- O texto original NÃO muda (aparece em documentos). Ver nucleo.cargo_do_texto() e o gatilho unidade_rt_cargo_sync para a regra de ligação.
+-- Cargos novos: Auxiliar Biomédico(a), Biomédico(a) Esteta, Enfermeiro(a) Esteta, Profissional Esteta, Recepcionista, Técnico em Estética; "Biomédica" virou "Biomédico(a)".

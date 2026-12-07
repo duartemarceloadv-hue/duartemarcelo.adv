@@ -89,7 +89,7 @@ function acoesUsuarios() {
         (select count(distinct up.email) from nucleo.usuario_papel up where up.perfil_id = p.id)::int pessoas,
         coalesce((select jsonb_agg(c.nome order by c.nome) from nucleo.cargo c where c.perfil_id = p.id and c.ativo), '[]'::jsonb) cargos
       from nucleo.perfil p order by p.sistema desc, p.nome`;
-    const cargos = await sql`select c.id, c.nome, c.perfil_id, c.ativo, (select count(*) from nucleo.usuario u where u.cargo_id = c.id)::int pessoas
+    const cargos = await sql`select c.id, c.nome, c.perfil_id, c.ativo, (select count(*) from (select coalesce(u.pessoa_id::text, 'u:' || u.email) k from nucleo.usuario u where u.cargo_id = c.id union select r.pessoa_id::text from nucleo.unidade_rt r where r.cargo_id = c.id and r.ate is null) x)::int pessoas
       from nucleo.cargo c order by c.nome`;
     const unidades = await sql`select id, nome from nucleo.unidade where ativo order by nome`;
     return { permissoes, perfis, cargos, unidades, pode_gerir: pode(c, "usr_gerir"), pode_vercomo: pode(c, "usr_vercomo") };
