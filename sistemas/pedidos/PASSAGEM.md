@@ -113,3 +113,11 @@ Leia isto primeiro ao abrir uma conversa nova (no computador ou na nuvem). Detal
 - Limpeza dos rascunhos antigos: fazer DEPOIS da troca.
 - Receita por paciente construída (migração 0064). Limite do lote: parametro max_pacientes_lote (30).
 - Receita vinculada: não se apaga, só substitui com justificativa (migração 0065). "Gerar" mostra conferência antes de gravar.
+
+## 07/12/2026 (madrugada, UTC 01:50–03:10): TROCA EXECUTADA (autorizada pelo dono: "pode começar a troca" e "sim" após a simulação)
+- Recópia: antigo só lido (select); 8 pedidos mexidos pelo robô das 17h de 06/12, nenhum com conteúdo diferente; 2 docs só no novo (13529 = DH-2026-0418 sem itens e 133568 = DH-2026-0367, apagados no antigo depois da cópia; ficam no novo, o dono decide cancelar o 0418). Nada a trazer (troca_trazer_pedidos não necessário).
+- troca_laboratorios(false): 114 pedidos renumerados (números anteriores em pedidos_novo.num_interno_anterior; retrato dos números em pedidos_novo.troca_base_num), 0 testes, 545 pedidos / R$ 6.179.917,40 iguais antes e depois, próximo DH-2026-0539, criar_pedido_teste=false.
+- Faixa "Ambiente de teste" removida do site (deploy 6b1613755222c25c20bf1935).
+- Antigo (ckgsdvhkpnrrmctlqtma): cron planilha-horaria(6), rastreio-manha(1), rastreio-tarde(2), receitas-dia-01(7) desativados (cron.alter_job active=false; reativar se precisar). compras-*, nut-*, backup-semanal intocados.
+- Antigo só para consulta: triggers trava_troca_docs / trava_troca_logs (public.trava_troca_pedidos) bloqueiam insert/update/delete de authenticated/anon com mensagem "faça tudo no sistema novo"; service_role não é afetado. Para desfazer: drop trigger trava_troca_docs on public.docs; drop trigger trava_troca_logs on public.logs. O site do antigo NÃO foi republicado (usa /_blob/ e funções próprias sem fonte aqui).
+- Pendente: dono para a tarefa "Sincronizar Portal Omie" no PC; senhas temporárias (Redefinir senha na tela de usuários); acompanhar um dia útil (Omie, planilha, rastreio, cópia diária; primeira cópia no PC às 2h de 08/12).
