@@ -1120,3 +1120,5 @@ html{scrollbar-gutter:stable}
 
 #tela .tabela td .selo,#tela .tabela td .tag{white-space:nowrap}
 @media (min-width:861px){.tabela.lped .w-dh{width:calc(var(--f3)*7.6)}.tabela.lped .w-sit{min-width:calc(var(--f3)*11.2)}}
+
+.us-perm .perm .exp,.perm .exp{display:block;font-style:normal;font-size:12px;line-height:1.35;color:var(--muted);margin-top:2px;font-weight:400}
