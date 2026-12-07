@@ -7,6 +7,11 @@ function api(a,d){return D.api(a,d,D.usuariosApi)}
 function apiLib(a,d){return D.api(a,d,D.usuariosApi.replace('usuarios-api','acesso-liberacao'))}
 var est={pend:null,cat:null,lista:null,busca:'',fPerfil:'',fSit:'ativos',f:null,ed:null,ped:null,dj:null};
 
+// uma pessoa só: quem tem ficha em Pessoas abre por lá; só login sem cadastro abre a ficha de acesso
+function abreUsuarioOuPessoa(email){
+  var u=((est.lista&&est.lista.usuarios)||[]).filter(function(x){return x.email===email})[0];
+  if(u&&u.pessoa_id&&D.abrirPessoa) D.abrirPessoa(u.pessoa_id); else abrirUsuario(email);
+}
 function pode(p){var e=D.eu();return !!(e&&(e.permissoes||[]).indexOf(p)>=0)}
 function perfilPor(id){var l=(est.cat&&est.cat.perfis)||[];return l.filter(function(p){return p.id===id})[0]}
 function setDe(l){var s={};(l||[]).forEach(function(k){s[k]=1});return s}
@@ -162,7 +167,7 @@ function telaPerfis(){
   var t='<div class="tabela cartoes lcad"><table><thead><tr><th>Perfil</th><th>Cargos ligados</th><th class="r">Pessoas</th><th class="r">Permissões</th><th>Origem</th><th></th></tr></thead><tbody>';
   c.perfis.forEach(function(p){
     t+='<tr class="lp'+(est.ped&&est.ped.id===p.id?' sel':'')+'" data-perf="'+esc(p.id)+'" tabindex="0"><td class="c1"><b>'+esc(p.nome)+'</b></td><td class="cl'+(p.cargos.length?'':' vz')+'"><span class="rot-m">Cargos </span>'+(esc(p.cargos.join(', '))||'<span class="fraco">—</span>')+'</td>'+
-      '<td class="cl r num"><span class="rot-m">Pessoas </span>'+p.pessoas+'</td><td class="cl r num"><span class="rot-m">Permissões </span>'+p.permissoes.length+' de '+c.permissoes.length+'</td>'+
+      '<td class="cl r num"><span class="rot-m">Pessoas </span>'+(p.pessoas?'<button type="button" class="link" data-pf-us="'+esc(p.nome)+'" title="Ver quem tem este perfil">'+p.pessoas+'</button>':'0')+'</td><td class="cl r num"><span class="rot-m">Permissões </span>'+p.permissoes.length+' de '+c.permissoes.length+'</td>'+
       '<td class="c2">'+D.tag(p.sistema?['Do sistema','n']:['Criado por você','s'])+'</td><td class="cl">'+(pg?'<button type="button" class="botao sec mini" data-pfdup="'+esc(p.id)+'">Duplicar</button>'+(p.sistema?'':' <button type="button" class="botao sec mini" data-pfdel="'+esc(p.id)+'">Apagar</button>'):'')+'</td></tr>'});
   t+='</tbody></table></div>';
   h+=D.secao('pf-lista','Perfis','clique em um perfil para ver e editar as permissões','',t);
@@ -288,7 +293,8 @@ M.rotas.push([/^usuario\/(.+)$/i,function(m,s){abrirUsuario(decodeURIComponent(m
 M.cliques.push(function(b){
   if(b.dataset.libAcesso){decideAcesso('liberar',b.dataset.libAcesso,b.dataset.nome);return true}
   if(b.dataset.recAcesso){decideAcesso('recusar',b.dataset.recAcesso,b.dataset.nome);return true}
-  if(b.dataset.usr){abrirUsuario(b.dataset.usr);return true}
+  if(b.dataset.pfUs){est.fPerfil=b.dataset.pfUs;est.fSit='ativos';est.busca='';D.ir('usuarios');return true}
+  if(b.dataset.usr){abreUsuarioOuPessoa(b.dataset.usr);return true}
   if(b.id==='us-salvar'){salvarAcesso();return true}
   if(b.id==='pa-dar'){est.dar=true;iniciaNovoAcesso(est.pa.pessoa.email);pintaAcessoPessoa();return true}
   if(b.id==='pa-cancelar'){est.dar=false;pintaAcessoPessoa();return true}
@@ -328,5 +334,5 @@ M.mudancas.push(function(t){
 document.addEventListener('input',function(e){
   if(e.target.id==='us-busca'){est.busca=e.target.value;var pos=e.target.selectionStart;$('#tela').innerHTML=telaLista();var n=$('#us-busca');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(x){}}}
 });
-document.addEventListener('keydown',function(e){if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('tr.lp[data-usr],tr.lp[data-perf]')){e.preventDefault();if(e.target.dataset.usr)abrirUsuario(e.target.dataset.usr);else{iniciaPerfil(perfilPor(e.target.dataset.perf));$('#tela').innerHTML=telaPerfis()}}});
+document.addEventListener('keydown',function(e){if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('tr.lp[data-usr],tr.lp[data-perf]')){e.preventDefault();if(e.target.dataset.usr)abreUsuarioOuPessoa(e.target.dataset.usr);else{iniciaPerfil(perfilPor(e.target.dataset.perf));$('#tela').innerHTML=telaPerfis()}}});
 })();
