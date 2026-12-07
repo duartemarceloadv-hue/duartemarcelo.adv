@@ -419,6 +419,9 @@ function telaPedidos(d){
   var comUn=true; // a unidade fica sempre visível na tabela, mesmo com o filtro de unidade ligado
   var h=titulo('Pedidos',(podeLote()?'<button type="button" class="botao sec" id="lote-modo">'+(estado.modoLote?'Sair da seleção':'Selecionar vários')+'</button>':'')+(podeCriar()?'<button type="button" class="botao sec" id="planilha-rel">Planilha do laboratório</button><button type="button" class="botao sec" id="rastreio-rel">Rastreio da Quality</button><button type="button" class="botao sec" id="omie-rel">Portal Omie</button><button type="button" class="btn pri" id="novo">Novo pedido</button>':''),
     d?plural(d.qtd,'pedido','pedidos')+' · total '+R(d.total)+(escopoTxt()?' · '+escopoTxt():''):'');
+  // faixa de atenção (07/12/2026, pedido do dono): Administrador e Superadministrador veem no topo da tela Pedidos
+  // quantos pedidos estão em rascunho, aguardando o envio ao laboratório (inclusive os criados pela receita assinada)
+  if(avisoRasc&&avisoRasc.n>0) h+='<div class="faixa-atencao" role="status"><span><b>Atenção:</b> '+plural(avisoRasc.n,'pedido aguardando','pedidos aguardando')+' envio ao laboratório'+(avisoRasc.v?' · '+R(avisoRasc.v):'')+(escopoTxt()?' · '+escopoTxt():'')+'.</span>'+(estado.sit==='D'?'':'<button type="button" class="botao mini" id="faixa-rasc">Ver pedidos</button>')+'</div>';
   if(estado.especial) h+='<div class="filtros"><span class="fraco">Vindo do Início:</span><button type="button" class="botao sec mini" data-f="esp" data-v="">'+esc(FILTRO_NOME[estado.especial])+' — tirar filtro</button></div>';
   h+='<div class="filtros extras umalinha">'+
    campo('Buscar','<input class="busca" id="busca" type="search" placeholder="Buscar (use ; para vários: 76908; 75250)" title="Procura em todas as colunas; várias palavras juntas restringem" value="'+esc(estado.busca)+'">','c-busca')+
@@ -480,8 +483,16 @@ function telaPedidos(d){
   if(resta>0) h+='<button type="button" class="mais" id="maisPed">Mostrar mais '+Math.min(2000,resta)+' de '+resta+' restantes</button>';
   return h;
 }
-var seqPed=0;
+var seqPed=0, avisoRasc=null;
+function veAvisoRasc(){return !!(EU&&(EU.papeis||[EU.papel]).some(function(p){return p==='admin'||p==='operacoes'}))}
+async function carregarAvisoRasc(){
+  if(!veAvisoRasc()){avisoRasc=null;return}
+  try{var r=await api('pedidos',{sit:'D',limite:1,unidade_id:estado.unidade});var n={n:r.qtd||0,v:r.total||0};
+    var mudou=!avisoRasc||avisoRasc.n!==n.n||avisoRasc.v!==n.v; avisoRasc=n; if(mudou&&estado.tela==='pedidos'&&cache.pedidos) render()}
+  catch(e){}
+}
 async function carregarPedidos(anexar){
+  if(!anexar) carregarAvisoRasc();
   var meu=++seqPed, f=filtrosPedidos();
   var ini=anexar&&cache.pedidos?cache.pedidos.itens.length:0;
   try{
@@ -1411,6 +1422,7 @@ document.addEventListener('click',function(e){
   if(b.id==='limpar-sel'){estado.sel={};render();return}
   if(b.id==='novo'){if(window.DH.novoPedido)window.DH.novoPedido();return}
   if(b.id==='rastreio-rel'){abrirRastreio();return}
+  if(b.id==='faixa-rasc'){limpaFiltrosPed();estado.sit='D';cache.pedidos=null;ir('pedidos');return}
   if(b.id==='planilha-rel'){abrirPlanilha();return}
   if(b.id==='omie-rel'){abrirOmie();return}
   if(b.id==='omie-rodar'){rodarOmie(b);return}

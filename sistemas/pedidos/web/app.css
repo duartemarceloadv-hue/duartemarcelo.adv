@@ -265,6 +265,9 @@ tfoot td{font-weight:600;border-top:1px solid var(--line);border-bottom:0;backgr
 .erro{background:var(--d-bg);color:var(--d);border-radius:6px;padding:8px 12px;margin-bottom:12px}
 .ok-msg{background:var(--s-bg);color:var(--s);border-radius:6px;padding:8px 12px;margin-bottom:12px}
 .alerta{background:var(--a-bg);color:var(--a);border-radius:6px;padding:8px 12px;margin-bottom:12px}
+/* faixa de atenção no topo da tela Pedidos (rascunhos aguardando envio; Administrador e Superadministrador) */
+.faixa-atencao{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--a-bg);color:var(--a);border:1px solid var(--a);border-left-width:6px;border-radius:6px;padding:10px 14px;margin:0 0 12px;font-size:15px}
+.faixa-atencao b{font-weight:700}
 .qr{display:flex;justify-content:center;background:#fff;border-radius:8px;padding:12px;margin:0 auto 12px;width:max-content;max-width:100%}
 .qr img{width:200px;height:200px;display:block;max-width:100%}
 .segredo{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:var(--f4);background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-wrap:anywhere;margin-bottom:12px}
