@@ -14,11 +14,13 @@ async function consulta(nf: string, cnpj: string): Promise<string | null> {
   const r = await fetch(u, { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(20000) });
   if (!r.ok) throw new Error("Quality " + r.status);
   const ls = (await r.text()).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, "\n").split("\n").map((x) => x.replace(/&nbsp;/g, " ").trim()).filter(Boolean);
-  const i = ls.findIndex((x) => /^data programada$/i.test(x));
+  // página nova da Quality (07/12/2026): "Previsão de Entrega" com data dd/mm/aa; a antiga: "Data Programada" dd/mm/aaaa
+  const i = ls.findIndex((x) => /^(data programada|previs[aã]o de entrega)$/i.test(x));
   if (i < 0) return null;
-  const d = ls.slice(i + 1, i + 15).find((x) => /^\d{2}\/\d{2}\/\d{4}$/.test(x));
+  const d = ls.slice(i + 1, i + 15).find((x) => /^\d{2}\/\d{2}\/(\d{2}|\d{4})$/.test(x));
   if (!d) return null;
-  const [dd, mm, aa] = d.split("/");
+  const [dd, mm, a0] = d.split("/");
+  const aa = a0.length === 2 ? "20" + a0 : a0;
   const iso = `${aa}-${mm}-${dd}`;
   return aa >= "2024" && aa <= "2030" && !isNaN(Date.parse(iso)) ? iso : null;
 }

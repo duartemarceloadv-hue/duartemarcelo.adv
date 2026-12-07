@@ -227,14 +227,31 @@ function dataQuality(txt: string, base: string | null, hoje: string): string | n
   if (base) { let iso = mk(+base.slice(0, 4)); if (iso < addD(base, -5)) iso = mk(+base.slice(0, 4) + 1); return iso; }
   let iso = mk(+hoje.slice(0, 4)); if (iso > addD(hoje, 3)) iso = mk(+hoje.slice(0, 4) - 1); return iso;
 }
+// Página da Quality (mudou em 07/12/2026): etapas "NF emitido", "Coletado", "Transferido", "A caminho", "Entregue",
+// cada uma com a data em "Sex 04/12/26". Os nomes antigos ("Entrada transportadora", "Rota entrega", "Entrega destino",
+// data "4 de dezembro") continuam aceitos. Página sem nenhuma etapa reconhecível = ERRO (não grava nada); nunca "não rastreada".
+function dataBR(txt: string): string | null {
+  const m = String(txt).match(/(\d{2})\/(\d{2})\/(\d{2}|\d{4})(?!\d)/); if (!m) return null;
+  const a = m[3].length === 2 ? "20" + m[3] : m[3]; const iso = `${a}-${m[2]}-${m[1]}`;
+  return a >= "2024" && a <= "2030" && !isNaN(Date.parse(iso)) ? iso : null;
+}
 async function consultaQuality(nf: string, cnpj: string, base: string | null, hoje: string) {
   const u = `https://sistema.qualityentregas.com.br/sistema/webService/rastreamentoPedido/track-delivery.php?rastreamento_nf=${encodeURIComponent(nf)}&rastreamento_cpfcnpj=${cnpj}`;
   const r = await fetch(u, { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error(`Quality respondeu ${r.status} (NF ${nf})`);
   const html = await r.text();
   const ls = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, "\n").split("\n").map((x) => x.replace(/&nbsp;/g, " ").trim()).filter(Boolean);
-  if (ls.some((x) => /n[aã]o encontrado/i.test(x))) return { achou: false } as const;
-  const passo = (nome: string) => { const i = ls.findIndex((x) => nrm(x) === nome); return i >= 0 && ls[i + 1] ? dataQuality(ls[i + 1], base, hoje) : null; };
-  const entrada = passo("entrada transportadora"), rota = passo("rota entrega"), entrega = passo("entrega destino");
+  if (ls.some((x) => /n[aã]o encontra(do|mos)/i.test(x))) return { achou: false } as const;
+  const passo = (nomes: string[]) => {
+    for (const nome of nomes) {
+      const i = ls.findIndex((x) => nrm(x) === nome);
+      if (i >= 0 && ls[i + 1]) { const d = dataBR(ls[i + 1]) || dataQuality(ls[i + 1], base, hoje); if (d) return d; }
+    }
+    return null;
+  };
+  const entrada = passo(["coletado", "entrada transportadora"]), rota = passo(["a caminho", "rota entrega"]), entrega = passo(["entregue", "entrega destino"]);
+  const reconhecida = ls.some((x) => ["nf emitido", "coletado", "transferido", "a caminho", "entregue", "entrada transportadora", "rota entrega", "entrega destino"].includes(nrm(x)));
+  if (!reconhecida) throw new Error(`página da Quality sem etapas reconhecíveis (NF ${nf}) — nada gravado`);
   return { achou: !!(entrada || rota || entrega), entrada, rota, entrega } as const;
 }
 // "Seguiu junto" (regra do antigo): NF não encontrada na Quality, com frete zero, mesma emissão e mesma unidade
@@ -309,13 +326,14 @@ async function rastrearUm(p: any, c: Ctx, POR: string, HOJE: string, justificati
   return { sit, res, mud, expedido, recebido };
 }
 // completo = false: robô diário, só pedidos do Centro Paulista não recebidos.
-// completo = true: "rastreio completo" (manual), reconsulta todos os pedidos com NF, inclusive entregues; nunca apaga
+// completo = true: "rastreio completo" (manual), reconsulta os pedidos com NF ainda não entregues (regra do dono, 07/12:
+// entrega registrada não é consultada de novo); nunca apaga
 // datas já lançadas. Trabalha por tempo (~110 s) começando pelos consultados há mais tempo; chamar de novo continua de onde parou.
 async function rastreio(c: Ctx, completo = false) {
   const POR = completo ? "rastreio-completo-quality" : "robo-rastreio-quality";
   const HOJE = hojeBR();
   const fimEm = Date.now() + 110000;
-  const filtro = completo ? sql`true` : sql`p.recebido_em is null`;
+  const filtro = sql`p.recebido_em is null`;
   const peds = await pedidosRastreio(HOJE, sql`p.cancelado_em is null and not p.rascunho and p.laboratorio_id = 'CP' and ${filtro}`);
   let lidos = 0, aplicados = 0;
   const fila = peds.filter((p) => (p.nfs && p.nfs.length) || /\bRETIRA(DA|DO)?\b/i.test(p.etapa || ""));
@@ -381,6 +399,7 @@ async function rastreioPedido(req: Request, b: any) {
   const retirada = /\bRETIRA(DA|DO)?\b/i.test(p.etapa || "");
   if (!retirada && !(p.nfs && p.nfs.length)) throw new Recusa(400, "Este pedido ainda não tem nota fiscal para rastrear.");
   if (!retirada && !p.cnpj) throw new Recusa(400, "A unidade está sem CNPJ cadastrado; sem ele a Quality não consulta.");
+  if (p.rec || p.sit === "✔ ENTREGUE") throw new Recusa(409, `Este pedido já está entregue${p.rec ? " (" + p.rec.split("-").reverse().join("/") + ")" : ""}; o rastreio não é consultado de novo.`, "entregue");
   if (p.recente) throw new Recusa(429, "Este pedido foi rastreado há menos de 1 minuto. Aguarde um pouco e tente de novo.", "repetido");
   const c: Ctx = { simular: false, mudancas: [], erros: [], alertas: [] };
   const [ex] = await sql`insert into pedidos_novo.execucao_conector (conector, laboratorio_id) values ('rastreio_pedido', 'CP') returning id`;
