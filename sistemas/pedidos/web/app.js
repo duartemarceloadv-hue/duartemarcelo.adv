@@ -113,7 +113,7 @@ function telaAcesso(h){
   $('#tela').innerHTML='<section class="acesso">'+h+'</section>';
   var f=$('#tela input'); if(f) f.focus();
 }
-var PAPEL={operacoes:'Operações',admin:'Administrador',central:'Central',financeiro:'Financeiro',leitura:'Somente leitura',unidade:'Unidade',socio:'Sócio'};
+var PAPEL={operacoes:'Operações',admin:'Administrador',compras:'Compras',financeiro:'Financeiro',socio:'Sócio',gestora:'Gestor',unidade:'RT (Responsável técnico)',profissional:'Profissional técnico',colaborador:'Profissional técnico',central:'Central',leitura:'Somente leitura'};
 function topoUsuario(){
   var u=$('#usuario');
   if(!EU){u.hidden=true;u.innerHTML='';return}
