@@ -238,7 +238,10 @@ async function iniciar(){
   if(!s){mostrarLogin();return}
   try{EU=await api('sessao')}
   catch(x){
-    if(VC&&(x.corpo.codigo==='sem_vercomo'||x.corpo.codigo==='nao_encontrado')){limpaVC();location.reload();return}
+    if(VC&&(x.corpo.codigo==='sem_vercomo'||x.corpo.codigo==='nao_encontrado')){
+      // antes a tela só recarregava sem dizer nada: agora explica por que não deu para ver como a pessoa
+      try{sessionStorage.setItem('dh_vc_erro',x.corpo.codigo==='sem_vercomo'?'Você não pode ver o sistema como outra pessoa.':'Não dá para ver como essa pessoa: o perfil dela não inclui “Ver pedidos”, então ela não entra nos Laboratórios (ou o acesso dela está desativado).')}catch(e2){}
+      limpaVC();location.reload();return}
     if(x.status===403&&x.corpo.codigo==='sem_acesso'){await sb.auth.signOut();mostrarLogin(x.message);return}
     if(x.status!==401) telaAcesso('<div class="erro">'+esc(x.message)+'</div><button class="botao grande" type="button" id="recarregar">Tentar de novo</button>');
     return;
@@ -249,6 +252,7 @@ async function iniciar(){
   try{UNIDADES=(await api('unidades')).unidades||[]}
   catch(x){try{UNIDADES=(await api('pedidos',{limite:1})).unidades||[]}catch(y){UNIDADES=[]}} // API antiga sem a ação 'unidades'
   casca(true); montaUnidades(); menuPorAcesso(); faixaVC();
+  try{var vcErro=sessionStorage.getItem('dh_vc_erro');if(vcErro){sessionStorage.removeItem('dh_vc_erro');avisar(vcErro)}}catch(e3){}
   rota(true);
 }
 
