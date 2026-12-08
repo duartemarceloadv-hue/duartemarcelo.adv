@@ -4,7 +4,7 @@ Juntada em 08/12/2026 a partir da leitura completa das conversas de 05/12 a 07/1
 
 ## Esperando decisão do dono
 
-3. DH-2026-0489 × DH-2026-0485 (Maringá): o dono ia confirmar.
+3. DH-2026-0472 (rascunho com a receita de 25/11, 6 produtos × 600, R$ 22.854,00 pela tabela) × DH-2026-0531 (pedido 136875 na planilha, 600, R$ 18.698,00), Maringá — números de antes da troca: 0489 e 0485. A quantidade bate com a planilha, o valor não: **não juntar** até a nota fiscal do 136875 mostrar os itens (decisão do dono, 08/12: só junta se bater com a planilha).
 4. Pessoas criadas só com o primeiro nome (Fabiano, Sabrina e outras): nome completo e se juntam com Fabiano Machado / Sabrina de Moraes Brollo. Faltam e-mails de 11 pessoas.
 5. 14 linhas do histórico de auditoria: o dono pediu para apagar, mas o banco protege o histórico e isso não foi contornado. Decidir se ficam (recomendado) ou se a proteção é aberta só para elas.
 6. Permissões: desmarcar a permissão "pai" deve desmarcar as "filhas"? O RT gera receita por padrão? Liberar o perfil Unidade/RT para gerar receita?
