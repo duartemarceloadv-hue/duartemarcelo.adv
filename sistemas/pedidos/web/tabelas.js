@@ -85,7 +85,8 @@ function fixaTopo(r){
   var w=lista.filter(function(x){return x.classList.contains('fx-topo')})[0];
   var soltos=lista.filter(function(x){return !x.classList.contains('fx-topo')});
   if(!w){
-    if(!soltos.some(function(x){return x.classList.contains('tit')})) return;
+    // tela sem bloco do alto (ex.: ficha da receita): zera a altura herdada da tela anterior, senão o título das colunas para no meio da lista
+    if(!soltos.some(function(x){return x.classList.contains('tit')})){r.style.setProperty('--fh','0px');return}
     w=document.createElement('div'); w.className='fx-topo'; r.insertBefore(w,soltos[0]);
     if(roTopo) roTopo.observe(w);
   }
