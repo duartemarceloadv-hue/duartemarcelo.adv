@@ -478,14 +478,25 @@ function htmlAlertas(){
   return '<details id="aviso-termos" class="'+cls+'"'+(alertas.aberto?' open':'')+'><summary><strong>'+(urg?'URGENTE: '+D.plural(urg,'unidade precisa','unidades precisam')+' regularizar o termo':'Termos em acompanhamento')+'</strong>'+(l.length>urg?' <span>· mais '+(l.length-urg)+' em andamento ou a vencer</span>':'')+'</summary><ul>'+linhas+'</ul></details>';
 }
 function podeVerAlerta(){var e=D.eu();return !!e&&((e.permissoes||[]).indexOf('ped_solicitar')>=0||(e.permissoes||[]).indexOf('ped_atender')>=0)}
+// busca os alertas de termo da unidade escolhida; a tela Início espera por ela e desenha tudo de uma vez
+function buscaAlertas(){
+  var chave=D.estado.unidade||'';
+  if(!podeVerAlerta()) return Promise.resolve();
+  if(alertas.chave===chave&&Date.now()-alertas.em<=60000) return Promise.resolve();
+  if(alertas.buscando&&alertas.p&&alertas.pChave===chave) return alertas.p;
+  alertas.buscando=true; alertas.pChave=chave;
+  alertas.p=api('termo_alertas',{unidade_id:D.estado.unidade}).then(function(r){alertas.itens=r.itens}).catch(function(){alertas.itens=[]}).then(function(){
+    alertas.chave=chave;alertas.em=Date.now();alertas.buscando=false});
+  return alertas.p;
+}
+D.alertasTermo={prepara:buscaAlertas};
 function marcaAlertas(){
   var t=D.estado.tela; if((t!=='inicio'&&t!=='receitas')||!podeVerAlerta()) return;
   var alvo=$('#tela'), chave=D.estado.unidade||'';
   if(!alvo||!alvo.querySelector('h1')) return;
   if(alertas.chave!==chave||Date.now()-alertas.em>60000){
-    if(alertas.buscando) return; alertas.buscando=true;
-    api('termo_alertas',{unidade_id:D.estado.unidade}).then(function(r){alertas.itens=r.itens}).catch(function(){alertas.itens=[]}).then(function(){
-      alertas.chave=chave;alertas.em=Date.now();alertas.buscando=false;var v=$('#aviso-termos');if(v)v.remove();marcaAlertas()});
+    if(alertas.buscando) return;
+    buscaAlertas().then(function(){var v=$('#aviso-termos');if(v)v.remove();marcaAlertas()});
     return;
   }
   if($('#aviso-termos')) return;

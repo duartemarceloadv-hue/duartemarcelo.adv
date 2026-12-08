@@ -1143,3 +1143,11 @@ html{scrollbar-gutter:stable}
 .us-perm .subgrupo{padding:10px 16px 2px;font-size:var(--f4);font-weight:600;color:var(--muted);letter-spacing:.02em}
 .us-perm .perm.filho{padding-left:44px}
 .us-perm .perm.filho>span::before{content:"\21B3  ";color:var(--muted)}
+
+/* página contínua (pedido do dono, 08/12/2026): a lista de pedidos não tem rolagem própria; a página inteira rola
+   e o título das colunas fica preso logo abaixo do topo do site e do bloco de filtros */
+@media (min-width:861px){
+  #tela .tabela.lped.larga{max-height:none!important;min-height:0!important}
+  #tela .tabela.lped.larga.cabe{overflow:visible!important}
+  #tela .tabela.lped.larga.cabe table thead tr th,#tela .tabela.lped.larga.cabe table thead tr th.fx1,#tela .tabela.lped.larga.cabe table thead tr th.fx2,#tela .tabela.lped.larga.cabe table thead tr th.fxd{top:calc(var(--vc,0px) + 56px + var(--fh,0px))!important}
+}

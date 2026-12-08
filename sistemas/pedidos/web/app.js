@@ -45,7 +45,7 @@ function tag(t){return '<span class="selo '+t[1]+'">'+esc(t[0])+'</span>'}
 /* ---------- API ---------- */
 function ErroApi(status,corpo){this.status=status;this.corpo=corpo||{};this.message=(corpo&&corpo.erro)||('Erro '+status)}
 var VC=''; try{VC=sessionStorage.getItem('dh_vc')||''}catch(e){}
-async function api(acao,dados,url){
+async function api(acao,dados,url,quieto){  // quieto: erro não muda a tela (busca feita em paralelo, antes de saber se a sessão vale)
   var s=(await sb.auth.getSession()).data.session;
   if(!s){mostrarLogin();throw new ErroApi(401,{erro:'Entre com seu e-mail e senha.',codigo:'sem_sessao'})}
   var r;
@@ -55,7 +55,8 @@ async function api(acao,dados,url){
   var corpo=null; try{corpo=await r.json()}catch(e){}
   if(!r.ok){
     var c=corpo&&corpo.codigo;
-    if(r.status===401){mostrarLogin('Sua sessão terminou. Entre de novo.')}
+    if(quieto){}
+    else if(r.status===401){mostrarLogin('Sua sessão terminou. Entre de novo.')}
     else if(c==='trocar_senha'){mostrarTrocaSenha()}
     else if(c==='mfa'){mostrarMfa()}
     throw new ErroApi(r.status,corpo||{erro:'Erro '+r.status});
@@ -239,6 +240,8 @@ async function sair(){limpaVC();document.body.classList.remove('vc-on');await sb
 async function iniciar(){
   var s=(await sb.auth.getSession()).data.session;
   if(!s){mostrarLogin();return}
+  // as unidades vêm junto com a sessão (antes era uma depois da outra)
+  var pUn=api('unidades',undefined,undefined,true).then(function(r){return r.unidades||[]}).catch(function(){return null});
   try{EU=await api('sessao')}
   catch(x){
     if(VC&&(x.corpo.codigo==='sem_vercomo'||x.corpo.codigo==='nao_encontrado')){
@@ -252,8 +255,9 @@ async function iniciar(){
   topoUsuario();
   if(EU.trocar_senha){mostrarTrocaSenha();return}
   if(EU.precisa_mfa&&EU.aal!=='aal2'){mostrarMfa();return}
-  try{UNIDADES=(await api('unidades')).unidades||[]}
-  catch(x){try{UNIDADES=(await api('pedidos',{limite:1})).unidades||[]}catch(y){UNIDADES=[]}} // API antiga sem a ação 'unidades'
+  UNIDADES=await pUn;
+  if(UNIDADES===null){try{UNIDADES=(await api('unidades')).unidades||[]}
+  catch(x){try{UNIDADES=(await api('pedidos',{limite:1})).unidades||[]}catch(y){UNIDADES=[]}}} // API antiga sem a ação 'unidades'
   casca(true); montaUnidades(); menuPorAcesso(); faixaVC();
   try{var vcErro=sessionStorage.getItem('dh_vc_erro');if(vcErro){sessionStorage.removeItem('dh_vc_erro');avisar(vcErro)}}catch(e3){}
   rota(true);
@@ -443,7 +447,7 @@ async function enviarLote(e){
 }
 function telaPedidos(d){
   var comUn=true; // a unidade fica sempre visível na tabela, mesmo com o filtro de unidade ligado
-  var h=titulo('Pedidos',(podeLote()?'<button type="button" class="botao sec" id="lote-modo">'+(estado.modoLote?'Sair da seleção':'Selecionar vários')+'</button>':'')+(podeCriar()?'<button type="button" class="botao sec" id="planilha-rel">Planilha do laboratório</button><button type="button" class="botao sec" id="rastreio-rel">Rastreio da Quality</button><button type="button" class="botao sec" id="omie-rel">Portal Omie</button><button type="button" class="btn pri" id="novo">Novo pedido</button>':''),
+  var h=titulo('Pedidos',(podeLote()?'<button type="button" class="botao sec" id="lote-modo">'+(estado.modoLote?'Sair da seleção':'Selecionar vários')+'</button>':'')+(podeCriar()?'<button type="button" class="botao sec" id="planilha-rel">Planilha do laboratório</button><button type="button" class="botao sec" id="rastreio-rel">Rastreio da Quality</button><button type="button" class="botao sec" id="omie-rel">'+rotOmie()+'</button><button type="button" class="btn pri" id="novo">Novo pedido</button>':''),
     d?plural(d.qtd,'pedido','pedidos')+' · total '+R(d.total)+(escopoTxt()?' · '+escopoTxt():''):'');
   // faixa de atenção (07/12/2026, pedido do dono): Administrador e Superadministrador veem no topo da tela Pedidos
   // quantos pedidos estão em rascunho, aguardando o envio ao laboratório (inclusive os criados pela receita assinada)
@@ -527,7 +531,7 @@ async function carregarPedidos(anexar,silencioso){
   try{
     var d=await api('pedidos',Object.assign({inicio:ini,limite:2000},f));
     // tudo o que completa a lista chega antes de desenhar: a tela aparece uma vez só (limite de 6 s)
-    var prep=[pAviso,pFx,pPre];
+    var prep=[pAviso,pFx,pPre,anexar?null:buscaOmie()];
     if(DD.datas&&DD.datas.prepara) prep.push(DD.datas.prepara(d.itens.map(function(x){return x.id})));
     await Promise.race([Promise.all(prep),new Promise(function(ok){setTimeout(ok,6000)})]);
     if(meu!==seqPed) return;
@@ -912,7 +916,9 @@ async function abrirFicha(id,semHistorico){
   var meu=++seqFicha;
   if(!mesmo){$('#tela').innerHTML='<p class="vazio">Carregando a ficha do pedido…</p>';window.scrollTo(0,0)}
   try{
-    var r=await Promise.all([api('pedido',{pedido_id:id}),api('historico',{pedido_id:id},API_HIST).catch(function(x){return {erro:'Histórico indisponível: '+x.message}})]);
+    var DD=window.DH.datas, pDatas=DD&&DD.preparaFicha?Promise.race([DD.preparaFicha(id),new Promise(function(ok){setTimeout(ok,6000)})]):null;
+    // pedido, histórico e datas chegam juntos: a ficha é desenhada uma vez só, já completa
+    var r=await Promise.all([api('pedido',{pedido_id:id}),api('historico',{pedido_id:id},API_HIST).catch(function(x){return {erro:'Histórico indisponível: '+x.message}}),pDatas]);
     if(meu!==seqFicha||estado.tela!=='pedido') return;
     fichaAtual=r[0];
     $('#tela').innerHTML=ficha(r[0],r[1]); if(window.DH.datas)window.DH.datas.ficha(id);
@@ -1002,12 +1008,23 @@ async function abrirRastreio(){
 }
 /* Portal Omie: sincronização feita pelo servidor 3x/dia (função omie); aqui só a situação de cada conta e o "Sincronizar agora" */
 var omieSt=null, API_OMIE=SUPA_URL+'/functions/v1/omie';
+// situação das contas da Omie: buscada junto com a lista (carregarPedidos), para o botão já aparecer com a etiqueta certa
+function buscaOmie(){
+  if(omieSt&&Date.now()-omieSt.t<=300000) return omieSt.p||Promise.resolve();
+  omieSt={t:Date.now(),d:null}; var st=omieSt;
+  st.p=api('omie_status',{},API_OMIE).then(function(d){st.d=d}).catch(function(){});
+  return st.p;
+}
+function rotOmie(){
+  var d=omieSt&&omieSt.d; if(!d||!d.problema) return 'Portal Omie';
+  var login=d.contas.some(function(c){return c.precisa_login});
+  return 'Portal Omie <span class="selo '+(login||d.contas.some(function(c){return c.status==='erro'})?'d':'a')+'">'+(login?'precisa de login':'ver avisos')+'</span>';
+}
 async function marcaOmie(){
   var b=$('#omie-rel'); if(!b) return;
-  if(!omieSt||Date.now()-omieSt.t>300000){ omieSt={t:Date.now(),d:null}; try{ omieSt.d=await api('omie_status',{},API_OMIE) }catch(x){} }
-  b=$('#omie-rel'); if(!b||!omieSt.d) return;
-  var d=omieSt.d, login=d.contas.some(function(c){return c.precisa_login});
-  b.innerHTML=d.problema?'Portal Omie <span class="selo '+(login||d.contas.some(function(c){return c.status==='erro'})?'d':'a')+'">'+(login?'precisa de login':'ver avisos')+'</span>':'Portal Omie';
+  await buscaOmie();
+  b=$('#omie-rel'); if(!b||!omieSt||!omieSt.d) return;
+  var h=rotOmie(); if(b.innerHTML!==h) b.innerHTML=h;
 }
 function blocoOmie(c){
   var st={ok:['s','Sincronizado'],parcial:['a','Sincronizado com avisos'],'precisa de login':['d','Precisa de novo login'],erro:['d','Falhou']}[c.status]||['n',c.status||'Ainda não rodou'];
@@ -1351,9 +1368,9 @@ function render(){
   marcaMenu();
   if(t==='pedido') return;
   if(MOD.telas[t]){MOD.telas[t].render();return}
-  if(t==='pedidos'){el.innerHTML=telaPedidos(cache.pedidos);marcaOmie();if(window.DH&&window.DH.datas)window.DH.datas.preenche()}
+  if(t==='pedidos'){el.innerHTML=!cache.pedidos&&!el.querySelector('.filtros.extras')?'<p class="vazio">Carregando os pedidos…</p>':telaPedidos(cache.pedidos);marcaOmie();if(window.DH&&window.DH.datas)window.DH.datas.preenche()}
   else if(t==='pagamentos') el.innerHTML=telaPagamentos(cache.pag);
-  else {el.innerHTML=telaInicio(cache.inicio);if(window.DH&&window.DH.datas)window.DH.datas.inicio()}
+  else {el.innerHTML=telaInicio(cache.inicio);if(cache.inicio&&window.DH&&window.DH.datas)window.DH.datas.inicio()}
 }
 async function ir(t,recarregar){
   if(t==='notas') t='pedidos';  // tela retirada do menu (05/12/2026); as diferenças são decididas dentro do pedido
@@ -1368,7 +1385,15 @@ async function ir(t,recarregar){
   // volta à aba Pedidos: mostra na hora a última lista (mesmos filtros) e confere por trás
   if(t==='pedidos'){if(cache.pedidos&&!recarregar&&cache.pedFiltro===JSON.stringify(filtrosPedidos())){if(window.DH.datas)window.DH.datas.preenche();if(window.DH.prePedidos)window.DH.prePedidos.marca();carregarPedidos(false,true)}else{cache.pedidos=null;render();carregarPedidos()}}
   else if(t==='pagamentos'){if(!cache.pag||recarregar)carregarPagamentos();else if(estado.grupo){var g=$('#g-'+estado.grupo);if(g)g.scrollIntoView({block:'start'})}}
-  else{try{var d=await api('inicio',{unidade_id:estado.unidade});if(EU&&((EU.permissoes||[]).indexOf('ped_solicitar')>=0||(EU.permissoes||[]).indexOf('ped_atender')>=0)){try{d.solic=await api('resumo',{unidade_id:estado.unidade},REC_API)}catch(e){d.solic=null}}try{d.painel=await api('painel',{unidade_id:estado.unidade},PAINEL_API)}catch(e){d.painel=null}if(EU&&!EU.ver_como){try{d.cartoes.precoAcima=await api('precos_cobrar',{unidade_id:estado.unidade},SUPA_URL+'/functions/v1/precos-api')}catch(e){}}cache.inicio=d;if(estado.tela==='inicio')render()}catch(x){if(estado.tela==='inicio'&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}}
+  else{try{
+    // tudo o que a tela Início mostra é buscado ao mesmo tempo; ela é desenhada uma vez só, completa (limite de 6 s para os extras)
+    var u={unidade_id:estado.unidade}, DD=window.DH||{}, nada=function(){return null};
+    var vePed=EU&&((EU.permissoes||[]).indexOf('ped_solicitar')>=0||(EU.permissoes||[]).indexOf('ped_atender')>=0);
+    var extras=Promise.race([Promise.all([DD.datas&&DD.datas.preparaInicio?DD.datas.preparaInicio():null,DD.alertasTermo?DD.alertasTermo.prepara():null]),new Promise(function(ok){setTimeout(ok,6000)})]);
+    var r=await Promise.all([api('inicio',u),vePed?api('resumo',u,REC_API).catch(nada):null,api('painel',u,PAINEL_API).catch(nada),
+      EU&&!EU.ver_como?api('precos_cobrar',u,SUPA_URL+'/functions/v1/precos-api').catch(function(){return undefined}):undefined,extras]);
+    var d=r[0]; d.solic=vePed?r[1]:undefined; d.painel=r[2]; if(r[3]!==undefined&&d.cartoes) d.cartoes.precoAcima=r[3];
+    cache.inicio=d;if(estado.tela==='inicio')render()}catch(x){if(estado.tela==='inicio'&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}}
 }
 function rota(){
   var h=(location.hash||'').slice(1), m=/^pedido\/([0-9a-f-]{36})$/i.exec(h);

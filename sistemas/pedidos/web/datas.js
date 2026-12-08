@@ -51,6 +51,9 @@ function prepara(ids){
   if(!podeLer()) return Promise.resolve();
   var falta=ids.filter(function(i){return !cols[i]}), l=[];
   if(falta.length) l.push(api({ids:falta,colunas:true}).then(function(c){for(var k in c.itens) cols[k]=c.itens[k]}).catch(function(){}));
+  // aviso de possível duplicidade ("dup.?") também chega antes do desenho
+  var semDados=ids.filter(function(i){return !cache[i]});
+  if(semDados.length) l.push(api({ids:semDados}).then(function(r){for(var k in r.itens) cache[k]=r.itens[k]}).catch(function(){}));
   if(!valores&&!pedindoX){pedindoX=true;pFiltros=D.api('filtros',{},D.SUPA_FILTROS).then(function(r){valores=r}).catch(function(){pedindoX=false})}
   if(!valores&&pFiltros) l.push(pFiltros);
   return Promise.all(l);
@@ -59,11 +62,19 @@ var CAMPO={enviado_em:'Pedido em',previsao_envio:'Prazo de entrega',expedido_em:
 function passo(nome,data,nota,classe){
   return '<li class="'+(classe||'')+(data?'':' sem')+'"><span class="n">'+nome+'</span><b>'+v(data)+'</b><small>'+nota+'</small></li>';
 }
-// ficha: completa o quadro de andamento desenhado pelo app.js
+// ficha: os dados chegam junto com o pedido (app.js espera este passo), e o quadro é completado no mesmo instante em que a
+// ficha é desenhada: a tela aparece pronta, sem mudar depois
+var daFicha={};
+function preparaFicha(id){
+  if(!podeLer()) return Promise.resolve();
+  return api({ids:[id]}).then(function(r){daFicha[id]=r.itens[id]||null}).catch(function(){});
+}
 async function ficha(id){
   if(!podeLer()) return;
-  var r; try{r=await api({ids:[id]})}catch(e){return}
-  var x=r.itens[id], quadro=document.getElementById('sec-pedido'), ol=document.getElementById('lt-passos');
+  var x;
+  if(id in daFicha){x=daFicha[id];delete daFicha[id]}
+  else{var r; try{r=await api({ids:[id]})}catch(e){return} x=r.itens[id]}
+  var quadro=document.getElementById('sec-pedido'), ol=document.getElementById('lt-passos');
   if(!x||!quadro||!ol||D.estado.fichaId!==id||ol.dataset.pronto) return;
   ol.dataset.pronto='1';
   if(x.parecido) quadro.insertAdjacentHTML('beforebegin','<div class="alerta">'+esc(textoDup(x.parecido))+'</div>');
@@ -85,9 +96,16 @@ async function avisaRascunho(){
 }
 // Início: cartão "Diferenças com a planilha"
 var NOME={pedido:'Data do pedido',prazo:'Prazo de entrega',saida:'Data de saída',nf:'Nota fiscal',valor:'Valor'};
+var daInicio=null;
+function preparaInicio(){
+  if(!podeLer()) return Promise.resolve();
+  return api({planilha:true}).then(function(r){daInicio=r}).catch(function(){});
+}
 async function inicio(){
   if(!podeLer()) return;
-  var r; try{r=await api({planilha:true})}catch(e){return}
+  var r;
+  if(daInicio){r=daInicio;daInicio=null}
+  else{try{r=await api({planilha:true})}catch(e){return}}
   var tela=document.getElementById('tela');
   if(!tela||D.estado.tela!=='inicio'||document.getElementById('dif-plan')||!r.itens||!r.itens.length) return;
   var decidir=function(x){return !x.decisao&&!x.nf_confirma};
@@ -144,7 +162,7 @@ function temFiltro(){
   return [].some.call(tela.querySelectorAll('.filtros input[type=search]'),function(i){return i.value})||!!tela.querySelector(ANTIGOS);
 }
 function botaoLimpar(){
-  var tela=document.getElementById('tela'); if(!tela||/^#(pedido|inicio|novo-pedido)/.test(location.hash)) return;
+  var tela=document.getElementById('tela'); if(!tela||/^#(inicio|novo-pedido)\b/.test(location.hash)) return;
   // sempre à vista nas telas com filtro; fica destacado quando há algo filtrando
   var b=document.getElementById('limpa-tudo'), f=tela.querySelector('.filtros input[type=search]');
   if(b){b.classList.toggle('ativo',!!temFiltro());return}
@@ -175,16 +193,17 @@ function filtraTabela(t){
   });
   botoes(t); botaoLimpar();
 }
-// Pagamentos, Notas e Cadastros: coloca o botão de filtro em cada título e mantém a escolha quando a tela redesenha
+// Pagamentos, Notas, Cadastros e as tabelas da ficha do pedido: coloca o botão de filtro em cada título e mantém a escolha quando a tela redesenha
 function ligaFiltros(){
-  var tela=document.getElementById('tela'); if(!tela||/^#(pedido|inicio|novo-pedido)/.test(location.hash)) return;
+  var tela=document.getElementById('tela'); if(!tela||/^#(inicio|novo-pedido)\b/.test(location.hash)) return;
   tela.querySelectorAll('.tabela table').forEach(function(t){
     if(daLista(t)||!t.tHead||!t.tBodies[0]||t.dataset.funil||(linhasDe(t).length<2&&!t.closest('.rc-lista'))) return;  // Receitas: o filtro do título aparece mesmo com a lista vazia
     t.dataset.funil='1'; filtraTabela(t);
   });
   botaoLimpar();
 }
-new MutationObserver(function(){clearTimeout(ligaFiltros.t);ligaFiltros.t=setTimeout(ligaFiltros,150)}).observe(document.getElementById('tela'),{childList:true,subtree:true});
+// antes de a tela aparecer (no mesmo quadro do desenho), para os botões não surgirem depois
+new MutationObserver(function(){if(!ligaFiltros.t)ligaFiltros.t=requestAnimationFrame(function(){ligaFiltros.t=0;ligaFiltros()})}).observe(document.getElementById('tela'),{childList:true,subtree:true});
 // caixa de filtro com várias opções ao mesmo tempo (ex.: duas unidades, dois prescritores, duas datas)
 function popOpcoes(bt,id,vals,marcados,texto,aplica){
   var ja=document.getElementById('fc-pop'); fechaPop(); if(ja&&ja.dataset.id===id) return;
@@ -281,14 +300,9 @@ function montaExtras(){
   });
   alturaLista();
 }
-// a lista ocupa exatamente o resto da tela: só ela rola, a página não
+// página contínua: a lista cresce com a página (sem rolagem interna); o título das colunas fica preso abaixo do topo ao rolar
 function alturaLista(){
-  var q=document.querySelector('#tela .tabela.lped.larga'); if(!q) return;
-  if(window.innerWidth<861){q.style.maxHeight='';return}
-  var topo=q.getBoundingClientRect().top+window.scrollY, sobra=window.innerHeight-topo-14;
-  q.style.setProperty('max-height',Math.max(320,sobra)+'px','important');
-  var passa=document.documentElement.scrollHeight-window.innerHeight;
-  if(passa>0) q.style.setProperty('max-height',Math.max(300,Math.max(320,sobra)-passa)+'px','important');
+  var q=document.querySelector('#tela .tabela.lped.larga'); if(q) q.style.removeProperty('max-height');
 }
 window.addEventListener('resize',function(){larguras();alturaLista()});
 // largura de cada coluna pelo que ela mostra (não pelo tamanho do título)
@@ -404,5 +418,5 @@ function filtra(){
   if(a) a.textContent=(palavras.length||cols.length||Object.keys(D.estado.fx||{}).length)?'Mostrando '+vis+' de '+total+' pedidos':'';
   botaoLimpar();
 }
-D.datas={prepara:prepara,filtra:filtra,inicio:inicio,avisaRascunho:avisaRascunho,lista:lista,ficha:ficha,preenche:preenche};
+D.datas={prepara:prepara,preparaFicha:preparaFicha,preparaInicio:preparaInicio,filtra:filtra,inicio:inicio,avisaRascunho:avisaRascunho,lista:lista,ficha:ficha,preenche:preenche};
 })();
