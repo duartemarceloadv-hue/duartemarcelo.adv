@@ -7,7 +7,6 @@ Juntada em 08/12/2026 a partir da leitura completa das conversas de 05/12 a 07/1
 4. Pessoas só com o primeiro nome: Bernardo, Felipe, Paula, Scarlet (o dono completa depois, pela tela de Pessoas). Faltam e-mails de 11 pessoas. (Fabiano = Fabiano Machado, juntados; Sabrina = Sabrina Moraes; ambos em 08/12.)
 7. Painéis de decisão ainda não feitos (gasto por mês e unidade, unidades que pedem pouco, termos, "atenção hoje"): quais e para quem.
 9. Próximo módulo depois da troca: levantamento de nutracêuticos/home care ou módulo Documentos?
-10. Vínculo dos sócios com as unidades: cadastrar.
 11. Equivalência de produtos Centro Paulista × Injemed para comparar preço (5 pares propostos, só o 1º recomendado).
 12. Quadro de itens com coluna "Preço da tabela"; aviso "Solicitar pagamento" também na etapa Rotulagem.
 13. "Modelo de receita desconfigurado" (06/12): era a tela ou o arquivo Word?
