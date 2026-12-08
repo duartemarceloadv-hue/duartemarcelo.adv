@@ -531,7 +531,7 @@ async function carregarPedidos(anexar,silencioso){
   try{
     var d=await api('pedidos',Object.assign({inicio:ini,limite:2000},f));
     // tudo o que completa a lista chega antes de desenhar: a tela aparece uma vez só (limite de 6 s)
-    var prep=[pAviso,pFx,pPre,anexar?null:buscaOmie()];
+    var prep=[pAviso,pFx,pPre,anexar||!podeCriar()?null:buscaOmie()];  // só quem vê o botão Portal Omie
     if(DD.datas&&DD.datas.prepara) prep.push(DD.datas.prepara(d.itens.map(function(x){return x.id})));
     await Promise.race([Promise.all(prep),new Promise(function(ok){setTimeout(ok,6000)})]);
     if(meu!==seqPed) return;
