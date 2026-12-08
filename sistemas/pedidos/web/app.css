@@ -1164,3 +1164,14 @@ html{scrollbar-gutter:stable}
   #tela>.cab-flut table thead tr th.fx1,#tela>.cab-flut table thead tr th.fx2,#tela>.cab-flut table thead tr th.fxd{position:sticky!important}
 }
 @media (max-width:860px){#cab-flut{display:none!important}}
+/* painéis de decisão do Início (08/12/2026): mesmo visual dos quadros de barras */
+.barra.fixa{cursor:default}
+.barra>span:first-child small{display:block;color:var(--muted);font-size:var(--f4);font-weight:400;margin-top:2px}
+.barras.rs .barra{grid-template-columns:minmax(120px,300px) 1fr 140px}
+.barras.rs .barra .n{white-space:nowrap}
+.painel-tot{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+.painel-tot span{color:var(--muted)}
+.painel-tot b{font-size:1.35em}
+.painel-tot small{color:var(--muted);font-size:var(--f4)}
+.painel-sub{font-size:var(--f3,14px);font-weight:600;margin:16px 0 8px}
+@media (max-width:860px){.barras.rs .barra{grid-template-columns:110px 1fr 108px}}

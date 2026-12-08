@@ -1,6 +1,7 @@
 // painel-api — painéis de decisão do módulo Laboratórios (07/12/2026). Só LEITURA. verify_jwt = true.
-// 1) Dinheiro em aberto por laboratório (exige as permissões "pagamentos" e "valores").
-// 2) Prazo de entrega por laboratório (exige só ver pedidos). Escopo por unidade igual ao resto do sistema (nucleo.acesso).
+// 1) As partes com dinheiro exigem as permissões "pagamentos" e "valores".
+// 2) Prazo de entrega por laboratório e por mês, e ritmo de pedidos por unidade (exigem só ver pedidos).
+// 3) Débito por faixa de vencimento e gasto por mês (08/12/2026; exigem dinheiro). Escopo por unidade igual ao resto do sistema (nucleo.acesso).
 // Mesma regra de situação da parcela da tela de Pagamentos: cancelada = fora; Omie baixou = quitada; comprovante/planilha sem Omie = paga, falta a Omie (não conta como aberta);
 // sem pagamento = vencida (venceu antes de hoje) ou a vencer. Aberto = valor menos o que já foi pago por comprovante.
 import postgres from "npm:postgres@3.4.4";
@@ -64,33 +65,62 @@ async function painel(c: Ctx, b: any) {
     where ${esc("p.unidade_id")} and ${filtroUn("p.unidade_id")} and l.ativo
     group by l.id, l.nome, l.prazo_envio_dias order by (l.id = 'CP') desc, l.nome`;
 
-  // ---- dinheiro em aberto por laboratório ----
-  let dinheiro: unknown[] | null = null;
+  // ---- prazo real por mês (recebidos nos últimos 10 meses) ----
+  const prazoMes = await sql`select p.laboratorio_id lab, to_char(date_trunc('month', p.recebido_em), 'YYYY-MM') mes,
+      round(avg(p.recebido_em - p.enviado_em))::int dias, count(*)::int n
+    from pedidos_novo.v_pedido p
+    where ${esc("p.unidade_id")} and ${filtroUn("p.unidade_id")} and p.recebido_em is not null and p.enviado_em is not null
+      and p.recebido_em >= date_trunc('month', pedidos_novo.hoje()) - interval '9 months'
+    group by 1, 2 order by 1, 2`;
+
+  // ---- ritmo de pedidos por unidade: últimos 3 meses fechados × os 3 anteriores (só com mais de uma unidade à vista) ----
+  let ritmo: unknown[] | null = null;
+  if (!un && (c.unidades === null || c.unidades.length > 1)) {
+    ritmo = await sql`with m as (select date_trunc('month', pedidos_novo.hoje())::date m0)
+      select u.id, u.nome,
+        count(*) filter (where p.enviado_em >= m0 - interval '6 months' and p.enviado_em < m0 - interval '3 months')::int antes,
+        count(*) filter (where p.enviado_em >= m0 - interval '3 months' and p.enviado_em < m0)::int depois,
+        max(p.enviado_em)::text ultimo
+      from pedidos_novo.v_pedido p join nucleo.unidade u on u.id = p.unidade_id, m
+      where ${esc("p.unidade_id")} and p.situacao not in ('cancelado', 'rascunho') and u.ativo and p.enviado_em >= m0 - interval '6 months'
+      group by u.id, u.nome`;
+  }
+  const [per] = await sql`select to_char(date_trunc('month', pedidos_novo.hoje()) - interval '6 months', 'YYYY-MM') a1, to_char(date_trunc('month', pedidos_novo.hoje()) - interval '4 months', 'YYYY-MM') a2,
+      to_char(date_trunc('month', pedidos_novo.hoje()) - interval '3 months', 'YYYY-MM') d1, to_char(date_trunc('month', pedidos_novo.hoje()) - interval '1 month', 'YYYY-MM') d2`;
+
+  // ---- débito por faixa de vencimento e gasto por mês (exigem dinheiro) ----
+  let debito: unknown[] | null = null, gasto: unknown[] | null = null;
   if (veDinheiro) {
-    dinheiro = (await sql`with par as (
-        select pe.laboratorio_id lab, v.vencimento venc, v.valor::float8 valor, coalesce(v.pago_por_nos, 0)::float8 pago,
-          case when v.situacao = 'cancelada' or pe.cancelado_em is not null then 'X'
-               when v.exige_omie then (case when v.baixa_omie_em is not null then 'Q'
-                                            when coalesce(v.pago_por_nos, 0) > 0 or v.baixa_planilha_em is not null or v.baixa_sistema_em is not null then 'P'
-                                            when v.vencimento < pedidos_novo.hoje() then 'V' else 'A' end)
-               when coalesce(v.pago_por_nos, 0) >= v.valor - 0.01 then 'Q'
-               when v.vencimento < pedidos_novo.hoje() then 'V' else 'A' end s
+    debito = (await sql`with par as (
+        select pe.laboratorio_id lab, v.vencimento - pedidos_novo.hoje() d, greatest(0, v.valor - coalesce(v.pago_por_nos, 0))::float8 aberto,
+          case when v.situacao = 'cancelada' or pe.cancelado_em is not null then false
+               when v.exige_omie then v.baixa_omie_em is null and coalesce(v.pago_por_nos, 0) = 0 and v.baixa_planilha_em is null and v.baixa_sistema_em is null
+               else coalesce(v.pago_por_nos, 0) < v.valor - 0.01 end em_aberto
         from pedidos_novo.v_parcela v join pedidos_novo.pedido pe on pe.id = v.pedido_id
         where ${esc("pe.unidade_id")} and ${filtroUn("pe.unidade_id")})
-      select l.id lab, case when l.id = 'CP' then 'Centro Paulista' else l.nome end nome,
-        coalesce(sum(greatest(0, par.valor - par.pago)) filter (where par.s in ('V', 'A')), 0)::float8 aberto,
-        coalesce(sum(greatest(0, par.valor - par.pago)) filter (where par.s = 'V'), 0)::float8 vencido,
-        count(*) filter (where par.s = 'V')::int n_vencidas,
-        coalesce(sum(greatest(0, par.valor - par.pago)) filter (where par.s = 'A' and par.venc <= pedidos_novo.hoje() + 7), 0)::float8 vence_7,
-        coalesce(sum(greatest(0, par.valor - par.pago)) filter (where par.s = 'A' and par.venc <= pedidos_novo.hoje() + 30), 0)::float8 vence_30,
-        coalesce(sum(par.valor) filter (where par.s = 'P'), 0)::float8 aguarda_omie,
-        count(*) filter (where par.s = 'P')::int n_aguarda_omie
-      from pedidos_novo.laboratorio l left join par on par.lab = l.id where l.ativo
-      group by l.id, l.nome order by (l.id = 'CP') desc, l.nome`).map((x: any) => ({
-      lab: x.lab, nome: x.nome, aberto: r2(x.aberto), vencido: r2(x.vencido), n_vencidas: x.n_vencidas, vence_7: r2(x.vence_7), vence_30: r2(x.vence_30), aguarda_omie: r2(x.aguarda_omie), n_aguarda_omie: x.n_aguarda_omie,
-    }));
+      select lab, case when d < 0 then 0 when d <= 7 then 1 when d <= 14 then 2 when d <= 30 then 3 when d <= 60 then 4 else 5 end faixa,
+        sum(aberto)::float8 v, count(*)::int n
+      from par where em_aberto and aberto > 0 group by 1, 2 order by 1, 2`).map((x: any) => ({ lab: x.lab, faixa: x.faixa, v: r2(x.v), n: x.n }));
+    // Centro Paulista: pelas notas fiscais (muitos pedidos ainda sem itens); laboratório sem nota no sistema: pelo total dos pedidos enviados.
+    // Nota sem pedido vinculado só entra quando a pessoa vê todas as unidades, sem filtro.
+    const todas = c.unidades === null && !un;
+    const nf = await sql`with m as (select date_trunc('month', pedidos_novo.hoje())::date m0)
+      select n.laboratorio_id lab, to_char(date_trunc('month', n.emissao), 'YYYY-MM') mes, sum(n.total)::float8 v, count(*)::int n
+      from pedidos_novo.nota_fiscal n, m
+      where not coalesce(n.cancelada, false) and n.emissao >= m0 - interval '6 months'
+        and (exists (select 1 from pedidos_novo.nota_pedido np join pedidos_novo.pedido p on p.id = np.pedido_id
+                     where np.nota_id = n.id and ${esc("p.unidade_id")} and ${filtroUn("p.unidade_id")})
+             or (${todas}::boolean and not exists (select 1 from pedidos_novo.nota_pedido np where np.nota_id = n.id)))
+      group by 1, 2`;
+    const ped = await sql`with m as (select date_trunc('month', pedidos_novo.hoje())::date m0)
+      select p.laboratorio_id lab, to_char(date_trunc('month', p.enviado_em), 'YYYY-MM') mes, sum(p.total)::float8 v, count(*)::int n
+      from pedidos_novo.v_pedido p, m
+      where ${esc("p.unidade_id")} and ${filtroUn("p.unidade_id")} and p.situacao not in ('cancelado', 'rascunho') and p.enviado_em >= m0 - interval '6 months'
+        and not exists (select 1 from pedidos_novo.nota_fiscal n where n.laboratorio_id = p.laboratorio_id and n.emissao >= m0 - interval '6 months')
+      group by 1, 2`;
+    gasto = [...nf.map((x: any) => ({ lab: x.lab, mes: x.mes, v: r2(x.v), n: x.n, fonte: "nf" })), ...ped.map((x: any) => ({ lab: x.lab, mes: x.mes, v: r2(x.v), n: x.n, fonte: "pedido" }))];
   }
-  return { hoje: h.hoje, dinheiro, prazo };
+  return { hoje: h.hoje, prazo, prazo_mes: prazoMes, ritmo, ritmo_periodo: per, debito, gasto };
 }
 
 Deno.serve(async (req) => {

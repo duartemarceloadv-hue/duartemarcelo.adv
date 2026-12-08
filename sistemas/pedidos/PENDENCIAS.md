@@ -4,7 +4,6 @@ Juntada em 08/12/2026 a partir da leitura completa das conversas de 05/12 a 07/1
 
 ## Esperando decisão do dono
 
-7. Painéis de decisão ainda não feitos (gasto por mês e unidade, unidades que pedem pouco, termos, "atenção hoje"): quais e para quem.
 9. Próximo módulo depois da troca: levantamento de nutracêuticos/home care ou módulo Documentos?
 11. Equivalência de produtos Centro Paulista × Injemed para comparar preço (5 pares propostos, só o 1º recomendado).
 12. Quadro de itens com coluna "Preço da tabela"; aviso "Solicitar pagamento" também na etapa Rotulagem.
