@@ -65,3 +65,4 @@
 | 08/12/2026 | Sabrina Moraes | Nome completo da Sabrina diretora: **Sabrina Moraes** (cadastro e login atualizados). |
 | 08/12/2026 | Histórico de auditoria | As 14 linhas criadas pelos testes do Claude em 07/12 **ficam** no histórico (identificadas como teste). O histórico nunca é apagado; a proteção do banco continua ligada. |
 | 08/12/2026 | Permissões dependentes | Desmarcar a permissão de cima **desmarca as que dependem dela**; marcar uma de baixo marca a de cima (vale no perfil e no acesso de cada pessoa). RT gera receita (já estava liberado). |
+| 08/12/2026 | Pagou acima da tabela de preço | **Não se aceita**: a tabela de preço manda; se a NF saiu acima da tabela, cobra o laboratório. Os 6 pedidos pagos antes de 23/07 com NF acima da tabela (DH-2026-0088, 0092, 0105, 0107, 0135, 0209), aceitos em 29/11, passaram para "Cobrar o laboratório". As demais aceitações seguem a tabela (o pago é igual à NF e à tabela). |
