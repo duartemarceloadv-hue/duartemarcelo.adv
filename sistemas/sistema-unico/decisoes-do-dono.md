@@ -58,3 +58,4 @@
 | 05/12/2026 | Planilha do laboratório | O sistema **só lê e arquiva** a planilha; nunca altera nada nela. |
 | 05/12/2026 | Linhas das tabelas | Todas as linhas com a mesma altura, **sem cortar informação**. |
 | 08/12/2026 | Cloreto de sódio 3% | **Não desativar.** O produto continua ativo, ainda sem preço na tabela. |
+| 08/12/2026 | DH-2026-0418 | **Cancelado**: duplicado do DH-2026-0419 (número do laboratório 13529 digitado sem o último dígito no sistema antigo; sem nota e fora da planilha). |

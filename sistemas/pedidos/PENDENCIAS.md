@@ -4,7 +4,6 @@ Juntada em 08/12/2026 a partir da leitura completa das conversas de 05/12 a 07/1
 
 ## Esperando decisão do dono
 
-2. DH-2026-0418 (Criciúma, sem itens, provável duplicado): cancelar?
 3. DH-2026-0489 × DH-2026-0485 (Maringá): o dono ia confirmar.
 4. Pessoas criadas só com o primeiro nome (Fabiano, Sabrina e outras): nome completo e se juntam com Fabiano Machado / Sabrina de Moraes Brollo. Faltam e-mails de 11 pessoas.
 5. 14 linhas do histórico de auditoria: o dono pediu para apagar, mas o banco protege o histórico e isso não foi contornado. Decidir se ficam (recomendado) ou se a proteção é aberta só para elas.
