@@ -21,12 +21,11 @@ Juntada em 08/12/2026 a partir da leitura completa das conversas de 05/12 a 07/1
 ## Comigo (Claude), na nuvem
 
 - DH-2026-0475 (Betim, Lidocaína 100, receita de 01/12): rascunho que confere com a receita, mas não aparece na planilha. Saber com o Compras se foi pedido ao laboratório.
-- Login por link cai em "localhost": o endereço do site no servidor de login está errado (achado em 05/12). Corrigir para o endereço do site novo.
-- Pedidos sem frete no sistema (frete do pedido zerado contra o da NF): DH-2026-0382, 0395, 0419, 0436, 0452, 0462, 0467, 0525, 0526, 0533. No DH-2026-0526 o Minoxidil 0,5% da NF está acima da tabela: conferir se é o "Minoxidil sulfato 0,5%", que tem outro preço.
+- Login por link cai em "localhost": o sistema novo não manda link de login (entra por e-mail e senha); só e-mails enviados pelo painel do Supabase usam esse endereço. Ajuste na configuração de URL do login do Supabase (Site URL), não no código.
 - 5 erros 500 da pedidos-api em 05/12 sem causa conhecida (a função não guardava o erro): a central de robôs e o registro de erros do passo 2 do REFAZER resolvem.
 - Relatório "Auditoria e parecer da virada" (Claude Docs) ficou parado em 05/12: atualizar ou marcar como histórico.
 
-20. Dados: 5 pedidos sem número do laboratório (DH-2026-0475, 0476, 0477, 0430, 0457); 3 pagamentos migrados sem parcela; 8 NFs sem PDF e 58 sem XML a comparar com o antigo; parcelas com data da planilha diferente da Omie.
+20. Dados: parcelas com data da planilha diferente da Omie. (Resolvido em 08/12: os 9 pedidos sem itens cuja NF fecha ao centavo com o valor informado ganharam itens e frete da NF; o DH-2026-0395 não fecha e está nas diferenças pedido × NF para decisão. Os 5 "sem número do laboratório" já têm número ou são rascunhos. Os 3 pagamentos sem parcela são de pedidos pagos antecipados ainda sem NF na Omie (0292, 0355, 0359) e se ligam quando a NF chegar. Notas sem XML: o antigo não guardou nenhum XML; 50 migradas têm PDF e itens e a Omie não lista mais essas notas; 10 só existem na planilha, ver item 18.)
 21. Limpeza dos 29 rascunhos antigos (o dono pediu só depois da troca).
 22. Receitas: pendência "Sem pedido" e cancelar em lote.
 23. Testes que faltam, na tela: gravação por perfil; receita por paciente da Centro Paulista; vários lotes; aparência do PDF/Word; substituição com pedido já enviado; termo "divergente"; "Informar pagamento"; painéis; nome curto de arquivo; "Primeiro acesso" de ponta a ponta.
