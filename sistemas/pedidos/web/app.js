@@ -149,7 +149,7 @@ async function pedirAcesso(e){
   var em=$('#pa-email').value.trim().toLowerCase(), se=$('#pa-senha').value, rp=$('#pa-rep').value, out=$('#pa-erro'), bt=$('#f-pa button');
   if(!em){out.innerHTML='<div class="erro">Digite o seu e-mail.</div>';return}
   if(se.length<10){out.innerHTML='<div class="erro">A senha precisa ter pelo menos 10 caracteres.</div>';return}
-  if(!/[A-Za-z]/.test(se)||!/d/.test(se)){out.innerHTML='<div class="erro">Use letras e números na senha.</div>';return}
+  if(!/[A-Za-z]/.test(se)||!/\d/.test(se)){out.innerHTML='<div class="erro">Use letras e números na senha.</div>';return}
   if(se!==rp){out.innerHTML='<div class="erro">As duas senhas não são iguais.</div>';return}
   bt.disabled=true; bt.textContent='Enviando…'; out.innerHTML='';
   try{

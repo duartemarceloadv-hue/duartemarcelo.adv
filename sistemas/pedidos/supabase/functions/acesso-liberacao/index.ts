@@ -47,9 +47,9 @@ Deno.serve(async (req) => {
       if (!u) throw new Erro(404, "Não há pedido de acesso pendente para esse e-mail.");
       const attrs = acao === "liberar"
         ? { ban_duration: "none", app_metadata: { acesso_pendente: false } }
-        : { ban_duration: "none", password: crypto.randomUUID() + "Aa1!" + crypto.randomUUID(), app_metadata: { acesso_pendente: false, trocar_senha: true } };
+        : { ban_duration: "none", password: crypto.randomUUID() + "Aa1!" + crypto.randomUUID().slice(0, 30), app_metadata: { acesso_pendente: false, trocar_senha: true } };
       const { error: e2 } = await admin.auth.admin.updateUserById(u.id, attrs as any);
-      if (e2) throw new Erro(502, "Não foi possível concluir agora. Tente de novo.");
+      if (e2) { console.error("updateUserById", acao, e2.message); throw new Erro(502, "Não foi possível concluir agora. Tente de novo."); }
       await sql`insert into pedidos_novo.primeiro_acesso_log (email, ip, ok, acao, por) values (${email}, null, true, ${acao === "liberar" ? "liberado" : "recusado_pela_operacao"}, ${eu + ": " + just})`;
       return resp(200, { ok: true, mensagem: acao === "liberar" ? "Acesso liberado. A pessoa já pode entrar com a senha que escolheu." : "Pedido recusado. A pessoa pode pedir de novo ou ser orientada pela Operações." });
     }
