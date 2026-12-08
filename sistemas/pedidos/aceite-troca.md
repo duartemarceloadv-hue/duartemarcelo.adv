@@ -191,3 +191,9 @@ Legenda: **pronto** = feito e conferido no sistema novo · **falta** = trabalho 
 - Correção (web/app.js, web/datas.js): os filtros extras e os pré-pedidos são pedidos junto com a lista, ao mesmo tempo. Ao voltar para a aba Pedidos com os mesmos filtros, a última lista aparece na hora e é conferida por trás; só redesenha se algo mudou.
 - Medido no site (mesmo navegador de teste): 1ª abertura de 7,8 s para 4,4–6,5 s; voltar à aba de 3,7–5,4 s para 1,2–1,4 s. Publicado em 08/12 (deploy Netlify 6b175ba5e774ccefe50f336f), arquivos conferidos no ar. Login de teste apagado.
 - Causa de fundo: cada tela chama de 6 a 10 funções separadas (feitas ao longo do tempo por duas sessões). O ganho maior virá de juntar o que a tela Pedidos precisa numa consulta só.
+
+## B56 — Trabalho de 07/12 feito na conversa do computador, registrado (08/12)
+- Estava no ar e no código, mas sem registro: "Informar pagamento" no lugar de "Pagar"/baixa, comprovante parcial soma, "baixar sem comprovante" retirado (pedidos-api v35); permissões por campo valores/notas/pagamentos aplicadas no servidor e nas telas; perfil Superadministrador protegido; painel-api (dinheiro em aberto por laboratório, prazo real × combinado); observação "Cobrado acima da tabela de preços" na ficha (só com a permissão notas); nome de arquivo encurtado; termos com erro 500 corrigidos (pedidos-api v33); "ver como" sem autenticador.
+- Testado lá por código e banco, com conta restrita. Falta conferir na tela (PENDENCIAS.md, item 23).
+- Código-fonte de tudo isso trazido para o repositório em 08/12 (commits ce6c004, 71b5dc9, 6bd50ff, 0c67797) e comparado com o que está no ar: 4 perfis de teste, 8 funções, 192 respostas, nenhuma diferença.
+- Decisões do dono de 06–07/12 em ../sistema-unico/decisoes-do-dono.md; pendências em PENDENCIAS.md.
