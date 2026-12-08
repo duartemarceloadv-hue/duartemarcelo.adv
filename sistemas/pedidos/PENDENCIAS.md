@@ -26,7 +26,7 @@ Juntada em 08/12/2026 a partir da leitura completa das conversas de 05/12 a 07/1
 
 ## Comigo (Claude), na nuvem
 
-- Conferir os itens dos outros 5 pedidos que vieram da sincronização de 02/12 com as receitas anexadas: no DH-2026-0472 a migração trouxe 600 de todos os produtos, e a receita pedia Luteolina 200 e Lidocaína 100 (corrigido em 08/12).
+- DH-2026-0475 (Betim, Lidocaína 100, receita de 01/12): rascunho que confere com a receita, mas não aparece na planilha. Saber com o Compras se foi pedido ao laboratório.
 - Login por link cai em "localhost": o endereço do site no servidor de login está errado (achado em 05/12). Corrigir para o endereço do site novo.
 - 5 pedidos em que o valor do sistema não bate com a NF: DH-2026-0211, 0212, 0223, 0302, 0333.
 - 5 erros 500 da pedidos-api em 05/12 sem causa conhecida (a função não guardava o erro): a central de robôs e o registro de erros do passo 2 do REFAZER resolvem.
