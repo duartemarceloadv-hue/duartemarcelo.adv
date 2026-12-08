@@ -46,11 +46,13 @@ async function lista(ids){
 }
 
 // antes de desenhar a lista: busca as colunas e os filtros extras, para a tela aparecer pronta de uma vez (sem mudar depois)
+var pFiltros=null;
 function prepara(ids){
   if(!podeLer()) return Promise.resolve();
   var falta=ids.filter(function(i){return !cols[i]}), l=[];
   if(falta.length) l.push(api({ids:falta,colunas:true}).then(function(c){for(var k in c.itens) cols[k]=c.itens[k]}).catch(function(){}));
-  if(!valores&&!pedindoX){pedindoX=true;l.push(D.api('filtros',{},D.SUPA_FILTROS).then(function(r){valores=r}).catch(function(){pedindoX=false}))}
+  if(!valores&&!pedindoX){pedindoX=true;pFiltros=D.api('filtros',{},D.SUPA_FILTROS).then(function(r){valores=r}).catch(function(){pedindoX=false})}
+  if(!valores&&pFiltros) l.push(pFiltros);
   return Promise.all(l);
 }
 var CAMPO={enviado_em:'Pedido em',previsao_envio:'Prazo de entrega',expedido_em:'Saída do laboratório',saida_informada_em:'Saída informada pelo laboratório',recebido_em:'Entrega'};

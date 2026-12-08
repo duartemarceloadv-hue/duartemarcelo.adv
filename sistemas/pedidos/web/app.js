@@ -492,21 +492,26 @@ async function carregarAvisoRasc(){
   catch(e){}
 }
 var tDataPf;
-async function carregarPedidos(anexar){
+async function carregarPedidos(anexar,silencioso){
   var pAviso=anexar?null:carregarAvisoRasc();
-  var meu=++seqPed, f=filtrosPedidos();
+  var meu=++seqPed, f=filtrosPedidos(), DD=window.DH;
+  // o que não depende da lista começa junto com ela (filtros extras e pré-pedidos)
+  var pFx=DD.datas&&DD.datas.prepara?DD.datas.prepara([]):null, pPre=DD.prePedidos&&!anexar?DD.prePedidos.prepara():null;
   var ini=anexar&&cache.pedidos?cache.pedidos.itens.length:0;
   try{
     var d=await api('pedidos',Object.assign({inicio:ini,limite:2000},f));
     // tudo o que completa a lista chega antes de desenhar: a tela aparece uma vez só (limite de 6 s)
-    var DD=window.DH, prep=[pAviso];
+    var prep=[pAviso,pFx,pPre];
     if(DD.datas&&DD.datas.prepara) prep.push(DD.datas.prepara(d.itens.map(function(x){return x.id})));
-    if(DD.prePedidos&&!anexar) prep.push(DD.prePedidos.prepara());
     await Promise.race([Promise.all(prep),new Promise(function(ok){setTimeout(ok,6000)})]);
     if(meu!==seqPed) return;
+    // atualização por trás da lista já mostrada: só redesenha se algo mudou
+    var igual=silencioso&&cache.pedidos&&JSON.stringify(cache.pedidos)===JSON.stringify(d);
     if(anexar&&cache.pedidos){cache.pedidos.itens=cache.pedidos.itens.concat(d.itens);cache.pedidos.qtd=d.qtd;cache.pedidos.total=d.total}
     else cache.pedidos=d;
+    cache.pedFiltro=JSON.stringify(f);
     if(estado.tela!=='pedidos') return;
+    if(igual){if(DD.datas) DD.datas.lista(d.itens.map(function(x){return x.id}));return}
     var foco=document.activeElement&&document.activeElement.dataset&&document.activeElement.dataset.pf;
     render();
     if(DD.datas&&DD.datas.preenche) DD.datas.preenche();
@@ -1352,7 +1357,8 @@ async function ir(t,recarregar){
   estado.menu=''; estado.tela=t; fichaAtual=null; navega('#'+t);
   if(MOD.telas[t]){marcaMenu();if(!recarregar)window.scrollTo(0,0);MOD.telas[t].abrir(recarregar);return}
   render(); if(!recarregar) window.scrollTo(0,0);
-  if(t==='pedidos'){cache.pedidos=null;render();carregarPedidos()}
+  // volta à aba Pedidos: mostra na hora a última lista (mesmos filtros) e confere por trás
+  if(t==='pedidos'){if(cache.pedidos&&!recarregar&&cache.pedFiltro===JSON.stringify(filtrosPedidos())){if(window.DH.datas)window.DH.datas.preenche();if(window.DH.prePedidos)window.DH.prePedidos.marca();carregarPedidos(false,true)}else{cache.pedidos=null;render();carregarPedidos()}}
   else if(t==='pagamentos'){if(!cache.pag||recarregar)carregarPagamentos();else if(estado.grupo){var g=$('#g-'+estado.grupo);if(g)g.scrollIntoView({block:'start'})}}
   else{try{var d=await api('inicio',{unidade_id:estado.unidade});if(EU&&((EU.permissoes||[]).indexOf('ped_solicitar')>=0||(EU.permissoes||[]).indexOf('ped_atender')>=0)){try{d.solic=await api('resumo',{unidade_id:estado.unidade},REC_API)}catch(e){d.solic=null}}if(EU&&!EU.ver_como){try{d.cartoes.precoAcima=await api('precos_cobrar',{unidade_id:estado.unidade},SUPA_URL+'/functions/v1/precos-api')}catch(e){}}cache.inicio=d;if(estado.tela==='inicio')render()}catch(x){if(estado.tela==='inicio'&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}}
 }
