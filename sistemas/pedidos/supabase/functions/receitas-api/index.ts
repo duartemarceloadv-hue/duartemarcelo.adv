@@ -531,6 +531,43 @@ async function recDocumento(c: Ctx, b: any) {
   };
 }
 
+// resumo do pedido para enviar ao laboratório junto com as receitas (modelo aprovado pelo dono em 08/12/2026):
+// cabeçalho de e-mail, dados de faturamento e entrega, quem prescreveu, tabela por paciente (ou por produto) e total. Sem valores.
+// Quantidades: as do pedido; a tabela por paciente vem das receitas ligadas. Nomes de pacientes só para quem já os vê (unidade e Compras).
+async function resumoLab(c: Ctx, b: any) {
+  const id = uuid(b.pedido_id, "pedido");
+  const [p] = await sql`select p.id, p.num_interno num, p.unidade_id, p.laboratorio_id lab, p.cancelado_em, (select nome from pedidos_novo.laboratorio where id = p.laboratorio_id) lab_nome
+    from pedidos_novo.pedido p where p.id = ${id} and ${c.todas ? sql`true` : sql`p.unidade_id = any(${arr(c.unidades)}::uuid[])`}`;
+  if (!p) throw new Erro(404, "Pedido não encontrado (ou fora das suas unidades).", "nao_encontrado");
+  if (p.cancelado_em) throw new Erro(409, "O pedido está cancelado: não há o que enviar ao laboratório.");
+  const itens = await sql`select i.produto_id id, pr.descricao nome, sum(i.qtd)::float8 qtd from pedidos_novo.pedido_item i join pedidos_novo.produto pr on pr.id = i.produto_id
+    where i.pedido_id = ${id} and i.qtd > 0 group by 1, 2 order by 2`;
+  if (!itens.length) throw new Erro(409, "O pedido ainda não tem produtos.");
+  const u = await empresa(sql, p.unidade_id, await hoje());
+  const recs = await sql`select r.id, r.emitida_em::text data, pe.nome,
+      (select concat_ws(' ', x.conselho, x.registro || coalesce('-' || nullif(x.uf, ''), '')) from nucleo.profissional x where x.pessoa_id = pe.id and x.ativo and x.registro is not null order by x.habilitado_prescrever desc limit 1) registro
+    from pedidos_novo.pedido_receita x join pedidos_novo.receita r on r.id = x.receita_id left join nucleo.pessoa pe on pe.id = r.prescritor_id
+    where x.pedido_id = ${id} and r.status <> 'cancelada' order by r.emitida_em nulls last, r.criado_em`;
+  const pac = recs.length ? await sql`select q.nome, q.sessoes, q.itens from pedidos_novo.receita_paciente q join pedidos_novo.receita r on r.id = q.receita_id
+    where q.receita_id = any(${arr(recs.map((r: any) => r.id))}::uuid[]) order by r.emitida_em nulls last, r.criado_em, q.ordem` : [];
+  const ids = [...new Set(pac.flatMap((q: any) => q.itens.map((i: any) => i.id)))];
+  const nomes: Record<string, string> = Object.fromEntries(itens.map((x: any) => [x.id, x.nome]));
+  if (ids.some((i) => !nomes[i])) for (const x of await sql`select id, descricao from pedidos_novo.produto where id = any(${arr(ids as string[])}::uuid[])`) nomes[x.id] = x.descricao;
+  const arqs = await sql`select a.nome from pedidos_novo.pedido_arquivo pa join pedidos_novo.arquivo a on a.id = pa.arquivo_id where pa.pedido_id = ${id} and a.categoria = 'receita' order by a.nome`;
+  const rua = [u?.logradouro, [u?.numero, u?.complemento].filter(Boolean).join(", ")].filter(Boolean).join(", ");
+  const endereco = [[rua, u?.bairro].filter(Boolean).join(" — "), [u?.municipio, u?.uf_end].filter(Boolean).join("/")].filter(Boolean).join(" — ");
+  const tag = String(u?.nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  const ve = pode(c);
+  return {
+    numero: p.num, lab: p.lab, lab_nome: p.lab_nome, unidade: u?.nome, razao_social: u?.razao_social ?? null, cnpj: u?.cnpj ?? null, endereco: endereco || null, cep: u?.cep ?? null,
+    prescricoes: recs.filter((r: any) => r.nome).map((r: any) => ({ nome: r.nome, registro: r.registro || null, data: r.data })),
+    arquivos: arqs.map((a: any) => a.nome), itens: itens.map((x: any) => ({ id: x.id, nome: x.nome, qtd: x.qtd })),
+    qtd_pacientes: pac.length,
+    pacientes: ve ? pac.map((q: any) => ({ nome: q.nome, sessoes: q.sessoes, itens: q.itens.map((i: any) => ({ id: i.id, nome: nomes[i.id], qtd: i.por })) })) : null,
+    nome_arquivo: `RESUMO_${p.num || "PEDIDO"}_${tag}`,
+  };
+}
+
 // ---------- solicitação de novo termo ----------
 // alvará sanitário (ou protocolo) em dia no sistema de documentos (schema public, só leitura)
 async function alvaraDe(tx: any, un: string) {
@@ -846,7 +883,7 @@ function semValores(x: any): any {
   return typeof x === "string" ? x.replace(/R\$\s*[\d.,]+/g, "—") : x;
 }
 const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { opcoes: recOpcoes, lista: recLista, ficha: recFicha, documento: recDocumento, arquivo: recArquivo,
-  resumo: recResumo, termo_lista: termoLista, termo_ficha: termoFicha, termo_rts: termoRts, unidade_docs: unidadeDocs, termo_alvara: termoAlvara, termo_validade: termoValidade, termo_alertas: termoAlertas, pedidos_livres: pedidosLivres };
+  resumo: recResumo, termo_lista: termoLista, termo_ficha: termoFicha, termo_rts: termoRts, unidade_docs: unidadeDocs, termo_alvara: termoAlvara, termo_validade: termoValidade, termo_alertas: termoAlertas, pedidos_livres: pedidosLivres, resumo_lab: resumoLab };
 const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { salvar: recSalvar, acao: recAcao, termo: termoGravar, nova_rt: novaRt, ligar_pedido: ligarPedido, substituir: recSubstituir };
 
 Deno.serve(async (req) => {

@@ -900,6 +900,8 @@ function ficha(d,hist){
     (p.receita?campo('Receita do mês','<button type="button" class="link" data-rec="'+esc(p.receita.id)+'">'+esc(nomeMesR(p.receita.mes))+'</button>'):'');
   var pvCampos=(divPv?campo('Conferência com o pedido','<span class="vermelho">com diferenças a decidir</span>'):(p.pvNaFila?campo('Conferência com o pedido','sem diferenças pendentes'):''))+
     (pvLin.length?campo('Do sistema antigo',pvLin.join('<br>')):'');
+  // resumo para o laboratório (PDF/Word), para enviar junto com as receitas
+  if(!canc&&p.itens.length&&EU&&EU.receitas) recCampos+='<div class="dc-acao">'+botoesResumo(p.id)+'</div>';
   var sDocs='<div class="docs2">'+quadroDoc('Receita',recL,'receita','Anexar receita',recCampos)+quadroDoc('Pedido de venda do laboratório',pvArq,'pedido_venda','Anexar pedido de venda',pvCampos)+'</div>';
   var sItens=(p.itens.length?'<div class="tabela cartoes sem-borda"><table class="ft"><thead><tr><th>Produto</th><th class="r">Qtd</th><th class="r">Preço</th><th class="r">Total</th></tr></thead><tbody>'+
      p.itens.map(function(it){return '<tr><td class="c1">'+esc(it.prod)+'</td><td class="cl r num"><span class="rot-m">Qtd </span>'+Number(it.qtd).toLocaleString('pt-BR')+'</td><td class="cl r num"><span class="rot-m">Preço </span>'+R(it.preco)+'</td><td class="c2 r num">'+R(it.total)+'</td></tr>'}).join('')+
@@ -1502,10 +1504,31 @@ function rota(){
 window.addEventListener('popstate',function(){if(EU&&!$('#menu').hidden)rota()});
 function fechaPops(exceto){['#usr-pop'].forEach(function(s){var p=$(s);if(p&&p.id!==exceto&&!p.hidden){p.hidden=true;var b=$('#usr-btn');if(b)b.setAttribute('aria-expanded','false')}})}
 var tBusca;
+/* ---------- resumo do pedido para o laboratório (Word/PDF), para enviar junto com as receitas ----------
+   Botão em qualquer tela: <button data-resumo-lab="ID do pedido" data-fmt="pdf|docx">. Bibliotecas carregadas só ao clicar. */
+function carregaJs(src,pronto){return pronto()?Promise.resolve():new Promise(function(ok,no){var s=document.createElement('script');s.src=src;
+  s.onload=function(){pronto()?ok():no(new Error('A biblioteca '+src+' não iniciou.'))};s.onerror=function(){no(new Error('Não consegui carregar '+src+'. Recarregue a página (Ctrl+F5) e tente de novo.'))};document.head.appendChild(s)})}
+function botoesResumo(pedidoId){
+  if(!pedidoId||!(EU&&EU.receitas)) return '';
+  return '<button type="button" class="btn" data-resumo-lab="'+esc(pedidoId)+'" data-fmt="pdf">Resumo para o laboratório (PDF)</button>'+
+    '<button type="button" class="btn" data-resumo-lab="'+esc(pedidoId)+'" data-fmt="docx">Resumo para o laboratório (Word)</button>';
+}
+async function baixarResumo(b){
+  var fmt=b.dataset.fmt==='docx'?'docx':'pdf', rot=b.textContent; b.disabled=true; b.textContent='Gerando…';
+  try{
+    var d=await api('resumo_lab',{pedido_id:b.dataset.resumoLab},REC_API);
+    await carregaJs('resumo-lab.js',function(){return !!(window.DH&&window.DH.resumoLab)});
+    if(fmt==='pdf'){await carregaJs('vendor/jspdf-2.5.1.umd.min.js',function(){return !!(window.jspdf&&window.jspdf.jsPDF)});window.DH.resumoLab.baixarPdf(d)}
+    else{await carregaJs('vendor/docx-8.5.0.umd.js',function(){return !!window.docx});await window.DH.resumoLab.baixarDocx(d)}
+    avisar('Resumo do pedido '+(d.numero||'')+' baixado em '+(fmt==='pdf'?'PDF':'Word')+'.');
+  }catch(x){avisar(x.message)}
+  b.disabled=false; b.textContent=rot;
+}
 document.addEventListener('click',function(e){
   var b=e.target.closest('button,a[data-ir],[data-p],[data-rec],[data-uni],[data-pes],[data-div],[data-sol],[data-usr],[data-perf],[data-rc],[data-rc-termo],[data-rc-tira],[data-rc-grupo],[data-rc-regular],[data-forn],input[type=checkbox]');
   if(!e.target.closest('.uwrap')) fechaPops();
   if(!b) return;
+  if(b.dataset.resumoLab){baixarResumo(b);return}
   if(b.matches('input[type=checkbox]')){
     if(b.id==='so-acao'){estado.acao=b.checked;cache.pedidos=null;render();carregarPedidos();e.stopPropagation();return}
     if(b.dataset.selped){estado.selPed=estado.selPed||{};estado.selPed[b.dataset.selped]=b.checked;pintaLote()}
@@ -1678,7 +1701,7 @@ function linhas2(raiz){var tds=(raiz||document).querySelectorAll('.tabela table 
   addEventListener('resize',function(){if(!pend)pend=requestAnimationFrame(vai)})})();
 // célula de tabela cortada com "…": o texto inteiro aparece ao passar o mouse
 document.addEventListener('mouseover',function(e){var td=e.target&&e.target.closest&&e.target.closest('.tabela td');if(!td||td.title)return;var c=td.querySelector('.c2l')||td.querySelector('.corta')||td;if(c.scrollWidth>c.clientWidth+1||c.scrollHeight>c.clientHeight+1||td.scrollWidth>td.clientWidth+1)td.title=td.innerText.replace(/\s+/g,' ').trim()});
-window.DH={SUPA_FILTROS:SUPA_URL+'/functions/v1/filtros-api',SUPA_BUSCA:SUPA_URL+'/functions/v1/busca-api',MOD:MOD,api:api,textoHist:textoHist,porHist:porHist,usuariosApi:SUPA_URL+'/functions/v1/usuarios-api',solApi:SOL_API,recApi:REC_API,fornApi:FORN_API,abrirArquivo:abrirArquivo,ir:ir,nomeUnidade:nomeUnidade,precosApi:SUPA_URL+'/functions/v1/precos-api',datasApi:SUPA_URL+'/functions/v1/datas-api',esc:esc,R:R,dt:dt,dtHora:dtHora,plural:plural,numBR:numBR,titulo:titulo,campo:campo,campoD:campoD,opt:opt,secao:secao,kvi:kvi,tag:tag,
+window.DH={botoesResumo:botoesResumo,SUPA_FILTROS:SUPA_URL+'/functions/v1/filtros-api',SUPA_BUSCA:SUPA_URL+'/functions/v1/busca-api',MOD:MOD,api:api,textoHist:textoHist,porHist:porHist,usuariosApi:SUPA_URL+'/functions/v1/usuarios-api',solApi:SOL_API,recApi:REC_API,fornApi:FORN_API,abrirArquivo:abrirArquivo,ir:ir,nomeUnidade:nomeUnidade,precosApi:SUPA_URL+'/functions/v1/precos-api',datasApi:SUPA_URL+'/functions/v1/datas-api',esc:esc,R:R,dt:dt,dtHora:dtHora,plural:plural,numBR:numBR,titulo:titulo,campo:campo,campoD:campoD,opt:opt,secao:secao,kvi:kvi,tag:tag,
   abrirDlg:abrirDlg,fecharDlg:fecharDlg,erroDlg:erroDlg,avisar:avisar,navega:navega,rodapeDlg:rodapeDlg,inData:inData,marcaMenu:marcaMenu,ir:ir,
   abrirFicha:function(id){abrirFicha(id)},podeCriar:podeCriar,
   estado:estado,eu:function(){return EU},unidades:function(){return UNIDADES},nomeUnidade:nomeUnidade,escopoTxt:escopoTxt,hoje:function(){return HOJE}};

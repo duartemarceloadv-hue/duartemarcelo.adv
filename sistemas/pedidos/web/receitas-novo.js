@@ -226,6 +226,7 @@ function pintaFicha(){
   var ac='';
   if(p.assinada) ac+=bt('rc-anexar','Anexar receita assinada',r.estado==='rascunho'?'':'pri');
   if(r.pedido_id) ac+=bt('rc-pedido','Abrir o pedido','pri');
+  if(r.pedido_id&&r.estado!=='cancelada'&&D.botoesResumo) ac+=D.botoesResumo(r.pedido_id);
   if(p.documento) ac+=bt('rc-pdf','Baixar PDF')+bt('rc-docx','Baixar Word');
   if(p.editar) ac+=bt('rc-editar','Alterar produtos');
   if(p.substituir) ac+=bt('rc-substituir','Substituir receita');

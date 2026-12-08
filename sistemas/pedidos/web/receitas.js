@@ -176,7 +176,7 @@ function ficha(d){
   h+=D.secao('rec-itens','Produtos',D.plural(saem.length,'produto','produtos')+' na receita ('+esc(labNome(r.lab))+')','',sIt);
   h+=D.secao('rec-calc','Cálculo','','',sCalc);
   var pds=d.pedidos||[];
-  if(pds.length) h+=D.secao('rec-pedidos','Pedidos desta receita',D.plural(pds.length,'pedido','pedidos'),'','<ul class="arqs">'+pds.map(function(p){return '<li><span class="nm"><button type="button" class="link" data-p="'+esc(p.id)+'"'+(p.rascunho&&!p.cancelado?' data-rasc="1"':'')+'>'+esc(p.num||'Rascunho')+'</button></span><span class="mt">'+(p.cancelado?'cancelado':(p.rascunho?'rascunho, ainda não enviado':'enviado em '+D.dt(p.enviado_em)))+'</span></li>'}).join('')+'</ul>');
+  if(pds.length) h+=D.secao('rec-pedidos','Pedidos desta receita',D.plural(pds.length,'pedido','pedidos'),'','<ul class="arqs">'+pds.map(function(p){return '<li><span class="nm"><button type="button" class="link" data-p="'+esc(p.id)+'"'+(p.rascunho&&!p.cancelado?' data-rasc="1"':'')+'>'+esc(p.num||'Rascunho')+'</button></span><span class="mt">'+(p.cancelado?'cancelado':(p.rascunho?'rascunho, ainda não enviado':'enviado em '+D.dt(p.enviado_em)))+'</span>'+(!p.cancelado&&D.botoesResumo?'<span class="acoes-f">'+D.botoesResumo(p.id)+'</span>':'')+'</li>'}).join('')+'</ul>');
   if(sAnt) h+=D.secao('rec-antigo','Do sistema antigo','somente leitura','',sAnt);
   h+=D.secao('rec-hist','Histórico',D.plural(ev.length,'registro','registros'),'',sHist);
   return h;
