@@ -1002,15 +1002,15 @@ button.sel.multi::after{content:" ▾";color:var(--muted)}button.sel.multi.ativo
 @media (min-width:861px){
   #tela .tabela.lped.larga.cabe{overflow-x:hidden!important}
   #tela .tabela.lped.larga.cabe table{width:100%!important;min-width:0!important}
-  #tela .tabela.lped.larga.cabe table th,#tela .tabela.lped.larga.cabe table td{padding-left:3px!important;padding-right:3px!important;font-size:10px!important}
+  #tela .tabela.lped.larga.cabe table th,#tela .tabela.lped.larga.cabe table td{padding-left:3px!important;padding-right:3px!important;font-size:var(--lf,10px)!important}
   #tela .tabela.lped.larga.cabe table th:first-child,#tela .tabela.lped.larga.cabe table td:first-child{padding-left:8px!important}
   #tela .tabela.lped.larga.cabe table tbody .fx1,#tela .tabela.lped.larga.cabe table tbody .fx2,#tela .tabela.lped.larga.cabe table tbody .fxd{position:static!important}
   #tela .tabela.lped.larga.cabe table thead tr th{position:sticky!important;top:0!important;white-space:normal!important;line-height:12px;height:34px}
   #tela .tabela.lped.larga.cabe table tbody td{white-space:normal!important;padding-top:0!important;padding-bottom:0!important}
-  #tela .tabela.lped.larga.cabe table tbody td .c2l{display:block!important;-webkit-line-clamp:unset;white-space:normal!important;max-width:none!important;max-height:39px;overflow:hidden;line-height:13px;overflow-wrap:break-word;font-size:10px}
+  #tela .tabela.lped.larga.cabe table tbody td .c2l{display:block!important;-webkit-line-clamp:unset;white-space:normal!important;max-width:none!important;max-height:39px;overflow:hidden;line-height:1.3;overflow-wrap:break-word;font-size:var(--lf,10px)}
   #tela .tabela.lped.larga.cabe table tbody td .c2l .corta{max-width:none!important;white-space:normal!important}
   #tela .tabela.lped.larga.cabe table tbody td .selo,#tela .tabela.lped.larga.cabe table tbody td .tag{font-size:10px;padding:0 5px;white-space:nowrap;overflow:visible}
-  #tela .tabela.lped.larga.cabe table .dh{font-size:10px}
+  #tela .tabela.lped.larga.cabe table .dh{font-size:var(--lf,10px)}
   #tela .tabela.lped.larga.cabe table td.acao .acoes3>span{font-size:10px}
   #tela .tabela.lped.larga.cabe table thead .funil{margin-left:0;width:11px;height:11px}
 }
@@ -1175,3 +1175,9 @@ html{scrollbar-gutter:stable}
 .painel-tot small{color:var(--muted);font-size:var(--f4)}
 .painel-sub{font-size:var(--f3,14px);font-weight:600;margin:16px 0 8px}
 @media (max-width:860px){.barras.rs .barra{grid-template-columns:110px 1fr 108px}}
+/* lista que não cabe (tela estreita): o título fixo é a cópia flutuante; o original não gruda no alto (evita sobrepor o bloco fixo) */
+@media (min-width:861px){#tela .tabela.lped.larga:not(.cabe):not(.cab-flut) thead th{top:auto!important}}
+@media (min-width:861px){#tela .tabela.lped.larga.cabe table td .selo{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;height:auto;line-height:1.25}}
+/* tudo na mesma letra da lista (a que cabe na tela): nada fica maior que o resto e empurra as colunas */
+@media (min-width:861px){#tela .tabela.lped.larga.cabe table tbody td *{font-size:inherit!important;line-height:1.3!important}
+  #tela .tabela.lped.larga.cabe table tbody td .c2l{max-height:3.9em!important}}

@@ -356,29 +356,42 @@ var PESO={'Nº DH':84,'Unidade':72,'Nº lab.':64,'NF':44,'Valor total':80,'Parce
 var TETO={'Unidade':92,'NF':48,'Modalidade':82,'Situação':86,'Etapa no lab.':92,'Obs. do lab.':110,'O que fazer':220};
 var regua=document.createElement('canvas').getContext('2d');
 function mede(txt,fonte){regua.font=fonte;return regua.measureText(txt).width}
+// abaixo disso a lista rola para o lado (tablet); notebook com o menu recolhido cabe (08/12/2026)
+var CABE_MIN=1100;
 function cabeTudo(t){
-  var q=t.closest('.lped'), larg=q.clientWidth, cabe=larg>=1350;
+  var q=t.closest('.lped'), larg=q.clientWidth, cabe=larg>=CABE_MIN;
   q.classList.toggle('cabe',cabe); if(!cabe) return false;
+  // não tira coluna: se não couber, a letra diminui (até 7 px) até tudo caber sem cortar número nem data (pedido do dono, 08/12/2026)
+  q.style.removeProperty('--lf');
+  var precisa, cels, folgaMin, lf=10;
+  for(var volta=0;volta<6;volta++){
   var fam=getComputedStyle(t).fontFamily;
-  var fonte=function(e){var c=getComputedStyle(e);return c.fontStyle+' '+c.fontWeight+' '+c.fontSize+' '+c.fontFamily};
-  var cels=[].slice.call(t.tHead.rows[0].cells), linhas=[].filter.call(t.tBodies[0].rows,function(tr){return tr.cells.length===cels.length});
-  var precisa=cels.map(function(th,k){
-    var nome=th.textContent.trim(), titulo=mede(nome,fonte(th))+24, maior=0;
-    // mede com a letra que a coluna usa de verdade
-    var am=linhas.length?linhas[0].cells[k]:null, alvo=am&&(am.querySelector('.dh,.c2l>span:not(.rot-m),.c2l')||am), F=alvo?fonte(alvo):'10px '+fam;
-    linhas.forEach(function(tr){
-      var c=tr.cells[k], partes=c.querySelectorAll('.c2l>span:not(.rot-m):not(.acoes3):not(.fraco),.acoes3>span');
-      var textos=partes.length?[].map.call(partes,function(x){return x.textContent}):[valorCel(c)];
-      textos.forEach(function(x){var w=mede(x.trim(),F);if(c.querySelector('.selo,.tag'))w+=12;if(partes.length&&c.classList.contains('acao'))w+=10;if(w>maior)maior=w});
+    var fonte=function(e){var c=getComputedStyle(e);return c.fontStyle+' '+c.fontWeight+' '+c.fontSize+' '+c.fontFamily};
+    var cels=[].slice.call(t.tHead.rows[0].cells), linhas=[].filter.call(t.tBodies[0].rows,function(tr){return tr.cells.length===cels.length});
+    var minimo=[];
+    var precisa=cels.map(function(th,k){
+      var nome=th.textContent.trim(), palavra=0, ft=fonte(th), titulo=Math.max.apply(null,nome.split(/\s+/).map(function(p){return mede(p,ft)}))+18, maior=0; // título pode quebrar: basta caber a maior palavra e o funil
+      // mede com a letra que a coluna usa de verdade
+      var am=linhas.length?linhas[0].cells[k]:null, alvo=am&&(am.querySelector('.dh,.c2l>span:not(.rot-m),.c2l')||am), F=alvo?fonte(alvo):'10px '+fam;
+      linhas.forEach(function(tr){
+        var c=tr.cells[k], partes=c.querySelectorAll('.c2l>span:not(.rot-m):not(.acoes3):not(.fraco),.acoes3>span');
+        var textos=partes.length?[].map.call(partes,function(x){return x.textContent}):[valorCel(c)];
+        textos.forEach(function(x){var w=mede(x.trim(),F)*1.06;if(c.querySelector('.selo,.tag'))w+=12;if(partes.length&&c.classList.contains('acao'))w+=10;if(w>maior)maior=w;
+          x.trim().split(/\s+/).forEach(function(pl){var wp=mede(pl,F)*1.06+(c.querySelector('.selo,.tag')?12:0);if(wp>palavra)palavra=wp})});
+      });
+      th.classList.toggle('inteiro',!TETO[nome]);
+      minimo[k]=Math.max(titulo,palavra+8);
+      return Math.max(titulo,TETO[nome]?Math.min(maior,TETO[nome]):maior*1.04+4)+8+(k===0?6:0); // 1ª coluna tem recuo maior
     });
-    th.classList.toggle('inteiro',!TETO[nome]);
-    return Math.max(titulo,TETO[nome]?Math.min(maior,TETO[nome]):maior*1.04+4)+8;
-  });
-  // número e data nunca quebram: as colunas sem teto ficam em uma linha
-  linhas.forEach(function(tr){cels.forEach(function(th,k){if(!TETO[th.textContent.trim()]&&tr.cells[k])tr.cells[k].classList.add('inteiro')})});
+    // número e data nunca quebram: as colunas sem teto ficam em uma linha
+    linhas.forEach(function(tr){cels.forEach(function(th,k){if(!TETO[th.textContent.trim()]&&tr.cells[k])tr.cells[k].classList.add('inteiro')})});
+    var fixo=precisa.reduce(function(a,b,k){var n=cels[k].textContent.trim();return a+(TETO[n]?Math.max(TETO[n]*0.6,minimo[k]):b)},0);
+    if(fixo<=larg||lf<=7) break;
+    lf=Math.max(7,Math.floor(lf*larg/fixo*10)/10); q.style.setProperty('--lf',lf+'px');
+  }
   var soma=precisa.reduce(function(a,b){return a+b},0), sobra=(larg-soma)/cels.length;
   // faltando espaço, só as colunas de texto longo cedem, cada uma no que tem de folga, sem ficar menor que o título
-  var folga=cels.map(function(th,k){var n=th.textContent.trim();return TETO[n]?Math.max(0,precisa[k]-Math.max(mede(n,fonte(th))+30,TETO[n]*0.6)):0});
+  var folga=cels.map(function(th,k){var n=th.textContent.trim();return TETO[n]?Math.max(0,precisa[k]-Math.max(TETO[n]*0.6,minimo[k])):0});
   var total=folga.reduce(function(a,b){return a+b},0), corte=sobra<0&&total?Math.min(1,(soma-larg)/total):0;
   cels.forEach(function(th,k){
     var w=sobra>=0?precisa[k]+sobra:precisa[k]-folga[k]*corte;
