@@ -5,7 +5,6 @@ Juntada em 08/12/2026 a partir da leitura completa das conversas de 05/12 a 07/1
 ## Esperando decisão do dono
 
 4. Pessoas só com o primeiro nome: Bernardo, Felipe, Paula, Scarlet (o dono completa depois, pela tela de Pessoas). Faltam e-mails de 11 pessoas. (Fabiano = Fabiano Machado, juntados; Sabrina = Sabrina Moraes; ambos em 08/12.)
-5. 14 linhas do histórico de auditoria: o dono pediu para apagar, mas o banco protege o histórico e isso não foi contornado. Decidir se ficam (recomendado) ou se a proteção é aberta só para elas.
 6. Permissões: desmarcar a permissão "pai" deve desmarcar as "filhas"? O RT gera receita por padrão? Liberar o perfil Unidade/RT para gerar receita?
 7. Painéis de decisão ainda não feitos (gasto por mês e unidade, unidades que pedem pouco, termos, "atenção hoje"): quais e para quem.
 8. Renomear a coluna "Diferença já aceita" para algo como "aceita: a nota fiscal confere".

@@ -63,3 +63,4 @@
 | 08/12/2026 | Conferência dos pedidos da sincronização de 02/12 | DH-2026-0471, 0473, 0474 (Blumenau), 0475 e 0534 (Betim) conferidos com a receita ou o pedido de venda anexado: itens e quantidades certos. Os três de Blumenau batem com a planilha (+ frete R$ 160,00). Só o 0472 de Maringá tinha erro (corrigido). |
 | 08/12/2026 | Fabiano e Sabrina | **Fabiano é Fabiano Machado**: cadastros juntados (e-mail e login passaram para Fabiano Machado, sócio de 2 unidades). **Sabrina (diretora) é outra pessoa**, não a Sabrina de Moraes Brollo. |
 | 08/12/2026 | Sabrina Moraes | Nome completo da Sabrina diretora: **Sabrina Moraes** (cadastro e login atualizados). |
+| 08/12/2026 | Histórico de auditoria | As 14 linhas criadas pelos testes do Claude em 07/12 **ficam** no histórico (identificadas como teste). O histórico nunca é apagado; a proteção do banco continua ligada. |
