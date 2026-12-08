@@ -4,7 +4,6 @@ Juntada em 08/12/2026 a partir da leitura completa das conversas de 05/12 a 07/1
 
 ## Esperando decisão do dono
 
-1. Cloreto de sódio 3% sem preço: desativar o produto? Ele aparece em DH-2026-0283, 0518, 0519 e em 12 receitas. Resposta de 06/12: "ainda não".
 2. DH-2026-0418 (Criciúma, sem itens, provável duplicado): cancelar?
 3. DH-2026-0489 × DH-2026-0485 (Maringá): o dono ia confirmar.
 4. Pessoas criadas só com o primeiro nome (Fabiano, Sabrina e outras): nome completo e se juntam com Fabiano Machado / Sabrina de Moraes Brollo. Faltam e-mails de 11 pessoas.

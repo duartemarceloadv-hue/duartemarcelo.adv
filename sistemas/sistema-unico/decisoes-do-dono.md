@@ -57,3 +57,4 @@
 | 05/12/2026 | Portal Omie | O servidor pode se apresentar ao portal Omie como o navegador (Origin/Referer) para buscar os dados sozinho. |
 | 05/12/2026 | Planilha do laboratório | O sistema **só lê e arquiva** a planilha; nunca altera nada nela. |
 | 05/12/2026 | Linhas das tabelas | Todas as linhas com a mesma altura, **sem cortar informação**. |
+| 08/12/2026 | Cloreto de sódio 3% | **Não desativar.** O produto continua ativo, ainda sem preço na tabela. |
