@@ -197,3 +197,7 @@ Legenda: **pronto** = feito e conferido no sistema novo · **falta** = trabalho 
 - Testado lá por código e banco, com conta restrita. Falta conferir na tela (PENDENCIAS.md, item 23).
 - Código-fonte de tudo isso trazido para o repositório em 08/12 (commits ce6c004, 71b5dc9, 6bd50ff, 0c67797) e comparado com o que está no ar: 4 perfis de teste, 8 funções, 192 respostas, nenhuma diferença.
 - Decisões do dono de 06–07/12 em ../sistema-unico/decisoes-do-dono.md; pendências em PENDENCIAS.md.
+
+## B57 — Permissões dependentes (08/12)
+- Decisão do dono: desmarcar a permissão de cima desmarca as que dependem dela (ex.: "Ver receitas" leva "Gerar" e "Excluir"); marcar uma de baixo marca a de cima. Vale na tela de perfis e no acesso de cada pessoa (web/usuarios.js).
+- Testado na tela, com login temporário, sem gravar nada: marcar Gerar marcou Ver; desmarcar Ver desmarcou Gerar e Excluir (contador 3 → 0). Publicado em 08/12 (deploy Netlify 6b1785829e63cfb3bd4cb16e), arquivo conferido no ar.

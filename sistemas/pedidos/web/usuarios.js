@@ -28,6 +28,9 @@ var ORG=[
   {g:'Rotinas',blocos:[{t:'',itens:[['robos']]}]},
   {g:'Cadastros',blocos:[{t:'',itens:[['cad_ver',['cad_editar','cad_juntar']]]}]},
   {g:'Acesso',blocos:[{t:'',itens:[['usr_ver',['usr_gerir']],['usr_vercomo']]}]}];
+// dependências: cada subpermissão depende da permissão de cima. Desmarcar a de cima desmarca as de baixo; marcar uma de baixo marca a de cima.
+var FILHOS={},PAI={};ORG.forEach(function(og){og.blocos.forEach(function(b){b.itens.forEach(function(x){if(x[1]){FILHOS[x[0]]=x[1];x[1].forEach(function(f){PAI[f]=x[0]})}})})});
+function dependentes(s,k,lig){if(lig){if(PAI[k])s[PAI[k]]=1}else (FILHOS[k]||[]).forEach(function(f){delete s[f]})}
 // organiza as permissões do catálogo: grupos > blocos > permissão (nível 0) e subpermissões (nível 1, recuadas)
 function grupos(){
   var cat={};est.cat.permissoes.forEach(function(p){cat[p.codigo]=p});var usada={},g=[];
@@ -363,8 +366,8 @@ M.mudancas.push(function(t){
   if(t.id==='us-perfil'){est.ed.perfil=t.value;est.ed.cur=baseEd();pintaPerm();return}
   if(t.id==='us-todas'){est.ed.todas=t.checked;$('#us-un').innerHTML=htmlUnidades();return}
   if(d.uun){var i=est.ed.unidades.indexOf(d.uun);if(t.checked&&i<0)est.ed.unidades.push(d.uun);else if(!t.checked&&i>=0)est.ed.unidades.splice(i,1);return}
-  if(d.up){if(t.checked)est.ed.cur[d.up]=1;else delete est.ed.cur[d.up];pintaPerm();return}
-  if(d.pp){if(t.checked)est.ped.perms[d.pp]=1;else delete est.ped.perms[d.pp];var k=$('#pf-cont');if(k)k.textContent=nPerm(est.ped.perms)+' de '+est.cat.permissoes.length+' permissões';return}
+  if(d.up){if(t.checked)est.ed.cur[d.up]=1;else delete est.ed.cur[d.up];dependentes(est.ed.cur,d.up,t.checked);pintaPerm();return}
+  if(d.pp){if(t.checked)est.ped.perms[d.pp]=1;else delete est.ped.perms[d.pp];dependentes(est.ped.perms,d.pp,t.checked);document.querySelectorAll('input[data-pp]').forEach(function(x){x.checked=!!est.ped.perms[x.dataset.pp]});var k=$('#pf-cont');if(k)k.textContent=nPerm(est.ped.perms)+' de '+est.cat.permissoes.length+' permissões';return}
   if(d.cg){var cid=d.cg,novo=t.value||null,x=est.cat.cargos.filter(function(y){return y.id===cid})[0],ant=x.perfil_id||'';
     pedeJust('Perfil sugerido — '+x.nome,'Muda só a sugestão para novos usuários; as pessoas que já existem não mudam.','','Salvar',function(j){return api('cargo_salvar',{id:cid,nome:x.nome,perfil_id:novo,justificativa:j}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);return carregaCat().then(function(){$('#tela').innerHTML=telaPerfis()})})});
     var cancela=$('#dlg-cancela');if(cancela)cancela.addEventListener('click',function(){t.value=ant},{once:true});return}

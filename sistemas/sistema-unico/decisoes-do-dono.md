@@ -64,3 +64,4 @@
 | 08/12/2026 | Fabiano e Sabrina | **Fabiano é Fabiano Machado**: cadastros juntados (e-mail e login passaram para Fabiano Machado, sócio de 2 unidades). **Sabrina (diretora) é outra pessoa**, não a Sabrina de Moraes Brollo. |
 | 08/12/2026 | Sabrina Moraes | Nome completo da Sabrina diretora: **Sabrina Moraes** (cadastro e login atualizados). |
 | 08/12/2026 | Histórico de auditoria | As 14 linhas criadas pelos testes do Claude em 07/12 **ficam** no histórico (identificadas como teste). O histórico nunca é apagado; a proteção do banco continua ligada. |
+| 08/12/2026 | Permissões dependentes | Desmarcar a permissão de cima **desmarca as que dependem dela**; marcar uma de baixo marca a de cima (vale no perfil e no acesso de cada pessoa). RT gera receita (já estava liberado). |
