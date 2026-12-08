@@ -6,7 +6,6 @@ Juntada em 08/12/2026 a partir da leitura completa das conversas de 05/12 a 07/1
 
 4. Pessoas só com o primeiro nome: Bernardo, Felipe, Paula, Scarlet (o dono completa depois, pela tela de Pessoas). Faltam e-mails de 11 pessoas. (Fabiano = Fabiano Machado, juntados; Sabrina = Sabrina Moraes; ambos em 08/12.)
 7. Painéis de decisão ainda não feitos (gasto por mês e unidade, unidades que pedem pouco, termos, "atenção hoje"): quais e para quem.
-8. Renomear a coluna "Diferença já aceita" para algo como "aceita: a nota fiscal confere".
 9. Próximo módulo depois da troca: levantamento de nutracêuticos/home care ou módulo Documentos?
 10. Vínculo dos sócios com as unidades: cadastrar.
 11. Equivalência de produtos Centro Paulista × Injemed para comparar preço (5 pares propostos, só o 1º recomendado).
@@ -18,7 +17,7 @@ Juntada em 08/12/2026 a partir da leitura completa das conversas de 05/12 a 07/1
 ## Com o Compras / laboratório
 
 16. 9 receitas de dezembro sem pedido (São José, Cascavel, Foz, Blumenau, Maringá, Toledo, Criciúma, Londrina, Anchieta): o Compras verifica.
-17. Cobrança acima da tabela em notas de jul–ago: cobrar da Centro Paulista (decisão em decisoes-do-dono.md). Casos de produto trocado ou faltando: DH-2026-0142, 0115, 0333; parcelas do 0076; nota acima da tabela no 0212.
+17. Cobrança acima da tabela em notas de jul–ago (23 pedidos, inclusive os 6 pagos antes de 23/07): cobrar da Centro Paulista (decisão em decisoes-do-dono.md). O "acerto no último boleto" da planilha (Moinhos, Novo Hamburgo, Caxias) não foi aplicado, e o valor do laboratório não bate com o da tabela em Novo Hamburgo e Caxias. Bonificações cobradas com preço de venda: DH-2025-0006, DH-2026-0036, 0071, 0074, 0211. Produto trocado ou faltando: DH-2026-0142, 0115, 0333 (a receita pede Lidocaína, o pedido tem metade e nada veio nem foi cobrado); parcelas do 0076.
 18. Planilha do laboratório: diferenças que parecem preço antigo; 8 NFs citadas na planilha que não existem na Omie (DH-2026-0031, 0289, 0294, 0307, 0312, 0322, 0355); erros de data na própria planilha (pagamento com ano 2027 no 130027, envio com ano 0206 no 123771 e 131480). Confirmar com o laboratório.
 19. Financeiro: 4 cobranças manuais sem número de pedido (11/08); NF 70040 do DH-2026-0060; parcelas vencidas do DH-2026-0045; cobrança do DH-2026-0041 acima da nota; pedido 134125 (pago à mão no antigo, sem baixa na Omie); DH-2026-0065 (diferença de frete entre Omie e NF: ainda vai ser cobrado?); DH-2026-0391 (pago na maquininha em 03/12, anexar o comprovante quando a NF chegar).
 
@@ -26,7 +25,7 @@ Juntada em 08/12/2026 a partir da leitura completa das conversas de 05/12 a 07/1
 
 - DH-2026-0475 (Betim, Lidocaína 100, receita de 01/12): rascunho que confere com a receita, mas não aparece na planilha. Saber com o Compras se foi pedido ao laboratório.
 - Login por link cai em "localhost": o endereço do site no servidor de login está errado (achado em 05/12). Corrigir para o endereço do site novo.
-- 5 pedidos em que o valor do sistema não bate com a NF: DH-2026-0211, 0212, 0223, 0302, 0333.
+- Pedidos sem frete no sistema (frete do pedido zerado contra o da NF): DH-2026-0382, 0395, 0419, 0436, 0452, 0462, 0467, 0525, 0526, 0533. No DH-2026-0526 o Minoxidil 0,5% da NF está acima da tabela: conferir se é o "Minoxidil sulfato 0,5%", que tem outro preço.
 - 5 erros 500 da pedidos-api em 05/12 sem causa conhecida (a função não guardava o erro): a central de robôs e o registro de erros do passo 2 do REFAZER resolvem.
 - Relatório "Auditoria e parecer da virada" (Claude Docs) ficou parado em 05/12: atualizar ou marcar como histórico.
 
