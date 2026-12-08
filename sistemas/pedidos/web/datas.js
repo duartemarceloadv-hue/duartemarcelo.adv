@@ -231,7 +231,7 @@ function popOpcoes(bt,id,vals,marcados,texto,aplica){
   p.querySelector('.fc-todos').onclick=function(){achados.forEach(function(v){if(sel.indexOf(v)<0)sel.push(v)});desenha();aplica(sel.slice())};
   p.querySelector('.fc-limpa').onclick=function(){sel=[];inp.value='';desenha();aplica([])};
   p.addEventListener('click',function(e){e.stopPropagation()});
-  var r=bt.getBoundingClientRect();
+  var r=(bt._ancora&&bt._ancora.isConnected?bt._ancora:bt).getBoundingClientRect(); bt._ancora=null;  // aberto pela cópia fixa do título: abre junto dela
   p.style.top=Math.max(8,Math.min(r.bottom+4,window.innerHeight-380))+'px';
   p.style.left=Math.max(8,Math.min(r.left,window.innerWidth-292))+'px';
   inp.focus();
@@ -303,7 +303,45 @@ function montaExtras(){
 // página contínua: a lista cresce com a página (sem rolagem interna); o título das colunas fica preso abaixo do topo ao rolar
 function alturaLista(){
   var q=document.querySelector('#tela .tabela.lped.larga'); if(q) q.style.removeProperty('max-height');
+  cabFlut();
 }
+// tela mais estreita (a lista rola para o lado dentro do quadro): o título das colunas não consegue ficar preso pela página,
+// então uma cópia dele aparece fixa logo abaixo do bloco do alto enquanto a lista passa. Ordenar e filtrar pela cópia
+// acionam o título verdadeiro.
+function cabFlut(){
+  var tela=document.getElementById('tela'), f=document.getElementById('cab-flut');
+  var q=tela&&tela.querySelector('.tabela.lped.larga:not(.cab-flut)'), t=q&&q.querySelector('table');
+  if(!t||!t.tHead||window.innerWidth<861||q.classList.contains('cabe')){if(f)f.hidden=true;return}
+  var topo=56+(parseFloat(getComputedStyle(document.body).getPropertyValue('--vc'))||0)+(parseFloat(getComputedStyle(tela).getPropertyValue('--fh'))||0);
+  var rq=q.getBoundingClientRect(), rh=t.tHead.getBoundingClientRect();
+  var mostra=rh.top<topo&&rq.bottom>topo+rh.height+40;
+  if(!mostra){if(f)f.hidden=true;return}
+  if(!f){
+    f=document.createElement('div'); f.id='cab-flut'; f.className='tabela lped larga cab-flut'; f.setAttribute('aria-hidden','true');
+    f.addEventListener('click',function(e){
+      var th=e.target.closest('th'); if(!th) return; e.stopPropagation();
+      var orig=document.querySelector('#tela .tabela.lped.larga:not(.cab-flut) thead tr:last-child').cells[th.cellIndex]; if(!orig) return;
+      var fu=e.target.closest('.funil'), ofu=orig.querySelector('.funil');
+      if(fu&&ofu){ofu._ancora=fu;ofu.click()} else orig.click();
+      setTimeout(function(){cabFlut.assina='';cabFlut()},0);
+    });
+    tela.appendChild(f);
+  }
+  // copia o título só quando ele mudou (ordem, filtro marcado, larguras)
+  var assina=t.tHead.innerHTML+'|'+t.style.width+'|'+q.clientWidth;
+  if(cabFlut.assina!==assina||!f.firstChild){
+    cabFlut.assina=assina;
+    var c=document.createElement('table'); c.className=t.className; c.style.cssText=t.style.cssText;
+    c.appendChild(t.tHead.cloneNode(true)); c.appendChild(document.createElement('tbody'));
+    f.replaceChildren(c);
+  }
+  f.hidden=false;
+  f.style.top=topo+'px'; f.style.left=rq.left+'px'; f.style.width=q.clientWidth+'px';
+  f.scrollLeft=q.scrollLeft;
+}
+window.addEventListener('scroll',function(){cabFlut()},{passive:true});
+document.addEventListener('scroll',function(e){if(e.target&&e.target.classList&&e.target.classList.contains('lped'))cabFlut()},{capture:true,passive:true});
+window.addEventListener('hashchange',function(){var f=document.getElementById('cab-flut');if(f)f.hidden=true});
 window.addEventListener('resize',function(){larguras();alturaLista()});
 // largura de cada coluna pelo que ela mostra (não pelo tamanho do título)
 // mesmo tipo de dado, mesma largura: valores 108, datas 100

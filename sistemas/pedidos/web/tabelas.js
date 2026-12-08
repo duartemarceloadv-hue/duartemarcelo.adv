@@ -68,17 +68,33 @@ function melhora(t,i){
   t.dataset.k=k;
   if(s){ordena(t,s.c,s.d);marca(t,s.c,s.d)}
 }
-// o bloco do alto da tela (título + contagem + botões, filtros) e o cabeçalho das colunas ficam fixos juntos ao rolar (computador)
-var roTopo=window.ResizeObserver?new ResizeObserver(function(es){es.forEach(function(e){var r=tela();if(r)r.style.setProperty('--fh',Math.ceil(e.target.getBoundingClientRect().height)+'px')})}):null;
+// o bloco do alto de toda tela (aviso, título, contagem, botões, faixa de atenção, filtros) fica fixo ao rolar a página,
+// junto com o título das colunas (computador). Se o bloco ficar alto demais (ex.: aviso aberto), ele volta a rolar com a página.
+var TOPO=['tit','atual','filtros','faixa-atencao','aviso-termos','acoes-f','barra-marcados'];
+function eTopo(el){return !!el&&(el.id==='cont-filtro'||TOPO.some(function(c){return el.classList.contains(c)}))}
+function mede(w){
+  var r=tela(); if(!r||!w.isConnected) return;
+  var h=Math.ceil(w.getBoundingClientRect().height), solto=h>window.innerHeight*0.45;
+  w.classList.toggle('solto',solto);
+  r.style.setProperty('--fh',(solto?0:h)+'px');
+}
+var roTopo=window.ResizeObserver?new ResizeObserver(function(es){es.forEach(function(e){mede(e.target)})}):null;
 function fixaTopo(r){
-  if(r.querySelector('.fx-topo')||!r.querySelector('.tabela.fixa')) return;
-  var lista=[],el=r.firstElementChild;
-  while(el&&(el.classList.contains('tit')||el.classList.contains('atual')||el.classList.contains('filtros'))){lista.push(el);el=el.nextElementSibling}
-  if(!lista.length||!lista.some(function(x){return x.classList.contains('filtros')})) return;
-  var w=document.createElement('div'); w.className='fx-topo';
-  r.insertBefore(w,lista[0]); lista.forEach(function(x){w.appendChild(x)});
-  r.style.setProperty('--fh',Math.ceil(w.getBoundingClientRect().height)+'px');
-  if(roTopo) roTopo.observe(w);
+  var el=r.firstElementChild, lista=[];
+  while(eTopo(el)||(el&&el.classList.contains('fx-topo'))){lista.push(el);el=el.nextElementSibling}
+  var w=lista.filter(function(x){return x.classList.contains('fx-topo')})[0];
+  var soltos=lista.filter(function(x){return !x.classList.contains('fx-topo')});
+  if(!w){
+    if(!soltos.some(function(x){return x.classList.contains('tit')})) return;
+    w=document.createElement('div'); w.className='fx-topo'; r.insertBefore(w,soltos[0]);
+    if(roTopo) roTopo.observe(w);
+  }
+  if(!soltos.length) return;
+  // o que entrou depois (ex.: aviso acima, contagem do filtro abaixo) vai para dentro do bloco, na mesma ordem
+  var antes=soltos.filter(function(x){return x.compareDocumentPosition(w)&Node.DOCUMENT_POSITION_FOLLOWING});
+  antes.reverse().forEach(function(x){w.insertBefore(x,w.firstChild)});
+  soltos.forEach(function(x){if(antes.indexOf(x)<0) w.appendChild(x)});
+  mede(w);
 }
 function varre(){
   var r=tela(); if(!r) return;

@@ -1151,3 +1151,16 @@ html{scrollbar-gutter:stable}
   #tela .tabela.lped.larga.cabe{overflow:visible!important}
   #tela .tabela.lped.larga.cabe table thead tr th,#tela .tabela.lped.larga.cabe table thead tr th.fx1,#tela .tabela.lped.larga.cabe table thead tr th.fx2,#tela .tabela.lped.larga.cabe table thead tr th.fxd{top:calc(var(--vc,0px) + 56px + var(--fh,0px))!important}
 }
+
+/* bloco do alto fixo em todas as telas (pedido do dono, 08/12/2026); alto demais (aviso aberto) volta a rolar com a página */
+@media (min-width:861px){
+  #tela>.fx-topo{padding-top:8px;margin-top:-8px}
+  #tela>.fx-topo.solto{position:static}
+  #tela>.fx-topo>*{margin-top:0;margin-bottom:0}
+}
+@media (min-width:861px){
+  #tela>.cab-flut{position:fixed!important;z-index:6;overflow:hidden!important;max-height:none!important;min-height:0!important;margin:0!important;background:var(--surface);box-shadow:0 2px 4px -2px rgba(0,0,0,.18)}
+  #tela>.cab-flut table thead tr th{position:static!important}
+  #tela>.cab-flut table thead tr th.fx1,#tela>.cab-flut table thead tr th.fx2,#tela>.cab-flut table thead tr th.fxd{position:sticky!important}
+}
+@media (max-width:860px){#cab-flut{display:none!important}}
