@@ -8,6 +8,8 @@
 // v4 (27/11/2026): justificativa das correções, rascunho/envio, receita ligada e decisões da fila Notas e PV.
 // v6 (28/11/2026): origens do Cloudflare Pages (operacoes-drhair) no CORS; nada mais muda.
 // v8 (05/12/2026): não mostra a renumeração automática de parcelas (só nº/total mudou, feita por rotina).
+// v9: esconde, conforme as permissões da pessoa, o que é de pagamento ("pagamentos"), de nota fiscal/pedido de venda
+//     ("notas") e de valores em R$ ("valores") — nas linhas do histórico (novo e antigo) e nos campos do sistema antigo.
 // Resposta compatível com a versão anterior (dados, links, conf, historico); acrescenta "campos" e "novos".
 import postgres from "npm:postgres@3.4.4";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -141,6 +143,46 @@ async function eventosNovos(pid: string) {
   return out;
 }
 
+// ---------- o que cada permissão esconde ----------
+// p = "pagamentos", n = "notas" (NF, pedido de venda, conferência), v = "valores" (R$)
+type Perm = { v: boolean; n: boolean; p: boolean };
+const RE_PAG = /parcela|pagament|boleto|comprovante|baix|vencimento|quitad|cobran[cç]a/i;
+const RE_NOTA = /nota fiscal|danfe|xml|pedido de venda|diverg|confer[eê]ncia|\bPV\b|chave/i;
+const RE_NUM_NF = /\bNF[\s-]*(?:n[ºo°.]*\s*)?\d[\d./-]*/gi; // "NF 1234", "NF nº 12.345"...
+const RE_VALOR = /frete|subtotal|valor|total|pre[cç]o|R\$/i;
+// devolve o texto da linha já sem o que a pessoa não pode ver, ou null para esconder a linha inteira
+function filtraTexto(texto: unknown, p: Perm): string | null {
+  let s = String(texto ?? "");
+  if (!p.p && RE_PAG.test(s)) return null;
+  if (!p.n && RE_NOTA.test(s)) return null;
+  if (!p.n) s = s.replace(RE_NUM_NF, "NF"); // tira o número da NF
+  if (!p.v) {
+    s = s.replace(/\s*[×x]\s*R\$\s*[\d.,]+/g, ""); // "2 × R$ 10,00" vira só a quantidade
+    if (RE_VALOR.test(s)) return null;
+  }
+  return s;
+}
+function redige(r: any, p: Perm) {
+  const filtra = (l: any[]) => (l || []).flatMap((x) => { const t = filtraTexto(x.texto, p); return t === null ? [] : [{ ...x, texto: t }]; });
+  const o = { ...r };
+  if (o.novos) o.novos = filtra(o.novos);
+  if (o.historico) o.historico = filtra(o.historico);
+  // sem "notas": nada de links do Portal Omie nem conferência pedido × NF; sem "valores": a conferência vai sem as diferenças
+  if (!p.n) { o.links = []; o.conf = null; }
+  else if (!p.v && o.conf) o.conf = { ...o.conf, difPrecoTotal: 0, diverg: [], avisos: [] };
+  const limpa = (obj: any, chaves: string[]) => { if (obj) for (const k of chaves) if (k in obj) obj[k] = null; };
+  if (!p.p) {
+    limpa(o.dados, ["Situação de pagamento (sistema antigo)", "Data de pagamento", "Data de pagamento (planilha do lab.)", "Forma de pagamento"]);
+    limpa(o.campos, ["sitPag", "dataPag", "dataPagLab", "forma"]);
+  }
+  if (!p.n) {
+    limpa(o.dados, ["Pedido de venda", "Pendência no pedido de venda"]);
+    limpa(o.campos, ["pedidoVenda", "pendPV"]);
+  }
+  for (const obj of [o.dados, o.campos]) if (obj) for (const k of Object.keys(obj)) if (typeof obj[k] === "string") obj[k] = obj[k].replace(RE_NUM_NF, p.n ? "$&" : "NF");
+  return o;
+}
+
 Deno.serve(async (req) => {
   const origem = req.headers.get("Origin") || "";
   const cors: Record<string, string> = { Vary: "Origin" };
@@ -159,20 +201,24 @@ Deno.serve(async (req) => {
     if (usu.a.mfa && jwtAal(token) !== "aal2") return resp(403, { erro: "Confirme o código do aplicativo autenticador." });
     const b = await req.json().catch(() => ({}));
     if (typeof b.pedido_id !== "string" || !UUID.test(b.pedido_id)) return resp(400, { erro: "Pedido inválido." });
+    const pe: string[] = usu.a.permissoes || [];
+    const perm: Perm = { v: pe.includes("valores"), n: pe.includes("notas"), p: pe.includes("pagamentos") };
+    // resposta 200 já filtrada pelas permissões (quem tem as três vê tudo)
+    const ok = (r: unknown) => resp(200, perm.v && perm.n && perm.p ? r : redige(r, perm));
     const un: string[] | null = usu.a.unidades === null ? null : (usu.a.unidades as string[]);
     const [p] = await sql`select legado_ref from pedidos_novo.pedido where id = ${b.pedido_id}
       and ${un === null ? sql`true` : sql`unidade_id = any(${arr(un)}::uuid[])`}`;
     if (!p) return resp(404, { erro: "Pedido não encontrado." });
     const novos = await eventosNovos(b.pedido_id);
     const ref = String(p.legado_ref || "");
-    if (!ref.startsWith("cp:")) return resp(200, { tem: false, novos });
+    if (!ref.startsWith("cp:")) return ok({ tem: false, novos });
     const id = ref.slice(3);
     const [d] = await sql`select data, updated_at::text em from pedidos_novo.legado_doc where col = 'pedidos' and id = ${id}`;
     const logs = await sql`select created_at::text em, por, entry from pedidos_novo.legado_log where col = 'pedidos' and doc_id = ${id} order by id desc`;
-    if (!d) return resp(200, { tem: false, novos });
+    if (!d) return ok({ tem: false, novos });
     const x = d.data || {};
     const conf = x.confNF ? { ok: !!x.confNF.ok, em: x.confNF.em, nfs: x.confNF.nfs, diverg: x.confNF.diverg || [], avisos: x.confNF.avisos || [], difPrecoTotal: x.confNF.difPrecoTotal || 0 } : null;
-    return resp(200, {
+    return ok({
       tem: true, id, atualizado: d.em,
       dados: {
         "Situação de pagamento (sistema antigo)": x.sitPag, "Data de pagamento": x.dataPag, "Data de pagamento (planilha do lab.)": x.dataPagLab,

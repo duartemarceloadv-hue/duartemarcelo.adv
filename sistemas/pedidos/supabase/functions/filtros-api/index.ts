@@ -1,5 +1,5 @@
 // filtros-api — valores por pedido para os filtros que não são coluna (sócio, RT, prescritor, produto). Só leitura. verify_jwt true.
-// Sócio e responsável técnico só para quem tem cad_ver.
+// Sócio e responsável técnico só para quem tem cad_ver. "Sem comprovante" só com pagamentos; diferenças só com notas (itens com valor só com valores).
 import postgres from "npm:postgres@3.4.4";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3, idle_timeout: 20 });
@@ -9,6 +9,9 @@ class Erro extends Error { constructor(public status: number, msg: string) { sup
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const podeCadastro = new WeakMap<Request, boolean>();
+// o que o usuário pode ver além do pedido: valores (R$), notas fiscais e pagamentos (parcelas e baixas)
+type Visao = { valores: boolean; notas: boolean; pagamentos: boolean };
+const visao = new WeakMap<Request, Visao>();
 async function unidades(req: Request): Promise<string[] | null> {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token) throw new Erro(401, "Entre com seu e-mail e senha.");
@@ -23,10 +26,11 @@ async function unidades(req: Request): Promise<string[] | null> {
   try { const p = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); aal = JSON.parse(atob(p + "===".slice((p.length + 3) % 4))).aal || "aal1"; } catch { /* sem aal */ }
   if (a.mfa && aal !== "aal2") throw new Erro(403, "Confirme o código do aplicativo autenticador para continuar.");
   podeCadastro.set(req, (a.permissoes || []).includes("cad_ver"));
+  visao.set(req, { valores: (a.permissoes || []).includes("valores"), notas: (a.permissoes || []).includes("notas"), pagamentos: (a.permissoes || []).includes("pagamentos") });
   return a.unidades ?? null;
 }
 
-async function listas(un: string[] | null, cadastro: boolean) {
+async function listas(un: string[] | null, cadastro: boolean, vis: Visao) {
   const esc = un === null ? null : "{" + un.join(",") + "}";
   const l = await sql`select p.num_interno num,
       case when ${cadastro}::boolean then (select array_agg(distinct pe.nome) from nucleo.socio_unidade s join nucleo.pessoa pe on pe.id = s.pessoa_id where s.unidade_id = p.unidade_id and (s.ate is null or s.ate >= current_date)) end socio,
@@ -40,7 +44,12 @@ async function listas(un: string[] | null, cadastro: boolean) {
       (select array_agg(distinct pr.descricao) from pedidos_novo.pedido_item i join pedidos_novo.produto pr on pr.id = i.produto_id where i.pedido_id = p.id) produto
     from pedidos_novo.pedido p where ${esc === null ? sql`true` : sql`p.unidade_id = any(${esc}::uuid[])`}`;
   const itens: Record<string, unknown> = {};
-  for (const x of l) itens[x.num] = { socio: x.socio || [], rt: x.rt || [], prescritor: x.prescritor ? [x.prescritor] : [], produto: x.produto || [], semComprovante: x.sem_comprovante === true, dif: x.dif || [] };
+  for (const x of l) itens[x.num] = {
+    socio: x.socio || [], rt: x.rt || [], prescritor: x.prescritor ? [x.prescritor] : [], produto: x.produto || [],
+    semComprovante: vis.pagamentos && x.sem_comprovante === true,
+    // a diferença em si é da nota; os itens trazem valores, então somem sem "valores"
+    dif: vis.notas ? (x.dif || []).map((d: Record<string, unknown>) => vis.valores ? d : { ...d, itens: [] }) : [],
+  };
   return { itens, cadastro };
 }
 
@@ -59,7 +68,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return resp(405, { erro: "Use POST." });
   try {
     const un = await unidades(req);
-    return resp(200, await listas(un, podeCadastro.get(req) === true));
+    return resp(200, await listas(un, podeCadastro.get(req) === true, visao.get(req)!));
   } catch (e) {
     if (e instanceof Erro) return resp(e.status, { erro: e.message });
     console.error(e);

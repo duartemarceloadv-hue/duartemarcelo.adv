@@ -32,6 +32,8 @@ async function sessao(req: Request): Promise<Ctx> {
   let aal = "aal1";
   try { const p = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); aal = JSON.parse(atob(p + "===".slice((p.length + 3) % 4))).aal || "aal1"; } catch { /* token sem aal */ }
   if (a.mfa && aal !== "aal2") throw new Erro(403, "Confirme o código do aplicativo autenticador para continuar.");
+  // Preços são valores em R$: a função inteira exige a permissão "valores".
+  if (!(a.permissoes || []).includes("valores")) throw new Erro(403, "Seu acesso não inclui os valores em R$ (tabela de preços).");
   const edita = a.gravar === true && (a.papeis || []).some((p: string) => p === "admin" || p === "operacoes");
   return { uid: u.id, email, unidades: a.unidades ?? null, edita, vc: !!(req.headers.get("x-ver-como") || "").trim() };
 }
@@ -179,7 +181,7 @@ Deno.serve(async (req) => {
       produto_salvar: () => produtoSalvar(c, b), fornecedor_salvar: () => fornecedorSalvar(c, b),
     };
     const f = acoes[String(b?.acao || "")];
-    if (!f) throw new Erro(400, "Ação desconhecida.");
+    if (!f) throw new Erro(400, "Acao desconhecida.");
     return resp(200, await f());
   } catch (e) {
     if (e instanceof Erro) return resp(e.status, { erro: e.message });

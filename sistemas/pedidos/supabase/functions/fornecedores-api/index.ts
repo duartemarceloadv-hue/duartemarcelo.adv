@@ -91,7 +91,8 @@ async function resumo(c: Ctx) {
       (select count(*) from pedidos_novo.fornecedor_documento x where x.laboratorio_id = l.id and x.retirado_em is null and x.validade < pedidos_novo.hoje())::int vencidos,
       (select count(*) from pedidos_novo.fornecedor_documento x where x.laboratorio_id = l.id and x.retirado_em is null and x.validade between pedidos_novo.hoje() and pedidos_novo.hoje() + 30)::int vencendo
     from pedidos_novo.laboratorio l left join pedidos_novo.fornecedor_dados d on d.laboratorio_id = l.id`;
-  return { itens: l };
+  // Condição de pagamento só aparece para quem tem a permissão "pagamentos".
+  return { itens: c.perm.includes("pagamentos") ? l : l.map((x) => ({ ...x, condicao_pagamento: null })) };
 }
 async function ficha(c: Ctx, b: any) {
   exigeVer(c);
@@ -100,17 +101,20 @@ async function ficha(c: Ctx, b: any) {
   const docs = await sql`select x.id, x.tipo, x.arquivo_id, a.nome arquivo, x.emissao::text emissao, x.validade::text validade
     from pedidos_novo.fornecedor_documento x join pedidos_novo.arquivo a on a.id = x.arquivo_id where x.laboratorio_id = ${lab} and x.retirado_em is null order by x.tipo, x.criado_em desc`;
   const [h] = await sql`select pedidos_novo.hoje()::text h`;
+  if (d && !c.perm.includes("pagamentos")) d.condicao_pagamento = null; // sem "pagamentos": esconde a condição de pagamento
   return { dados: d || {}, docs, hoje: h.h, pode_editar: c.perm.includes("cad_editar") };
 }
 async function salvarDados(c: Ctx, b: any) {
   exigeEdita(c);
   const lab = await labDe(b.id);
   const v = (k: string) => txt(b[k], 400);
+  // Sem a permissão "pagamentos", a condição de pagamento não é alterada (mantém o valor gravado).
+  const pag = c.perm.includes("pagamentos");
   return await comAuditoria(c, async (tx) => {
     await tx`insert into pedidos_novo.fornecedor_dados (laboratorio_id, endereco, contato, email, telefone, condicao_pagamento, obs)
-      values (${lab}, ${v("endereco")}, ${v("contato")}, ${v("email")}, ${v("telefone")}, ${v("condicao_pagamento")}, ${v("obs")})
+      values (${lab}, ${v("endereco")}, ${v("contato")}, ${v("email")}, ${v("telefone")}, ${pag ? v("condicao_pagamento") : null}, ${v("obs")})
       on conflict (laboratorio_id) do update set endereco = excluded.endereco, contato = excluded.contato, email = excluded.email, telefone = excluded.telefone,
-        condicao_pagamento = excluded.condicao_pagamento, obs = excluded.obs, atualizado_em = now()`;
+        condicao_pagamento = case when ${pag}::boolean then excluded.condicao_pagamento else pedidos_novo.fornecedor_dados.condicao_pagamento end, obs = excluded.obs, atualizado_em = now()`;
     return { ok: true, mensagem: "Dados do fornecedor gravados." };
   });
 }

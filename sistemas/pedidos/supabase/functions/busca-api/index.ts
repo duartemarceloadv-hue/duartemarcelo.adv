@@ -1,5 +1,6 @@
 // busca-api — textos extras para a busca das telas Pagamentos, Notas e Cadastros. Só leitura. verify_jwt true.
 // Mesma regra de acesso das outras funções; sócio, responsável e cadastros só para quem tem cad_ver.
+// Sem as permissões valores, notas ou pagamentos o texto da busca não traz valores, NF, boletos e comprovantes.
 import postgres from "npm:postgres@3.4.4";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3, idle_timeout: 20 });
@@ -9,6 +10,9 @@ class Erro extends Error { constructor(public status: number, msg: string) { sup
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const podeCadastro = new WeakMap<Request, boolean>();
+// o que o usuário pode ver além do pedido: valores (R$), notas fiscais e pagamentos (parcelas e baixas)
+type Visao = { valores: boolean; notas: boolean; pagamentos: boolean };
+const visao = new WeakMap<Request, Visao>();
 async function unidades(req: Request): Promise<string[] | null> {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token) throw new Erro(401, "Entre com seu e-mail e senha.");
@@ -23,11 +27,13 @@ async function unidades(req: Request): Promise<string[] | null> {
   try { const p = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); aal = JSON.parse(atob(p + "===".slice((p.length + 3) % 4))).aal || "aal1"; } catch { /* sem aal */ }
   if (a.mfa && aal !== "aal2") throw new Erro(403, "Confirme o código do aplicativo autenticador para continuar.");
   podeCadastro.set(req, (a.permissoes || []).includes("cad_ver"));
+  visao.set(req, { valores: (a.permissoes || []).includes("valores"), notas: (a.permissoes || []).includes("notas"), pagamentos: (a.permissoes || []).includes("pagamentos") });
   return a.unidades ?? null;
 }
 
 // texto para a busca da aba Pedidos: o que se sabe do pedido e não está nas colunas (sócio e responsável só para quem vê cadastros)
-async function textoBusca(un: string[] | null, cadastro: boolean) {
+// NF, rastreio e arquivos de nota só com "notas"; vencimento, forma, boleto e comprovante só com "pagamentos"; valor e espelho só com "valores"
+async function textoBusca(un: string[] | null, cadastro: boolean, vis: Visao) {
   const esc = un === null ? null : "{" + un.join(",") + "}";
   const l = await sql`select p.num_interno num, concat_ws(' | ', p.num_interno, p.num_lab, u.nome, u.cidade, u.uf,
       (select string_agg(distinct a.nome, ' ') from nucleo.unidade_apelido a where a.unidade_id = p.unidade_id),
@@ -36,15 +42,23 @@ async function textoBusca(un: string[] | null, cadastro: boolean) {
       case when ${cadastro}::boolean then (select string_agg(distinct concat_ws(' ', 'responsável', pe.nome), ' ') from nucleo.unidade_rt r join nucleo.pessoa pe on pe.id = r.pessoa_id where r.unidade_id = p.unidade_id and (r.ate is null or r.ate >= current_date)) end,
       (select concat_ws(' ', d.data->>'presReceita', d.data->>'prescritor', d.data->>'crbmReceita', d.data->>'crbm') from pedidos_novo.legado_doc d where 'cp:' || d.id = p.legado_ref limit 1),
       (select string_agg(concat_ws(' ', pr.descricao, pr.codigo), ' ') from pedidos_novo.pedido_item i join pedidos_novo.produto pr on pr.id = i.produto_id where i.pedido_id = p.id),
-      p.obs, p.obs_lab, p.rastreio, p.rastreio_situacao, p.recebido_por, p.recebido_obs, p.cancelado_motivo,
+      p.obs, p.obs_lab, p.rastreio, case when ${vis.notas}::boolean then p.rastreio_situacao end, p.recebido_por, p.recebido_obs, p.cancelado_motivo,
       (select string_agg(x.anterior, ' ') from pedidos_novo.num_interno_anterior x where x.pedido_id = p.id),
-      (select string_agg(concat_ws(' ', f.nome), ' ') from pedidos_novo.pedido_arquivo a join pedidos_novo.arquivo f on f.id = a.arquivo_id where a.pedido_id = p.id),
-      (select string_agg(concat_ws(' ', 'NF', n.numero, n.chave_acesso), ' ') from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id where np.pedido_id = p.id),
-      (select string_agg(concat_ws(' ', to_char(v.vencimento, 'DD/MM/YYYY'), replace(v.valor::text, '.', ','), v.forma), ' ') from pedidos_novo.parcela v where v.pedido_id = p.id and v.cancelada_motivo is null)) t
+      (select string_agg(concat_ws(' ', f.nome), ' ') from pedidos_novo.pedido_arquivo a join pedidos_novo.arquivo f on f.id = a.arquivo_id where a.pedido_id = p.id
+         and (${vis.notas}::boolean or f.categoria not in ('nota_fiscal', 'xml_nf', 'pedido_venda')) and (${vis.pagamentos}::boolean or f.categoria not in ('comprovante', 'boleto'))
+         and (${vis.valores}::boolean or f.categoria <> 'espelho')),
+      case when ${vis.notas}::boolean then (select string_agg(concat_ws(' ', 'NF', n.numero, n.chave_acesso), ' ') from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id where np.pedido_id = p.id) end,
+      (select string_agg(concat_ws(' ', case when ${vis.pagamentos}::boolean then to_char(v.vencimento, 'DD/MM/YYYY') end, case when ${vis.valores}::boolean then replace(v.valor::text, '.', ',') end, case when ${vis.pagamentos}::boolean then v.forma end), ' ') from pedidos_novo.parcela v where v.pedido_id = p.id and v.cancelada_motivo is null)) t
     from pedidos_novo.pedido p join nucleo.unidade u on u.id = p.unidade_id
     where ${esc === null ? sql`true` : sql`p.unidade_id = any(${esc}::uuid[])`}`;
   const itens: Record<string, string> = {};
-  for (const x of l) itens[x.num] = x.t;
+  // o que escapa do SQL (observações, nomes de arquivo): tira número de NF sem "notas" e valor em R$ sem "valores"
+  const mascarar = (t: string) => {
+    if (!vis.notas) t = t.replace(/\bNF[\s.-]*(?:n[ºo°.]*\s*)?\d[\d./-]*/gi, "NF");
+    if (!vis.valores) t = t.replace(/R\$\.?\s*[\d.,]+/g, "—");
+    return t;
+  };
+  for (const x of l) itens[x.num] = vis.notas && vis.valores ? x.t : mascarar(String(x.t ?? ""));
   return { itens };
 }
 
@@ -90,7 +104,7 @@ Deno.serve(async (req) => {
       if (!cadastro) throw new Erro(403, "Seu acesso não inclui os cadastros.");
       return resp(200, await textoCadastro(un));
     }
-    return resp(200, await textoBusca(un, cadastro));
+    return resp(200, await textoBusca(un, cadastro, visao.get(req)!));
   } catch (e) {
     if (e instanceof Erro) return resp(e.status, { erro: e.message });
     console.error(e);
