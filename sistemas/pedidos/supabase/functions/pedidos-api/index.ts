@@ -1,5 +1,7 @@
 // =====================================================================
 // pedidos-api — API do Sistema de Pedidos Dr. Hair (novo), ambiente de teste
+// 08/12/2026: fonte igualada à versão no ar — permissões valores/notas/pagamentos (PERM_ASSUNTO, máscara da resposta,
+//   arquivos por categoria), textos "Informar pagamento", sem baixar_sem_comprovante. Mantém: "ver como" exige aal2.
 // v10 (28/11/2026): origens do Cloudflare Pages (operacoes-drhair) no CORS; nada mais muda.
 // v9 (27/11/2026): criar pedido (novopedido.ts), fila Notas e PV (notas.ts), justificativa nas correções.
 // verify_jwt = true: só entra quem tem sessão do Supabase Auth.
@@ -265,6 +267,8 @@ async function carregar(c: Ctx, pedidoId?: string) {
     p.pedirPag = !!((p.sit === "E" || p.sit === "L") && p.etapa && /^FINALIZA/i.test(p.etapa) && (p.pagEf === "pendente" || p.pagEf === "aguardando_omie") && p.pagSit !== "pago");
     p.pagEspera = (p.pagEf === "solicitado" || p.pagEf === "link_enviado") && p.sit !== "D";
     p.acoes = acoesDo(p);
+    // sem a permissão "pagamentos", a pessoa não vê as ações de pagamento (pagar, solicitar, aguardar, cobrar baixa)
+    if (!c.perm.includes("pagamentos")) p.acoes = p.acoes.filter((x) => !ACAO_PAG.test(x.txt));
     p.urg = p.acoes.length ? p.acoes[0].peso : 0;
   }
   return { HOJE, h7, LABS, PED, PARC };
@@ -283,10 +287,10 @@ function acoesDo(p: Ped) {
     return { n: l.length, v: faltaPagar(l) };
   };
   const v = cnt("V");
-  if (v.n) a.push({ peso: 100, cor: "--red", txt: "Pagar " + plural(v.n, "parcela vencida", "parcelas vencidas") + " — " + R(v.v) });
+  if (v.n) a.push({ peso: 100, cor: "--red", txt: "Informar pagamento de " + plural(v.n, "parcela vencida", "parcelas vencidas") + " — " + R(v.v) });
   if (p.atraso > 0) a.push({ peso: 60 + Math.min(p.atraso, 39), cor: "--red", txt: "Cobrar laboratório — " + plural(p.atraso, "dia", "dias") + " além do prazo" });
   const a7 = p.parc.filter((x: Parc) => x.prox7);
-  if (a7.length) a.push({ peso: 58, cor: "--blue", txt: "Pagar até " + dt(a7[0].venc) + " — " + R(faltaPagar(a7)) });
+  if (a7.length) a.push({ peso: 58, cor: "--blue", txt: "Informar pagamento até " + dt(a7[0].venc) + " — " + R(faltaPagar(a7)) });
   if (p.pagEspera) a.push({ peso: 22, cor: "--gray", txt: (p.pagEf === "solicitado" ? "Aguardando o financeiro pagar — solicitado" + (p.pagSol ? " em " + dt(p.pagSol) : "") : "Aguardando o pagamento pelo link enviado") });
   if (p.pedirPag) a.push({ peso: 56, cor: "--blue", txt: "Solicitar pagamento ao financeiro — laboratório em " + p.etapa.toLowerCase() });
   if (p.diasCaminho > 7) a.push({ peso: 50, cor: "--amber", txt: "Confirmar recebimento — a caminho há " + p.diasCaminho + " dias" });
@@ -620,7 +624,6 @@ async function aAnexarComprovante(c: Ctx, b: any) {
   const path = `comprovantes/${agora.getUTCFullYear()}/${String(agora.getUTCMonth() + 1).padStart(2, "0")}/${crypto.randomUUID()}.${tipo.ext}`;
   const up = await admin.storage.from(BUCKET).upload(path, bytes, { contentType: tipo.mime, upsert: false });
   if (up.error) {
-    console.error("upload", up.error);
     throw new Erro(502, "Não foi possível guardar o arquivo agora. Tente de novo em instantes.");
   }
   try {
@@ -982,32 +985,6 @@ async function aSalvarItens(c: Ctx, b: any) {
   } catch (e) { if (e instanceof Erro) throw e; traduzErroBanco(e); }
 }
 
-async function aBaixarSemComprovante(c: Ctx, b: any) {
-  exigeEscrita(c);
-  const ids: string[] = Array.isArray(b.parcela_ids) ? [...new Set(b.parcela_ids.map((x: unknown) => uuid(x, "parcela")))] as string[] : [];
-  if (!ids.length) throw new Erro(400, "Escolha ao menos uma parcela.");
-  if (ids.length > 100) throw new Erro(400, "Escolha no máximo 100 parcelas por vez.");
-  const data = dataValida(b.data, "data da baixa");
-  const HOJE = await hojeBanco();
-  if (data > HOJE) throw new Erro(400, "A data da baixa não pode ser no futuro.");
-  const obs = b.obs == null ? null : String(b.obs).trim().slice(0, 500) || null;
-  return await comAuditoria(c, async (tx) => {
-    const l = await tx`select v.id, v.n, v.de, v.baixa_omie_em, v.baixa_nossa, v.cancelada_motivo, pe.num_interno, pe.cancelado_em
-      from pedidos_novo.v_parcela v join pedidos_novo.pedido pe on pe.id = v.pedido_id
-      where v.id = any(${arr(ids)}::uuid[]) and ${filtroUn(c, "pe.unidade_id")}`;
-    if (l.length !== ids.length) throw new Erro(404, "Alguma parcela escolhida não foi encontrada (ou é de unidade fora do seu acesso).", "nao_encontrado");
-    for (const x of l) {
-      const q = `parcela ${x.n}/${x.de} do pedido ${x.num_interno}`;
-      if (x.cancelada_motivo || x.cancelado_em) throw new Erro(409, `A ${q} está cancelada.`);
-      if (x.baixa_nossa) throw new Erro(409, `A ${q} já tem baixa no sistema.`);
-      if (!x.baixa_omie_em) throw new Erro(409, `A ${q} ainda não foi baixada na Omie. Sem baixa na Omie, é preciso anexar o comprovante.`);
-    }
-    await tx`update pedidos_novo.parcela set baixa_sistema_em = ${data}, baixa_sistema_por = ${c.email}, baixa_sistema_obs = ${obs}
-      where id = any(${arr(ids)}::uuid[])`;
-    return { ok: true, mensagem: `Baixa no sistema registrada em ${plural(l.length, "parcela", "parcelas")} (sem comprovante, conferida pela Omie).` };
-  });
-}
-
 async function aDesfazerBaixa(c: Ctx, b: any) {
   exigeEscrita(c);
   const id = uuid(b.parcela_id, "parcela");
@@ -1036,6 +1013,18 @@ async function aAbrirArquivo(c: Ctx, b: any) {
     where a.id = ${id} and exists (select 1 from pedidos_novo.pedido_arquivo x join pedidos_novo.pedido pe on pe.id = x.pedido_id
                                    where x.arquivo_id = a.id and ${filtroUn(c, "pe.unidade_id")})`;
   if (!a) throw new Erro(404, "Arquivo não encontrado.", "nao_encontrado");
+  // o arquivo segue a permissão do assunto: nota fiscal/XML/pedido de venda pede "notas"; boleto/comprovante pede "pagamentos";
+  // espelho (tem preços) pede "valores"
+  const [u] = await sql`select a.categoria cat,
+      exists (select 1 from pedidos_novo.nota_fiscal n where n.danfe_id = a.id or n.xml_id = a.id) nota,
+      exists (select 1 from pedidos_novo.parcela pc where pc.boleto_arquivo_id = a.id) bol,
+      exists (select 1 from pedidos_novo.pagamento pg where pg.comprovante_id = a.id) pag
+    from pedidos_novo.arquivo a where a.id = ${id}`;
+  if (u && ((!c.perm.includes("notas") && (u.nota || CAT_NOTAS.includes(u.cat)))
+    || (!c.perm.includes("pagamentos") && (u.bol || u.pag || CAT_PAG.includes(u.cat)))
+    || (!c.perm.includes("valores") && u.cat === "espelho"))) {
+    throw new Erro(403, "Você não tem permissão para abrir este arquivo.", "sem_permissao");
+  }
   if (a.bucket !== BUCKET) throw new Erro(409, "Este arquivo veio do sistema antigo e ainda não foi copiado para o sistema novo. Por enquanto, abra-o no sistema atual.");
   const { data, error } = await admin.storage.from(BUCKET).createSignedUrl(a.path, 300, { download: a.nome });
   if (error) throw new Erro(502, "Não foi possível abrir o arquivo agora.");
@@ -1050,7 +1039,6 @@ async function aTrocarSenha(c: Ctx, b: any) {
   if (nova.toLowerCase().includes(c.email.split("@")[0])) throw new Erro(400, "A senha não pode conter o seu e-mail.");
   const { error } = await admin.auth.admin.updateUserById(c.uid, { password: nova, app_metadata: { trocar_senha: false } });
   if (error) {
-    console.error("senha", error.message);
     throw new Erro(400, /same|different/i.test(error.message) ? "A nova senha precisa ser diferente da temporária." : "Não foi possível trocar a senha. Tente outra senha.");
   }
   return { ok: true, mensagem: "Senha trocada." };
@@ -1068,13 +1056,94 @@ const PERM_ACAO: Record<string, string> = {
   cancelar_pedido: "ped_excluir", excluir_pedido: "ped_excluir",
   np_opcoes: "ped_criar", np_receitas: "ped_criar", np_criar: "ped_criar", np_rascunho: "ped_criar", np_salvar: "ped_criar", np_enviar: "ped_criar",
   anexar_comprovante: "anexar", cobranca_baixa: "cobrar",
-  baixar_sem_comprovante: "baixa", desfazer_baixa: "baixa", salvar_parcela: "baixa", cancelar_parcela: "baixa",
+  desfazer_baixa: "baixa", salvar_parcela: "baixa", cancelar_parcela: "baixa",
   receitas: "rec_ver", receita: "rec_ver", termos: "rec_ver",
   gerar_receitas: "rec_gerar", ajustar_receita: "rec_gerar", receita_status: "rec_gerar", receita_gerar: "rec_gerar", excluir_receita: "rec_excluir",
   rastreio_relatorio: "robos", rastreio_completo: "robos", planilha_rodar: "robos",
   cad_unidades: "cad_ver", cad_unidade: "cad_ver", cad_pessoas: "cad_ver", cad_pessoa: "cad_ver", cad_buscar_pessoa: "cad_ver", cad_pendencias: "cad_ver",
   cad_salvar_unidade: "cad_editar", cad_salvar_pessoa: "cad_editar", cad_decidir_pendencia: "cad_juntar",
 };
+
+// Segunda permissão, pelo assunto: pagamentos e notas fiscais têm permissão própria, além da permissão da tela.
+const PERM_ASSUNTO: Record<string, string> = {
+  pagamentos: "pagamentos", anexar_comprovante: "pagamentos", cobranca_baixa: "pagamentos", desfazer_baixa: "pagamentos",
+  salvar_parcela: "pagamentos", cancelar_parcela: "pagamentos", situacao_pagamento: "pagamentos",
+  notas_lista: "notas", notas_item: "notas", notas_decidir: "notas", notas_recalcular: "notas", nf_pedido: "notas",
+};
+
+// ---------- máscara da resposta (permissões valores, notas e pagamentos) ----------
+// Quem não tem a permissão recebe a resposta sem aqueles dados: valores em R$ viram null, dados de pagamento somem,
+// números de NF viram só "NF". Vale para as ações abaixo; os textos (strings) são limpos em qualquer ação.
+const ACOES_MASCARA = new Set(["inicio", "pedidos", "pedido", "pagamentos", "produtos", "np_rascunho", "np_salvar", "np_enviar", "notas_lista", "notas_item", "notas_decidir"]);
+// campos numéricos de dinheiro (sem "valores" viram null)
+const CAMPOS_VALOR = new Set(["frete", "sub", "total", "valor", "falta", "preco", "pago", "livre", "v", "dif", "difPrecoTotal", "subtotal"]);
+// número de nota fiscal dentro de um texto ("NF 1234", "NF nº 12.345/1")
+const NF_NUM = /\bNF[\s-]*(?:n[ºo°.]*\s*)?\d[\d./-]*/gi;
+// categorias de arquivo de nota (pedem "notas") e de pagamento (pedem "pagamentos")
+const CAT_NOTAS = ["nota_fiscal", "xml_nf", "pedido_venda"];
+const CAT_PAG = ["comprovante", "boleto"];
+// ações (lista "o que fazer") que falam de pagamento
+const ACAO_PAG = /^(Pagar|Informar pagamento|Aguardando o (financeiro|pagamento)|Solicitar pagamento|Cobrar baixa)/;
+// campos do pedido sobre a situação do pagamento (sem "pagamentos" viram null)
+const CAMPOS_PAG = ["pagEf", "pagAntigo", "pagSol", "pagPago", "pagForma", "pagSit"];
+
+// o que a pessoa pode ver: v = valores, n = notas, p = pagamentos
+type Pode = { v: boolean; n: boolean; p: boolean };
+function mascara(d: any, acao: string, pode: Pode) {
+  if (pode.v && pode.n && pode.p) return d;
+  const daAcao = ACOES_MASCARA.has(acao);
+  const texto = (t: string) => {
+    if (!pode.n) t = t.replace(NF_NUM, "NF");
+    if (!pode.v) t = t.replace(/\s*[—,]\s*R\$\s*[\d.,]+/g, "").replace(/R\$\s*[\d.,]+/g, "\u2014");
+    return t;
+  };
+  // percorre a resposta; "pai" é o nome do campo em que o valor está (itens de lista herdam o nome da lista)
+  const anda = (x: any, pai: string): any => {
+    if (typeof x === "string") return texto(x);
+    if (Array.isArray(x)) {
+      if (daAcao && !pode.p && (pai === "parc" || pai === "pagamentos")) return [];
+      if (daAcao && !pode.n && (pai === "nf" || pai === "divergencias")) return [];
+      const l = daAcao && pai === "arq"
+        ? x.filter((a) => !((!pode.n && CAT_NOTAS.includes(a?.cod)) || (!pode.p && CAT_PAG.includes(a?.cod)) || (!pode.v && a?.cod === "espelho")))
+        : x;
+      return l.map((y) => anda(y, pai));
+    }
+    if (x && typeof x === "object") {
+      for (const k of Object.keys(x)) {
+        let y = x[k];
+        if (daAcao && !pode.v && typeof y === "number" && CAMPOS_VALOR.has(k) && pai !== "pagQtd") {
+          if (k === "sub") x.semItens = y === 0; // a tela ainda sabe que o pedido está sem itens
+          y = null;
+        } else if (daAcao && !pode.v && (k === "valores" || k === "precos") && Array.isArray(y)) y = [];
+        else if (daAcao && !pode.p && CAMPOS_PAG.includes(k)) y = null;
+        else if (daAcao && !pode.p && (k === "pedirPag" || k === "pagEspera")) y = typeof y === "object" && y ? { n: null, v: null } : false;
+        else if (daAcao && !pode.p && k === "pagQtd") y = { pagas: 0, total: 0, cobrar: 0 };
+        else if (daAcao && !pode.p && k === "parc" && y && typeof y === "object" && !Array.isArray(y)) {
+          y = { n: 0, ok: 0, pend: 0, venc: 0, semComp: 0, valor: null, falta: null, prox: null };
+        } else if (daAcao && !pode.p && pai === "cartoes" && ["B", "P", "N", "V", "A7"].includes(k)) y = { n: null, v: null };
+        else if (daAcao && !pode.p && pai === "lab" && k === "cond") y = null;
+        else if (daAcao && !pode.n && pai === "cartoes" && ["nfDiv", "pvDiv", "labDiv"].includes(k)) y = { n: null, v: null };
+        else if (daAcao && !pode.n && k === "confNova") y = null;
+        else if (daAcao && !pode.n && k === "pvNaFila") y = false;
+        else y = anda(y, k);
+        x[k] = y;
+      }
+      return x;
+    }
+    return x;
+  };
+  return anda(d, "");
+}
+// filtros do pedido que a pessoa não pode usar são ignorados (sem "pagamentos", sem "notas", ordenar por valor)
+function limpaFiltros(b: any, pode: Pode) {
+  if (!pode.p) {
+    delete b.pag;
+    delete b.sit_pag;
+    if (b.especial === "pedirPag" || b.especial === "pagEspera") delete b.especial;
+  }
+  if (!pode.n) delete b.nf;
+  if (!pode.v && b.ordem === "valor") b.ordem = "urgencia";
+}
 
 // ---------- servidor ----------
 Deno.serve(async (req) => {
@@ -1107,7 +1176,7 @@ Deno.serve(async (req) => {
     const acoes: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
       inicio: aInicio, unidades: aUnidades, pedidos: aPedidos, pedido: aPedido, pagamentos: aPagamentos,
       confirmar_recebimento: aConfirmarRecebimento, anexar_comprovante: aAnexarComprovante,
-      cobranca_baixa: aCobrancaBaixa, abrir_arquivo: aAbrirArquivo, baixar_sem_comprovante: aBaixarSemComprovante, desfazer_baixa: aDesfazerBaixa,
+      cobranca_baixa: aCobrancaBaixa, abrir_arquivo: aAbrirArquivo, desfazer_baixa: aDesfazerBaixa,
       editar_pedido: aEditarPedido, cancelar_pedido: aCancelarPedido, reabrir_pedido: aReabrirPedido, excluir_pedido: aExcluirPedido,
       nf_pedido: aNfPedido, situacao_pagamento: aSitPagamento, rastreio_relatorio: aRastreioRelatorio, rastreio_completo: aRastreioCompleto, planilha_rodar: aPlanilhaRodar, salvar_parcela: aSalvarParcela, cancelar_parcela: aCancelarParcela, produtos: aProdutos, salvar_itens: aSalvarItens,
       ...acoesCadastros(DEP), ...acoesReceitas(DEP), ...acoesNovoPedido(DEP), ...acoesNotas(DEP),
@@ -1117,10 +1186,13 @@ Deno.serve(async (req) => {
     const exigida = PERM_ACAO[acao];
     if (exigida && !c.perm.includes(exigida)) throw new Erro(403, "Você não tem permissão para esta ação.", "sem_permissao", { permissao: exigida });
     if (c.vc && !["ped_ver", "rec_ver", "cad_ver"].includes(exigida || "")) throw new Erro(403, "Modo “Ver como outra pessoa”: só consulta, nada é gravado.", "so_vercomo");
-    return resp(200, await f(c, b));
+    const assunto = PERM_ASSUNTO[acao];
+    if (assunto && !c.perm.includes(assunto)) throw new Erro(403, "Você não tem permissão para esta ação.", "sem_permissao", { permissao: assunto });
+    const pode: Pode = { v: c.perm.includes("valores"), n: c.perm.includes("notas"), p: c.perm.includes("pagamentos") };
+    limpaFiltros(b, pode);
+    return resp(200, mascara(await f(c, b), acao, pode));
   } catch (e) {
     if (e instanceof Erro) return resp(e.status, { erro: e.message, codigo: e.codigo, ...e.extra });
-    console.error(e);
     return resp(500, { erro: "Erro inesperado no servidor. Tente de novo; se continuar, avise o suporte." });
   }
 });

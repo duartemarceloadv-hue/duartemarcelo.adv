@@ -60,7 +60,7 @@ async function sessao(req: Request): Promise<Ctx> {
   const alvo = (req.headers.get("x-ver-como") || "").trim().toLowerCase();
   let acc = usu.a, vc: string | undefined, quem = email;
   if (alvo && alvo !== email) {
-    if (!acc.permissoes?.includes("usr_vercomo")) throw new Erro(403, "Você não pode ver o sistema como outra pessoa.", "sem_vercomo");
+    if (!acc.permissoes?.includes("usr_vercomo") || jwt.aal !== "aal2") throw new Erro(403, "Você não pode ver o sistema como outra pessoa.", "sem_vercomo");
     const [t] = await sql`select nucleo.acesso(u.email, 'laboratorios') a from nucleo.usuario u where u.email = ${alvo} and nucleo.usuario_ativo(u.email)`;
     if (!t?.a?.ver) throw new Erro(404, "Essa pessoa não tem acesso ativo para ser visualizada.", "nao_encontrado");
     acc = t.a; vc = email; quem = alvo;
