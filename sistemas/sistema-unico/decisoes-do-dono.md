@@ -54,3 +54,6 @@
 | 06/12/2026 | Nutracêuticos e home care | Levantamento e construção **depois da troca** de Pedidos estar estável. |
 | 05/12/2026 a 06/12/2026 | Cobrança acima da tabela | Houve negociação de preço que o laboratório não aplicou: a diferença é **cobrada da Centro Paulista**; bonificação não compensa. |
 | 08/12/2026 | Robôs e documentos | Um sistema único na nuvem: central dos robôs (registro, nova tentativa, aviso só em falha) e um caminho só para documentos (baixar, conferir, guardar, ligar ao pedido, atualizar a situação, histórico). Omie a cada 4 horas. Detalhes em pedidos/REFAZER.md. |
+| 05/12/2026 | Portal Omie | O servidor pode se apresentar ao portal Omie como o navegador (Origin/Referer) para buscar os dados sozinho. |
+| 05/12/2026 | Planilha do laboratório | O sistema **só lê e arquiva** a planilha; nunca altera nada nela. |
+| 05/12/2026 | Linhas das tabelas | Todas as linhas com a mesma altura, **sem cortar informação**. |
