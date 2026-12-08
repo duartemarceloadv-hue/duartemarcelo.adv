@@ -4,7 +4,7 @@ Juntada em 08/12/2026 a partir da leitura completa das conversas de 05/12 a 07/1
 
 ## Esperando decisão do dono
 
-4. Pessoas criadas só com o primeiro nome (Fabiano, Sabrina e outras): nome completo e se juntam com Fabiano Machado / Sabrina de Moraes Brollo. Faltam e-mails de 11 pessoas.
+4. Pessoas criadas só com o primeiro nome: falta o nome completo da Sabrina (diretora; não é a Sabrina de Moraes Brollo) e das demais. Faltam e-mails de 11 pessoas. (Fabiano = Fabiano Machado, juntados em 08/12.)
 5. 14 linhas do histórico de auditoria: o dono pediu para apagar, mas o banco protege o histórico e isso não foi contornado. Decidir se ficam (recomendado) ou se a proteção é aberta só para elas.
 6. Permissões: desmarcar a permissão "pai" deve desmarcar as "filhas"? O RT gera receita por padrão? Liberar o perfil Unidade/RT para gerar receita?
 7. Painéis de decisão ainda não feitos (gasto por mês e unidade, unidades que pedem pouco, termos, "atenção hoje"): quais e para quem.
