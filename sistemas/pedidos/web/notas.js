@@ -97,12 +97,16 @@ function ficha(d){
     s+='<div class="tabela cartoes"><table><thead><tr><th>Produto</th><th class="r">No pedido</th><th class="r">Na NF (venda)</th><th class="r">Na NF (bonificação)</th><th>Conferência</th></tr></thead><tbody>'+
       (c.itens.length?c.itens.map(function(x){return '<tr><td class="c1">'+esc(x.produto)+'</td><td class="cl r num"><span class="rot-m">No pedido </span>'+qtd(x.pedido)+'</td><td class="cl r num"><span class="rot-m">Na NF (venda) </span>'+qtd(x.vendido)+'</td><td class="cl r num'+(x.bonificado?'':' vz')+'"><span class="rot-m">Na NF (bonificação) </span>'+(x.bonificado?qtd(x.bonificado):'<span class="fraco">—</span>')+'</td><td class="c2">'+linhaSt(x.confere)+'</td></tr>'}).join(''):'<tr><td colspan="5" class="vazio">Sem itens.</td></tr>')+'</tbody></table></div>';
     // cada valor aparece uma vez: o total e o frete das notas ficam na primeira linha de cada grupo
-    var vl=c.valores, vNF=vl.filter(function(v){return v.campo==='Valor do pedido'})[0], vFr=vl.filter(function(v){return v.campo==='Frete'})[0];
+    var vl=c.valores, vFr=vl.filter(function(v){return v.campo==='Frete'})[0];
     var lin=function(nome,v,ref){var df=(v!=null&&ref!=null)?r2(ref-v):null;return '<tr><td class="c1">'+esc(nome)+'</td><td class="cl r num"><span class="rot-m">Valor </span>'+(v==null?'—':D.R(v))+'</td><td class="c2 r num">'+(df==null?'<span class="fraco">—</span>':(Math.abs(df)>0.5?'<b class="vermelho">'+D.R(df)+'</b>':'<span class="ok">confere</span>'))+'</td></tr>'};
-    var rows=lin('Total das notas fiscais (sem bonificação)',vNF?vNF.nf:null,null);
+    var rows=lin('Total das notas fiscais de venda',c.totalNF,null)+(c.bonifValor?lin('Notas fiscais de bonificação',c.bonifValor,null):'');
     vl.forEach(function(v){if(v.campo!=='Frete')rows+=lin(v.campo,v.pedido,v.nf)});
     if(vFr) rows+=lin('Frete das notas fiscais',vFr.nf,null)+lin('Frete do pedido',vFr.pedido,vFr.nf);
     s+='<div class="sub-t">Valores</div><div class="tabela cartoes"><table><thead><tr><th>O quê</th><th class="r">Valor</th><th class="r">Diferença para a NF</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+    if((c.bonifCheia||[]).length){
+      s+='<div class="sub-t">Bonificação cobrada com preço de venda <span class="nota">bonificação é grátis: só o imposto se paga</span></div><div class="tabela cartoes"><table><thead><tr><th>Produto</th><th>NF</th><th class="r">Preço na NF</th><th class="r">Tabela</th><th class="r">Quantidade</th><th class="r">Cobrado</th></tr></thead><tbody>'+
+        c.bonifCheia.map(function(x){return '<tr><td class="c1">'+esc(x.produto)+'</td><td class="cl num"><span class="rot-m">NF </span>'+esc(x.nf)+'</td><td class="cl r num"><span class="rot-m">Preço na NF </span>'+D.R(x.unit)+'</td><td class="cl r num"><span class="rot-m">Tabela </span>'+D.R(x.tabela)+'</td><td class="cl r num"><span class="rot-m">Quantidade </span>'+qtd(x.qtd)+'</td><td class="c2 r num"><b class="vermelho">'+D.R(x.valor)+'</b></td></tr>'}).join('')+'</tbody></table></div>';
+    }
     if(c.precos.length){
       var variasNf=nfs.length>1;
       s+='<div class="sub-t">Preço × tabela vigente na emissão da NF</div><div class="tabela cartoes"><table><thead><tr><th>Produto</th>'+(variasNf?'<th>NF</th>':'')+'<th class="r">Preço na NF</th><th class="r">Tabela</th><th>Tabela desde</th><th class="r">Quantidade</th><th class="r">Diferença</th></tr></thead><tbody>'+
@@ -128,7 +132,7 @@ function ficha(d){
   var sd='';
   if(aberto&&d.pode_decidir){
     sd='<form id="f-nt-dec" class="cp" novalidate><div class="escolha">'+
-      '<label><input type="radio" name="nt-dec" value="aceitar"><span>Aceitar a diferença<small>A diferença fica registrada como aceita, com a justificativa.</small></span><span></span></label>'+
+      (d.pode_aceitar===false?'':'<label><input type="radio" name="nt-dec" value="aceitar"><span>Aceitar a diferença<small>A diferença fica registrada como aceita, com a justificativa. Cobrança acima da tabela de preço não se aceita.</small></span><span></span></label>')+
       (it.status!=='cobrar_lab'?'<label><input type="radio" name="nt-dec" value="cobrar"><span>Cobrar o laboratório<small>O item continua aberto, com o laboratório, até a correção.</small></span><span></span></label>':'')+
       '<label><input type="radio" name="nt-dec" value="corrigido"><span>Corrigido<small>'+(it.tipo==='nf'?'O sistema confere de novo e só fecha se a diferença sumiu.':'Os dados do pedido foram corrigidos.')+'</small></span><span></span></label></div>'+
       D.campoD('Justificativa','<textarea class="ent" id="nt-just" maxlength="500" placeholder="Ex.: o laboratório confirmou por e-mail que a bonificação veio a mais"></textarea>')+

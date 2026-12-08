@@ -298,7 +298,7 @@ function defCartoes(d){
     {acao:'Confirmar entrega — a caminho há mais de 7 dias',det:'Saíram do laboratório há mais de uma semana e ninguém confirmou a chegada.',c:'--amber',r:c.caminho,ir:['pedidos','caminho']},
     {acao:'Confirmar o envio — pedidos em rascunho',det:'Criados no sistema novo e ainda não enviados ao laboratório.',c:'--blue',r:c.rasc||{n:0,v:0},ir:['pedidos','D'],oculto:!c.rasc||!c.rasc.n}]},
    {g:'Notas e pedido de venda',so:!!c.nfDiv,itens:[
-    {acao:'Conferir diferenças pedido × nota fiscal',det:'A nota do laboratório não bate com o pedido (itens, preço, frete ou valor). Decidir: aceitar, cobrar o laboratório ou corrigir.',c:'--amber',r:c.nfDiv||{n:0,v:0},ir:['notas','nf']},
+    {acao:'Conferir diferenças pedido × nota fiscal',det:'A nota do laboratório não bate com a tabela de preço, com o pedido (itens, frete) ou com o valor cobrado. Decidir: cobrar o laboratório ou corrigir.',c:'--amber',r:c.nfDiv||{n:0,v:0},ir:['notas','nf']},
     {acao:'Conferir diferenças com o pedido de venda',det:'O pedido de venda do laboratório veio diferente do que o sistema tinha (abertas no sistema antigo).',c:'--amber',r:c.pvDiv||{n:0,v:0},ir:['notas','pv'],semValor:'diferenças de itens, datas e valores',oculto:!c.pvDiv},
     {acao:'Cobrar o laboratório — diferenças',det:'Diferenças marcadas para o laboratório corrigir. O valor é a nota menos o pedido.',c:'--blue',r:c.labDiv||{n:0,v:0},ir:['notas','lab']},
     {acao:'Cobrado acima da tabela — pedir ao laboratório',det:'Preço da nota maior que a tabela da data de emissão, marcado para cobrar o laboratório.',c:'--amber',r:c.precoAcima||{n:0,v:0},ir:['notas','lab'],oculto:!c.precoAcima}]},
@@ -750,10 +750,7 @@ function ficha(d,hist){
   // notas fiscais
   var nfC='',nfD='',nfT=nfsOk.length?plural(nfsOk.length,'nota','notas'):'Sem nota fiscal';
   var grupoN=cfN&&(cfN.grupo||[]).length>1;
-  // o que a nota fiscal já confirmou não leva aviso de origem (pedido do dono, 05/12/2026): se a única diferença era o valor
-  // anotado antes e ela já foi decidida, o pedido confere
-  if(cfN&&!cfN.ok&&!divNf&&(cfN.diverg||[]).length&&cfN.diverg.every(function(t){return /^Valor informado no sistema antigo/.test(t)})) cfN=Object.assign({},cfN,{ok:true,diverg:[]});
-  if(cfN) cfN=Object.assign({},cfN,{diverg:(cfN.diverg||[]).map(function(t){return t.replace('Valor informado no sistema antigo','Valor anotado antes da nota (a confirmar)')})});
+  // regra de 08/12/2026: a conferência compara a nota, a tabela de preço e o cobrado; o valor anotado no sistema antigo não abre diferença
   if(!nfsOk.length) nfD='nenhuma nota ligada ao pedido';
   else if(cfN){
     nfC=cfN.ok?'ok':(grupoN?'at':'ru');

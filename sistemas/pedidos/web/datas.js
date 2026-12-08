@@ -93,7 +93,7 @@ async function inicio(){
   var decidir=function(x){return !x.decisao&&!x.nf_confirma};
   var l=r.itens.slice().sort(function(a,b){return (decidir(b)?1:0)-(decidir(a)?1:0)}), n=l.filter(decidir).length;
   var val=function(c,s){if(s==null||s==='') return '—'; if(c==='valor') return Number(s).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}); return c==='nf'?esc(s):v(s)};
-  var sit=function(x){return decidir(x)?'<span class="vermelho">falta decidir</span>':(x.decisao==='aceita'?'diferença já aceita':(x.decisao==='cobrar_lab'?'marcada para cobrar o laboratório':'a nota fiscal confirma o sistema'))};
+  var sit=function(x){return decidir(x)?'<span class="vermelho">falta decidir</span>':(x.decisao==='aceita'?'aceita (dentro da tabela)':(x.decisao==='cobrar_lab'?'marcada para cobrar o laboratório':'a nota fiscal confirma o sistema'))};
   tela.insertAdjacentHTML('beforeend','<details id="dif-plan" class="dif-plan"><summary><b>Diferenças com a planilha do laboratório</b> — '+D.plural(n,'pedido a decidir','pedidos a decidir')+' · '+(l.length-n)+' já resolvidas</summary>'+
     '<div class="lt-rol"><table class="lt-tab"><thead><tr><th>Nº DH</th><th>Unidade</th><th>O que difere</th><th>No sistema</th><th>Na planilha</th><th>Situação</th></tr></thead><tbody>'+
     l.map(function(x){return '<tr class="lp" data-p="'+esc(x.id)+'" tabindex="0"><td><b>'+esc(x.num)+'</b></td><td>'+esc(x.un)+'</td><td>'+(NOME[x.campo]||esc(x.campo))+'</td><td>'+val(x.campo,x.sistema)+'</td><td>'+val(x.campo,x.planilha)+'</td><td>'+sit(x)+'</td></tr>'}).join('')+

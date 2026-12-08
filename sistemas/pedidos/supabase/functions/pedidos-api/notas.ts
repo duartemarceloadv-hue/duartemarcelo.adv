@@ -44,6 +44,14 @@ export function acoesNotas(D: Dep) {
   const num = (s: string) => Number(String(s).replace(/[R$\s.]/g, "").replace(",", "."));
   // linha do PV no formato do antigo: "<campo>: sistema <a> · pedido de venda <b>"
   const RE_PV = /^(.+?): sistema (.*) · pedido de venda (.*)$/;
+  // regra do dono (08/12/2026): o preço é tabelado; o que foi cobrado acima da tabela (preço da NF acima da tabela,
+  // bonificação cobrada com preço de venda ou cobrança acima das notas) não se aceita — cobra o laboratório
+  function acimaDaTabela(r: any): boolean {
+    if (!r) return false;
+    const preco = (r.difPreco || []).reduce((s: number, p: any) => s + Math.max(0, +p.dif || 0), 0);
+    const notas = (+r.totalNF || 0) + (+r.bonifValor || 0);
+    return preco > 0.005 || (+r.bonifCheiaTotal || 0) > 0.005 || (r.cobrado != null && +r.cobrado - notas > 0.5);
+  }
   function valorPv(itens: string[]): number | null {
     for (const t of itens) { const m = RE_PV.exec(t); if (m && m[1] === "Valor") { const a = num(m[2]), b = num(m[3]); if (isFinite(a) && isFinite(b)) return r2(Math.abs(b - a)); } }
     return null;
@@ -125,12 +133,17 @@ export function acoesNotas(D: Dep) {
           const a = +(r.itensPedido?.[k] || 0), v = +(r.venda?.[k] || 0), bo = +(r.bonif?.[k] || 0);
           return { produto: nm[k] || k, pedido: a, vendido: v, bonificado: bo, confere: r.itensDoPedido ? (Math.abs(a - v - bo) < 0.001 || Math.abs(a - v) < 0.001) : null };
         }),
+        // regra de 08/12/2026: a conferência compara a NF, a tabela de preço e o cobrado; o valor do pedido e o do
+        // sistema antigo ficam só como informação (sem coluna de diferença)
+        totalNF: r.totalNF ?? null, bonifValor: +(r.bonifValor || 0),
         valores: [
           { campo: "Frete", pedido: r.pedido?.frete ?? null, nf: r.freteNF ?? null },
-          { campo: "Valor do pedido", pedido: r.pedido?.total ?? null, nf: r.totalNF ?? null },
-          ...(r.pedido?.valorAntigo != null ? [{ campo: "Valor informado no sistema antigo", pedido: r.pedido.valorAntigo, nf: r.totalNF ?? null }] : []),
-          ...(r.cobrado ? [{ campo: "Cobrado pelo laboratório (Omie)", pedido: r.cobrado, nf: r.totalNF ?? null }] : []),
+          ...(r.pelaTabela != null ? [{ campo: "Itens da NF pela tabela + frete", pedido: r.pelaTabela, nf: r.totalNF ?? null }] : []),
+          ...(r.cobrado ? [{ campo: "Cobrado pelo laboratório (Omie)", pedido: r.cobrado, nf: r.totalNF != null ? Math.round((r.totalNF + (+r.bonifValor || 0)) * 100) / 100 : null }] : []),
+          { campo: "Valor do pedido no sistema (informação)", pedido: r.pedido?.total ?? null, nf: null, info: true },
+          ...(r.pedido?.valorAntigo != null ? [{ campo: "Valor anotado no sistema antigo (informação)", pedido: r.pedido.valorAntigo, nf: null, info: true }] : []),
         ],
+        bonifCheia: (r.bonifCheia || []).map((p: any) => ({ produto: nm[p.id] || p.id, nf: p.nf, unit: p.unit, tabela: p.tabela, qtd: p.qtd, valor: p.valor })),
         precos: (r.difPreco || []).map((p: any) => ({ produto: nm[p.id] || p.id, nf: p.nf, emissao: p.emissao, unit: p.unit, tabela: p.tabela, vigDe: p.vigDe, qtd: p.qtd, dif: p.dif })),
         itensDoPedido: !!r.itensDoPedido, avisos: r.avisos || [],
       };
@@ -160,7 +173,7 @@ export function acoesNotas(D: Dep) {
       grupo: outros.map((x) => ({ id: x.id, num: x.num })),
       documentos: { nfs: nfs.map((n) => ({ id: n.id, num: n.numero, emissao: n.emissao, total: n.total, frete: n.frete, canc: n.cancelada, danfe: n.danfe_id ? { id: n.danfe_id, abre: !!n.d_abre } : null, xml: n.xml_id ? { id: n.xml_id, abre: !!n.x_abre } : null })),
         pv: pvs.map((a) => ({ id: a.id, nome: a.nome, abre: a.abre })) },
-      historico: hist, pode_decidir: podeDecidir(c), pode_reabrir: c.admin,
+      historico: hist, pode_decidir: podeDecidir(c), pode_reabrir: c.admin, pode_aceitar: !(d.tipo === "nf" && acimaDaTabela(d.dados)),
     };
   }
 
@@ -174,7 +187,7 @@ export function acoesNotas(D: Dep) {
     if (!j || j.length < 5) throw new Erro(400, "Escreva a justificativa (pelo menos 5 letras).");
     if (dec === "reabrir" && !c.admin) throw new Erro(403, "Só o administrador reabre um item já decidido.");
     return await comAuditoria(c, async (tx) => {
-      const [d] = await tx`select d.id, d.tipo, d.status, d.pedido_id, p.num_interno num from pedidos_novo.divergencia d join pedidos_novo.pedido p on p.id = d.pedido_id
+      const [d] = await tx`select d.id, d.tipo, d.status, d.pedido_id, d.dados, p.num_interno num from pedidos_novo.divergencia d join pedidos_novo.pedido p on p.id = d.pedido_id
         where d.id = ${id} and ${filtro(c, "p.unidade_id")} for update of d`;
       if (!d) throw new Erro(404, "Item não encontrado (ou fora das suas unidades).", "nao_encontrado");
       if (d.tipo === "pv" && !c.receitas) throw new Erro(403, "Seu acesso não inclui o pedido de venda.", "sem_acesso");
@@ -184,6 +197,9 @@ export function acoesNotas(D: Dep) {
         if (!["aceita", "corrigida"].includes(d.status)) throw new Erro(409, "Só dá para reabrir um item aceito ou corrigido.");
       } else if (!aberto) throw new Erro(409, `Este item já foi decidido (${STATUS[d.status]}).`);
       if (dec === "cobrar" && d.status === "cobrar_lab") throw new Erro(409, "Este item já está marcado para cobrar o laboratório.");
+      if (dec === "aceitar" && d.tipo === "nf" && acimaDaTabela(d.dados)) {
+        throw new Erro(409, "Pagamento acima da tabela de preço não se aceita: escolha “Cobrar o laboratório” (ou “Corrigido”, se a nota foi corrigida).", "acima_da_tabela");
+      }
       let aviso = "";
       if (dec === "corrigido" && d.tipo === "nf") {
         // confere de novo agora: só fecha como corrigido se a mesma diferença sumiu
