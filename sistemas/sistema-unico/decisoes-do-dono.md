@@ -59,3 +59,4 @@
 | 05/12/2026 | Linhas das tabelas | Todas as linhas com a mesma altura, **sem cortar informação**. |
 | 08/12/2026 | Cloreto de sódio 3% | **Não desativar.** O produto continua ativo, ainda sem preço na tabela. |
 | 08/12/2026 | DH-2026-0418 | **Cancelado**: duplicado do DH-2026-0419 (número do laboratório 13529 digitado sem o último dígito no sistema antigo; sem nota e fora da planilha). |
+| 08/12/2026 | DH-2026-0472 × DH-2026-0531 | **Juntados** depois de conferir com a planilha (que traz DH-2026-0472 no pedido 136875) e com a receita anexada: itens corrigidos para Luteolina 200 e Lidocaína 100; R$ 18.498,00 + frete R$ 200,00 = R$ 18.698,00, igual à planilha. O 0531 ficou cancelado como duplicado. Regra: só juntar quando bater com a planilha e com a receita. |
