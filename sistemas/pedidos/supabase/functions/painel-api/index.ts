@@ -30,18 +30,17 @@ async function sessao(req: Request): Promise<Ctx> {
   const [usu] = await sql`select nucleo.acesso(u.email, 'laboratorios') a from nucleo.usuario u where u.email = ${email} and u.ativo`;
   if (!usu || !usu.a?.ver) throw new Erro(403, "Este e-mail não tem acesso ao Sistema de Pedidos.", "sem_acesso");
   let acc = usu.a;
-  let aal = "aal1";
-  try { const p = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); aal = JSON.parse(atob(p + "===".slice((p.length + 3) % 4))).aal || "aal1"; } catch { /* sem aal */ }
   const alvo = (req.headers.get("x-ver-como") || "").trim().toLowerCase();
-  // ver como outra pessoa: exige o código do autenticador (mesma regra do pedidos-api)
   if (alvo && alvo !== email) {
-    if (!acc.permissoes?.includes("usr_vercomo") || aal !== "aal2") throw new Erro(403, "Você não pode ver o sistema como outra pessoa.", "sem_vercomo");
+    if (!acc.permissoes?.includes("usr_vercomo")) throw new Erro(403, "Você não pode ver o sistema como outra pessoa.", "sem_vercomo");
     const [t] = await sql`select nucleo.acesso(u.email, 'laboratorios') a from nucleo.usuario u where u.email = ${alvo} and nucleo.usuario_ativo(u.email)`;
     if (!t?.a?.ver) throw new Erro(404, "Essa pessoa não tem acesso ativo para ser visualizada.", "nao_encontrado");
     acc = t.a;
   }
   if (u.app_metadata?.trocar_senha === true) throw new Erro(403, "Antes de continuar, troque a senha temporária.", "trocar_senha");
-  if (acc.mfa && aal !== "aal2") throw new Erro(403, "Confirme o código do aplicativo autenticador para continuar.", "mfa");
+  let aal = "aal1";
+  try { const p = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); aal = JSON.parse(atob(p + "===".slice((p.length + 3) % 4))).aal || "aal1"; } catch { /* sem aal */ }
+  if (acc.mfa && aal !== "aal2" && !(alvo && alvo !== email)) throw new Erro(403, "Confirme o código do aplicativo autenticador para continuar.", "mfa");
   if (!(acc.permissoes || []).includes("ped_ver")) throw new Erro(403, "Você não tem permissão para ver os pedidos.", "sem_permissao");
   return { perm: acc.permissoes || [], unidades: acc.unidades === null ? null : (acc.unidades || []) };
 }

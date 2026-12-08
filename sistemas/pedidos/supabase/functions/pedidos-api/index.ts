@@ -1,7 +1,7 @@
 // =====================================================================
 // pedidos-api — API do Sistema de Pedidos Dr. Hair (novo), ambiente de teste
 // 08/12/2026: fonte igualada à versão no ar — permissões valores/notas/pagamentos (PERM_ASSUNTO, máscara da resposta,
-//   arquivos por categoria), textos "Informar pagamento", sem baixar_sem_comprovante. Mantém: "ver como" exige aal2.
+//   arquivos por categoria), textos "Informar pagamento", sem baixar_sem_comprovante. "Ver como" sem autenticador (decisão do dono, 07/12).
 // v10 (28/11/2026): origens do Cloudflare Pages (operacoes-drhair) no CORS; nada mais muda.
 // v9 (27/11/2026): criar pedido (novopedido.ts), fila Notas e PV (notas.ts), justificativa nas correções.
 // verify_jwt = true: só entra quem tem sessão do Supabase Auth.
@@ -115,8 +115,8 @@ async function sessao(req: Request): Promise<Ctx> {
   const alvo = (req.headers.get("x-ver-como") || "").trim().toLowerCase();
   let vc: Ctx["vc"], nomeU = usu.nome, acc = usu.a;
   if (alvo && alvo !== email) {
-    // "Ver como outra pessoa": só com usr_vercomo e autenticador confirmado; vale só para consulta (bloqueio no servidor abaixo)
-    if (!acc.permissoes?.includes("usr_vercomo") || jwt.aal !== "aal2") throw new Erro(403, "Você não pode ver o sistema como outra pessoa.", "sem_vercomo");
+    // "Ver como outra pessoa": só com usr_vercomo (admin e superadmin), sem autenticador por decisão do dono; vale só para consulta (bloqueio no servidor abaixo)
+    if (!acc.permissoes?.includes("usr_vercomo")) throw new Erro(403, "Você não pode ver o sistema como outra pessoa.", "sem_vercomo");
     const [t] = await sql`select u.nome, nucleo.acesso(u.email, 'laboratorios') a from nucleo.usuario u where u.email = ${alvo} and nucleo.usuario_ativo(u.email)`;
     if (!t?.a?.ver) throw new Erro(404, "Essa pessoa não tem acesso ativo para ser visualizada.", "nao_encontrado");
     vc = { por: email, nome: nomeU = t.nome }; acc = t.a;
