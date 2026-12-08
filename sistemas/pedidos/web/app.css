@@ -1164,20 +1164,50 @@ html{scrollbar-gutter:stable}
   #tela>.cab-flut table thead tr th.fx1,#tela>.cab-flut table thead tr th.fx2,#tela>.cab-flut table thead tr th.fxd{position:sticky!important}
 }
 @media (max-width:860px){#cab-flut{display:none!important}}
-/* painéis de decisão do Início (08/12/2026): mesmo visual dos quadros de barras */
-.barra.fixa{cursor:default}
-.barra>span:first-child small{display:block;color:var(--muted);font-size:var(--f4);font-weight:400;margin-top:2px}
-.barras.rs .barra{grid-template-columns:minmax(120px,300px) 1fr 140px}
-.barras.rs .barra .n{white-space:nowrap}
-.painel-tot{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 0 12px}
-.painel-tot span{color:var(--muted)}
-.painel-tot b{font-size:1.35em}
-.painel-tot small{color:var(--muted);font-size:var(--f4)}
-.painel-sub{font-size:var(--f3,14px);font-weight:600;margin:16px 0 8px}
-@media (max-width:860px){.barras.rs .barra{grid-template-columns:110px 1fr 108px}}
+/* painéis de decisão do Início (08/12/2026): números-chave e gráficos em quadros lado a lado, nas cores do sistema */
+:root{--g1:#1D5A85;--g2:#C2621B;--g3:#55636F}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--g1:#8CC2EA;--g2:#F0A060;--g3:#B3BEC9}}
+:root[data-theme="dark"]{--g1:#8CC2EA;--g2:#F0A060;--g3:#B3BEC9}
+.pn-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.pn-2>.grupo{min-width:0}
+.pn-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.pn-kpi{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:2px}
+.pn-kpi .q{font-weight:600}
+.pn-kpi b{font-size:22px;letter-spacing:-.01em;white-space:nowrap}
+.pn-kpi span{color:var(--muted);font-size:var(--f4)}
+.pn-kpi .q{color:var(--fg);font-size:var(--f3)}
+.ruim{color:var(--d)}.bom{color:var(--s)}
+.pn-grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:4px}
+.pn-q{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px;box-shadow:var(--shadow);min-width:0}
+.pn-q.larga{grid-column:1/-1}
+.pn-q h3{font-size:var(--f2);font-weight:600;margin:0 0 2px}
+.pn-q h4{font-size:var(--f3);font-weight:600;margin:0 0 8px}
+.pn-sub{color:var(--muted);font-size:var(--f4);margin:0 0 10px}
+.pn-dec{font-size:var(--f3);border-top:1px solid var(--line);margin:12px 0 0;padding-top:10px}
+.pn-leg{display:flex;gap:14px;flex-wrap:wrap;font-size:var(--f4);color:var(--muted);margin-bottom:6px}
+.pn-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.pn-fig{position:relative;width:100%}
+.pn-fig svg{display:block}
+.pn-fig text{font:11px var(--font);fill:var(--muted)}
+.pn-fig text.v{fill:var(--fg);font-weight:600}
+.pn-fig text.ruim{fill:var(--d)}
+.pn-fig .grade{stroke:var(--line)}
+.pn-fig .meta{stroke:var(--field);stroke-width:2;stroke-dasharray:5 4}
+.pn-2c{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.pn-lin{display:grid;grid-template-columns:minmax(90px,150px) minmax(0,1fr) 52px;align-items:center;gap:10px;font-size:var(--f3);padding:3px 0}
+.pn-lin .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pn-lin .t{text-align:right;font-weight:600;white-space:nowrap}
+.pn-trilha{position:relative;height:14px}
+.pn-trilha .ln{position:absolute;top:6px;height:2px;opacity:.4}
+.pn-trilha .pa,.pn-trilha .pb{position:absolute;top:3px;width:8px;height:8px;border-radius:50%;margin-left:-4px}
+.pn-trilha .pa{background:var(--field)}
+@media (max-width:960px){.pn-2,.pn-grade,.pn-2c{grid-template-columns:minmax(0,1fr)}}
 /* lista que não cabe (tela estreita): o título fixo é a cópia flutuante; o original não gruda no alto (evita sobrepor o bloco fixo) */
 @media (min-width:861px){#tela .tabela.lped.larga:not(.cabe):not(.cab-flut) thead th{top:auto!important}}
 @media (min-width:861px){#tela .tabela.lped.larga.cabe table td .selo{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;height:auto;line-height:1.25}}
 /* tudo na mesma letra da lista (a que cabe na tela): nada fica maior que o resto e empurra as colunas */
 @media (min-width:861px){#tela .tabela.lped.larga.cabe table tbody td *{font-size:inherit!important;line-height:1.3!important}
   #tela .tabela.lped.larga.cabe table tbody td .c2l{max-height:3.9em!important}}
+.pn-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.pn-col .pn-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:520px){.pn-col .pn-kpis{grid-template-columns:minmax(0,1fr)}}

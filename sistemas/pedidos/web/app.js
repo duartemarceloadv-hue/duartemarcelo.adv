@@ -313,77 +313,120 @@ function defCartoes(d){
 var FILTRO_NOME={atraso:'Prazo de entrega vencido',caminho:'A caminho há mais de 7 dias',semitens:'Pedidos sem itens',labEnviou:'Confirmar recebimento',pedirPag:'Solicitar pagamento (laboratório em finalização)',pagEspera:'Aguardando o financeiro pagar'};
 function titulo(t,ac,linha){return '<div class="tit"><h1>'+esc(t)+'</h1>'+(ac?'<div class="ac">'+ac+'</div>':'')+'</div>'+(linha?'<p class="atual">'+linha+'</p>':'')}
 function escopoTxt(){return estado.unidade?esc(nomeUnidade(estado.unidade)):(UNIDADES.length>1?'todas as unidades':'')}
-/* painéis de decisão (dados do painel-api). Mesmo visual dos quadros "Onde estão" e "Etapa": barras neutras, explicação no rodapé.
-   Dinheiro (débito, gasto) só aparece para quem tem as permissões "pagamentos" e "valores"; o servidor nem manda os dados para os outros. */
+/* painéis de decisão (dados do painel-api): números-chave e gráficos em quadros lado a lado, cores do sistema.
+   Dinheiro (débito, gasto, valor por unidade) só para quem tem as permissões "pagamentos" e "valores"; o servidor nem manda os dados para os outros.
+   Os gráficos são SVG desenhados na largura real do quadro (redesenham quando a tela muda de tamanho). */
 var MES_C=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 function mesTxt(m){var p=String(m).split('-');return MES_C[+p[1]-1]+' '+p[0]}
+function mesCurto(m){return MES_C[+String(m).split('-')[1]-1]}
 function labNome(id){return id==='CP'?'Centro Paulista':id==='INJ'?'Injemed':id}
-function barraFixa(rot,sub,pct,val,cor){
-  return '<div class="barra fixa" style="--c:var('+(cor||'--blue')+')"><span>'+esc(rot)+(sub?'<small>'+sub+'</small>':'')+'</span><span class="trilho"><span class="ench" style="width:'+Math.max(0,Math.min(100,pct))+'%"></span></span><span class="n">'+val+'</span></div>';
-}
+function labCor(id){return id==='CP'?'var(--g1)':id==='INJ'?'var(--g2)':'var(--g3)'}
 function r2(v){return Math.round(v*100)/100}
+function ordLab(a,b){return a==='CP'?-1:b==='CP'?1:a<b?-1:1}
+var GRAF={};
+function legenda(labs){return labs.length>1?'<div class="pn-leg">'+labs.map(function(l){return '<span><i style="background:'+labCor(l)+'"></i>'+esc(labNome(l))+'</span>'}).join('')+'</div>':''}
+function quadro(tit,sub,corpo,dec,larga){return '<section class="pn-q'+(larga?' larga':'')+'"><h3>'+esc(tit)+'</h3>'+(sub?'<p class="pn-sub">'+sub+'</p>':'')+corpo+(dec?'<p class="pn-dec"><b>Para decidir:</b> '+dec+'</p>':'')+'</section>'}
+function figura(id,alt,desenho){GRAF[id]=desenho;return '<div class="pn-fig" id="'+id+'" style="height:'+alt+'px"></div>'}
+function desenhaGraficos(){
+  Object.keys(GRAF).forEach(function(id){
+    var el=document.getElementById(id); if(!el){delete GRAF[id];return}
+    var f=GRAF[id], pinta=function(){var W=el.clientWidth,H=el.clientHeight;if(!W)return;el.innerHTML='<svg width="'+W+'" height="'+H+'" role="img">'+f(W,H)+'</svg>'};
+    pinta(); if(window.ResizeObserver&&!el._ro){el._ro=new ResizeObserver(pinta);el._ro.observe(el)}
+  });
+}
+function txt(x,y,t,cls,anc){return '<text x="'+x+'" y="'+y+'"'+(cls?' class="'+cls+'"':'')+(anc?' text-anchor="'+anc+'"':'')+'>'+esc(t)+'</text>'}
 function htmlPainel(pn){
-  var h='';
-  /* 1. débito com os laboratórios, pela data de vencimento */
-  if(pn.debito){
-    var FX=['Vencido','Vence em até 7 dias','Vence em 8 a 14 dias','Vence em 15 a 30 dias','Vence em 31 a 60 dias','Vence em mais de 60 dias'];
-    var fx=FX.map(function(){return {v:0,n:0,lab:{}}}), tot=0, porLab={};
-    pn.debito.forEach(function(x){var f=fx[x.faixa];f.v+=x.v;f.n+=x.n;f.lab[x.lab]=(f.lab[x.lab]||0)+x.v;tot+=x.v;porLab[x.lab]=(porLab[x.lab]||0)+x.v});
-    var mx=Math.max.apply(null,fx.map(function(f){return f.v}).concat([1])), labs=Object.keys(porLab).sort(function(a,b){return a==='CP'?-1:b==='CP'?1:a<b?-1:1});
-    var linhas=fx.map(function(f,i){
-      if(!f.v&&i>4) return '';
-      var ls=labs.filter(function(l){return f.lab[l]}), sub=f.n+(f.n===1?' parcela':' parcelas')+(labs.length>1?' · '+(ls.length>1?ls.map(function(l){return esc(labNome(l))+' '+R(r2(f.lab[l]))}).join(' · '):esc(labNome(ls[0]))):'');
-      if(!f.n) sub='';
-      return barraFixa(FX[i],sub,f.v/mx*100,R(r2(f.v)),i===0&&f.v?'--red':'--blue')}).join('');
+  GRAF={};
+  var kpis=[], q=[], prazo=pn.prazo||[];
+  /* números-chave (não repetem os cartões) */
+  var deb=pn.debito, totDeb=0, porLab={}; (deb||[]).forEach(function(x){totDeb+=x.v;porLab[x.lab]=(porLab[x.lab]||0)+x.v});
+  if(deb) kpis.push(['Quanto devemos aos laboratórios',R(r2(totDeb)),'todas as parcelas sem pagamento','']);
+  var gm={}, fonte={}; (pn.gasto||[]).forEach(function(x){(gm[x.mes]=gm[x.mes]||{v:0,lab:{}});gm[x.mes].v+=x.v;gm[x.mes].lab[x.lab]=(gm[x.mes].lab[x.lab]||0)+x.v;fonte[x.lab]=x.fonte});
+  var atual=(pn.hoje||'').slice(0,7), mesesG=Object.keys(gm).sort(), fech=mesesG.filter(function(m){return m<atual}), ult=fech[fech.length-1];
+  if(pn.gasto&&ult) kpis.push(['Gasto em '+MESES_R[+ult.slice(5)-1],R(r2(gm[ult].v)),Object.keys(fonte).length>1?'notas fiscais e pedidos sem nota':'notas fiscais','']);
+  var rec=0, fora=0; prazo.forEach(function(x){rec+=x.n_recebidos;fora+=x.recebidos_fora_prazo});
+  if(rec){var pc=Math.round((rec-fora)*100/rec);kpis.push(['Entregues no prazo',pc+'%',(rec-fora)+' de '+rec+', últimos 6 meses',pc<70?'ruim':''])}
+  prazo.filter(function(x){return x.prazo_real!=null}).forEach(function(x){kpis.push(['Prazo real — '+x.nome,x.prazo_real+' dias','combinado: '+x.prazo_oficial+' dias',x.prazo_real>x.prazo_oficial?'ruim':''])});
+  /* 1. quanto pagar e quando */
+  if(deb){
+    var FX=['Vencido','Até 7 dias','8 a 14 dias','15 a 30 dias','31 a 60 dias','Mais de 60 dias'];
+    var fx=FX.map(function(n,i){return {n:n,v:0,lab:{}}}); deb.forEach(function(x){fx[x.faixa].v+=x.v;fx[x.faixa].lab[x.lab]=(fx[x.faixa].lab[x.lab]||0)+x.v});
+    fx=fx.filter(function(f,i){return f.v||i<5}); var labs=Object.keys(porLab).sort(ordLab);
+    var figD=figura('g-deb',Math.max(170,fx.length*38),function(W,H){
+      var L=Math.min(100,W*.26), Rm=104, mx=Math.max.apply(null,fx.map(function(f){return f.v}).concat([1])), bh=Math.min(24,H/fx.length-12), gap=(H-bh*fx.length)/fx.length;
+      return fx.map(function(f,i){var y=gap/2+i*(bh+gap), x=L, s=txt(0,y+bh/2+4,f.n,i===0&&f.v?'v ruim':'');
+        labs.forEach(function(l){var v=f.lab[l]||0; if(!v) return; var w=v/mx*(W-L-Rm); s+='<rect x="'+x+'" y="'+y+'" width="'+Math.max(1,w-1)+'" height="'+bh+'" rx="3" fill="'+(i===0?'var(--d)':labCor(l))+'"'+(i===0&&l!=='CP'?' opacity=".6"':'')+'><title>'+esc(labNome(l)+' · '+f.n+': '+R(r2(v)))+'</title></rect>'; x+=w});
+        return s+txt(x+8,y+bh/2+4,R(r2(f.v)),'v')}).join('')});
     var sete=fx[0].v+fx[1].v;
-    h+='<section class="grupo"><h2>Débito com os laboratórios</h2><div class="painel"><p class="painel-tot"><span>Total a pagar</span><b>'+R(r2(tot))+'</b>'+(labs.length>1?'<small>'+labs.map(function(l){return esc(labNome(l))+' '+R(r2(porLab[l]))}).join(' · ')+'</small>':'')+'</p><div class="barras rs">'+linhas+'</div>'+
-      '<p class="nota-rodape">Parcelas sem pagamento, pela data de vencimento. O que já foi pago e só falta a baixa na Omie não entra aqui (está no cartão “Cobrar baixa na Omie”). '+
-      '<b>Para decidir:</b> vencido mais os próximos 7 dias somam '+R(r2(sete))+'. É o que o financeiro precisa ter em caixa agora; o vencido deve ser conferido com o financeiro antes de cobrar o comprovante.</p></div></section>';
+    q.push(quadro('Quanto pagar e quando','Parcelas sem pagamento, pela data de vencimento. O que já foi pago e só falta a baixa na Omie fica no cartão “Cobrar baixa na Omie”.',legenda(labs)+figD,
+      fx[0].v?R(r2(fx[0].v))+' já venceu e mais '+R(r2(fx[1].v))+' vence nos próximos 7 dias: '+R(r2(sete))+' para separar no caixa primeiro. O vencido deve ser conferido com o financeiro antes de cobrar o comprovante.':'nada vencido; separar '+R(r2(fx[1].v))+' para os próximos 7 dias.'));
   }
-  /* 2. prazo de entrega: tabela por laboratório + prazo real mês a mês */
-  if(pn.prazo&&pn.prazo.length){
-    var pl=pn.prazo.map(function(x){
-      var real=x.prazo_real==null?'<span class="fraco">sem entregas no período</span>':x.prazo_real+' dias'+(x.prazo_real>x.prazo_oficial?' <span class="vermelho">(acima do prazo)</span>':'');
-      var fora=x.n_recebidos?x.recebidos_fora_prazo+' de '+x.n_recebidos+' ('+Math.round(x.recebidos_fora_prazo*100/x.n_recebidos)+'%)':'—';
-      return '<tr><td class="c1"><b>'+esc(x.nome)+'</b></td><td class="r num">'+x.prazo_oficial+' dias</td><td class="r num">'+real+'</td><td class="r num">'+fora+'</td><td class="r num">'+x.abertos+'</td><td class="r num'+(x.atrasados?' vermelho':'')+'">'+x.atrasados+(x.maior_atraso?' <span class="fraco">(maior: '+x.maior_atraso+' dias)</span>':'')+'</td></tr>'}).join('');
-    var meses='';
-    pn.prazo.forEach(function(lab){
-      var ms=(pn.prazo_mes||[]).filter(function(m){return m.lab===lab.lab});
-      if(ms.length<2) return;
-      var mxd=Math.max.apply(null,ms.map(function(m){return m.dias}).concat([lab.prazo_oficial]));
-      meses+='<h3 class="painel-sub">'+esc(lab.nome)+' — prazo real por mês de chegada <span class="fraco">(combinado: '+lab.prazo_oficial+' dias)</span></h3><div class="barras">'+ms.map(function(m){
-        return barraFixa(mesTxt(m.mes),m.n+(m.n===1?' entrega':' entregas'),m.dias/mxd*100,m.dias+' dias',m.dias>lab.prazo_oficial?'--red':'--blue')}).join('')+'</div>';
-    });
-    h+='<section class="grupo"><h2>Prazo de entrega</h2><div class="painel"><div class="tabela sem-borda cartoes"><table><thead><tr><th>Laboratório</th><th class="r">Prazo combinado</th><th class="r">Prazo real (últimos 6 meses)</th><th class="r">Entregues fora do prazo</th><th class="r">Pedidos em aberto</th><th class="r">Já passaram do prazo</th></tr></thead><tbody>'+pl+'</tbody></table></div>'+meses+
-      '<p class="nota-rodape">Prazo real = dias entre o envio do pedido e a chegada na unidade. Barra vermelha: média do mês acima do combinado. '+
-      '<b>Para decidir:</b> se o prazo real segue acima do combinado, pedir antes (contar com o prazo real, não o combinado) e levar estes números à conversa com o laboratório.</p></div></section>';
+  /* 2. o laboratório cumpre o prazo? */
+  var pm=pn.prazo_mes||[], labsP=prazo.filter(function(x){return pm.filter(function(m){return m.lab===x.lab}).length>=2});
+  if(labsP.length){
+    var mesesP=[]; pm.forEach(function(m){if(mesesP.indexOf(m.mes)<0)mesesP.push(m.mes)}); mesesP.sort();
+    var combinado=labsP[0].prazo_oficial, maxD=Math.max.apply(null,pm.map(function(m){return m.dias}).concat([combinado])), topo=Math.ceil((maxD+5)/15)*15;
+    var figP=figura('g-prazo',230,function(W,H){
+      var L=30,Rm=14,T=16,B=24, x=function(i){return L+(mesesP.length>1?i*(W-L-Rm)/(mesesP.length-1):0)}, y=function(v){return T+(1-v/topo)*(H-T-B)}, s='';
+      for(var v=0;v<=topo;v+=15) s+='<line x1="'+L+'" x2="'+(W-Rm)+'" y1="'+y(v)+'" y2="'+y(v)+'" class="grade"/>'+txt(L-6,y(v)+4,v,'','end');
+      labsP.forEach(function(lb){s+='<line x1="'+L+'" x2="'+(W-Rm)+'" y1="'+y(lb.prazo_oficial)+'" y2="'+y(lb.prazo_oficial)+'" class="meta"/>'});
+      labsP.forEach(function(lb){
+        var pts=mesesP.map(function(m,i){var r=pm.filter(function(z){return z.lab===lb.lab&&z.mes===m})[0];return r?[i,r]:null}).filter(Boolean);
+        s+='<path d="'+pts.map(function(p,k){return (k?'L':'M')+x(p[0])+','+y(p[1].dias)}).join('')+'" fill="none" stroke="'+labCor(lb.lab)+'" stroke-width="2.5"/>';
+        s+=pts.map(function(p){var r=p[1],acima=r.dias>lb.prazo_oficial;return '<circle cx="'+x(p[0])+'" cy="'+y(r.dias)+'" r="'+(acima?5:4)+'" fill="'+(acima?'var(--d)':labCor(lb.lab))+'" stroke="var(--surface)" stroke-width="2"><title>'+esc(lb.nome+' · '+mesTxt(r.mes)+': média de '+r.dias+' dias · '+r.fora+' de '+r.n+' entregas fora do prazo')+'</title></circle>'}).join('');
+        var pico=pts.reduce(function(a,b){return b[1].dias>a[1].dias?b:a}); s+=txt(x(pico[0]),y(pico[1].dias)-12,pico[1].dias+' dias','v','middle');
+      });
+      mesesP.forEach(function(m,i){if(W>520||i%2===0) s+=txt(x(i),H-6,mesCurto(m),'','middle')});
+      return s});
+    var abertoTxt=prazo.map(function(x){return esc(x.nome)+': '+x.abertos+' em aberto'+(x.atrasados?', '+x.atrasados+' já passaram do prazo (maior atraso: '+x.maior_atraso+' dias)':'')}).join(' · ');
+    var ultP=pm.filter(function(m){return m.lab===labsP[0].lab&&m.mes<atual}).pop();
+    q.push(quadro('O laboratório cumpre o prazo?','Dias entre o envio do pedido e a chegada na unidade, média por mês de chegada. Linha tracejada: prazo combinado ('+combinado+' dias).',
+      legenda(labsP.map(function(x){return x.lab}))+figP+'<p class="pn-sub">'+abertoTxt+'</p>',
+      ultP&&ultP.dias>labsP[0].prazo_oficial?'em '+MESES_R[+ultP.mes.slice(5)-1]+' '+ultP.fora+' de '+ultP.n+' entregas de '+esc(labsP[0].nome)+' chegaram fora do prazo. Pedir antes, contando com o prazo real, e levar estes números para cobrar o laboratório (prazo ou desconto).':'o prazo está sendo cumprido; manter o acompanhamento mensal.'));
   }
-  /* 3. gasto por mês */
-  if(pn.gasto&&pn.gasto.length){
-    var gm={}, fonte={};
-    pn.gasto.forEach(function(x){(gm[x.mes]=gm[x.mes]||{v:0,lab:{}});gm[x.mes].v+=x.v;gm[x.mes].lab[x.lab]=(gm[x.mes].lab[x.lab]||0)+x.v;fonte[x.lab]=x.fonte});
-    var ks=Object.keys(gm).sort(), mxg=Math.max.apply(null,ks.map(function(k){return gm[k].v}).concat([1])), atual=(pn.hoje||'').slice(0,7), varios=Object.keys(fonte).length>1;
-    h+='<section class="grupo"><h2>Gasto por mês</h2><div class="painel"><div class="barras rs">'+ks.map(function(k){
-      var lk=Object.keys(gm[k].lab).sort(), sub=[k===atual?'até hoje':''].concat(varios?[lk.length>1?lk.map(function(l){return esc(labNome(l))+' '+R(r2(gm[k].lab[l]))}).join(' · '):'']:[]).filter(Boolean).join(' · ');
-      return barraFixa(mesTxt(k),sub,gm[k].v/mxg*100,R(r2(gm[k].v)),k===atual?'--gray':'--blue')}).join('')+'</div>'+
-      '<p class="nota-rodape">'+Object.keys(fonte).sort().map(function(l){return esc(labNome(l))+': '+(fonte[l]==='nf'?'soma das notas fiscais pela data de emissão':'soma dos pedidos enviados no mês (o laboratório ainda não tem nota no sistema)')}).join('. ')+'. '+
-      '<b>Para decidir:</b> comparar com o orçamento do mês; um salto ou uma queda grande aparece aqui antes de chegar no boleto.</p></div></section>';
+  /* 3. quanto gastamos por mês */
+  if(mesesG.length){
+    var labsG=Object.keys(fonte).sort(ordLab), mxG=Math.max.apply(null,mesesG.map(function(m){return gm[m].v}).concat([1]));
+    var figG=figura('g-mes',260,function(W,H){
+      var L=8,Rm=8,T=22,B=24, bw=(W-L-Rm)/mesesG.length, y=function(v){return T+(1-v/mxG)*(H-T-B)}, s='';
+      [0,.5,1].forEach(function(f){s+='<line x1="'+L+'" x2="'+(W-Rm)+'" y1="'+y(mxG*f)+'" y2="'+y(mxG*f)+'" class="grade"/>'});
+      mesesG.forEach(function(m,i){
+        var x0=L+i*bw+bw*.2, w=bw*.6, base=0, parcial=m===atual;
+        labsG.forEach(function(l){var v=gm[m].lab[l]||0; if(!v) return; var y1=y(base+v), y0=y(base);
+          s+='<rect x="'+x0+'" y="'+y1+'" width="'+w+'" height="'+Math.max(1,y0-y1-(base?2:0))+'" rx="3" fill="'+labCor(l)+'"'+(parcial?' opacity=".45"':'')+'><title>'+esc(mesTxt(m)+(parcial?' (até hoje)':'')+' · '+labNome(l)+': '+R(r2(v)))+'</title></rect>'; base+=v});
+        if(bw>92) s+=txt(x0+w/2,y(gm[m].v)-7,R(r2(gm[m].v)),'v','middle');
+        s+=txt(x0+w/2,H-6,mesCurto(m)+(parcial?' (até hoje)':''),'','middle');
+      });
+      return s});
+    var vals=fech.map(function(m){return gm[m].v}), media=vals.length?vals.reduce(function(a,b){return a+b},0)/vals.length:0;
+    q.push(quadro('Quanto gastamos por mês',labsG.map(function(l){return esc(labNome(l))+': '+(fonte[l]==='nf'?'notas fiscais pela data de emissão':'pedidos enviados no mês (sem nota no sistema)')}).join(' · '),
+      legenda(labsG)+figG,
+      vals.length>1?'nos meses fechados o gasto foi de '+R(r2(Math.min.apply(null,vals)))+' a '+R(r2(Math.max.apply(null,vals)))+' por mês, média de '+R(r2(media))+'. É a base para o orçamento e para negociar preço com o laboratório.':'',true));
   }
   /* 4. unidades que mudaram de ritmo */
   if(pn.ritmo&&pn.ritmo.length&&pn.ritmo_periodo){
-    var pr=pn.ritmo_periodo, per=function(a,b){return MES_C[+a.slice(5)-1]+' a '+MES_C[+b.slice(5)-1]+' '+b.slice(0,4)};
-    var mud=pn.ritmo.map(function(x){return {nome:x.nome,a:x.antes,d:x.depois,u:x.ultimo,p:x.antes?Math.round((x.depois-x.antes)*100/x.antes):null}})
-      .filter(function(x){return Math.max(x.a,x.d)>=6&&(x.p===null||Math.abs(x.p)>=30)})
-      .sort(function(a,b){return (a.p===null?999:a.p)-(b.p===null?999:b.p)});
-    if(mud.length){
-      h+='<section class="grupo"><h2>Unidades que mudaram de ritmo</h2><div class="painel"><div class="tabela sem-borda cartoes"><table><thead><tr><th>Unidade</th><th class="r">Pedidos '+per(pr.a1,pr.a2)+'</th><th class="r">Pedidos '+per(pr.d1,pr.d2)+'</th><th class="r">Variação</th><th class="r">Último pedido</th></tr></thead><tbody>'+
-        mud.map(function(x){return '<tr><td class="c1"><b>'+esc(x.nome)+'</b></td><td class="r num">'+x.a+'</td><td class="r num">'+x.d+'</td><td class="r num'+(x.p!==null&&x.p<0?' vermelho':'')+'">'+(x.p===null?'nova':(x.p>0?'+':'')+x.p+'%')+'</td><td class="r num">'+dt(x.u)+'</td></tr>'}).join('')+
-        '</tbody></table></div><p class="nota-rodape">Pedidos enviados nos 3 últimos meses fechados contra os 3 anteriores; só unidades com variação de 30% ou mais. '+
-        '<b>Para decidir:</b> queda forte ou último pedido antigo pode ser falta de estoque ou compra fora do sistema; alta forte pede conferir se o volume combina com a agenda da unidade.</p></div></section>';
+    var pr=pn.ritmo_periodo, comR=pn.ritmo[0].va!=null, per=function(a,b){return MES_C[+a.slice(5)-1]+' a '+MES_C[+b.slice(5)-1]};
+    var U=pn.ritmo.map(function(x){var a=comR?x.va:x.antes,b=comR?x.vd:x.depois;return {nome:x.nome,a:a,b:b,na:x.antes,nb:x.depois,u:x.ultimo,p:a?(b-a)/a:null}});
+    var mxU=Math.max.apply(null,U.map(function(u){return Math.max(u.a,u.b)}).concat([1])), minA=comR?20000:6;
+    var linha=function(u,cor){var a=u.a/mxU*100,b=u.b/mxU*100,pc=Math.round(u.p*100);
+      var dica=u.nome+': '+per(pr.a1,pr.a2)+' '+(comR?R(r2(u.a)):u.na+' pedidos')+' → '+per(pr.d1,pr.d2)+' '+(comR?R(r2(u.b)):u.nb+' pedidos')+(comR?' ('+u.na+' → '+u.nb+' pedidos)':'')+' · último pedido '+dt(u.u);
+      return '<div class="pn-lin" title="'+esc(dica)+'"><span class="n">'+esc(u.nome)+'</span><span class="pn-trilha"><span class="ln" style="left:'+Math.min(a,b)+'%;width:'+Math.abs(b-a)+'%;background:'+cor+'"></span><span class="pa" style="left:'+a+'%"></span><span class="pb" style="left:'+b+'%;background:'+cor+'"></span></span><span class="t" style="color:'+cor+'">'+(pc>0?'+':'')+pc+'%</span></div>'};
+    var caiu=U.filter(function(u){return u.p!==null&&u.a>=minA&&u.p<=-.25}).sort(function(a,b){return a.p-b.p});
+    var subiu=U.filter(function(u){return u.p!==null&&u.a>=minA&&u.p>=.5}).sort(function(a,b){return b.p-a.p});
+    var parado=U.filter(function(u){return u.u&&u.u<diasAntes(pn.hoje,30)}).map(function(u){return esc(u.nome)+' (desde '+dt(u.u)+')'});
+    var novas=U.filter(function(u){return !u.a&&u.b}).length;
+    if(caiu.length||subiu.length||parado.length){
+      q.push(quadro('Quais unidades mudaram de ritmo',(comR?'Compra nos laboratórios':'Pedidos enviados')+': '+per(pr.a1,pr.a2)+' (ponto cinza) contra '+per(pr.d1,pr.d2)+' (ponto colorido). Passe o mouse para ver os valores.'+(novas?' '+novas+(novas===1?' unidade começou':' unidades começaram')+' a comprar no período e não entram na comparação.':''),
+        '<div class="pn-2c"><div><h4 class="ruim">Compraram bem menos</h4>'+(caiu.map(function(u){return linha(u,'var(--d)')}).join('')||'<p class="pn-sub">Nenhuma.</p>')+'</div>'+
+        '<div><h4 class="bom">Compraram bem mais</h4>'+(subiu.map(function(u){return linha(u,'var(--s)')}).join('')||'<p class="pn-sub">Nenhuma.</p>')+'</div></div>',
+        (caiu.length?'ligar para as unidades que caíram ('+caiu.slice(0,3).map(function(u){return esc(u.nome)}).join(', ')+') e ver se estão sem produto ou comprando fora do sistema.':'')+(parado.length?' Sem pedido há mais de 30 dias: '+parado.join(', ')+'.':''),true));
     }
   }
-  return h;
+  if(q.length) setTimeout(desenhaGraficos,0);
+  return {kpis:kpis.length?'<section class="grupo"><h2>Números-chave</h2><div class="pn-kpis">'+kpis.map(function(k){return '<div class="pn-kpi"><span class="q">'+esc(k[0])+'</span><b class="'+k[3]+'">'+esc(k[1])+'</b><span>'+esc(k[2])+'</span></div>'}).join('')+'</div></section>':'',
+    graficos:q.length?'<section class="grupo"><h2>Para decidir</h2><div class="pn-grade">'+q.join('')+'</div></section>':''};
 }
+function diasAntes(iso,n){var d=new Date(String(iso).slice(0,10)+'T12:00:00');d.setDate(d.getDate()-n);return d.toISOString().slice(0,10)}
 function telaInicio(d){
   var h=titulo('Laboratórios — o que fazer','','Cada cartão mostra quantos itens pedem ação e quanto dinheiro envolve'+(escopoTxt()?' ('+escopoTxt()+')':'')+'. Clique para ver a lista.');
   if(!d) return h+'<p class="vazio">Carregando os números…</p>';
@@ -401,12 +444,15 @@ function telaInicio(d){
     });
     h+='</div></section>';
   });
+  var pnl=d.painel?htmlPainel(d.painel):{kpis:'',graficos:''};
+  h+='<div class="pn-2"><div class="pn-col">';
   var o=d.onde, ordem=['E','L','C'], max=Math.max(1,o.E,o.L,o.C), cor={E:'--blue',L:'--blue',C:'--amber'};
   h+='<section class="grupo"><h2>Onde estão os pedidos em aberto</h2><div class="painel"><div class="barras">';
   ordem.forEach(function(s){
     h+='<button type="button" class="barra" data-sit="'+s+'" style="--c:var('+cor[s]+')"><span>'+esc(SIT_P[s][0])+'</span><span class="trilho"><span class="ench" style="width:'+(o[s]/max*100)+'%"></span></span><span class="n">'+o[s]+'</span></button>';
   });
   h+='</div><p class="nota-rodape">'+o.abertos+' pedidos em aberto, dos quais '+o.atrasados+' já passaram do prazo de entrega. Recebidos: '+o.recebidos+' · Cancelados: '+o.cancelados+'.</p></div></section>';
+  h+=pnl.kpis+'</div>';
   var etp=o.etapas||[];
   if(etp.length){
     var mx=Math.max.apply(null,etp.map(function(x){return x.n}).concat([1]));
@@ -414,7 +460,7 @@ function telaInicio(d){
       return '<button type="button" class="barra" data-etapa-ir="'+esc(x.etapa||'sem')+'" style="--c:var(--blue)"><span>'+esc(x.etapa?etapaTxt(x.etapa):'Sem etapa informada')+'</span><span class="trilho"><span class="ench" style="width:'+(x.n/mx*100)+'%"></span></span><span class="n">'+x.n+'</span></button>'}).join('')+
       '</div><p class="nota-rodape">Pedidos que ainda estão no laboratório, pela etapa da planilha. Clique para ver a lista já filtrada.</p></div></section>';
   }
-  if(d.painel) h+=htmlPainel(d.painel);
+  h+='</div>'+pnl.graficos;
   return h;
 }
 

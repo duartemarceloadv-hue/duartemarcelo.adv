@@ -67,23 +67,38 @@ async function painel(c: Ctx, b: any) {
 
   // ---- prazo real por mês (recebidos nos últimos 10 meses) ----
   const prazoMes = await sql`select p.laboratorio_id lab, to_char(date_trunc('month', p.recebido_em), 'YYYY-MM') mes,
-      round(avg(p.recebido_em - p.enviado_em))::int dias, count(*)::int n
-    from pedidos_novo.v_pedido p
+      round(avg(p.recebido_em - p.enviado_em))::int dias, count(*)::int n,
+      count(*) filter (where p.recebido_em - p.enviado_em > l.prazo_envio_dias)::int fora
+    from pedidos_novo.v_pedido p join pedidos_novo.laboratorio l on l.id = p.laboratorio_id
     where ${esc("p.unidade_id")} and ${filtroUn("p.unidade_id")} and p.recebido_em is not null and p.enviado_em is not null
       and p.recebido_em >= date_trunc('month', pedidos_novo.hoje()) - interval '9 months'
     group by 1, 2 order by 1, 2`;
 
-  // ---- ritmo de pedidos por unidade: últimos 3 meses fechados × os 3 anteriores (só com mais de uma unidade à vista) ----
+  // ---- ritmo por unidade: últimos 3 meses fechados × os 3 anteriores (só com mais de uma unidade à vista) ----
+  // Quantidade de pedidos enviados e, para quem vê dinheiro, valor comprado: notas fiscais (pela unidade do pedido vinculado)
+  // e, para laboratório sem nota no sistema, o total dos pedidos enviados.
   let ritmo: unknown[] | null = null;
   if (!un && (c.unidades === null || c.unidades.length > 1)) {
-    ritmo = await sql`with m as (select date_trunc('month', pedidos_novo.hoje())::date m0)
+    ritmo = (await sql`with m as (select date_trunc('month', pedidos_novo.hoje())::date m0),
+      ped as (select p.unidade_id, p.laboratorio_id, p.enviado_em, p.total from pedidos_novo.v_pedido p, m
+        where ${esc("p.unidade_id")} and p.situacao not in ('cancelado', 'rascunho') and p.enviado_em >= m0 - interval '6 months'),
+      nf as (select distinct on (n.id) n.id, p.unidade_id, n.emissao, n.total from pedidos_novo.nota_fiscal n
+          join pedidos_novo.nota_pedido np on np.nota_id = n.id join pedidos_novo.pedido p on p.id = np.pedido_id, m
+        where not coalesce(n.cancelada, false) and n.emissao >= m0 - interval '6 months' and n.emissao < m0 and ${esc("p.unidade_id")}
+        order by n.id, p.unidade_id),
+      labnf as (select distinct n.laboratorio_id from pedidos_novo.nota_fiscal n, m where n.emissao >= m0 - interval '6 months'),
+      valor as (select unidade_id, emissao d, total::float8 v from nf
+        union all select unidade_id, enviado_em, total::float8 from ped where laboratorio_id not in (select laboratorio_id from labnf))
       select u.id, u.nome,
-        count(*) filter (where p.enviado_em >= m0 - interval '6 months' and p.enviado_em < m0 - interval '3 months')::int antes,
-        count(*) filter (where p.enviado_em >= m0 - interval '3 months' and p.enviado_em < m0)::int depois,
-        max(p.enviado_em)::text ultimo
-      from pedidos_novo.v_pedido p join nucleo.unidade u on u.id = p.unidade_id, m
-      where ${esc("p.unidade_id")} and p.situacao not in ('cancelado', 'rascunho') and u.ativo and p.enviado_em >= m0 - interval '6 months'
-      group by u.id, u.nome`;
+        (select count(*) from ped, m where ped.unidade_id = u.id and enviado_em >= m0 - interval '6 months' and enviado_em < m0 - interval '3 months')::int antes,
+        (select count(*) from ped, m where ped.unidade_id = u.id and enviado_em >= m0 - interval '3 months' and enviado_em < m0)::int depois,
+        (select coalesce(sum(v), 0) from valor, m where valor.unidade_id = u.id and d >= m0 - interval '6 months' and d < m0 - interval '3 months')::float8 va,
+        (select coalesce(sum(v), 0) from valor, m where valor.unidade_id = u.id and d >= m0 - interval '3 months' and d < m0)::float8 vd,
+        (select max(enviado_em)::text from ped where ped.unidade_id = u.id) ultimo
+      from nucleo.unidade u where u.ativo and u.id in (select unidade_id from ped union select unidade_id from nf)`).map((x: any) => ({
+      id: x.id, nome: x.nome, antes: x.antes, depois: x.depois, ultimo: x.ultimo,
+      va: veDinheiro ? r2(x.va) : null, vd: veDinheiro ? r2(x.vd) : null,
+    }));
   }
   const [per] = await sql`select to_char(date_trunc('month', pedidos_novo.hoje()) - interval '6 months', 'YYYY-MM') a1, to_char(date_trunc('month', pedidos_novo.hoje()) - interval '4 months', 'YYYY-MM') a2,
       to_char(date_trunc('month', pedidos_novo.hoje()) - interval '3 months', 'YYYY-MM') d1, to_char(date_trunc('month', pedidos_novo.hoje()) - interval '1 month', 'YYYY-MM') d2`;
