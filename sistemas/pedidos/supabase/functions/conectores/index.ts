@@ -121,58 +121,85 @@ async function planilha(c: Ctx) {
   }
   if (hi < 0) throw new Error("Não encontrei o cabeçalho da planilha (coluna do nº do pedido).");
   const peds = await sql`select p.id, regexp_replace(coalesce(p.num_lab,''),'\\D','','g') num, p.num_interno, p.obs, p.expedido_em::text exp, p.saida_informada_em::text inf,
-      p.previsao_envio::text prev, p.cancelado_em, p.obs_lab, p.pag_situacao, p.pag_forma, u.nome un,
+      p.previsao_envio::text prev, p.cancelado_em, p.obs_lab, p.pag_situacao, p.pag_forma, u.nome un, p.unidade_id, p.enviado_em::text env, p.rascunho,
       (select coalesce(sum(i.qtd), 0)::float8 from pedidos_novo.pedido_item i where i.pedido_id = p.id) itens_qtd, p.valor_informado::float8 vinf, p.qtd_informada::float8 qinf,
       (select e.etapa from pedidos_novo.etapa_lab e where e.pedido_id = p.id order by e.em desc, e.id desc limit 1) etapa,
       (select e.previsao::text from pedidos_novo.etapa_lab e where e.pedido_id = p.id order by e.em desc, e.id desc limit 1) etapa_prev
     from pedidos_novo.pedido p join pedidos_novo.unidade u on u.id = p.unidade_id where p.laboratorio_id = 'CP'`;
   const porNum = new Map<string, any>(); for (const p of peds) if (p.num) porNum.set(p.num, p);
-  const vistos = new Set<string>(); let lidos = 0, aplicados = 0; const naoEnc: string[] = [];
+  // (09/12/2026, decisão do dono) cada linha da planilha é guardada inteira (todas as colunas, pelo título) e toda alteração,
+  // coluna por coluna, vai para o histórico do pedido. "Atraso em Dias" é conta da própria planilha (muda todo dia): fica guardada,
+  // mas não entra no histórico.
+  const cab: string[] = []; linhas[hi].forEach((h, j) => { let k = limpa(h) || `Coluna ${j + 1}`; while (cab.includes(k)) k += " (2)"; cab.push(k); });
+  const linhaObj = (L: string[]) => { const o: Record<string, string> = {}; cab.forEach((k, j) => { o[k] = limpa(L[j] ?? ""); }); return o; };
+  const VOLATIL = (k: string) => /^atraso/.test(nrm(k));
+  const guardadas = new Map<string, any>();
+  for (const r of await sql`select num_lab, dados from pedidos_novo.planilha_linha where laboratorio_id = 'CP'`) guardadas.set(r.num_lab, r);
+  const guarda = async (num: string, L: string[], pid: string | null, motivo: string | null = null, sugestoes: unknown[] = []) => {
+    if (c.simular) return;
+    const dados = linhaObj(L), ant = guardadas.get(num);
+    await sql.begin(async (tx) => {
+      if (!ant) {
+        await tx`insert into pedidos_novo.planilha_linha (num_lab, pedido_id, dados, situacao, motivo, sugestoes)
+          values (${num}, ${pid}, ${tx.json(dados)}, ${pid ? "ligada" : "validar"}, ${pid ? null : motivo}, ${pid ? null : tx.json(sugestoes as any)})`;
+        return;
+      }
+      const ad = ant.dados || {};
+      const mud = [...new Set([...Object.keys(ad), ...Object.keys(dados)])].filter((k) => !VOLATIL(k) && String(ad[k] ?? "") !== String(dados[k] ?? ""));
+      for (const k of mud) await tx`insert into pedidos_novo.planilha_mudanca (num_lab, pedido_id, coluna, antes, depois) values (${num}, ${pid}, ${k}, ${ad[k] || null}, ${dados[k] || null})`;
+      await tx`update pedidos_novo.planilha_linha set dados = ${tx.json(dados)}, pedido_id = ${pid}, situacao = ${pid ? "ligada" : "validar"},
+          motivo = ${pid ? null : motivo}, sugestoes = ${pid ? null : tx.json(sugestoes as any)}, lida_em = now(),
+          alterada_em = case when ${mud.length > 0} then now() else alterada_em end
+        where laboratorio_id = 'CP' and num_lab = ${num}`;
+    });
+  };
+  // pedidos do sistema que podem ser a linha sem ligação: mesma unidade, sem nº do laboratório, não cancelados, data de envio mais próxima
+  const sugere = async (clin: string, dPed: string | null) => {
+    const uns = clin ? await sql`select u.id::text id from nucleo.unidade u where nucleo.chave_nome(u.nome) = nucleo.chave_nome(${clin})
+        or exists (select 1 from nucleo.unidade_apelido a where a.unidade_id = u.id and nucleo.chave_nome(a.nome) = nucleo.chave_nome(${clin}))` : [];
+    const ids = uns.map((u: any) => u.id);
+    const dist = (x: any) => (dPed && x.env ? Math.abs(Date.parse(x.env) - Date.parse(dPed)) : 9e15);
+    return peds.filter((x) => !x.num && !x.cancelado_em && ids.includes(String(x.unidade_id)))
+      .sort((x, y) => dist(x) - dist(y)).slice(0, 5)
+      .map((x) => ({ pedido_id: x.id, num_interno: x.num_interno, unidade: x.un, enviado_em: x.env, rascunho: x.rascunho }));
+  };
+  const vistos = new Set<string>(); let lidos = 0, aplicados = 0; const validar: string[] = []; const repetidas: string[] = [];
   for (let i = hi + 1; i < linhas.length; i++) {
     const L = linhas[i]; const g = (k: string) => (col[k] === undefined ? "" : L[col[k]] ?? "");
     const num = g("num").replace(/\D/g, "").slice(0, 9);
-    if (num.length < 5 || vistos.has(num)) continue;
+    if (num.length < 5) continue;
+    if (vistos.has(num)) { repetidas.push(num); continue; }
     vistos.add(num); lidos++;
     let p = porNum.get(num);
-    // (09/12/2026) o laboratório informa o nosso nº DH na coluna "Nº Pedido Dr.Hair": liga a linha ao pedido que já existe
-    // (enviado sem o nº do laboratório) em vez de criar outro. Só liga se a unidade for a mesma e o pedido ainda não tiver nº do laboratório.
+    // colunas sem título fixo: clínica e data do pedido ficam antes do nº do pedido
+    const clin = limpa(L[col.num - 3] ?? ""), dPed = data(L[col.num - 1] ?? "");
+    // (09/12/2026) o pedido NUNCA é criado pelo robô: a linha é ligada ao pedido do sistema pelo nº do laboratório ou pelo nº DH
+    // da coluna "Nº Pedido Dr.Hair" (mesma unidade, pedido ainda sem nº do laboratório). Sem pedido: fica para validar.
+    let motivo = "";
     if (!p) {
       const dh = (g("dh").toUpperCase().match(/DH-\d{4}-\d{3,5}/) || [""])[0];
-      const clinDh = limpa(L[col.num - 3] ?? "");
       const alvo = dh ? peds.find((x) => x.num_interno === dh) : null;
       if (alvo) {
-        const [mesma] = clinDh ? await sql`select 1 ok from nucleo.unidade u where nucleo.chave_nome(u.nome) = nucleo.chave_nome(${alvo.un}) and (nucleo.chave_nome(u.nome) = nucleo.chave_nome(${clinDh})
-            or exists (select 1 from nucleo.unidade_apelido a where a.unidade_id = u.id and nucleo.chave_nome(a.nome) = nucleo.chave_nome(${clinDh})))` : [];
+        const [mesma] = clin ? await sql`select 1 ok from nucleo.unidade u where nucleo.chave_nome(u.nome) = nucleo.chave_nome(${alvo.un}) and (nucleo.chave_nome(u.nome) = nucleo.chave_nome(${clin})
+            or exists (select 1 from nucleo.unidade_apelido a where a.unidade_id = u.id and nucleo.chave_nome(a.nome) = nucleo.chave_nome(${clin})))` : [];
         if (alvo.num || alvo.cancelado_em || !mesma) {
-          c.alertas.push(`Planilha: linha do pedido ${num} indica ${dh}, mas ${!mesma ? "a unidade é outra (" + (clinDh || "?") + " × " + alvo.un + ")" : alvo.num ? "ele já tem o nº " + alvo.num + " do laboratório" : "ele está cancelado"}; não liguei nem criei pedido. Conferir com o laboratório.`);
-          continue;
+          motivo = `A planilha indica ${dh}, mas ${!mesma ? "ele é de outra unidade (" + alvo.un + ")" : alvo.num ? "ele já tem o nº " + alvo.num + " do laboratório" : "ele está cancelado"}. Pedir a correção ao laboratório.`;
+        } else if (c.simular) { c.mudancas.push(`ligaria ${dh} ao pedido ${num} do laboratório`); await guarda(num, L, alvo.id); continue; }
+        else {
+          await comAuditoria(POR, async (tx) => tx`update pedidos_novo.pedido set num_lab = ${num}, rascunho = false, enviado_em = coalesce(enviado_em, ${dPed || null}) where id = ${alvo.id} and num_lab is null`,
+            `Planilha do laboratório: a linha do pedido ${num} informa o nº ${dh}; ligado ao pedido existente para não duplicar.`);
+          alvo.num = num; porNum.set(num, alvo); p = alvo;
+          c.alertas.push(`Pedido ${num} da planilha ligado ao ${dh} (${alvo.un})`); aplicados++;
         }
-        if (c.simular) { c.mudancas.push(`ligaria ${dh} ao pedido ${num} do laboratório`); continue; }
-        const dPedDh = data(L[col.num - 1] ?? "");
-        await comAuditoria(POR, async (tx) => tx`update pedidos_novo.pedido set num_lab = ${num}, rascunho = false, enviado_em = coalesce(enviado_em, ${dPedDh || null}) where id = ${alvo.id} and num_lab is null`,
-          `Planilha do laboratório: a linha do pedido ${num} informa o nº ${dh}; ligado ao pedido existente para não duplicar.`);
-        alvo.num = num; porNum.set(num, alvo); p = alvo;
-        c.alertas.push(`Pedido ${num} da planilha ligado ao ${dh} (${alvo.un})`); aplicados++;
-      }
+      } else motivo = dh ? `A planilha indica ${dh}, que não existe no sistema.` : "A planilha não traz o nº DH e nenhum pedido do sistema tem este nº do laboratório.";
     }
     if (!p) {
-      // pedido que está na planilha e ainda não existe no sistema: cria (como fazia o antigo) com unidade, data, valor e quantidade da planilha
-      // colunas sem título na planilha: clínica, nº da sequência e data do pedido ficam logo antes do nº do pedido
-      const clin = limpa(L[col.num - 3] ?? ""), dPed = data(L[col.num - 1] ?? ""), vNovo = numBR(g("valor")), qNovo = numBR(g("qtde"));
-      const [un] = clin ? await sql`select u.id, u.nome from nucleo.unidade u where u.ativo and (nucleo.chave_nome(u.nome) = nucleo.chave_nome(${clin})
-          or exists (select 1 from nucleo.unidade_apelido a where a.unidade_id = u.id and nucleo.chave_nome(a.nome) = nucleo.chave_nome(${clin})))` : [];
-      const recente = !!dPed && dPed >= addD(HOJE, -60) && dPed <= HOJE;
-      if (!un || !recente) { naoEnc.push(`${num} (${clin || "?"}${un ? "" : ", unidade não reconhecida"}${recente ? "" : ", data fora dos últimos 60 dias"})`); continue; }
-      if (c.simular) { c.mudancas.push(`criaria o pedido ${num} (${un.nome}, ${dPed}, R$ ${vNovo || "—"}, qtde ${qNovo || "—"})`); continue; }
-      try {
-        const [novo] = await comAuditoria(POR, async (tx) => await tx`insert into pedidos_novo.pedido (laboratorio_id, unidade_id, num_lab, rascunho, origem, enviado_em, valor_informado, qtd_informada, informado_fonte, obs, criado_por)
-          values ('CP', ${un.id}, ${num}, false, 'planilha', ${dPed}, ${vNovo || null}, ${qNovo || null}, 'planilha do laboratório',
-                  ${`Criado a partir da planilha do laboratório (pedido ${num}). Valor e quantidade informados pela planilha; conferir itens e nota quando chegarem.`}, ${POR}) returning id, num_interno`);
-        p = { id: novo.id, num: num, num_interno: novo.num_interno, obs: null, exp: null, prev: null, cancelado_em: null, obs_lab: null, pag_situacao: null, pag_forma: null, un: un.nome,
-              etapa: null, etapa_prev: null, itens_qtd: 0, vinf: vNovo || null, qinf: qNovo || null };
-        porNum.set(num, p); c.alertas.push(`Pedido ${num} criado: ${novo.num_interno} (${un.nome}, ${dPed})`); aplicados++;
-      } catch (e) { c.erros.push(`${num}: não consegui criar o pedido (${(e as Error).message})`); continue; }
+      const sug = await sugere(clin, dPed);
+      validar.push(`${num} (${clin || "?"}${dPed ? ", " + dPed.split("-").reverse().join("/") : ""})`);
+      try { await guarda(num, L, null, motivo, sug); } catch (e) { c.erros.push(`${num}: não consegui guardar a linha (${(e as Error).message})`); }
+      continue;
     }
+    try { await guarda(num, L, p.id); } catch (e) { c.erros.push(`${num}: não consegui guardar a linha (${(e as Error).message})`); }
     if (p.cancelado_em) continue;
     const mud: string[] = [];
     try {
@@ -240,7 +267,8 @@ async function planilha(c: Ctx) {
       if (mud.length) { aplicados++; c.mudancas.push(`${p.num_interno || num} (${p.un}): ${mud.join("; ")}`); }
     } catch (e) { c.erros.push(`${num}: ${(e as Error).message}`); }
   }
-  if (naoEnc.length) c.alertas.push(`${naoEnc.length} pedido(s) da planilha não existem no sistema: ${naoEnc.slice(0, 30).join(", ")}${naoEnc.length > 30 ? "…" : ""}`);
+  if (validar.length) c.alertas.push(`${validar.length} linha(s) da planilha sem pedido no sistema — validar no Início (Validar linhas da planilha): ${validar.slice(0, 30).join(", ")}${validar.length > 30 ? "…" : ""}`);
+  if (repetidas.length) c.alertas.push(`Nº do laboratório repetido em mais de uma linha da planilha (vale a primeira): ${[...new Set(repetidas)].join(", ")}. Pedir a correção ao laboratório.`);
   return { lidos, aplicados };
 }
 

@@ -337,10 +337,12 @@ async function aInicio(c: Ctx, b: any) {
   const pd = (f: (x: Ped) => boolean) => { const l = PED.filter(f); return { n: l.length, v: soma(l, (x) => x.total) }; };
   const ab = PED.filter((p) => p.sit !== "R" && p.sit !== "X" && p.sit !== "D");
   const nt = await resumoNotas(sql, c, escopo(c), un);
+  const [plv] = escopo(c) === null ? await sql`select count(*)::int n from pedidos_novo.planilha_linha where laboratorio_id = 'CP' and situacao = 'validar'` : [{ n: 0 }];
   return {
     hoje: HOJE, h7,
     cartoes: {
       nfDiv: nt.nfDiv, pvDiv: nt.pvDiv, labDiv: nt.labDiv, rasc: pd((p) => p.sit === "D"),
+      planVal: { n: plv.n, v: 0 },
       B: pc((x) => x.sit === "B"), P: pc((x) => x.sit === "P"), N: pc((x) => x.sit === "N"), V: pc((x) => x.sit === "V", true), A7: pc((x) => x.prox7, true),
       C: pc((x) => x.sit === "C"), F: pc((x) => x.sit === "F"),
       Vfin: pc((x) => x.sit === "V" && x.quem === "financeiro", true), Vsoc: pc((x) => x.sit === "V" && x.quem === "sócio", true),
@@ -402,6 +404,85 @@ async function aPlanilhaRodar(c: Ctx) {
   if (r.n) throw new Erro(409, "A planilha já está sendo lida. Aguarde alguns segundos e veja o resultado.");
   await sql`select pedidos_novo.chamar_conector('planilha')`;
   return { mensagem: "Leitura da planilha iniciada. Leva alguns segundos." };
+}
+// ---------- planilha do laboratório: linhas sem pedido no sistema (decisão do dono, 09/12/2026) ----------
+// O robô nunca cria pedido: a linha que não liga a nenhum pedido fica "validar". Operações liga a um pedido existente
+// ou cria o pedido, sempre com justificativa. Só quem vê todas as unidades decide.
+const nrmK = (s: unknown) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const colDe = (d: Record<string, string>, ...nomes: string[]) => { for (const n of nomes) { const k = Object.keys(d || {}).find((x) => nrmK(x) === n); if (k && d[k]) return d[k]; } return ""; };
+const dataPl = (t: string) => { const m = String(t || "").match(/(\d{1,2})[\/.\-]+(\d{1,2})[\/.\-]+(\d{2,4})/); if (!m) return null; let y = +m[3]; if (y < 100) y += 2000; const iso = `${y}-${String(+m[2]).padStart(2, "0")}-${String(+m[1]).padStart(2, "0")}`; return isNaN(Date.parse(iso)) ? null : iso; };
+function exigeTodas(c: Ctx) { if (escopo(c) !== null) throw new Erro(403, "Só quem vê todas as unidades valida as linhas da planilha."); }
+async function aPlanilhaValidar(c: Ctx) {
+  if (escopo(c) !== null) return { linhas: [], unidades: [] };
+  const l = await sql`select num_lab, dados, motivo, coalesce(sugestoes, '[]'::jsonb) sugestoes, primeira_em::text primeira_em, lida_em::text lida_em
+    from pedidos_novo.planilha_linha where laboratorio_id = 'CP' and situacao = 'validar' order by primeira_em, num_lab`;
+  const uns = await sql`select u.id::text id, u.nome from pedidos_novo.unidade u where u.ativo order by u.nome`;
+  const linhas = [];
+  for (const r of l) {
+    const d = r.dados || {};
+    const clin = colDe(d, "unidade clinica", "unidade", "clinica");
+    const [un] = clin ? await sql`select u.id::text id from nucleo.unidade u where u.ativo and (nucleo.chave_nome(u.nome) = nucleo.chave_nome(${clin})
+        or exists (select 1 from nucleo.unidade_apelido a where a.unidade_id = u.id and nucleo.chave_nome(a.nome) = nucleo.chave_nome(${clin})))` : [];
+    linhas.push({
+      num_lab: r.num_lab, motivo: r.motivo, sugestoes: r.sugestoes, desde: r.primeira_em,
+      unidade: clin, unidade_id: un?.id || null, data_pedido: dataPl(colDe(d, "data pedido")),
+      dh: colDe(d, "n pedido dr hair", "no pedido dr hair"), qtde: colDe(d, "qtde"), valor: colDe(d, "valor"),
+      forma: colDe(d, "modalidade pagamento"), status: colDe(d, "status"), obs: colDe(d, "status ou observacao"), socio: colDe(d, "socio"),
+    });
+  }
+  return { linhas, unidades: uns };
+}
+async function linhaValidar(tx: any, num: string) {
+  const [r] = await tx`select num_lab, dados, situacao from pedidos_novo.planilha_linha where laboratorio_id = 'CP' and num_lab = ${num} for update`;
+  if (!r) throw new Erro(404, "Linha da planilha não encontrada.");
+  if (r.situacao !== "validar") throw new Erro(409, "Esta linha já foi ligada a um pedido.");
+  const [ja] = await tx`select num_interno from pedidos_novo.pedido where laboratorio_id = 'CP' and regexp_replace(coalesce(num_lab,''),'\\D','','g') = ${num} and cancelado_em is null`;
+  if (ja) throw new Erro(409, `O nº ${num} já está no pedido ${ja.num_interno}.`);
+  return r;
+}
+async function aPlanilhaLigar(c: Ctx, b: any) {
+  exigeEscrita(c); exigeTodas(c);
+  const num = String(b.num_lab || "").replace(/\D/g, "").slice(0, 9);
+  const id = uuid(b.pedido_id);
+  const just = exigeJust(b.justificativa);
+  const r = await comAuditoria(c, async (tx) => {
+    const l = await linhaValidar(tx, num);
+    const [p] = await tx`select id, num_interno, num_lab, cancelado_em, laboratorio_id, enviado_em::text env from pedidos_novo.pedido where id = ${id} for update`;
+    if (!p || p.laboratorio_id !== "CP") throw new Erro(404, "Pedido do Centro Paulista não encontrado.");
+    if (p.cancelado_em) throw new Erro(409, `O pedido ${p.num_interno} está cancelado.`);
+    if (p.num_lab) throw new Erro(409, `O pedido ${p.num_interno} já tem o nº ${p.num_lab} do laboratório.`);
+    const dPed = dataPl(colDe(l.dados, "data pedido"));
+    await tx`update pedidos_novo.pedido set num_lab = ${num}, rascunho = false, enviado_em = coalesce(enviado_em, ${dPed}) where id = ${id}`;
+    await tx`update pedidos_novo.planilha_linha set pedido_id = ${id}, situacao = 'ligada', motivo = null, sugestoes = null,
+      decidido_por = ${c.email}, decidido_em = now(), justificativa = ${just} where laboratorio_id = 'CP' and num_lab = ${num}`;
+    return p.num_interno;
+  }, `Linha ${num} da planilha do laboratório ligada a este pedido: ${just}`);
+  await sql`select pedidos_novo.chamar_conector('planilha')`;
+  return { ok: true, mensagem: `Linha ${num} ligada ao pedido ${r}. Os dados da planilha entram em alguns segundos.` };
+}
+async function aPlanilhaCriar(c: Ctx, b: any) {
+  exigeEscrita(c); exigeTodas(c);
+  const num = String(b.num_lab || "").replace(/\D/g, "").slice(0, 9);
+  const un = uuid(b.unidade_id, "unidade");
+  const just = exigeJust(b.justificativa);
+  const HOJE = await hojeBanco();
+  const r = await comAuditoria(c, async (tx) => {
+    const l = await linhaValidar(tx, num);
+    const [u] = await tx`select id from pedidos_novo.unidade where id = ${un} and ativo`;
+    if (!u) throw new Erro(400, "Unidade não encontrada.");
+    const d = l.dados || {};
+    const dPed = dataPl(colDe(d, "data pedido"));
+    if (dPed && dPed > HOJE) throw new Erro(400, "A data do pedido na planilha está no futuro; pedir a correção ao laboratório.");
+    const v = r2(numero(colDe(d, "valor"))), q = numero(colDe(d, "qtde"));
+    const [novo] = await tx`insert into pedidos_novo.pedido (laboratorio_id, unidade_id, num_lab, rascunho, origem, enviado_em, valor_informado, qtd_informada, informado_fonte, obs, criado_por)
+      values ('CP', ${un}, ${num}, false, 'planilha', ${dPed}, ${isFinite(v) && v > 0 ? v : null}, ${isFinite(q) && q > 0 ? q : null}, 'planilha do laboratório',
+              ${`Criado a partir da linha ${num} da planilha do laboratório, validado por ${c.email}: ${just}`}, ${c.email}) returning id, num_interno`;
+    await tx`update pedidos_novo.planilha_linha set pedido_id = ${novo.id}, situacao = 'ligada', motivo = null, sugestoes = null,
+      decidido_por = ${c.email}, decidido_em = now(), justificativa = ${just} where laboratorio_id = 'CP' and num_lab = ${num}`;
+    return novo;
+  }, `Pedido criado a partir da linha ${num} da planilha do laboratório: ${just}`);
+  await sql`select pedidos_novo.chamar_conector('planilha')`;
+  return { ok: true, mensagem: `Pedido ${r.num_interno} criado a partir da linha ${num} da planilha.`, pedido_id: r.id };
 }
 async function aRastreioCompleto(c: Ctx) {
   exigeEscrita(c);
@@ -1079,6 +1160,7 @@ const PERM_ACAO: Record<string, string> = {
   receitas: "rec_ver", receita: "rec_ver", termos: "rec_ver",
   gerar_receitas: "rec_gerar", ajustar_receita: "rec_gerar", receita_status: "rec_gerar", receita_gerar: "rec_gerar", excluir_receita: "rec_excluir",
   rastreio_relatorio: "robos", rastreio_completo: "robos", planilha_rodar: "robos",
+  planilha_validar: "ped_ver", planilha_ligar: "ped_editar", planilha_criar: "ped_criar",
   cad_unidades: "cad_ver", cad_unidade: "cad_ver", cad_pessoas: "cad_ver", cad_pessoa: "cad_ver", cad_buscar_pessoa: "cad_ver", cad_pendencias: "cad_ver",
   cad_salvar_unidade: "cad_editar", cad_salvar_pessoa: "cad_editar", cad_decidir_pendencia: "cad_juntar",
 };
@@ -1197,7 +1279,7 @@ Deno.serve(async (req) => {
       confirmar_recebimento: aConfirmarRecebimento, anexar_comprovante: aAnexarComprovante,
       cobranca_baixa: aCobrancaBaixa, abrir_arquivo: aAbrirArquivo, desfazer_baixa: aDesfazerBaixa,
       editar_pedido: aEditarPedido, cancelar_pedido: aCancelarPedido, reabrir_pedido: aReabrirPedido, excluir_pedido: aExcluirPedido,
-      nf_pedido: aNfPedido, situacao_pagamento: aSitPagamento, rastreio_relatorio: aRastreioRelatorio, rastreio_completo: aRastreioCompleto, planilha_rodar: aPlanilhaRodar, salvar_parcela: aSalvarParcela, cancelar_parcela: aCancelarParcela, produtos: aProdutos, salvar_itens: aSalvarItens,
+      nf_pedido: aNfPedido, situacao_pagamento: aSitPagamento, rastreio_relatorio: aRastreioRelatorio, rastreio_completo: aRastreioCompleto, planilha_rodar: aPlanilhaRodar, planilha_validar: aPlanilhaValidar, planilha_ligar: aPlanilhaLigar, planilha_criar: aPlanilhaCriar, salvar_parcela: aSalvarParcela, cancelar_parcela: aCancelarParcela, produtos: aProdutos, salvar_itens: aSalvarItens,
       ...acoesCadastros(DEP), ...acoesReceitas(DEP), ...acoesNovoPedido(DEP), ...acoesNotas(DEP),
     };
     const f = acoes[acao];

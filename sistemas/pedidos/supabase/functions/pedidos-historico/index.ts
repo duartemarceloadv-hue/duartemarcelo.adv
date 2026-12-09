@@ -87,7 +87,10 @@ async function eventosNovos(pid: string) {
       or (tabela in ('pedido_item', 'pedido_arquivo', 'nota_pedido', 'pedido_receita', 'divergencia') and coalesce(depois, antes)->>'pedido_id' = ${pid})
       or (tabela = 'pagamento_parcela' and coalesce(depois, antes)->>'parcela_id' = any(${arr(pids)}::text[]))
     ) order by em desc, id desc limit 300`;
-  if (!ev.length) return [];
+  // (09/12/2026) alterações da planilha do laboratório, coluna por coluna (gravadas pelo robô da planilha)
+  const pl = await sql`select coluna, antes, depois, em::text em from pedidos_novo.planilha_mudanca where pedido_id = ${pid} order by em desc, id desc limit 300`;
+  const doPl = pl.map((m: any) => ({ em: m.em, por: "planilha do laboratório", texto: `Planilha do laboratório — ${m.coluna}: ${m.antes || "vazio"} → ${m.depois || "vazio"}` }));
+  if (!ev.length) return doPl;
   const uns: Record<string, string> = {};
   for (const u of await sql`select id::text id, nome from nucleo.unidade`) uns[u.id] = u.nome;
   // registros antigos guardam o id da unidade de antes do núcleo (equivalência em nucleo.unidade_ref)
@@ -140,13 +143,13 @@ async function eventosNovos(pid: string) {
     }
     if (t) out.push({ em: e.em, por: e.por, texto: e.justificativa ? `${t} — justificativa: ${e.justificativa}` : t });
   }
-  return out;
+  return out.concat(doPl).sort((x, y) => (x.em < y.em ? 1 : x.em > y.em ? -1 : 0));
 }
 
 // ---------- o que cada permissão esconde ----------
 // p = "pagamentos", n = "notas" (NF, pedido de venda, conferência), v = "valores" (R$)
 type Perm = { v: boolean; n: boolean; p: boolean };
-const RE_PAG = /parcela|pagament|boleto|comprovante|baix|vencimento|quitad|cobran[cç]a/i;
+const RE_PAG = /parcela|pagament|pagto|modalidade|boleto|comprovante|baix|vencimento|quitad|cobran[cç]a/i;
 const RE_NOTA = /nota fiscal|danfe|xml|pedido de venda|diverg|confer[eê]ncia|\bPV\b|chave/i;
 const RE_NUM_NF = /\bNF[\s-]*(?:n[ºo°.]*\s*)?\d[\d./-]*/gi; // "NF 1234", "NF nº 12.345"...
 const RE_VALOR = /frete|subtotal|valor|total|pre[cç]o|R\$/i;
