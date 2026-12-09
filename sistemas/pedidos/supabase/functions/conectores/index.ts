@@ -76,7 +76,8 @@ function nfs(s: unknown): string[] {
 }
 const ALIAS: Record<string, string[]> = {
   num: ["n pedido netsuite", "no pedido netsuite", "numero pedido netsuite", "pedido netsuite", "n pedido", "numero do pedido", "pedido", "netsuite"],
-  clinica: ["clinica", "unidade"],
+  clinica: ["unidade clinica", "unidade / clinica", "clinica", "unidade"],
+  dataPed: ["data pedido", "data do pedido"],
   forma: ["modalidade pagamento", "forma de pagamento", "forma pagamento"],
   dataPag: ["data pagto", "data pagamento", "data do pagamento"],
   obs: ["status ou observacao", "observacao", "observacoes"],
@@ -120,11 +121,17 @@ async function planilha(c: Ctx) {
     break;
   }
   if (hi < 0) throw new Error("Não encontrei o cabeçalho da planilha (coluna do nº do pedido).");
+  // (09/12/2026) coluna esperada que sumiu ou mudou de nome: o robô avisa (antes deixava de ler sem avisar)
+  const NOME_COL: Record<string, string> = { clinica: "Unidade / Clínica", dataPed: "Data Pedido", dh: "Nº Pedido Dr.Hair", qtde: "Qtde", valor: "Valor",
+    forma: "Modalidade Pagamento", dataPag: "Data Pagto", obs: "Status ou Observação", previsao: "Previsão Entrega para Cliente", obsLab: "Observação Angélica",
+    statusLab: "Status", previsaoLab: "Previsão Evetlana", envio: "Data Envio", nf: "Nota Fiscal" };
+  const faltam = Object.keys(NOME_COL).filter((k) => col[k] === undefined).map((k) => NOME_COL[k]);
+  if (faltam.length) c.alertas.push(`Planilha: não encontrei a(s) coluna(s) ${faltam.join(", ")} (o laboratório pode ter mudado o nome ou tirado). Essas informações não foram lidas nesta rodada.`);
   const peds = await sql`select p.id, regexp_replace(coalesce(p.num_lab,''),'\\D','','g') num, p.num_interno, p.obs, p.expedido_em::text exp, p.saida_informada_em::text inf,
       p.previsao_envio::text prev, p.cancelado_em, p.obs_lab, p.pag_situacao, p.pag_forma, u.nome un, p.unidade_id, p.enviado_em::text env, p.rascunho,
       (select coalesce(sum(i.qtd), 0)::float8 from pedidos_novo.pedido_item i where i.pedido_id = p.id) itens_qtd, p.valor_informado::float8 vinf, p.qtd_informada::float8 qinf,
-      (select e.etapa from pedidos_novo.etapa_lab e where e.pedido_id = p.id order by e.em desc, e.id desc limit 1) etapa,
-      (select e.previsao::text from pedidos_novo.etapa_lab e where e.pedido_id = p.id order by e.em desc, e.id desc limit 1) etapa_prev
+      (select e.etapa from pedidos_novo.etapa_lab e where e.pedido_id = p.id and e.origem <> 'migracao' order by e.em desc, e.id desc limit 1) etapa,
+      (select e.previsao::text from pedidos_novo.etapa_lab e where e.pedido_id = p.id and e.origem <> 'migracao' order by e.em desc, e.id desc limit 1) etapa_prev
     from pedidos_novo.pedido p join pedidos_novo.unidade u on u.id = p.unidade_id where p.laboratorio_id = 'CP'`;
   const porNum = new Map<string, any>(); for (const p of peds) if (p.num) porNum.set(p.num, p);
   // (09/12/2026, decisão do dono) cada linha da planilha é guardada inteira (todas as colunas, pelo título) e toda alteração,
@@ -172,7 +179,8 @@ async function planilha(c: Ctx) {
     vistos.add(num); lidos++;
     let p = porNum.get(num);
     // colunas sem título fixo: clínica e data do pedido ficam antes do nº do pedido
-    const clin = limpa(L[col.num - 3] ?? ""), dPed = data(L[col.num - 1] ?? "");
+    // (09/12/2026) unidade e data do pedido lidas pelo título da coluna (antes era pela posição)
+    const clin = limpa(g("clinica")), dPed = data(g("dataPed"));
     // (09/12/2026) o pedido NUNCA é criado pelo robô: a linha é ligada ao pedido do sistema pelo nº do laboratório ou pelo nº DH
     // da coluna "Nº Pedido Dr.Hair" (mesma unidade, pedido ainda sem nº do laboratório). Sem pedido: fica para validar.
     let motivo = "";
@@ -267,6 +275,20 @@ async function planilha(c: Ctx) {
       if (mud.length) { aplicados++; c.mudancas.push(`${p.num_interno || num} (${p.un}): ${mud.join("; ")}`); }
     } catch (e) { c.erros.push(`${num}: ${(e as Error).message}`); }
   }
+  // (09/12/2026) linha que existia e sumiu da planilha: avisa e registra no histórico do pedido; coluna nova: avisa
+  if (!c.simular) {
+    const sumiram = [...guardadas.keys()].filter((n) => !vistos.has(n));
+    for (const n of sumiram) {
+      const [r] = await sql`update pedidos_novo.planilha_linha set sumiu_em = now() where laboratorio_id = 'CP' and num_lab = ${n} and sumiu_em is null returning pedido_id`;
+      if (r) await sql`insert into pedidos_novo.planilha_mudanca (num_lab, pedido_id, coluna, antes, depois) values (${n}, ${r.pedido_id}, 'Linha', 'na planilha', 'retirada da planilha')`;
+    }
+    const voltaram = [...vistos].filter((n) => guardadas.has(n));
+    if (voltaram.length) await sql`update pedidos_novo.planilha_linha set sumiu_em = null where laboratorio_id = 'CP' and num_lab = any(${sql.array(voltaram)}::text[]) and sumiu_em is not null`;
+    if (sumiram.length) c.alertas.push(`Linha(s) que estavam na planilha e foram retiradas pelo laboratório: ${sumiram.slice(0, 30).join(", ")}. Conferir com o laboratório.`);
+  }
+  const colsAntes = new Set<string>(); for (const r of guardadas.values()) for (const k of Object.keys(r.dados || {})) colsAntes.add(k);
+  const novas = colsAntes.size ? cab.filter((k) => !colsAntes.has(k)) : [];
+  if (novas.length) c.alertas.push(`Planilha: coluna(s) nova(s) ${novas.join(", ")}. Já guardadas; ver com Operações se mudam alguma regra.`);
   if (validar.length) c.alertas.push(`${validar.length} linha(s) da planilha sem pedido no sistema — validar no Início (Validar linhas da planilha): ${validar.slice(0, 30).join(", ")}${validar.length > 30 ? "…" : ""}`);
   if (repetidas.length) c.alertas.push(`Nº do laboratório repetido em mais de uma linha da planilha (vale a primeira): ${[...new Set(repetidas)].join(", ")}. Pedir a correção ao laboratório.`);
   return { lidos, aplicados };
@@ -383,7 +405,7 @@ function pedidosRastreio(HOJE: string, filtro: any) {
       p.enviado_em::text env, p.expedido_em::text exp, p.recebido_em::text rec,
       p.rastreio_situacao sit, p.rastreio_em > now() - interval '1 minute' recente, u.nome un,
       (select regexp_replace(c.cnpj,'\\D','','g') from pedidos_novo.unidade_cnpj c where c.unidade_id = p.unidade_id and (c.ate is null or c.ate >= ${HOJE}::date) order by c.de desc limit 1) cnpj,
-      (select e.etapa from pedidos_novo.etapa_lab e where e.pedido_id = p.id order by e.em desc, e.id desc limit 1) etapa,
+      (select e.etapa from pedidos_novo.etapa_lab e where e.pedido_id = p.id and e.origem <> 'migracao' order by e.em desc, e.id desc limit 1) etapa,
       (select json_agg(json_build_object('id', n.id, 'nf', n.numero, 'emissao', n.emissao, 'frete', n.frete)) from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id
          where np.pedido_id = p.id and not n.cancelada) nfs
     from pedidos_novo.pedido p join pedidos_novo.unidade u on u.id = p.unidade_id

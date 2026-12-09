@@ -204,7 +204,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
       (select string_agg(x.anterior, ' ' order by x.em) from pedidos_novo.num_interno_anterior x where x.pedido_id = p.id) ant
     from pedidos_novo.v_pedido p
     join pedidos_novo.unidade u on u.id = p.unidade_id
-    left join lateral (select etapa, previsao from pedidos_novo.etapa_lab x where x.pedido_id = p.id order by em desc, id desc limit 1) e on true
+    left join lateral (select etapa, previsao from pedidos_novo.etapa_lab x where x.pedido_id = p.id and x.origem <> 'migracao' order by em desc, id desc limit 1) e on true
     where ${filtroUn(c, "p.unidade_id")} and ${fp}`;
   const parcs = await sql`
     select v.id, v.pedido_id, v.n, v.de, v.vencimento::text venc, v.valor::float8 valor, v.forma,
@@ -583,6 +583,9 @@ async function aPedido(c: Ctx, b: any) {
   const [rq] = await sql`select rastreio_situacao, rastreio_em::text rastreio_em from pedidos_novo.pedido where id = ${id}`;
   // evolução da produção no laboratório (planilha): etapa, previsão e observação, com a data em que o robô viu
   p.etapas = await sql`select etapa, previsao::text previsao, obs, origem, em::text em from pedidos_novo.etapa_lab where pedido_id = ${id} order by em, id`;
+  // linha inteira da planilha do laboratório (todas as colunas, como o robô leu; 09/12/2026)
+  p.planilha = await sql`select num_lab, dados, situacao, lida_em::text lida_em, alterada_em::text alterada_em, sumiu_em::text sumiu_em
+    from pedidos_novo.planilha_linha where pedido_id = ${id} order by num_lab`;
   p.rastSit = rq?.rastreio_situacao || null;
   p.rastEm = rq?.rastreio_em || null;
   p.itens = itens; p.nf = nf;

@@ -59,7 +59,8 @@ function nfs(s: unknown): string[] {
 }
 const ALIAS: Record<string, string[]> = {
   num: ["n pedido netsuite", "no pedido netsuite", "numero pedido netsuite", "pedido netsuite", "n pedido", "numero do pedido", "pedido", "netsuite"],
-  clinica: ["clinica", "unidade"],
+  clinica: ["unidade clinica", "unidade / clinica", "clinica", "unidade"],
+  dataPed: ["data pedido", "data do pedido"],
   forma: ["modalidade pagamento", "forma de pagamento", "forma pagamento"],
   dataPag: ["data pagto", "data pagamento", "data do pagamento"],
   obs: ["status ou observacao", "observacao", "observacoes"],
@@ -109,7 +110,7 @@ Deno.serve(async (req) => {
     const g = (c: string) => (col[c] === undefined ? "" : L[col[c]] ?? "");
     const campos: Record<string, unknown> = {};
     const poe = (nome: string, sis: unknown, pla: unknown, igual: boolean) => { campos[nome] = !pla ? ["sem", sis ?? null, null] : [igual ? "ok" : "dif", sis ?? null, pla]; };
-    const dPed = data(L[col.num - 1] ?? "");
+    const dPed = data(g("dataPed"));  // pelo título da coluna (09/12/2026)
     poe("pedido", p.pedido, dPed, dPed === p.pedido);
     const prazo = data(g("previsao"));
     poe("prazo", p.prazo, prazo, prazo === p.prazo);

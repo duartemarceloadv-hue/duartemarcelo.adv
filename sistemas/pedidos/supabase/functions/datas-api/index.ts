@@ -36,7 +36,7 @@ async function datas(un: string[] | null, ids: string[], comHistorico: boolean, 
   const esc = un === null ? null : "{" + un.join(",") + "}";
   const l = await sql`select p.id, p.enviado_em::text pedido, p.previsao_envio::text prazo, p.expedido_em::text saida, p.saida_informada_em::text informada,
       p.recebido_em::text entrega, p.recebido_por,
-      (select e.previsao::text from pedidos_novo.etapa_lab e where e.pedido_id = p.id and e.previsao is not null order by e.em desc, e.id desc limit 1) nova,
+      (select e.previsao::text from pedidos_novo.etapa_lab e where e.pedido_id = p.id and e.previsao is not null and e.origem <> 'migracao' order by e.em desc, e.id desc limit 1) nova,
       (select min(x->>'entrada') from jsonb_array_elements(coalesce(p.rastreio_detalhe->'nfs', '[]'::jsonb)) x where x->>'entrada' is not null) rast_saida,
       coalesce((select json_agg(json_build_object('nf', n.numero, 'entrada', x->>'entrada', 'entrega', x->>'entrega', 'programada', g.programada) order by x->>'entrada', n.numero)
          from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id and not n.cancelada
@@ -103,7 +103,7 @@ async function colunas(un: string[] | null, ids: string[], vis: Visao) {
       (select d.data->>'interno' from pedidos_novo.legado_doc d where d.col = 'pedidos' and 'cp:' || d.id = p.legado_ref limit 1) antigo,
       pc.total, pc.pagas, pc.prox, pc.omie_t, pc.omie_n, pc.omie_d, pc.plan_t, pc.plan_n, pc.plan_d, pc.dh_n, pc.dh_d,
       nf.n nfs, nf.omie nf_omie, nf.arq nf_arq,
-      (select e.previsao::text from pedidos_novo.etapa_lab e where e.pedido_id = p.id and e.previsao is not null order by e.em desc, e.id desc limit 1) nova,
+      (select e.previsao::text from pedidos_novo.etapa_lab e where e.pedido_id = p.id and e.previsao is not null and e.origem <> 'migracao' order by e.em desc, e.id desc limit 1) nova,
       (select c.ok from pedidos_novo.conferencia_nf c where c.pedido_id = p.id) conf,
       (select d.status from pedidos_novo.divergencia d where d.pedido_id = p.id and d.tipo = 'nf' order by d.atualizado_em desc limit 1) decisao
     from p left join pc on pc.pedido_id = p.id left join nf on nf.pedido_id = p.id`;
