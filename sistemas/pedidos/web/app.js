@@ -917,10 +917,12 @@ function ficha(d,hist){
   var sDocs='<div class="docs2">'+quadroDoc('Receita',recL,'receita','Anexar receita',recCampos)+quadroDoc('Pedido de venda do laboratório',pvArq,'pedido_venda','Anexar pedido de venda',pvCampos)+'</div>';
   // receita individual: o pedido é a soma das receitas de cada paciente; aqui aparece cada um (o laboratório recebe uma receita por paciente)
   var pacs=p.receita&&p.receita.tipo==='paciente'?(p.receita.pacientes||[]):[];
-  var sPacs=pacs.length?'<div class="sh2"><h3>Por paciente</h3><span class="q">'+plural(pacs.length,'receita individual','receitas individuais')+'</span></div>'+
-    '<div class="tabela cartoes sem-borda"><table class="ft"><thead><tr><th>Paciente</th><th class="r">Sessões</th><th>Produtos (total do paciente)</th></tr></thead><tbody>'+
-    pacs.map(function(x){return '<tr><td class="c1">'+esc(x.nome)+'</td><td class="cl r num"><span class="rot-m">Sessões </span>'+Number(x.sessoes).toLocaleString('pt-BR')+'</td><td class="c2">'+
-      (x.itens||[]).map(function(i){return Number(i.qtd).toLocaleString('pt-BR')+' × '+esc(i.produto)}).join('<br>')+'</td></tr>'}).join('')+'</tbody></table></div>':'';
+  var pProds=[];pacs.forEach(function(x){(x.itens||[]).forEach(function(i){if(pProds.indexOf(i.produto)<0)pProds.push(i.produto)})});pProds.sort(function(a,b){return a.localeCompare(b,'pt-BR',{sensitivity:'base'})});
+  var pCurto=function(d){var k=d.indexOf(':');if(k<0)k=d.indexOf(' — ');return k>0?d.slice(0,k).trim():d};
+  var sPacs=pacs.length?'<div class="sh2"><h3>Por paciente</h3><span class="q">'+plural(pacs.length,'receita individual','receitas individuais')+' · quantidade total de cada paciente</span></div>'+
+    '<div class="tabela sem-borda"><table class="ft" data-funil="nao"><thead><tr><th class="w100" style="min-width:200px">Paciente</th><th class="r">Sessões</th>'+pProds.map(function(d){return '<th class="r" style="white-space:normal" title="'+esc(d)+'">'+esc(pCurto(d))+'</th>'}).join('')+'</tr></thead><tbody>'+
+    pacs.map(function(x){var q={};(x.itens||[]).forEach(function(i){q[i.produto]=i.qtd});
+      return '<tr><td class="w100">'+esc(x.nome)+'</td><td class="r num">'+Number(x.sessoes).toLocaleString('pt-BR')+'</td>'+pProds.map(function(d){return '<td class="r num">'+(q[d]?Number(q[d]).toLocaleString('pt-BR'):'<span class="fraco">—</span>')+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table></div>':'';
   var sItens=(p.itens.length?'<div class="tabela cartoes sem-borda"><table class="ft"><thead><tr><th>Produto</th><th class="r">Qtd</th><th class="r">Preço</th><th class="r">Total</th></tr></thead><tbody>'+
      p.itens.map(function(it){return '<tr><td class="c1">'+esc(it.prod)+'</td><td class="cl r num"><span class="rot-m">Qtd </span>'+Number(it.qtd).toLocaleString('pt-BR')+'</td><td class="cl r num"><span class="rot-m">Preço </span>'+R(it.preco)+'</td><td class="c2 r num">'+R(it.total)+'</td></tr>'}).join('')+
      '</tbody><tfoot><tr><td colspan="3" class="c1">Produtos</td><td class="c2 r num">'+R(p.sub)+'</td></tr><tr><td colspan="3" class="c1">Frete</td><td class="c2 r num">'+R(p.frete)+'</td></tr><tr><td colspan="3" class="c1">Total do pedido</td><td class="c2 r num">'+R(p.total)+'</td></tr></tfoot></table></div>'
