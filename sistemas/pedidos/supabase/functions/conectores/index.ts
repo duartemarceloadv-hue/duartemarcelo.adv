@@ -88,6 +88,7 @@ const ALIAS: Record<string, string[]> = {
   nf: ["nota fiscal", "nf", "n nf"],
   qtde: ["qtde", "quantidade", "qtd"],
   valor: ["valor", "valor do pedido", "valor total"],
+  dh: ["n pedido dr hair", "no pedido dr hair", "pedido dr hair", "n dh", "numero dh"],
 };
 
 type Ctx = { simular: boolean; mudancas: string[]; erros: string[]; alertas: string[] };
@@ -133,6 +134,27 @@ async function planilha(c: Ctx) {
     if (num.length < 5 || vistos.has(num)) continue;
     vistos.add(num); lidos++;
     let p = porNum.get(num);
+    // (09/12/2026) o laboratório informa o nosso nº DH na coluna "Nº Pedido Dr.Hair": liga a linha ao pedido que já existe
+    // (enviado sem o nº do laboratório) em vez de criar outro. Só liga se a unidade for a mesma e o pedido ainda não tiver nº do laboratório.
+    if (!p) {
+      const dh = (g("dh").toUpperCase().match(/DH-\d{4}-\d{3,5}/) || [""])[0];
+      const clinDh = limpa(L[col.num - 3] ?? "");
+      const alvo = dh ? peds.find((x) => x.num_interno === dh) : null;
+      if (alvo) {
+        const [mesma] = clinDh ? await sql`select 1 ok from nucleo.unidade u where nucleo.chave_nome(u.nome) = nucleo.chave_nome(${alvo.un}) and (nucleo.chave_nome(u.nome) = nucleo.chave_nome(${clinDh})
+            or exists (select 1 from nucleo.unidade_apelido a where a.unidade_id = u.id and nucleo.chave_nome(a.nome) = nucleo.chave_nome(${clinDh})))` : [];
+        if (alvo.num || alvo.cancelado_em || !mesma) {
+          c.alertas.push(`Planilha: linha do pedido ${num} indica ${dh}, mas ${!mesma ? "a unidade é outra (" + (clinDh || "?") + " × " + alvo.un + ")" : alvo.num ? "ele já tem o nº " + alvo.num + " do laboratório" : "ele está cancelado"}; não liguei nem criei pedido. Conferir com o laboratório.`);
+          continue;
+        }
+        if (c.simular) { c.mudancas.push(`ligaria ${dh} ao pedido ${num} do laboratório`); continue; }
+        const dPedDh = data(L[col.num - 1] ?? "");
+        await comAuditoria(POR, async (tx) => tx`update pedidos_novo.pedido set num_lab = ${num}, rascunho = false, enviado_em = coalesce(enviado_em, ${dPedDh || null}) where id = ${alvo.id} and num_lab is null`,
+          `Planilha do laboratório: a linha do pedido ${num} informa o nº ${dh}; ligado ao pedido existente para não duplicar.`);
+        alvo.num = num; porNum.set(num, alvo); p = alvo;
+        c.alertas.push(`Pedido ${num} da planilha ligado ao ${dh} (${alvo.un})`); aplicados++;
+      }
+    }
     if (!p) {
       // pedido que está na planilha e ainda não existe no sistema: cria (como fazia o antigo) com unidade, data, valor e quantidade da planilha
       // colunas sem título na planilha: clínica, nº da sequência e data do pedido ficam logo antes do nº do pedido
@@ -155,7 +177,10 @@ async function planilha(c: Ctx) {
     const mud: string[] = [];
     try {
       await comAuditoria(POR, async (tx) => {
-        const etapa = limpa(g("statusLab")).toUpperCase(); const prevLab = data(g("previsaoLab"));
+        // (09/12/2026) quando a coluna Status está vazia e a etapa foi escrita numa coluna de observação, vale a etapa da observação
+        const ETAPAS = /^(ROTULAGEM|EM PROCESSO R\/R|PROCESSO R\/R|FINALIZA[CÇ][AÃ]O( \(PACIENTE\))?|EXPEDI[CÇ][AÃ]O|ENVIADO|RETIRA\/SOROCABA|FALTA COMPROV.*)$/;
+        const etObs = [g("obs"), g("obsLab")].map((x) => limpa(x).toUpperCase()).find((x) => ETAPAS.test(x)) || "";
+        const etapa = limpa(g("statusLab")).toUpperCase() || etObs; const prevLab = data(g("previsaoLab"));
         const novaEtapa = etapa && etapa !== String(p.etapa || "").toUpperCase();
         const novaPrev = etapa && prevLab && prevLab !== p.etapa_prev;
         if (novaEtapa || novaPrev) {
