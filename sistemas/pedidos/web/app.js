@@ -896,7 +896,7 @@ function ficha(d,hist){
   var pvArq=arqPor(['pedido_venda']), temPV=p.arq.some(function(a){return a.cod==='pedido_venda'});
   var arqNome=function(a){usados[a.id]=1;return (a.abre?'<button type="button" class="link" data-abrir="'+esc(a.id)+'" title="'+esc(a.nome)+'">'+esc(curto(a.nome))+'</button>':'<span title="'+esc(a.nome)+'">'+esc(curto(a.nome))+'</span> <span class="fraco">(no sistema antigo)</span>')+(a.subst?' <span class="selo n">substituído</span>':'')};
   var recL=arqPor(['receita']);
-  var presTxt=juntar([presc?esc(presc):'',crbm?esc(crbm):'',dRec?ver(dRec):'',p.receita?'<button type="button" class="link" data-rec="'+esc(p.receita.id)+'">receita do mês '+esc(nomeMesR(p.receita.mes))+'</button>':''])||'<span class="fraco">—</span>';
+  var presTxt=juntar([presc?esc(presc):'',crbm?esc(crbm):'',dRec?ver(dRec):'',p.receita?recLigada(p.receita,true):''])||'<span class="fraco">—</span>';
   var pvLin=[];
   if(H.tem&&v(ant.pedidoVenda)&&!nomes[ant.pedidoVenda]&&!temPV) pvLin.push('Pedido de venda: '+esc(ant.pedidoVenda));
   if(H.tem&&v(ant.pendPV)&&!p.pvNaFila){var pv=ant.pendPV;pvLin.push('Pendência no pedido de venda: '+(typeof pv==='object'?esc((pv.itens||[]).join('; ')||'sim')+(pv.em&&!datas[String(pv.em).slice(0,10)]?' (em '+ver(pv.em)+')':''):esc(pv)))}
@@ -909,12 +909,18 @@ function ficha(d,hist){
     return '<div class="dc"><div class="dc-cab"><h3>'+tit+'</h3>'+tag(l.length?['Anexado','s']:['Falta anexar','d'])+'</div><div class="dc-campos">'+campo('Arquivo',arqs(l))+campos+'</div>'+(bt?'<div class="dc-acao">'+bt+'</div>':'')+'</div>';
   };
   var recCampos=campo('Prescritor',presc?esc(presc):'<span class="fraco">não informado</span>')+campo('Registro',crbm?esc(crbm):'<span class="fraco">—</span>')+campo('Data da receita',dRec?ver(dRec):'<span class="fraco">—</span>')+
-    (p.receita?campo('Receita do mês','<button type="button" class="link" data-rec="'+esc(p.receita.id)+'">'+esc(nomeMesR(p.receita.mes))+'</button>'):'');
+    (p.receita?campo(p.receita.tipo==='paciente'?'Tipo de receita':'Receita do mês',recLigada(p.receita)):'');
   var pvCampos=(divPv?campo('Conferência com o pedido','<span class="vermelho">com diferenças a decidir</span>'):(p.pvNaFila?campo('Conferência com o pedido','sem diferenças pendentes'):''))+
     (pvLin.length?campo('Do sistema antigo',pvLin.join('<br>')):'');
   // resumo para o laboratório (PDF/Word), para enviar junto com as receitas
   if(!canc&&p.itens.length&&EU&&EU.receitas) recCampos+='<div class="dc-acao">'+botoesResumo(p.id)+'</div>';
   var sDocs='<div class="docs2">'+quadroDoc('Receita',recL,'receita','Anexar receita',recCampos)+quadroDoc('Pedido de venda do laboratório',pvArq,'pedido_venda','Anexar pedido de venda',pvCampos)+'</div>';
+  // receita individual: o pedido é a soma das receitas de cada paciente; aqui aparece cada um (o laboratório recebe uma receita por paciente)
+  var pacs=p.receita&&p.receita.tipo==='paciente'?(p.receita.pacientes||[]):[];
+  var sPacs=pacs.length?'<div class="sh2"><h3>Por paciente</h3><span class="q">'+plural(pacs.length,'receita individual','receitas individuais')+'</span></div>'+
+    '<div class="tabela cartoes sem-borda"><table class="ft"><thead><tr><th>Paciente</th><th class="r">Sessões</th><th>Produtos (total do paciente)</th></tr></thead><tbody>'+
+    pacs.map(function(x){return '<tr><td class="c1">'+esc(x.nome)+'</td><td class="cl r num"><span class="rot-m">Sessões </span>'+Number(x.sessoes).toLocaleString('pt-BR')+'</td><td class="c2">'+
+      (x.itens||[]).map(function(i){return Number(i.qtd).toLocaleString('pt-BR')+' × '+esc(i.produto)}).join('<br>')+'</td></tr>'}).join('')+'</tbody></table></div>':'';
   var sItens=(p.itens.length?'<div class="tabela cartoes sem-borda"><table class="ft"><thead><tr><th>Produto</th><th class="r">Qtd</th><th class="r">Preço</th><th class="r">Total</th></tr></thead><tbody>'+
      p.itens.map(function(it){return '<tr><td class="c1">'+esc(it.prod)+'</td><td class="cl r num"><span class="rot-m">Qtd </span>'+Number(it.qtd).toLocaleString('pt-BR')+'</td><td class="cl r num"><span class="rot-m">Preço </span>'+R(it.preco)+'</td><td class="c2 r num">'+R(it.total)+'</td></tr>'}).join('')+
      '</tbody><tfoot><tr><td colspan="3" class="c1">Produtos</td><td class="c2 r num">'+R(p.sub)+'</td></tr><tr><td colspan="3" class="c1">Frete</td><td class="c2 r num">'+R(p.frete)+'</td></tr><tr><td colspan="3" class="c1">Total do pedido</td><td class="c2 r num">'+R(p.total)+'</td></tr></tfoot></table></div>'
@@ -943,7 +949,7 @@ function ficha(d,hist){
   if(linksSoltos.length) sNf+='<span class="nota">Portal Omie</span><ul class="arqs">'+linksSoltos.map(function(l){return '<li><span class="nm">'+esc(l.rotulo)+'</span><a class="link" href="'+esc(l.url)+'" target="_blank" rel="noopener noreferrer">abrir</a></li>'}).join('')+'</ul>';
   h+=qd(3,'sec-receita','fdoc',
     sDocs+
-    '<div class="duo"><div class="col" id="sec-itens"><div class="sh2"><h3>Itens</h3><span class="q">'+plural(p.itens.length,'produto','produtos')+'</span>'+'</div>'+sItens+(ed?'<div class="ac-esq"><button type="button" class="btn" id="ed-itens">'+(p.itens.length?'Editar itens':'Completar itens')+'</button></div>':'')+'</div>'+
+    '<div class="duo"><div class="col" id="sec-itens"><div class="sh2"><h3>Itens</h3><span class="q">'+plural(p.itens.length,'produto','produtos')+(pacs.length?' · soma de '+plural(pacs.length,'paciente','pacientes'):'')+'</span>'+'</div>'+sItens+sPacs+(ed?'<div class="ac-esq"><button type="button" class="btn" id="ed-itens">'+(p.itens.length?'Editar itens':'Completar itens')+'</button></div>':'')+'</div>'+
     '<div class="col" id="sec-nf"><div class="sh2"><h3>Notas fiscais</h3><span class="q">'+plural(nfsOk.length,'nota','notas')+'</span>'+(nfsOk.length&&cfN&&!cfN.ok&&(cfN.diverg||[]).length?tag([plural(cfN.diverg.length,'diferença','diferenças'),'d']):'')+'</div>'+sNf+(!nfsOk.length?'':(cfN&&!cfN.ok&&(cfN.diverg||[]).length?'<ul class="difs">'+cfN.diverg.map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+'</ul>':(nfD?'<span class="nota">'+nfD+'</span>':'')))+((divNf&&!canc)||ed?'<div class="ac-esq">'+(divNf&&!canc?'<button type="button" class="btn pri" data-div="'+esc(divNf.id)+'">Decidir diferença</button>':'')+(ed?'<button type="button" class="btn" id="nf-ligar">Ligar NF</button>':'')+'</div>':'')+'</div></div>');
 
   // ----- QUADRO 4: pagamento
@@ -1263,6 +1269,11 @@ async function gravarDlg(form,acao,dados,okTxt){
 function campoJust(){return campoD('Justificativa da correção','<textarea class="ent" id="e-just" maxlength="500" placeholder="Ex.: o laboratório informou o frete por e-mail em 20/11"></textarea>')}
 function justOk(){var j=($('#e-just')||{value:''}).value.trim();if(j.length<5){erroDlg('Escreva a justificativa da correção (pelo menos 5 letras).');return null}return j}
 var MESES_R=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+// receita ligada ao pedido: a do mês abre a receita do mês; a individual (por paciente) abre a receita REC-xxxx com os pacientes
+function recLigada(r,curto){
+  if(r.tipo==='paciente'){var n=r.pacientes?r.pacientes.length:0, rot='Individual'+(n?', '+plural(n,'paciente','pacientes'):'');
+    return r.sol_id?'<button type="button" class="link" data-ir-rec="'+esc(r.sol_id)+'">'+esc(rot+' ('+('REC-'+String(r.sol_num).padStart(4,'0'))+')')+'</button>':esc(rot)}
+  return '<button type="button" class="link" data-rec="'+esc(r.id)+'">'+(curto?'receita do mês ':'')+esc(nomeMesR(r.mes))+'</button>'}
 function nomeMesR(m){var x=String(m||'').split('-');return x.length<2?m:MESES_R[+x[1]-1]+'/'+x[0]}
 function abrirEditarPedido(){
   var d=fichaAtual,p=d.pedido,h=d.hoje||HOJE;
@@ -1558,6 +1569,7 @@ document.addEventListener('click',function(e){
   if(!e.target.closest('.uwrap')) fechaPops();
   if(!b) return;
   if(b.dataset.resumoLab){baixarResumo(b);return}
+  if(b.dataset.irRec){navega('#rec/'+b.dataset.irRec);rota();return}
   if(b.matches('input[type=checkbox]')){
     if(b.id==='so-acao'){estado.acao=b.checked;cache.pedidos=null;render();carregarPedidos();e.stopPropagation();return}
     if(b.dataset.selped){estado.selPed=estado.selPed||{};estado.selPed[b.dataset.selped]=b.checked;pintaLote()}

@@ -403,11 +403,11 @@ async function recSalvar(c: Ctx, b: any) {
       const status = modo === "rascunho" ? "rascunho" : "gerada";
       let rec = s?.receita_id as string | undefined;
       if (rec) {
-        await tx`update pedidos_novo.receita set laboratorio_id = ${lab}, prescritor_id = ${quem?.id ?? null}, status = ${status}, emitida_em = ${status === "gerada" ? h : null}, atualizado_em = now() where id = ${rec}`;
+        await tx`update pedidos_novo.receita set tipo = ${porPaciente ? "paciente" : "mensal"}, laboratorio_id = ${lab}, prescritor_id = ${quem?.id ?? null}, status = ${status}, emitida_em = ${status === "gerada" ? h : null}, atualizado_em = now() where id = ${rec}`;
         await tx`delete from pedidos_novo.receita_item where receita_id = ${rec}`;
       } else {
         [{ id: rec }] = await tx`insert into pedidos_novo.receita (unidade_id, laboratorio_id, prescritor_id, tipo, mes, status, emitida_em)
-          values (${unidade}, ${lab}, ${quem?.id ?? null}, 'mensal', date_trunc('month', ${h}::date)::date, ${status}, ${status === "gerada" ? h : null}) returning id`;
+          values (${unidade}, ${lab}, ${quem?.id ?? null}, ${porPaciente ? "paciente" : "mensal"}, date_trunc('month', ${h}::date)::date, ${status}, ${status === "gerada" ? h : null}) returning id`;
       }
       for (const i of itens) await tx`insert into pedidos_novo.receita_item (receita_id, produto_id, qtd) values (${rec!}, ${i.id}, ${i.qtd})`;
       await tx`delete from pedidos_novo.receita_paciente where receita_id = ${rec!}`;

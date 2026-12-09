@@ -601,8 +601,20 @@ async function aPedido(c: Ctx, b: any) {
   p.numLabRaw = p.numLab;
   // receita ligada (quem assinou = prescritor do pedido); o financeiro não vê receitas
   if (c.receitas) {
-    const [rc] = await sql`select r.id, to_char(r.mes, 'YYYY-MM') mes, r.status, pe.nome prescritor from pedidos_novo.pedido_receita x
-      join pedidos_novo.receita r on r.id = x.receita_id left join nucleo.pessoa pe on pe.id = r.prescritor_id where x.pedido_id = ${id} limit 1`;
+    // a receita em vigor do pedido (numa substituição a antiga continua ligada, cancelada ou mais velha)
+    const [rc] = await sql`select r.id, to_char(r.mes, 'YYYY-MM') mes, r.status, r.tipo, pe.nome prescritor,
+        (select s.id from pedidos_novo.solicitacao s where s.receita_id = r.id order by s.aberta_em desc limit 1) sol_id,
+        (select s.num from pedidos_novo.solicitacao s where s.receita_id = r.id order by s.aberta_em desc limit 1)::int sol_num
+      from pedidos_novo.pedido_receita x
+      join pedidos_novo.receita r on r.id = x.receita_id left join nucleo.pessoa pe on pe.id = r.prescritor_id where x.pedido_id = ${id}
+      order by r.status = 'cancelada', r.criado_em desc limit 1`;
+    // receita individual (por paciente): o pedido é a soma das receitas de cada paciente; a ficha mostra cada um
+    if (rc && rc.tipo === "paciente") {
+      rc.pacientes = await sql`select q.ordem, q.nome, q.sessoes,
+          coalesce((select json_agg(json_build_object('produto', pr.descricao, 'qtd', (i->>'por')::int) order by pr.descricao)
+            from jsonb_array_elements(q.itens) i join pedidos_novo.produto pr on pr.id = (i->>'id')::uuid), '[]') itens
+        from pedidos_novo.receita_paciente q where q.receita_id = ${rc.id} order by q.ordem`;
+    }
     p.receita = rc || null;
   }
   // conferência pedido × NF do sistema novo e itens abertos na fila Notas e PV
