@@ -120,7 +120,7 @@ async function planilha(c: Ctx) {
     break;
   }
   if (hi < 0) throw new Error("Não encontrei o cabeçalho da planilha (coluna do nº do pedido).");
-  const peds = await sql`select p.id, regexp_replace(coalesce(p.num_lab,''),'\\D','','g') num, p.num_interno, p.obs, p.expedido_em::text exp,
+  const peds = await sql`select p.id, regexp_replace(coalesce(p.num_lab,''),'\\D','','g') num, p.num_interno, p.obs, p.expedido_em::text exp, p.saida_informada_em::text inf,
       p.previsao_envio::text prev, p.cancelado_em, p.obs_lab, p.pag_situacao, p.pag_forma, u.nome un,
       (select coalesce(sum(i.qtd), 0)::float8 from pedidos_novo.pedido_item i where i.pedido_id = p.id) itens_qtd, p.valor_informado::float8 vinf, p.qtd_informada::float8 qinf,
       (select e.etapa from pedidos_novo.etapa_lab e where e.pedido_id = p.id order by e.em desc, e.id desc limit 1) etapa,
@@ -208,7 +208,8 @@ async function planilha(c: Ctx) {
         const env = data(g("envio"));
         // data de saída (decisão do dono, 05/12/2026): se o laboratório corrigir a data na planilha, o sistema acompanha; a anterior fica no histórico.
         // Datas com ano digitado errado (antes de 2025) ou no futuro são ignoradas.
-        if (env && env <= HOJE && env >= "2025-01-01" && env !== (p.exp ? String(p.exp).slice(0, 10) : null)) {
+        // com rastreio, a saída é a da transportadora (0045) e a data do laboratório fica em saida_informada_em: se já está lá, nada mudou
+        if (env && env <= HOJE && env >= "2025-01-01" && env !== (p.exp ? String(p.exp).slice(0, 10) : null) && env !== (p.inf || null)) {
           mud.push(p.exp ? `saída do laboratório corrigida: ${String(p.exp).slice(0, 10)} → ${env}` : `saída do laboratório: ${env}`);
           if (!c.simular) await tx`update pedidos_novo.pedido set expedido_em = ${env} where id = ${p.id}`;
         }
