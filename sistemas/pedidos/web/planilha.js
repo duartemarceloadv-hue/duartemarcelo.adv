@@ -18,7 +18,7 @@ function pinta(){
   l.forEach(function(x){
     var sug=(x.sugestoes||[]).length?(x.sugestoes||[]).map(function(s){return esc(s.num_interno)+(s.enviado_em?' ('+D.dt(s.enviado_em)+')':'')+(s.rascunho?' — rascunho':'')}).join('<br>'):'<span class="fraco">nenhum</span>';
     h+='<tr><td class="num"><b>'+esc(x.num_lab)+'</b></td><td>'+esc(x.unidade||'—')+'</td><td class="num">'+(x.data_pedido?D.dt(x.data_pedido):'—')+'</td><td class="num">'+esc(x.dh||'—')+'</td>'+
-      '<td class="r num">'+esc(x.qtde||'—')+'</td><td class="r num">'+valor(x.valor)+'</td><td>'+esc(x.forma||'—')+'</td><td>'+esc(x.status||'—')+'</td>'+
+      '<td class="r num">'+esc(x.qtde||'—')+'</td><td class="r num" style="white-space:nowrap;overflow:visible;text-overflow:clip">'+valor(x.valor)+'</td><td>'+esc(x.forma||'—')+'</td><td>'+esc(x.status||'—')+'</td>'+
       '<td>'+esc(x.motivo||'—')+'</td><td class="num">'+sug+'</td>'+
       '<td class="r"><button type="button" class="btn sm" data-pl-ligar="'+esc(x.num_lab)+'">Ligar a um pedido</button> <button type="button" class="btn sm" data-pl-criar="'+esc(x.num_lab)+'">Criar pedido</button></td></tr>';
   });
