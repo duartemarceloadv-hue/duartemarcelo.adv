@@ -584,8 +584,13 @@ async function aPedido(c: Ctx, b: any) {
   // evolução da produção no laboratório (planilha): etapa, previsão e observação, com a data em que o robô viu
   p.etapas = await sql`select etapa, previsao::text previsao, obs, origem, em::text em from pedidos_novo.etapa_lab where pedido_id = ${id} order by em, id`;
   // linha inteira da planilha do laboratório (todas as colunas, como o robô leu; 09/12/2026)
-  p.planilha = await sql`select num_lab, dados, situacao, lida_em::text lida_em, alterada_em::text alterada_em, sumiu_em::text sumiu_em
-    from pedidos_novo.planilha_linha where pedido_id = ${id} order by num_lab`;
+  // un_ok: a unidade escrita na planilha é a do pedido, contando os apelidos cadastrados (ex.: SAO BERNARDO = SBC), a mesma regra do robô
+  p.planilha = await sql`select l.num_lab, l.dados, l.situacao, l.lida_em::text lida_em, l.alterada_em::text alterada_em, l.sumiu_em::text sumiu_em,
+      coalesce(l.dados->>'Unidade / Clínica', '') = '' or exists (select 1 from nucleo.unidade u where nucleo.chave_nome(u.nome) = nucleo.chave_nome(pu.nome)
+        and (nucleo.chave_nome(u.nome) = nucleo.chave_nome(l.dados->>'Unidade / Clínica')
+          or exists (select 1 from nucleo.unidade_apelido a where a.unidade_id = u.id and nucleo.chave_nome(a.nome) = nucleo.chave_nome(l.dados->>'Unidade / Clínica')))) un_ok
+    from pedidos_novo.planilha_linha l join pedidos_novo.pedido pp on pp.id = l.pedido_id left join pedidos_novo.unidade pu on pu.id = pp.unidade_id
+    where l.pedido_id = ${id} order by l.num_lab`;
   p.rastSit = rq?.rastreio_situacao || null;
   p.rastEm = rq?.rastreio_em || null;
   p.itens = itens; p.nf = nf;

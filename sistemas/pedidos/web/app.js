@@ -1012,17 +1012,15 @@ function ficha(d,hist){
   var nrmP=function(x){return String(x==null?'':x).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')};
   var numBR=function(x){var t=String(x||'').replace(/[^\d,.-]/g,'');if(!t)return null;if(t.indexOf(',')>=0)t=t.replace(/\./g,'').replace(',','.');var n=Number(t);return isFinite(n)?n:null};
   var dataBR=function(x){var m=String(x||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);if(!m)return null;var a=m[3].length===2?'20'+m[3]:m[3];return a+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[1]).slice(-2)};
-  var qtdSis=p.itens.reduce(function(t,it){return t+(Number(it.qtd)||0)},0);
-  var difPl=function(col,val){var k=nrmP(col),t=String(val==null?'':val).trim();if(!t)return '';
-    if(k==='unidadeclinica'){var a=nrmP(t),b=nrmP(p.un);return a&&b&&b.indexOf(a)<0&&a.indexOf(b)<0?esc(p.un):''}
+  var difPl=function(col,val,L){var k=nrmP(col),t=String(val==null?'':val).trim();if(!t)return '';
+    if(k==='unidadeclinica'){return L.un_ok===false?esc(p.un):''}
     if(k==='npedidodrhair'){var d=t.match(/(\d{4})\D*(\d{1,4})\s*$/),n=String(p.num).match(/(\d{4})\D*(\d{1,4})\s*$/);return d&&n&&(d[1]!==n[1]||+d[2]!==+n[2])?esc(p.num):''}
     if(k==='datapedido'){var x=dataBR(t);return x&&p.env&&x!==String(p.env).slice(0,10)?dt(p.env):''}
-    if(k==='qtde'){var q=numBR(t);return q!=null&&p.itens.length&&q!==qtdSis?qtdSis.toLocaleString('pt-BR'):''}
     if(k==='valor'){var v=numBR(t);return v!=null&&p.total!=null&&Math.abs(v-Number(p.total))>0.009?R(p.total):''}
     if(k==='notafiscal'){var nn=nfsOk.map(function(n){return String(n.num).replace(/\D/g,'').replace(/^0+/,'')}),pn=t.split(/[^\d]+/).filter(Boolean).map(function(z){return z.replace(/^0+/,'')});return nn.length&&pn.length&&!pn.every(function(z){return nn.indexOf(z)>=0})?esc(nfsOk.map(function(n){return n.num}).join(', ')):''}
     return ''};
   var sPl=(p.planilha||[]).map(function(L){var d=L.dados||{},ks=Object.keys(d),ord=ORD_PL.filter(function(c){return ks.indexOf(c)>=0}).concat(ks.filter(function(c){return ORD_PL.indexOf(c)<0}).sort());
-    var nDif=0,rows=ord.map(function(c){var df=difPl(c,d[c]);if(df)nDif++;return '<tr><td class="c1">'+esc(c)+'</td><td class="cl w100">'+(String(d[c]||'').trim()?esc(d[c]):'<span class="fraco">vazio</span>')+'</td><td class="cl">'+(df?'<span class="vermelho">no sistema: '+df+'</span>':'')+'</td></tr>'}).join('');
+    var nDif=0,rows=ord.map(function(c){var df=difPl(c,d[c],L);if(df)nDif++;return '<tr><td class="c1">'+esc(c)+'</td><td class="cl w100">'+(String(d[c]||'').trim()?esc(d[c]):'<span class="fraco">vazio</span>')+'</td><td class="cl">'+(df?'<span class="vermelho">no sistema: '+df+'</span>':'')+'</td></tr>'}).join('');
     var q=juntar(['nº '+esc(L.num_lab),L.lida_em?'lida em '+dtHora(L.lida_em):'',L.sumiu_em?'<span class="vermelho">retirada da planilha em '+dtHora(L.sumiu_em)+'</span>':'',nDif?'<span class="vermelho">'+plural(nDif,'diferença','diferenças')+' com o sistema</span>':'']);
     return '<div class="sep" id="sec-planilha">'+recolhido('Linha na planilha do laboratório',q,'<div class="tabela cartoes sem-borda"><table class="ft"><thead><tr><th>Coluna</th><th>Na planilha</th><th>Diferença</th></tr></thead><tbody>'+rows+'</tbody></table></div><span class="nota">Como está hoje na planilha do laboratório (o sistema não altera a planilha). Diferenças devem ser corrigidas pelo laboratório ou justificadas no pedido.</span>')+'</div>'}).join('');
   var sAnt=campos.length?'<dl class="kvf">'+campos.map(function(c){return kvi(c[0],c[1])}).join('')+'</dl>':'';
