@@ -310,7 +310,7 @@ function nomeLab(t){return t.lab==='CP'?'Centro Paulista':t.lab_nome}
 function telaTermos(){
   var d=est.termos, V=est.validade||{};
   var cont=function(k){return d?d.termos.filter(function(t){return (V[t.id]||{}).situacao===k}).length:0};
-  var h=D.titulo('Termos de responsabilidade','',d?'Vale 12 meses, ou até a RT sair da unidade · '+D.plural(d.termos.length,'termo','termos')+' · '+cont('vencido')+' vencido(s) · '+cont('rt_saiu')+' com a RT fora da unidade · '+cont('vencendo')+' vence(m) em 30 dias · '+D.plural(d.sem_termo.length,'unidade sem termo vigente','unidades sem termo vigente'):'');
+  var h=D.titulo('Termos de responsabilidade',((D.eu()||{}).permissoes||[]).indexOf('ped_atender')>=0?'<button type="button" class="btn pri" id="t-incluir">Incluir termo assinado</button>':'',d?'Vale 12 meses, ou até a RT sair da unidade · '+D.plural(d.termos.length,'termo','termos')+' · '+cont('vencido')+' vencido(s) · '+cont('rt_saiu')+' com a RT fora da unidade · '+cont('vencendo')+' vence(m) em 30 dias · '+D.plural(d.sem_termo.length,'unidade sem termo vigente','unidades sem termo vigente'):'');
   var labs={}; if(d) d.termos.forEach(function(t){labs[t.lab]=nomeLab(t)});
   h+='<div class="filtros"><input class="sel" id="t-busca" type="search" placeholder="Buscar unidade, RT, registro, arquivo… (use ; para vários)" value="'+esc(est.tBusca)+'">'+D.campo('Laboratório','<select class="sel" id="t-lab">'+D.opt('','Todos',est.tLab)+Object.keys(labs).map(function(k){return D.opt(k,labs[k],est.tLab)}).join('')+'</select>')+
     D.campo('Registro do RT','<select class="sel" id="t-reg">'+D.opt('','Todos',est.tReg)+D.opt('com','Com registro',est.tReg)+D.opt('sem','Sem registro',est.tReg)+'</select>')+
@@ -341,6 +341,46 @@ async function carregarTermos(){
 
 /* ---------- registro na casca ---------- */
 M.telas.receitas={render:function(){$('#tela').innerHTML=telaLista()},abrir:function(){carregarLista()}};
+/* incluir termo já assinado (pedido do dono, 09/12/2026): o Compras anexa o termo; a pessoa passa a constar como RT da unidade */
+var TI=null;
+async function incluirTermo(){
+  D.abrirDlg('Incluir termo assinado','<div class="dlg-corpo"><p class="vazio">Carregando…</p></div>');
+  try{TI=await D.api('termo_pessoas',{},D.recApi)}catch(x){D.erroDlg(x);return}
+  var un=D.estado.unidade||'';
+  D.abrirDlg('Incluir termo assinado','<form id="f-ti" novalidate><div class="dlg-corpo">'+
+    '<p class="fraco" style="margin:0 0 10px">Para um termo do Centro Paulista que já está assinado. A pessoa passa a constar como RT da unidade e a solicitação de termo aberta para ela nessa unidade é encerrada. O termo vale 12 meses a partir da data de assinatura.</p>'+
+    D.campoD('Unidade','<select class="ent" id="ti-un">'+D.opt('','— escolha —',un)+TI.unidades.map(function(u){return D.opt(u.id,u.nome,un)}).join('')+'</select>')+
+    D.campoD('Responsável técnica (quem assinou)','<select class="ent" id="ti-pes"></select>','primeiro as RTs da unidade; depois todas as pessoas do cadastro')+
+    D.campoD('Data da assinatura','<input class="ent" id="ti-de" type="date" max="'+new Date(Date.now()-3*3600e3).toISOString().slice(0,10)+'">','a data escrita no termo')+
+    D.campoD('Termo assinado','<input class="ent" id="ti-arq" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">','PDF, JPG ou PNG, até 10 MB')+
+    D.campoD('Observação','<input class="ent" id="ti-obs" maxlength="500">','opcional')+
+    D.campoD('Justificativa','<textarea class="ent" id="ti-just" rows="2" maxlength="500"></textarea>')+
+    '<div id="dlg-erro"></div></div><div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Cancelar</button><button type="submit" class="botao">Incluir termo</button></div></form>');
+  pessoasTI();
+}
+function pessoasTI(){
+  var s=$('#ti-pes'); if(!s||!TI) return; var un=$('#ti-un').value, v=s.value;
+  var rts=TI.pessoas.filter(function(p){return un&&(p.rt_de||[]).indexOf(un)>=0}), out=TI.pessoas.filter(function(p){return rts.indexOf(p)<0});
+  s.innerHTML=D.opt('','— escolha —',v)+(rts.length?'<optgroup label="RT desta unidade">'+rts.map(function(p){return D.opt(p.id,p.nome,v)}).join('')+'</optgroup>':'')+
+    '<optgroup label="Outras pessoas do cadastro">'+out.map(function(p){return D.opt(p.id,p.nome,v)}).join('')+'</optgroup>';
+}
+function arqB64(f){return new Promise(function(ok,nok){var r=new FileReader();r.onload=function(){ok(String(r.result).replace(/^data:[^,]*,/,''))};r.onerror=function(){nok(new Error('Não foi possível ler o arquivo.'))};r.readAsDataURL(f)})}
+async function enviarTI(e){
+  e.preventDefault();
+  var bt=$('#f-ti button[type=submit]'), f=($('#ti-arq').files||[])[0], d={unidade_id:$('#ti-un').value,pessoa_id:$('#ti-pes').value,de:$('#ti-de').value,obs:$('#ti-obs').value,justificativa:$('#ti-just').value.trim()};
+  if(!d.unidade_id) return D.erroDlg('Escolha a unidade.');
+  if(!d.pessoa_id) return D.erroDlg('Escolha quem assinou o termo.');
+  if(!d.de) return D.erroDlg('Informe a data da assinatura.');
+  if(!f) return D.erroDlg('Anexe o termo assinado.');
+  if(f.size>10*1024*1024) return D.erroDlg('O arquivo passa de 10 MB.');
+  if(d.justificativa.length<5) return D.erroDlg('Escreva a justificativa (pelo menos 5 letras).');
+  bt.disabled=true; bt.textContent='Incluindo…';
+  try{d.arquivos=[{nome:f.name,base64:await arqB64(f)}];var r=await D.api('termo_incluir',d,D.recApi);D.fecharDlg();D.avisar(r.mensagem);carregarTermos()}
+  catch(x){bt.disabled=false;bt.textContent='Incluir termo';D.erroDlg(x)}
+}
+document.addEventListener('click',function(e){if(e.target&&e.target.id==='t-incluir')incluirTermo()});
+document.addEventListener('change',function(e){if(e.target&&e.target.id==='ti-un')pessoasTI()});
+document.addEventListener('submit',function(e){if(e.target&&e.target.id==='f-ti')enviarTI(e)});
 M.telas.termos={render:function(){$('#tela').innerHTML=telaTermos()},abrir:function(){carregarTermos()}};
 M.rotas.push([/^receita\/([0-9a-f-]{36})$/i,function(m,sem){abrirFicha(m[1],sem)}]);
 M.cliques.push(function(b){

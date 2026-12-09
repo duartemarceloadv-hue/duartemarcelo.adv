@@ -592,6 +592,51 @@ const gravaDoc = async (tx: any, c: Ctx, termo: string, tipo: string, a: Subido)
 };
 const CAMPOS = ["razao_social", "cnpj", "endereco", "rt_nome", "conselho", "numero", "uf", "email", "celular", "rt_endereco", "rt_endereco_tipo", "tel_comercial", "tel_particular"];
 const TERMO_ABERTO = ["documentos", "compras", "laboratorio"];
+// termo já assinado (pedido do dono, 09/12/2026): o Compras inclui o arquivo; a pessoa fica ligada à unidade como RT
+// e a solicitação aberta dessa RT nessa unidade é encerrada. A data de início é a da assinatura, lida no documento.
+async function termoPessoas(c: Ctx) {
+  if (!atende(c)) throw new Erro(403, "Só o Compras inclui termo.", "sem_permissao");
+  const unidades = await sql`select u.id, u.nome from nucleo.unidade u where u.ativo and ${c.todas ? sql`true` : sql`u.id = any(${"{" + c.unidades.join(",") + "}"}::uuid[])`} order by u.nome`;
+  const pessoas = await sql`select p.id, p.nome,
+      coalesce((select json_agg(r.unidade_id) from nucleo.unidade_rt r where r.pessoa_id = p.id and (r.ate is null or r.ate >= pedidos_novo.hoje())), '[]') rt_de
+    from nucleo.pessoa p where p.juntada_em is null order by p.nome`;
+  return { unidades, pessoas };
+}
+async function termoIncluir(c: Ctx, b: any) {
+  if (!atende(c)) throw new Erro(403, "Só o Compras inclui termo.", "sem_permissao");
+  const un = uuid(b.unidade_id, "unidade"), rt = uuid(b.pessoa_id, "pessoa");
+  noEscopo(c, un);
+  const de = String(b.de || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(de) || isNaN(Date.parse(de))) throw new Erro(400, "Informe a data em que o termo foi assinado.");
+  const just = txt(b.justificativa, 500);
+  if (!just || just.length < 5) throw new Erro(400, "Escreva a justificativa (pelo menos 5 letras).");
+  const obs = txt(b.obs, 500);
+  if (!Array.isArray(b.arquivos) || b.arquivos.length !== 1) throw new Erro(400, "Anexe o termo assinado (um arquivo).");
+  const subidos = await subir(b.arquivos);
+  try {
+    return await comAuditoria(c, async (tx) => {
+      const h = await hoje(tx);
+      if (de > h) throw new Erro(400, "A data de assinatura não pode ser depois de hoje.");
+      const [p] = await tx`select nome from nucleo.pessoa where id = ${rt} and juntada_em is null`;
+      if (!p) throw new Erro(404, "Pessoa não encontrada.", "nao_encontrado");
+      const a = subidos[0];
+      const [rep] = await tx`select t.id from pedidos_novo.termo t join pedidos_novo.arquivo f on f.id = t.arquivo_id where f.sha256 = ${a.sha} limit 1`;
+      if (rep) throw new Erro(409, "Este arquivo já está registrado como termo.", "repetido");
+      const [mais] = await tx`select de::text de from pedidos_novo.termo where unidade_id = ${un} and laboratorio_id = 'CP' and ate is null and de >= ${de}::date limit 1`;
+      if (mais) throw new Erro(409, `Esta unidade já tem um termo vigente assinado em ${mais.de.split("-").reverse().join("/")} (igual ou mais recente). Confira a data.`);
+      const [arq] = await tx`insert into pedidos_novo.arquivo (bucket, path, nome, tipo, tamanho, sha256, categoria, enviado_por)
+        values (${BUCKET}, ${a.path}, ${a.nome}, ${a.mime}, ${a.tamanho}, ${a.sha}, 'termo', ${c.email}) returning id`;
+      const [ja] = await tx`select 1 from nucleo.unidade_rt where unidade_id = ${un} and pessoa_id = ${rt} and (ate is null or ate >= pedidos_novo.hoje())`;
+      if (!ja) await tx`insert into nucleo.unidade_rt (unidade_id, pessoa_id, de, fonte) values (${un}, ${rt}, ${de}::date, 'termo assinado incluído pelo Compras')`;
+      await tx`update pedidos_novo.termo set ate = ${de}::date - 1 where unidade_id = ${un} and laboratorio_id = 'CP' and ate is null`;
+      await tx`insert into pedidos_novo.termo (unidade_id, laboratorio_id, rt_id, de, arquivo_id, arquivo_nome, arquivo_local, obs)
+        values (${un}, 'CP', ${rt}, ${de}::date, ${arq.id}, ${a.nome}, 'sistema_novo', ${obs})`;
+      const fechou = await tx`update pedidos_novo.termo_pedido set estado = 'concluido', atualizado_em = now()
+        where unidade_id = ${un} and rt_id = ${rt} and estado = any(${"{" + TERMO_ABERTO.join(",") + "}"}::text[]) returning num`;
+      return { ok: true, mensagem: `Termo incluído. ${p.nome} passou a constar como RT da unidade` + (fechou.length ? ` e a solicitação ${fechou.map((x: any) => numT(x.num)).join(", ")} foi encerrada.` : ".") };
+    }, just);
+  } catch (e) { await limpar(subidos); throw e; }
+}
 async function termoAchar(tx: any, c: Ctx, id: string, travar = false) {
   const [t] = await tx`select s.id, s.num, s.estado, s.unidade_id, s.laboratorio_id lab, s.rt_id, s.dados, s.motivo, s.aberto_em::text aberto_em
     from pedidos_novo.termo_pedido s where s.id = ${id} and ${filtro(c)} ${travar ? sql`for update of s` : sql``}`;
@@ -883,8 +928,8 @@ function semValores(x: any): any {
   return typeof x === "string" ? x.replace(/R\$\s*[\d.,]+/g, "—") : x;
 }
 const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { opcoes: recOpcoes, lista: recLista, ficha: recFicha, documento: recDocumento, arquivo: recArquivo,
-  resumo: recResumo, termo_lista: termoLista, termo_ficha: termoFicha, termo_rts: termoRts, unidade_docs: unidadeDocs, termo_alvara: termoAlvara, termo_validade: termoValidade, termo_alertas: termoAlertas, pedidos_livres: pedidosLivres, resumo_lab: resumoLab };
-const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { salvar: recSalvar, acao: recAcao, termo: termoGravar, nova_rt: novaRt, ligar_pedido: ligarPedido, substituir: recSubstituir };
+  resumo: recResumo, termo_lista: termoLista, termo_ficha: termoFicha, termo_rts: termoRts, unidade_docs: unidadeDocs, termo_alvara: termoAlvara, termo_validade: termoValidade, termo_pessoas: termoPessoas, termo_alertas: termoAlertas, pedidos_livres: pedidosLivres, resumo_lab: resumoLab };
+const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { salvar: recSalvar, acao: recAcao, termo: termoGravar, termo_incluir: termoIncluir, nova_rt: novaRt, ligar_pedido: ligarPedido, substituir: recSubstituir };
 
 Deno.serve(async (req) => {
   const origem = req.headers.get("Origin") || "";
