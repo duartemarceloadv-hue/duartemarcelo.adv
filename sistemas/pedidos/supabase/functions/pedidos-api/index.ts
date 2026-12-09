@@ -173,17 +173,18 @@ async function labs() {
   for (const x of l) o[x.id] = { id: x.id, nome: x.id === "CP" ? "Centro Paulista" : x.nome, nomeLongo: x.nome, prazo: x.prazo, numNome: x.num_nome || "Nº no laboratório", cond: x.cond || "—", omie: !!x.omie };
   return o;
 }
-// Parcela pela regra do dono (02/12/2026). Lab na Omie (Centro Paulista): paga = baixa na Omie (planilha e baixa nossa não bastam);
-// comprovante, planilha ou baixa nossa sem baixa na Omie = "P" (cobrar o laboratório para baixar na Omie). Lab fora da Omie (Injemed):
-// paga = comprovante cobrindo o valor. Sem nada: vencida ou a vencer. N e B (planilha/baixa nossa) deixam de existir.
+// Parcela pela regra do dono de 09/12/2026 (substitui a de 02/12). A regra fica na v_parcela (migração 0077), fonte única:
+// Q quitada (Omie; Injemed com comprovante) · P quitada, falta pedir a baixa na Omie (comprovante sem Omie) ·
+// C confirmar o pagamento com quem pagou (só a planilha diz pago) · F forma a confirmar (cartão com boleto) ·
+// V vencida / A a vencer (nenhuma baixa; comprovante parcial continua aqui pela diferença) · X cancelada.
+const SIT_VIEW: Record<string, string> = { cancelada: "X", quitada: "Q", quitada_pedir_omie: "P", confirmar_pagamento: "C", forma_a_confirmar: "F", vencida: "V", a_vencer: "A" };
 function sitParcela(a: any, hoje: string): string {
-  if (a.situacao === "cancelada") return "X";
-  if (a.exige_omie) {
-    if (a.b_omie) return "Q";
-    if (a.pago > 0 || a.b_plan || a.b_sis) return "P";
-  } else if (a.pago >= a.valor - 0.01) return "Q";
-  return a.venc < hoje ? "V" : "A";
+  const s = SIT_VIEW[a.situacao];
+  if (s === "V" || s === "A") return a.venc < hoje ? "V" : "A";
+  return s || (a.venc < hoje ? "V" : "A");
 }
+// quem paga: financeiro (PIX e boleto) ou sócio (cartão); nulo quando a forma ainda está a confirmar
+const PAGADOR: Record<string, string> = { financeiro: "financeiro", socio: "sócio" };
 async function carregar(c: Ctx, pedidoId?: string) {
   const HOJE = await hojeBanco();
   const h7 = addD(HOJE, 7);
@@ -209,7 +210,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
     select v.id, v.pedido_id, v.n, v.de, v.vencimento::text venc, v.valor::float8 valor, v.forma,
       v.baixa_planilha_em::text b_plan, v.baixa_omie_em::text b_omie, v.situacao, v.pago_por_nos::float8 pago,
       pg.pago_em, v.origem, v.cancelada_motivo canc_mot, v.baixa_sistema_em::text b_sis, v.baixa_sistema_por b_sis_por, v.baixa_sistema_obs b_sis_obs,
-      v.baixa_nossa nossa, v.exige_omie, v.exige_planilha
+      v.baixa_nossa nossa, v.exige_omie, v.exige_planilha, v.pagador
     from pedidos_novo.v_parcela v
     join pedidos_novo.pedido p on p.id = v.pedido_id
     left join lateral (select min(g.pago_em)::text pago_em from pedidos_novo.pagamento_parcela pp
@@ -235,10 +236,11 @@ async function carregar(c: Ctx, pedidoId?: string) {
     const o: Parc = {
       id: a.id, pedido_id: a.pedido_id, n: a.n, de: a.de, venc: a.venc, valor: a.valor, forma: a.forma, bPlan: a.b_plan, bOmie: a.b_omie,
       sit: sitParcela(a, HOJE), pago: a.pago, pagoEm: a.pago_em, orig: origemParcela(a.origem), cancMot: a.canc_mot,
-      bSis: a.b_sis, bSisPor: a.b_sis_por, bSisObs: a.b_sis_obs, nossa: a.nossa, exOmie: a.exige_omie, exPlan: a.exige_planilha,
+      bSis: a.b_sis, bSisPor: a.b_sis_por, bSisObs: a.b_sis_obs, nossa: a.nossa, exOmie: a.exige_omie, exPlan: a.exige_planilha, pagador: a.pagador || null,
     };
     o.prox7 = o.sit === "A" && o.venc <= h7;
     o.livre = o.sit === "X" || o.sit === "Q" || o.sit === "P" || p.sit === "X" ? 0 : Math.max(0, r2(o.valor - o.pago));
+    o.quem = o.pagador ? PAGADOR[o.pagador] : null;
     p.parc.push(o);
     PARC.push(o);
   }
@@ -247,24 +249,30 @@ async function carregar(c: Ctx, pedidoId?: string) {
     p.prazo = p.prev || (p.env ? addD(p.env, lab?.prazo ?? 30) : null);
     p.diasCaminho = p.sit === "C" && p.exp ? dias(p.exp, HOJE) : 0;
     p.labDizEnviou = !!(p.sit === "E" && p.etapa && /^(ENVIADO|RETIRA)/i.test(p.etapa));
-    // regra do dono (02/12/2026): quem diz se está pago é a Omie (Centro Paulista) ou o comprovante (Injemed, fora da Omie).
-    // A marcação "pago" do sistema antigo (pag_situacao) não conta: fica só como informação na ficha.
-    // situação de cada parcela: sitParcela (Q paga, P cobrar baixa na Omie, V vencida, A a vencer, X cancelada)
+    // regra do dono (09/12/2026): quitada = Omie, ou comprovante cobrindo o valor (sem Omie: pedir a baixa); só a planilha = confirmar
+    // com quem pagou. A marcação "pago" do sistema antigo (pag_situacao) não conta: fica só como informação na ficha.
+    // situação de cada parcela: sitParcela (Q quitada, P quitada sem baixa na Omie, C confirmar, F forma a confirmar, V, A, X)
     const val = p.parc.filter((x: Parc) => x.sit !== "X");
     const labOmie = lab ? lab.omie !== false : true;
-    const nPg = val.filter((x: Parc) => x.sit === "Q").length, nCob = val.filter((x: Parc) => x.sit === "P").length;
+    // regra de 09/12/2026: P (comprovante sem Omie) já conta como paga; o pedido fica "pago — pedir baixa na Omie"
+    const nCob = val.filter((x: Parc) => x.sit === "P").length, nPg = val.filter((x: Parc) => x.sit === "Q").length + nCob;
+    const nConf = val.filter((x: Parc) => x.sit === "C").length, nForma = val.filter((x: Parc) => x.sit === "F").length;
     const fluxo = p.pagSit === "solicitado" || p.pagSit === "link_enviado" ? p.pagSit : "pendente";
     p.pagEf = p.sit === "X" ? "cancelado"
-      : val.length && nPg === val.length ? "pago"
-      : nCob ? "cobrar_omie"
+      : val.length && nPg === val.length ? (nCob ? "cobrar_omie" : "pago")
+      : nForma ? "forma_confirmar"
+      : nConf ? "confirmar"
       : nPg ? "parcial"
       : !val.length && p.parc.length ? "sem_parcela"
       : !val.length && labOmie && fluxo === "pendente" ? "aguardando_omie"
       : fluxo;
-    p.pagQtd = { pagas: nPg, total: val.length, cobrar: nCob };
+    p.pagQtd = { pagas: nPg, total: val.length, cobrar: nCob, confirmar: nConf, forma: nForma };
+    // quem paga o pedido: cartão = sócio; PIX e boleto = financeiro (decisão de 09/12/2026, ajusta a D21)
+    p.pagador = /cart/i.test(p.pagForma || "") ? "sócio" : "financeiro";
     p.pagAntigo = p.pagSit === "pago" ? { em: p.pagPago, forma: p.pagForma } : null;
     // decisão do dono (28/11/2026): o pagamento é solicitado ao financeiro quando o laboratório marca FINALIZAÇÃO (nada pago ainda).
     p.pedirPag = !!((p.sit === "E" || p.sit === "L") && p.etapa && /^FINALIZA/i.test(p.etapa) && (p.pagEf === "pendente" || p.pagEf === "aguardando_omie") && p.pagSit !== "pago");
+    // (09/12/2026) no cartão o pagamento é pedido ao sócio, não ao financeiro
     p.pagEspera = (p.pagEf === "solicitado" || p.pagEf === "link_enviado") && p.sit !== "D";
     p.acoes = acoesDo(p);
     // sem a permissão "pagamentos", a pessoa não vê as ações de pagamento (pagar, solicitar, aguardar, cobrar baixa)
@@ -286,17 +294,23 @@ function acoesDo(p: Ped) {
     const l = p.parc.filter((x: Parc) => x.sit === s);
     return { n: l.length, v: faltaPagar(l) };
   };
-  const v = cnt("V");
-  if (v.n) a.push({ peso: 100, cor: "--red", txt: "Informar pagamento de " + plural(v.n, "parcela vencida", "parcelas vencidas") + " — " + R(v.v) });
+  // vencidas e a vencer em 7 dias: pedir a quem paga (financeiro: PIX e boleto; sócio: cartão) — regra de 09/12/2026
+  const porQuem = (l: Parc[]) => { const o: Record<string, Parc[]> = {}; l.forEach((x) => (o[x.quem || "financeiro"] ||= []).push(x)); return Object.entries(o); };
+  for (const [q, l] of porQuem(p.parc.filter((x: Parc) => x.sit === "V")))
+    a.push({ peso: 100, cor: "--red", txt: "Pedir pagamento ao " + q + " — " + plural(l.length, "parcela vencida", "parcelas vencidas") + " — " + R(faltaPagar(l)) });
   if (p.atraso > 0) a.push({ peso: 60 + Math.min(p.atraso, 39), cor: "--red", txt: "Cobrar laboratório — " + plural(p.atraso, "dia", "dias") + " além do prazo" });
-  const a7 = p.parc.filter((x: Parc) => x.prox7);
-  if (a7.length) a.push({ peso: 58, cor: "--blue", txt: "Informar pagamento até " + dt(a7[0].venc) + " — " + R(faltaPagar(a7)) });
+  for (const [q, l] of porQuem(p.parc.filter((x: Parc) => x.prox7)))
+    a.push({ peso: 58, cor: "--blue", txt: "Pedir ao " + q + " para programar até " + dt(l[0].venc) + " — " + R(faltaPagar(l)) });
+  const pf = p.parc.filter((x: Parc) => x.sit === "F");
+  if (pf.length) a.push({ peso: 48, cor: "--amber", txt: "Confirmar a forma de pagamento com o laboratório e o que já foi pago — " + plural(pf.length, "parcela", "parcelas") + ", " + R(r2(pf.reduce((t: number, x: Parc) => t + x.valor, 0))) });
+  for (const [q, l] of porQuem(p.parc.filter((x: Parc) => x.sit === "C")))
+    a.push({ peso: 46, cor: "--amber", txt: "Confirmar pagamento com o " + q + " — a planilha do laboratório diz pago, sem comprovante e sem baixa na Omie — " + plural(l.length, "parcela", "parcelas") + ", " + R(r2(l.reduce((t: number, x: Parc) => t + x.valor, 0))) });
   if (p.pagEspera) a.push({ peso: 22, cor: "--gray", txt: (p.pagEf === "solicitado" ? "Aguardando o financeiro pagar — solicitado" + (p.pagSol ? " em " + dt(p.pagSol) : "") : "Aguardando o pagamento pelo link enviado") });
-  if (p.pedirPag) a.push({ peso: 56, cor: "--blue", txt: "Solicitar pagamento ao financeiro — laboratório em " + p.etapa.toLowerCase() });
+  if (p.pedirPag) a.push({ peso: 56, cor: "--blue", txt: "Solicitar pagamento ao " + p.pagador + " — laboratório em " + p.etapa.toLowerCase() });
   if (p.diasCaminho > 7) a.push({ peso: 50, cor: "--amber", txt: "Confirmar recebimento — a caminho há " + p.diasCaminho + " dias" });
   if (p.labDizEnviou) a.push({ peso: 45, cor: "--amber", txt: "Confirmar recebimento — o laboratório marcou “" + p.etapa.toLowerCase() + "”, mas não temos a data de envio" });
   const pb = p.parc.filter((x: Parc) => x.sit === "P");
-  if (pb.length) a.push({ peso: 40, cor: "--amber", txt: "Cobrar baixa na Omie ao laboratório — " + plural(pb.length, "parcela", "parcelas") + ", " + R(r2(pb.reduce((t: number, x: Parc) => t + x.valor, 0))) });
+  if (pb.length) a.push({ peso: 40, cor: "--amber", txt: "Cobrar baixa na Omie ao laboratório — " + plural(pb.length, "parcela quitada", "parcelas quitadas") + " com comprovante, " + R(r2(pb.reduce((t: number, x: Parc) => t + x.valor, 0))) });
   if (p.sub === 0) a.push({ peso: 25, cor: "--gray", txt: "Completar itens — pedido sem itens cadastrados" });
   a.sort((x, y) => y.peso - x.peso);
   return a;
@@ -328,6 +342,9 @@ async function aInicio(c: Ctx, b: any) {
     cartoes: {
       nfDiv: nt.nfDiv, pvDiv: nt.pvDiv, labDiv: nt.labDiv, rasc: pd((p) => p.sit === "D"),
       B: pc((x) => x.sit === "B"), P: pc((x) => x.sit === "P"), N: pc((x) => x.sit === "N"), V: pc((x) => x.sit === "V", true), A7: pc((x) => x.prox7, true),
+      C: pc((x) => x.sit === "C"), F: pc((x) => x.sit === "F"),
+      Vfin: pc((x) => x.sit === "V" && x.quem === "financeiro", true), Vsoc: pc((x) => x.sit === "V" && x.quem === "sócio", true),
+      A7fin: pc((x) => x.prox7 && x.quem === "financeiro", true), A7soc: pc((x) => x.prox7 && x.quem === "sócio", true),
       atraso: pd(FILTRO.atraso), caminho: pd(FILTRO.caminho), semitens: pd(FILTRO.semitens), labEnviou: pd(FILTRO.labEnviou), pedirPag: pd(FILTRO.pedirPag), pagEspera: pd(FILTRO.pagEspera),
     },
     onde: {
@@ -342,17 +359,17 @@ async function aInicio(c: Ctx, b: any) {
 }
 const linhaPedido = (p: Ped, nfs: Record<string, string[]>) => {
   const ativas = p.parc.filter((x: Parc) => x.sit !== "X");
-  const abertas = ativas.filter((x: Parc) => x.livre > 0 && x.sit !== "B").sort((a: Parc, b: Parc) => (a.venc < b.venc ? -1 : 1));
+  const abertas = ativas.filter((x: Parc) => x.livre > 0 && (x.sit === "V" || x.sit === "A")).sort((a: Parc, b: Parc) => (a.venc < b.venc ? -1 : 1));
   return {
     id: p.id, num: p.num, ant: p.ant, numLab: p.numLab, lab: p.lab, labNome: p.labNome, un: p.un, unidade_id: p.unidade_id,
     env: p.env, prazo: p.prazo, exp: p.exp, rec: p.rec, rast: p.rast, etapa: p.etapa, obsLab: p.obsLab, pagEf: p.pagEf, pagQtd: p.pagQtd, pagAntigo: p.pagAntigo, pagSol: p.pagSol, pagPago: p.pagPago, pagForma: p.pagForma, sit: p.sit,
     sub: p.sub, inf: p.inf, frete: p.frete, total: p.total, atraso: p.atraso, diasCaminho: p.diasCaminho, acoes: p.acoes, teste: p.teste,
     parc: {
       n: ativas.length,
-      ok: ativas.filter((x: Parc) => x.sit === "Q").length,
-      pend: ativas.filter((x: Parc) => x.sit === "P" || x.sit === "B" || x.sit === "N").length,
+      ok: ativas.filter((x: Parc) => x.sit === "Q" || x.sit === "P").length,
+      pend: 0,
       venc: ativas.filter((x: Parc) => x.sit === "V").length,
-      semComp: ativas.filter((x: Parc) => x.sit === "B").length,
+      semComp: ativas.filter((x: Parc) => x.sit === "C").length,
       valor: r2(ativas.reduce((t: number, x: Parc) => t + x.valor, 0)),
       falta: r2(abertas.reduce((t: number, x: Parc) => t + x.livre, 0)),
       prox: abertas[0]?.venc || null,
@@ -431,7 +448,9 @@ async function aPedidos(c: Ctx, b: any) {
       if (pag === "B" && !s.has("B")) return false;
       if (pag === "P" && !s.has("P")) return false;
       if (pag === "N" && !s.has("N")) return false;
-      if (pag === "aberto" && !p.parc.some((x: Parc) => x.livre > 0 && x.sit !== "B")) return false;
+      if (pag === "C" && !s.has("C")) return false;
+      if (pag === "F" && !s.has("F")) return false;
+      if (pag === "aberto" && !p.parc.some((x: Parc) => x.livre > 0 && (x.sit === "V" || x.sit === "A"))) return false;
       if (pag === "sem" && p.parc.length) return false;
     }
     if (b.so_acao && !p.acoes.length) return false;
@@ -522,7 +541,7 @@ async function aPagamentos(c: Ctx, b: any) {
   PARC.forEach((x) => (uns[porId[x.pedido_id].unidade_id] = porId[x.pedido_id].un));
   const lista = PARC.filter((x) => !un || porId[x.pedido_id].unidade_id === un).map((x) => {
     const p = porId[x.pedido_id];
-    return { id: x.id, pedido_id: p.id, num: p.num, ant: p.ant, numLab: p.numLab, lab: p.lab, labNome: p.labNome, un: p.un, unidade_id: p.unidade_id, n: x.n, de: x.de, venc: x.venc, valor: x.valor, forma: x.forma, sit: x.sit, prox7: x.prox7, livre: x.livre, pago: x.pago, pagoEm: x.pagoEm, bPlan: x.bPlan, bOmie: x.bOmie, bSis: x.bSis, nossa: x.nossa, exOmie: x.exOmie, exPlan: x.exPlan, atrasoDias: x.sit === "V" ? dias(x.venc, HOJE) : 0 };
+    return { id: x.id, pedido_id: p.id, num: p.num, ant: p.ant, numLab: p.numLab, lab: p.lab, labNome: p.labNome, un: p.un, unidade_id: p.unidade_id, n: x.n, de: x.de, venc: x.venc, valor: x.valor, forma: x.forma, sit: x.sit, prox7: x.prox7, livre: x.livre, pago: x.pago, pagoEm: x.pagoEm, bPlan: x.bPlan, bOmie: x.bOmie, bSis: x.bSis, nossa: x.nossa, exOmie: x.exOmie, exPlan: x.exPlan, quem: x.quem, atrasoDias: x.sit === "V" ? dias(x.venc, HOJE) : 0 };
   });
   return {
     hoje: HOJE, h7,
@@ -671,10 +690,10 @@ async function aCobrancaBaixa(c: Ctx, b: any) {
     join pedidos_novo.pedido pe on pe.id = v.pedido_id
     join pedidos_novo.laboratorio la on la.id = pe.laboratorio_id
     join pedidos_novo.unidade u on u.id = pe.unidade_id
-    where v.situacao in ('falta_omie', 'falta_planilha') and ${filtroUn(c, "pe.unidade_id")}
+    where v.situacao = 'quitada_pedir_omie' and ${filtroUn(c, "pe.unidade_id")}
       and ${pid ? sql`pe.id = ${pid}` : sql`true`} and ${un ? sql`pe.unidade_id = ${un}` : sql`true`}
     order by la.nome, u.nome, pe.num_interno, v.n`;
-  if (!l.length) return { textos: [], mensagem: "Não há parcelas aguardando baixa do laboratório (Omie ou planilha) nesta seleção." };
+  if (!l.length) return { textos: [], mensagem: "Não há parcelas pagas com comprovante aguardando a baixa na Omie nesta seleção." };
   const fmtCnpj = (s: string | null) => s ? s.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5") : null;
   const porLab: Record<string, any[]> = {};
   l.forEach((x) => (porLab[x.lab] ||= []).push(x));
@@ -682,7 +701,7 @@ async function aCobrancaBaixa(c: Ctx, b: any) {
     const lab = g[0];
     const total = r2(g.reduce((t, x) => t + x.valor, 0));
     const linhas = g.map((x) => {
-      const falta = [!x.baixa_omie_em ? "Omie" : null, !x.baixa_planilha_em ? "planilha" : null].filter(Boolean).join(" e ");
+      const falta = "Omie";
       const pg = (x.pags || []).map((p: any) => `pago em ${dt(p.em)} por ${FORMA_NOME[p.forma] || p.forma} (${R(+p.valor)})`).join("; ") ||
         (x.baixa_omie_em ? `baixada na Omie em ${dt(x.baixa_omie_em)}` : x.baixa_planilha_em ? `baixada na planilha em ${dt(x.baixa_planilha_em)}` : "pagamento a confirmar");
       return `• ${lab.num_nome || "Pedido"} ${x.num_lab || "—"} (nosso ${x.num}) — ${x.un}${x.cnpj ? " (CNPJ " + fmtCnpj(x.cnpj) + ")" : ""}\n` +
@@ -1083,7 +1102,7 @@ const NF_NUM = /\bNF[\s-]*(?:n[ºo°.]*\s*)?\d[\d./-]*/gi;
 const CAT_NOTAS = ["nota_fiscal", "xml_nf", "pedido_venda"];
 const CAT_PAG = ["comprovante", "boleto"];
 // ações (lista "o que fazer") que falam de pagamento
-const ACAO_PAG = /^(Pagar|Informar pagamento|Aguardando o (financeiro|pagamento)|Solicitar pagamento|Cobrar baixa)/;
+const ACAO_PAG = /^(Pagar|Informar pagamento|Pedir pagamento|Pedir ao (financeiro|sócio)|Confirmar (pagamento|a forma)|Aguardando o (financeiro|pagamento)|Solicitar pagamento|Cobrar baixa)/;
 // campos do pedido sobre a situação do pagamento (sem "pagamentos" viram null)
 const CAMPOS_PAG = ["pagEf", "pagAntigo", "pagSol", "pagPago", "pagForma", "pagSit"];
 

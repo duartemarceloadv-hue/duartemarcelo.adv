@@ -108,9 +108,8 @@ async function painel(c: Ctx, b: any) {
   if (veDinheiro) {
     debito = (await sql`with par as (
         select pe.laboratorio_id lab, v.vencimento - pedidos_novo.hoje() d, greatest(0, v.valor - coalesce(v.pago_por_nos, 0))::float8 aberto,
-          case when v.situacao = 'cancelada' or pe.cancelado_em is not null then false
-               when v.exige_omie then v.baixa_omie_em is null and coalesce(v.pago_por_nos, 0) = 0 and v.baixa_planilha_em is null and v.baixa_sistema_em is null
-               else coalesce(v.pago_por_nos, 0) < v.valor - 0.01 end em_aberto
+          -- em aberto pela regra de 09/12/2026: nenhuma baixa (vencida ou a vencer); comprovante parcial conta pela diferença
+          (pe.cancelado_em is null and v.situacao in ('vencida', 'a_vencer')) em_aberto
         from pedidos_novo.v_parcela v join pedidos_novo.pedido pe on pe.id = v.pedido_id
         where ${esc("pe.unidade_id")} and ${filtroUn("pe.unidade_id")})
       select lab, case when d < 0 then 0 when d <= 7 then 1 when d <= 14 then 2 when d <= 30 then 3 when d <= 60 then 4 else 5 end faixa,

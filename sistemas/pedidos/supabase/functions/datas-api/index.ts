@@ -89,8 +89,8 @@ async function colunas(un: string[] | null, ids: string[], vis: Visao) {
   const esc = un === null ? null : "{" + un.join(",") + "}";
   const l = await sql`with p as (select id, pag_forma, num_interno, criado_em, legado_ref from pedidos_novo.pedido
         where id = any(${arr}::uuid[]) and ${esc === null ? sql`true` : sql`unidade_id = any(${esc}::uuid[])`}),
-      pc as (select v.pedido_id, count(*)::int total, count(*) filter (where v.situacao = 'quitada')::int pagas,
-          min(v.vencimento) filter (where v.situacao <> 'quitada')::text prox,
+      pc as (select v.pedido_id, count(*)::int total, count(*) filter (where v.situacao in ('quitada', 'quitada_pedir_omie'))::int pagas,
+          min(v.vencimento) filter (where v.situacao not in ('quitada', 'quitada_pedir_omie'))::text prox,
           count(*) filter (where v.exige_omie)::int omie_t, count(v.baixa_omie_em) filter (where v.exige_omie)::int omie_n, max(v.baixa_omie_em)::text omie_d,
           count(*) filter (where v.exige_planilha)::int plan_t, count(v.baixa_planilha_em) filter (where v.exige_planilha)::int plan_n, max(v.baixa_planilha_em)::text plan_d,
           count(*) filter (where v.baixa_nossa)::int dh_n,

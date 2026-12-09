@@ -36,8 +36,8 @@ async function listas(un: string[] | null, cadastro: boolean, vis: Visao) {
       case when ${cadastro}::boolean then (select array_agg(distinct pe.nome) from nucleo.socio_unidade s join nucleo.pessoa pe on pe.id = s.pessoa_id where s.unidade_id = p.unidade_id and (s.ate is null or s.ate >= current_date)) end socio,
       case when ${cadastro}::boolean then (select array_agg(distinct pe.nome) from nucleo.unidade_rt r join nucleo.pessoa pe on pe.id = r.pessoa_id where r.unidade_id = p.unidade_id and (r.ate is null or r.ate >= current_date)) end rt,
       (select nullif(upper(trim(coalesce(nullif(d.data->>'presReceita', ''), d.data->>'prescritor'))), '') from pedidos_novo.legado_doc d where 'cp:' || d.id = p.legado_ref limit 1) prescritor,
-      exists(select 1 from pedidos_novo.v_parcela v where v.pedido_id = p.id and v.situacao <> 'cancelada' and v.exige_omie and v.baixa_omie_em is null
-          and (v.baixa_planilha_em is not null or v.baixa_sistema_em is not null) and v.pago_por_nos < v.valor - 0.01) sem_comprovante,
+      -- regra de 09/12/2026: só a planilha diz pago (sem Omie e sem comprovante) = confirmar com quem pagou
+      exists(select 1 from pedidos_novo.v_parcela v where v.pedido_id = p.id and v.situacao = 'confirmar_pagamento') sem_comprovante,
       -- diferenças em aberto, com o motivo; a do pedido de venda deixa de contar quando a nota já chegou
       (select json_agg(json_build_object('tipo', d.tipo, 'status', d.status, 'itens', d.itens) order by d.tipo) from pedidos_novo.divergencia d
          where d.pedido_id = p.id and d.status in ('aberta', 'cobrar_lab') and (d.tipo = 'nf' or not exists (select 1 from pedidos_novo.nota_pedido np where np.pedido_id = p.id))) dif,

@@ -437,20 +437,8 @@ function acoesDaNota(){
     tr.dataset.dif='1';
   });
 }
-// baixa a cobrar sem comprovante em mãos: a ação já diz que é preciso pedir ao financeiro
-function acaoSemComprovante(){
-  if(!valores) return;
-  document.querySelectorAll('#tela .tabela.lped tbody tr[data-p]').forEach(function(tr){
-    var n=tr.querySelector('.dh'); if(!n||tr.dataset.comp||!(valores.itens[n.textContent.trim()]||{}).semComprovante) return;
-    var a=tr.querySelector('.acoes3'); if(!a) return;
-    [].forEach.call(a.querySelectorAll('b'),function(b){
-      if(/^Cobrar baixa na Omie/.test(b.textContent)){b.textContent='Cobrar baixa na Omie — pedir comprovante ao financeiro';tr.dataset.comp='1'}
-    });
-    if(tr.dataset.comp) a.title=a.title.replace(/Cobrar baixa na Omie[^|]*/,'Cobrar baixa na Omie — pedir comprovante ao financeiro ');
-  });
-}
 function filtra(){
-  acaoSemComprovante(); acoesDaNota(); larguras(); montaExtras(); montaCalculados();
+  acoesDaNota(); larguras(); montaExtras(); montaCalculados();
   var t=document.querySelector('.tabela.lped table'); if(!t||!t.tBodies[0]) return;
   var palavras=limpo(D.estado.busca).split(' ').filter(Boolean), fc=D.estado.fc||{};
   var cols=Object.keys(fc).filter(function(k){return fc[k].length});
