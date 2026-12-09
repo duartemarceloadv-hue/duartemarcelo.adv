@@ -386,6 +386,8 @@ function marcaPre(){
     api('lista',{}).then(function(r){pre=r.itens.filter(function(x){return !x.substitui&&(x.estado==='aguardando_assinatura'||x.estado==='devolvida')});preEm=Date.now();preBusca=false;marcaPre()}).catch(function(){pre=[];preEm=Date.now();preBusca=false});
     return;
   }
+  // filtros que vão ao servidor (situação, laboratório, datas, pagamento, etapa, NF, atraso): o pré-pedido não tem esses dados, então não aparece
+  var E=D.estado; if(E.sit||E.lab||E.pDe||E.pAte||E.pPag||E.especial||E.pEtapa||E.pNf||E.pAtraso||E.pSitPag) return;
   var nomes=[].map.call(t.tHead.rows[0].cells,function(c){return c.textContent.trim()});
   pre.filter(function(x){return !D.estado.unidade||x.un===(D.nomeUnidade?D.nomeUnidade(D.estado.unidade):x.un)}).reverse().forEach(function(x){
     var v={'Nº DH':x.pedido_num||x.numero,'Unidade':x.un,'Valor total':D.R(x.valor),'Pedido':D.dt(x.aberta_em),'Situação':'Pré-pedido','O que fazer':'Anexar a receita assinada ou cancelar'};
@@ -393,6 +395,7 @@ function marcaPre(){
     tr.innerHTML=nomes.map(function(n){return '<td class="cl">'+(v[n]?'<span class="c2l">'+esc(v[n])+'</span>':'—')+'</td>'}).join('');
     t.tBodies[0].insertBefore(tr,t.tBodies[0].firstChild);
   });
+  if(pre.length&&D.datas&&D.datas.filtra) D.datas.filtra();
 }
 // a aba Pedidos busca os pré-pedidos antes de desenhar (app.js), para as linhas não aparecerem depois
 D.prePedidos={prepara:function(){if(pre&&Date.now()-preEm<15000) return Promise.resolve(); preBusca=true; return api('lista',{}).then(function(r){pre=r.itens.filter(function(x){return !x.substitui&&(x.estado==='aguardando_assinatura'||x.estado==='devolvida')});preEm=Date.now();preBusca=false}).catch(function(){pre=[];preEm=Date.now();preBusca=false})},marca:marcaPre};

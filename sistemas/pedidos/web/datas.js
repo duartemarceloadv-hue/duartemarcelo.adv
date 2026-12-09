@@ -444,6 +444,9 @@ function filtra(){
   var cols=Object.keys(fc).filter(function(k){return fc[k].length});
   var total=0, vis=0;
   [].forEach.call(t.tBodies[0].rows,function(tr){
+    // pré-pedido (linha clara, vem da receita): obedece à busca e aos filtros das colunas; os filtros de sócio, RT, prescritor, produto, baixas e nota não se aplicam a ele, então some
+    if(tr.classList.contains('pre-ped')){var tp=[].map.call(tr.cells,textoDe);
+      tr.style.display=(!Object.keys(D.estado.fx||{}).some(function(k){return (D.estado.fx[k]||[]).length})&&achaTexto(tp.join(' | '),D.estado.busca)&&cols.every(function(k){var f=fc[k];return tp[k]!==undefined&&categorias(t,+k,tr.cells[k]).some(function(c){return f.indexOf(c)>=0})}))?'':'none';return}
     if(!tr.dataset.p) return; total++;
     var txt=[].map.call(tr.cells,textoDe), tudo=txt.join(' | ')+' | '+(extra[tr.dataset.p]||'');
     var num=tr.querySelector('.dh'), v1=valores&&num?valores.itens[num.textContent.trim()]:null, f1=D.estado.fx||{};
