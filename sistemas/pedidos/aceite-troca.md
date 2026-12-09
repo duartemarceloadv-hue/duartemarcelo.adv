@@ -9,7 +9,7 @@ Legenda: **pronto** = feito e conferido no sistema novo · **falta** = trabalho 
 
 | # | Regra | Estado | Como foi conferido / o que falta |
 |---|---|---|---|
-| A1 | Parcela só quita com as 3 baixas (Omie, planilha, nosso sistema) — **substituída em 09/12/2026** pela regra nova (Omie quita; comprovante quita e pede baixa; só planilha = confirmar com quem pagou; ver decisoes-do-dono.md) | falta (aplicar a regra nova) | migrations 0006/0007; parcelas por situação iguais ao retrato (334 quitadas, R$ 2.277.952,95) |
+| A1 | Parcela só quita com as 3 baixas (Omie, planilha, nosso sistema) — **substituída em 09/12/2026** pela regra nova (Omie quita; comprovante quita e pede baixa; só planilha = confirmar com quem pagou; ver decisoes-do-dono.md) | pronto (regra nova, 09/12/2026) | migration 0077 (v_parcela com situações quitada, quitada_pedir_omie, confirmar_pagamento, forma_a_confirmar, vencida, a_vencer e coluna pagador); APIs pedidos, datas, filtros e painel; telas Início, Pagamentos (coluna "Quem paga") e ficha testadas no ar com login temporário em 09/12/2026. Regra anterior: migrations 0006/0007 |
 | A2 | Planilha do laboratório exigida só na 1ª parcela | pronto | `ficha.planilha_so_primeira` (0007) |
 | A3 | Injemed só com a nossa baixa | pronto | `ficha.baixas` do laboratório INJ |
 | A4 | Baixa sem comprovante só quando a Omie já baixou | pronto | ação `baixar_sem_comprovante` |
