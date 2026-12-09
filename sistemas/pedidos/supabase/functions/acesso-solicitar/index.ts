@@ -1,5 +1,5 @@
 // acesso-solicitar — "Primeiro acesso": a pessoa escolhe a senha, mas a conta fica BLOQUEADA até a Operações liberar.
-// verify_jwt = false (ainda não há login). Só atua em conta cadastrada, ativa, que nunca entrou e que ainda não pediu.
+// verify_jwt = false (ainda não há login). Só atua em conta cadastrada, ativa, ainda com senha temporária (nunca escolheu a sua) e que ainda não pediu.
 // Resposta é sempre a mesma (não revela se o e-mail existe). Limite: 8 falhas por e-mail ou IP em 10 minutos.
 import postgres from "npm:postgres@3.4.4";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -42,7 +42,8 @@ Deno.serve(async (req) => {
       await tx`select pg_advisory_xact_lock(hashtext(${email}))`;
       const [u] = await tx`select u.id, u.last_sign_in_at, u.raw_app_meta_data->>'trocar_senha' tr, u.raw_app_meta_data->>'acesso_pendente' pend from auth.users u
         where lower(u.email) = ${email} and exists (select 1 from nucleo.usuario n where lower(n.email) = ${email} and nucleo.usuario_ativo(n.email))`;
-      if (!u || u.last_sign_in_at !== null || u.tr !== "true" || u.pend === "true") return false;
+      // vale para quem nunca entrou e para quem só entrou com a senha temporária e ainda não escolheu a sua (trocar_senha = true)
+      if (!u || u.tr !== "true" || u.pend === "true") return false;
       const { error } = await admin.auth.admin.updateUserById(u.id, { password: senha, ban_duration: "876000h", app_metadata: { trocar_senha: false, acesso_pendente: true } });
       if (error) throw new Error("update: " + error.message);
       await tx`insert into pedidos_novo.primeiro_acesso_log (email, ip, ok, acao) values (${email}, ${ip}, true, 'pediu')`;
