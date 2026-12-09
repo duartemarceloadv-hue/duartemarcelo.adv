@@ -59,6 +59,8 @@ const novoR = (recebidos: number): R => ({ recebidos, notas: 0, ligadas: [], cri
   cob: { lidas: 0, semPedido: [], abertas: 0, vencidas: [], renegociadas: [], conferir: [] }, ignorados: 0 });
 const hojeBR = () => new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10);
 const brData = (s: string | null) => s ? s.split("-").reverse().join("/") : "?";
+// valor em reais sempre completo, com centavos (R$ 13.072,50)
+const brl = (v: unknown) => { const n = Number(v); return v == null || v === "" || !isFinite(n) ? "R$ ?" : n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); };
 // documentos do portal: NF-e com número e cobranças manuais; repetidos só se o mesmo documento (o link_view é único)
 function separaDocs(lista: any[], res: R) {
   const visto = new Set<string>();
@@ -160,7 +162,7 @@ async function processaNF(d: any, mapa: Record<string, string>, res: R) {
         res.criados.push(`${alvo} (NF ${nf}, ${dest})`);
       }
     }
-    if (!ped) { res.semPedido.push(`NF ${nf} (${dest || "?"}${cancelada ? ", cancelada" : ""}, R$ ${d.data.valor_total ?? "?"})`); return; }
+    if (!ped) { res.semPedido.push(`NF ${nf} (${dest || "?"}${cancelada ? ", cancelada" : ""}, ${brl(d.data.valor_total)})`); return; }
     if (!cancelada && (await ligar(t, notaId, ped.id))) res.ligadas.push(`NF ${nf} → ${ped.num_interno}`);
     if (cancelada) {
       res.canceladas.push(`NF ${nf} (${ped.num_interno})`);
@@ -187,7 +189,7 @@ async function processaNF(d: any, mapa: Record<string, string>, res: R) {
         await t`update pedidos_novo.parcela set ${t(dados)} where id = ${pa.id}`;
       } else {
         await t`insert into pedidos_novo.parcela ${t({ ...dados, pedido_id: ped.id, n: 900 + (q.num || 1), de: 999, forma: dados.forma || "outro", origem: "omie" })}`;
-        res.novas.push(`${ped.num_interno} NF ${nf} ${q.num}/${q.de} venc ${q.venc} R$ ${q.valor}`);
+        res.novas.push(`${ped.num_interno} NF ${nf} ${q.num}/${q.de} venc ${brData(q.venc)} ${brl(q.valor)}`);
         mexeu = true;
       }
       res.parcelas++;
@@ -206,7 +208,7 @@ async function processaManual(d: any, res: R) {
   const emissao = dia(d.data?.data_emissao), dest = d.data?.destinatario?.razao_social || null, valor = num(d.data?.valor_total);
   const status = SIT[String(d.data?.status_nota)] || String(d.data?.status_nota || "");
   const parcelas = (d.data?.parcelas || []).map(parcOmie);
-  const rot = `cobrança manual ${nf || "sem nº"} (${dest || "?"}, ${brData(emissao)}, R$ ${valor ?? "?"})`;
+  const rot = `cobrança manual ${nf || "sem nº"} (${dest || "?"}, ${brData(emissao)}, ${brl(valor)})`;
   const hoje = hojeBR();
   await tx(async (t) => {
     let ped: any = null;
@@ -237,11 +239,11 @@ async function processaManual(d: any, res: R) {
         await t`update pedidos_novo.parcela set ${t(dados)} where id = ${pa.id}`;
       } else {
         await t`insert into pedidos_novo.parcela ${t({ ...dados, pedido_id: ped.id, n: 800 + (q.num || 1), de: 999, forma: dados.forma || "outro", origem: "omie" })}`;
-        res.novas.push(`${ped.num_interno} cobrança ${nf} ${q.num}/${q.de} venc ${q.venc} R$ ${q.valor}`);
+        res.novas.push(`${ped.num_interno} cobrança ${nf} ${q.num}/${q.de} venc ${brData(q.venc)} ${brl(q.valor)}`);
         mexeu = true;
       }
       res.parcelas++;
-      if (!q.pagoEm) { res.cob.abertas++; if (q.venc < hoje) res.cob.vencidas.push(`${ped.num_interno} cobrança ${nf} parcela ${q.num}/${q.de}: venceu em ${brData(q.venc)}, R$ ${q.valor}`); }
+      if (!q.pagoEm) { res.cob.abertas++; if (q.venc < hoje) res.cob.vencidas.push(`${ped.num_interno} cobrança ${nf} parcela ${q.num}/${q.de}: venceu em ${brData(q.venc)}, ${brl(q.valor)}`); }
     }
     // a NF original deixa de contar como paga quando a baixa dela é a própria renegociação
     if (emissao) {
