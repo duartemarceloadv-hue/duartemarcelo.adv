@@ -562,13 +562,13 @@ async function aPedido(c: Ctx, b: any) {
   const itens = await sql`select pr.descricao prod, i.qtd::float8 qtd, i.preco_unit::float8 preco, i.total::float8 total
     from pedidos_novo.pedido_item i join pedidos_novo.produto pr on pr.id = i.produto_id where i.pedido_id = ${id} order by pr.descricao`;
   const nf = await sql`select n.id, n.numero num, n.emissao::text emis, n.total::float8 total, n.frete::float8 frete, n.cancelada canc,
-    n.danfe_id, d.bucket = ${BUCKET} d_abre, n.xml_id, x.bucket = ${BUCKET} x_abre, n.link, n.situacao_omie sit_omie
+    n.danfe_id, d.bucket in (${BUCKET}, 'legado-outros') d_abre, n.xml_id, x.bucket in (${BUCKET}, 'legado-outros') x_abre, n.link, n.situacao_omie sit_omie
     from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id
     left join pedidos_novo.arquivo d on d.id = n.danfe_id left join pedidos_novo.arquivo x on x.id = n.xml_id
     where np.pedido_id = ${id} order by n.emissao, n.numero`;
-  const arq = await sql`select a.id, a.nome, a.categoria, a.substituido_por is not null subst, a.bucket = ${BUCKET} abre, a.enviado_em::text enviado_em, a.enviado_por
+  const arq = await sql`select a.id, a.nome, a.categoria, a.substituido_por is not null subst, a.bucket in (${BUCKET}, 'legado-outros') abre, a.enviado_em::text enviado_em, a.enviado_por
     from pedidos_novo.pedido_arquivo pa join pedidos_novo.arquivo a on a.id = pa.arquivo_id where pa.pedido_id = ${id} order by a.enviado_em, a.nome`;
-  const pags = await sql`select pp.parcela_id, g.pago_em::text pago_em, pp.valor::float8 valor, g.forma, a.nome arquivo, a.id arquivo_id, a.bucket = ${BUCKET} abre, g.registrado_por
+  const pags = await sql`select pp.parcela_id, g.pago_em::text pago_em, pp.valor::float8 valor, g.forma, a.nome arquivo, a.id arquivo_id, a.bucket in (${BUCKET}, 'legado-outros') abre, g.registrado_por
     from pedidos_novo.pagamento_parcela pp join pedidos_novo.pagamento g on g.id = pp.pagamento_id
     join pedidos_novo.arquivo a on a.id = g.comprovante_id
     join pedidos_novo.parcela pa on pa.id = pp.parcela_id where pa.pedido_id = ${id} order by g.pago_em`;
@@ -1133,8 +1133,9 @@ async function aAbrirArquivo(c: Ctx, b: any) {
     || (!c.perm.includes("valores") && u.cat === "espelho"))) {
     throw new Erro(403, "Você não tem permissão para abrir este arquivo.", "sem_permissao");
   }
-  if (a.bucket !== BUCKET) throw new Erro(409, "Este arquivo veio do sistema antigo e ainda não foi copiado para o sistema novo. Por enquanto, abra-o no sistema atual.");
-  const { data, error } = await admin.storage.from(BUCKET).createSignedUrl(a.path, 300, { download: a.nome });
+  // planilhas de receita e documentos Word do sistema antigo ficaram guardados na pasta "legado-outros" deste mesmo banco (09/12/2026: o antigo foi desligado)
+  if (a.bucket !== BUCKET && a.bucket !== "legado-outros") throw new Erro(409, "Arquivo guardado fora do sistema; peça a Operações para anexá-lo de novo.");
+  const { data, error } = await admin.storage.from(a.bucket).createSignedUrl(a.path, 300, { download: a.nome });
   if (error) throw new Erro(502, "Não foi possível abrir o arquivo agora.");
   return { url: data.signedUrl };
 }
