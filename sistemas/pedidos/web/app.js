@@ -1017,7 +1017,7 @@ function ficha(d,hist){
     if(k==='npedidodrhair'){var d=t.match(/(\d{4})\D*(\d{1,4})\s*$/),n=String(p.num).match(/(\d{4})\D*(\d{1,4})\s*$/);return d&&n&&(d[1]!==n[1]||+d[2]!==+n[2])?esc(p.num):''}
     if(k==='datapedido'){var x=dataBR(t);return x&&p.env&&x!==String(p.env).slice(0,10)?dt(p.env):''}
     if(k==='valor'){var v=numBR(t);return v!=null&&p.total!=null&&Math.abs(v-Number(p.total))>0.009?R(p.total):''}
-    if(k==='notafiscal'){var nn=nfsOk.map(function(n){return String(n.num).replace(/\D/g,'').replace(/^0+/,'')}),pn=t.split(/[^\d]+/).filter(Boolean).map(function(z){return z.replace(/^0+/,'')});return nn.length&&pn.length&&!pn.every(function(z){return nn.indexOf(z)>=0})?esc(nfsOk.map(function(n){return n.num}).join(', ')):''}
+    if(k==='notafiscal'){var nn=nfsOk.map(function(n){return String(n.num).replace(/\D/g,'').replace(/^0+/,'')}),pn=t.replace(/\./g,'').split(/[^\d]+/).filter(Boolean).map(function(z){return z.replace(/^0+/,'')});return nn.length&&pn.length&&!pn.every(function(z){return nn.indexOf(z)>=0})?esc(nfsOk.map(function(n){return n.num}).join(', ')):''}
     return ''};
   var sPl=(p.planilha||[]).map(function(L){var d=L.dados||{},ks=Object.keys(d),ord=ORD_PL.filter(function(c){return ks.indexOf(c)>=0}).concat(ks.filter(function(c){return ORD_PL.indexOf(c)<0}).sort());
     var nDif=0,rows=ord.map(function(c){var df=difPl(c,d[c],L);if(df)nDif++;return '<tr><td class="c1">'+esc(c)+'</td><td class="cl w100">'+(String(d[c]||'').trim()?esc(d[c]):'<span class="fraco">vazio</span>')+'</td><td class="cl">'+(df?'<span class="vermelho">no sistema: '+df+'</span>':'')+'</td></tr>'}).join('');
