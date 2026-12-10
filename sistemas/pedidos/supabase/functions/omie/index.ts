@@ -188,6 +188,9 @@ async function processaNF(d: any, mapa: Record<string, string>, res: R) {
         if (pa.cancelada_motivo) continue;
         await t`update pedidos_novo.parcela set ${t(dados)} where id = ${pa.id}`;
       } else {
+        // nota que vale para mais de um pedido: a cobrança da Omie é uma só e fica no pedido que já a tem (não duplica, 10/12/2026)
+        const [ja] = await t`select 1 from pedidos_novo.parcela where chave_omie = ${chave} and pedido_id <> ${ped.id} limit 1`;
+        if (ja) continue;
         await t`insert into pedidos_novo.parcela ${t({ ...dados, pedido_id: ped.id, n: 900 + (q.num || 1), de: 999, forma: dados.forma || "outro", origem: "omie" })}`;
         res.novas.push(`${ped.num_interno} NF ${nf} ${q.num}/${q.de} venc ${brData(q.venc)} ${brl(q.valor)}`);
         mexeu = true;
@@ -238,6 +241,9 @@ async function processaManual(d: any, res: R) {
         if (pa.cancelada_motivo) continue;
         await t`update pedidos_novo.parcela set ${t(dados)} where id = ${pa.id}`;
       } else {
+        // nota que vale para mais de um pedido: a cobrança da Omie é uma só e fica no pedido que já a tem (não duplica, 10/12/2026)
+        const [ja] = await t`select 1 from pedidos_novo.parcela where chave_omie = ${chave} and pedido_id <> ${ped.id} limit 1`;
+        if (ja) continue;
         await t`insert into pedidos_novo.parcela ${t({ ...dados, pedido_id: ped.id, n: 800 + (q.num || 1), de: 999, forma: dados.forma || "outro", origem: "omie" })}`;
         res.novas.push(`${ped.num_interno} cobrança ${nf} ${q.num}/${q.de} venc ${brData(q.venc)} ${brl(q.valor)}`);
         mexeu = true;
