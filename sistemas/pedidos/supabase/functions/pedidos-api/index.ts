@@ -17,6 +17,7 @@ import { acoesCadastros } from "./cadastros.ts";
 import { acoesReceitas } from "./receitas.ts";
 import { acoesNovoPedido } from "./novopedido.ts";
 import { acoesNotas, resumoNotas } from "./notas.ts";
+import { acoesLinkPag, linksDosPedidos } from "./linkpag.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3, idle_timeout: 20 });
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -224,6 +225,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
                        join pedidos_novo.pagamento g on g.id = pp.pagamento_id where pp.parcela_id = v.id) pg on true
     where ${filtroUn(c, "p.unidade_id")} and ${fp}
     order by v.vencimento, v.n`;
+  const links = await linksDosPedidos(sql, sql`${filtroUn(c, "p.unidade_id")} and ${fp}`);
   const porId: Record<string, Ped> = {};
   const PED: Ped[] = peds.map((a) => {
     const lab = LABS[a.lab];
@@ -273,14 +275,20 @@ async function carregar(c: Ctx, pedidoId?: string) {
       : !val.length && p.parc.length ? "sem_parcela"
       : !val.length && labOmie && fluxo === "pendente" ? "aguardando_omie"
       : fluxo;
+    // link de pagamento no cartão (10/12/2026): aguardando o sócio, ou pago com comprovante ainda sem parcela para receber
+    p.linkPag = links[p.id] || null;
+    // parcelas já todas quitadas por outro caminho: o link não pede mais pagamento (evita pagar duas vezes)
+    p.linkAberto = !!(p.linkPag && !p.linkPag.pagoEm && p.sit !== "X" && !(val.length && nPg === val.length));
+    const comprovanteSolto = !!(p.linkPag?.pagoEm && !p.linkPag.lancado && p.sit !== "X");
+    if (comprovanteSolto && !val.some((x: Parc) => x.sit === "Q" || x.sit === "P")) p.pagEf = "comprovante_cartao";
     p.pagQtd = { pagas: nPg, total: val.length, cobrar: nCob, confirmar: nConf, forma: nForma };
     // quem paga o pedido: cartão = sócio; PIX e boleto = financeiro (decisão de 09/12/2026, ajusta a D21)
-    p.pagador = /cart/i.test(p.pagForma || "") ? "sócio" : "financeiro";
+    p.pagador = p.linkPag || /cart/i.test(p.pagForma || "") ? "sócio" : "financeiro";
     p.pagAntigo = p.pagSit === "pago" ? { em: p.pagPago, forma: p.pagForma } : null;
     // decisão do dono (28/11/2026): o pagamento é solicitado ao financeiro quando o laboratório marca FINALIZAÇÃO (nada pago ainda).
-    p.pedirPag = !!((p.sit === "E" || p.sit === "L") && p.etapa && /^FINALIZA/i.test(p.etapa) && (p.pagEf === "pendente" || p.pagEf === "aguardando_omie") && p.pagSit !== "pago");
+    p.pedirPag = !p.linkPag && !!((p.sit === "E" || p.sit === "L") && p.etapa && /^FINALIZA/i.test(p.etapa) && (p.pagEf === "pendente" || p.pagEf === "aguardando_omie") && p.pagSit !== "pago");
     // (09/12/2026) no cartão o pagamento é pedido ao sócio, não ao financeiro
-    p.pagEspera = (p.pagEf === "solicitado" || p.pagEf === "link_enviado") && p.sit !== "D";
+    p.pagEspera = (p.pagEf === "solicitado" || p.pagEf === "link_enviado" || p.linkAberto) && p.sit !== "D";
     p.acoes = acoesDo(p);
     // sem a permissão "pagamentos", a pessoa não vê as ações de pagamento (pagar, solicitar, aguardar, cobrar baixa)
     if (!c.perm.includes("pagamentos")) p.acoes = p.acoes.filter((x) => !ACAO_PAG.test(x.txt));
@@ -318,6 +326,10 @@ function acoesDo(p: Ped) {
   if (p.labDizEnviou) a.push({ peso: 45, cor: "--amber", txt: "Confirmar recebimento — o laboratório marcou “" + p.etapa.toLowerCase() + "”, mas não temos a data de envio" });
   const pb = p.parc.filter((x: Parc) => x.sit === "P");
   if (pb.length) a.push({ peso: 40, cor: "--amber", txt: "Cobrar baixa na Omie ao laboratório — " + plural(pb.length, "parcela quitada", "parcelas quitadas") + " com comprovante, " + R(r2(pb.reduce((t: number, x: Parc) => t + x.valor, 0))) });
+  if (p.linkPag?.pagoEm && !p.linkPag.lancado) {
+    if (p.parc.some((x: Parc) => x.livre > 0)) a.push({ peso: 70, cor: "--amber", txt: "Lançar nas parcelas o comprovante do cartão enviado pelo sócio" });
+    else a.push({ peso: 24, cor: "--gray", txt: "Cartão pago, com comprovante — aguardando a nota para lançar" });
+  }
   if (p.sub === 0) a.push({ peso: 25, cor: "--gray", txt: "Completar itens — pedido sem itens cadastrados" });
   a.sort((x, y) => y.peso - x.peso);
   return a;
@@ -329,6 +341,7 @@ const FILTRO: Record<string, (p: Ped) => boolean> = {
   labEnviou: (p) => p.labDizEnviou,
   pedirPag: (p) => p.pedirPag,
   pagEspera: (p) => p.pagEspera,
+  linkAguarda: (p) => p.linkAberto,
 };
 
 // ---------- ações de leitura ----------
@@ -347,6 +360,9 @@ async function aInicio(c: Ctx, b: any) {
   const [plv] = escopo(c) === null ? await sql`select count(*)::int n from pedidos_novo.planilha_linha where laboratorio_id = 'CP' and situacao = 'validar'` : [{ n: 0 }];
   return {
     hoje: HOJE, h7,
+    // links de pagamento no cartão aguardando o sócio (aviso no Início)
+    links: c.perm.includes("pagamentos") ? PED.filter(FILTRO.linkAguarda).map((p) => ({ pedido_id: p.id, num: p.num, un: p.un, valor: p.linkPag.valor, vezes: p.linkPag.vezes, validade: p.linkPag.validade }))
+      .sort((x, y) => String(x.validade || "9999").localeCompare(String(y.validade || "9999"))) : [],
     cartoes: {
       nfDiv: nt.nfDiv, pvDiv: nt.pvDiv, labDiv: nt.labDiv, rasc: pd((p) => p.sit === "D"),
       planVal: { n: plv.n, v: 0 },
@@ -994,7 +1010,7 @@ async function aExcluirPedido(c: Ctx, b: any) {
         (select count(*) from pedidos_novo.pedido_arquivo where pedido_id = ${id}) + (select count(*) from pedidos_novo.divergencia where pedido_id = ${id}) +
         (select count(*) from pedidos_novo.etapa_lab where pedido_id = ${id}) + (select count(*) from pedidos_novo.conferencia_nf where pedido_id = ${id}) +
         (select count(*) from pedidos_novo.pendencia where pedido_id = ${id}) + (select count(*) from pedidos_novo.num_interno_anterior where pedido_id = ${id}) +
-        (select count(*) from pedidos_novo.pedido where pedido_mae_id = ${id}) n`;
+        (select count(*) from pedidos_novo.pedido where pedido_mae_id = ${id}) + (select count(*) from pedidos_novo.link_pagamento where pedido_id = ${id}) n`;
     if (Number(dep.n) > 0) throw new Erro(409, "Este pedido tem parcelas, notas, arquivos ou outros registros ligados: não dá para excluir. Deixe cancelado.");
     await tx`delete from pedidos_novo.pedido_item where pedido_id = ${id}`;
     await tx`delete from pedidos_novo.pedido_receita where pedido_id = ${id}`;
@@ -1184,6 +1200,7 @@ const PERM_ACAO: Record<string, string> = {
   cancelar_pedido: "ped_excluir", excluir_pedido: "ped_excluir",
   np_opcoes: "ped_criar", np_receitas: "ped_criar", np_criar: "ped_criar", np_rascunho: "ped_criar", np_salvar: "ped_criar", np_enviar: "ped_criar",
   anexar_comprovante: "anexar", cobranca_baixa: "cobrar",
+  link_salvar: "ped_editar", link_cancelar: "ped_editar", link_lancar: "ped_editar", link_comprovante: "anexar",
   desfazer_baixa: "baixa", salvar_parcela: "baixa", cancelar_parcela: "baixa",
   receitas: "rec_ver", receita: "rec_ver", termos: "rec_ver",
   gerar_receitas: "rec_gerar", ajustar_receita: "rec_gerar", receita_status: "rec_gerar", receita_gerar: "rec_gerar", excluir_receita: "rec_excluir",
@@ -1198,6 +1215,7 @@ const PERM_ASSUNTO: Record<string, string> = {
   pagamentos: "pagamentos", anexar_comprovante: "pagamentos", cobranca_baixa: "pagamentos", desfazer_baixa: "pagamentos",
   salvar_parcela: "pagamentos", cancelar_parcela: "pagamentos", situacao_pagamento: "pagamentos",
   notas_lista: "notas", notas_item: "notas", notas_decidir: "notas", notas_recalcular: "notas", nf_pedido: "notas",
+  link_salvar: "pagamentos", link_cancelar: "pagamentos", link_lancar: "pagamentos", link_comprovante: "pagamentos",
 };
 
 // ---------- máscara da resposta (permissões valores, notas e pagamentos) ----------
@@ -1212,9 +1230,9 @@ const NF_NUM = /\bNF[\s-]*(?:n[ºo°.]*\s*)?\d[\d./-]*/gi;
 const CAT_NOTAS = ["nota_fiscal", "xml_nf", "pedido_venda"];
 const CAT_PAG = ["comprovante", "boleto"];
 // ações (lista "o que fazer") que falam de pagamento
-const ACAO_PAG = /^(Pagar|Informar pagamento|Pedir pagamento|Pedir ao (financeiro|sócio)|Confirmar (pagamento|a forma)|Aguardando o (financeiro|pagamento)|Solicitar pagamento|Cobrar baixa)/;
+const ACAO_PAG = /^(Lançar nas parcelas|Cartão pago|Pagar|Informar pagamento|Pedir pagamento|Pedir ao (financeiro|sócio)|Confirmar (pagamento|a forma)|Aguardando o (financeiro|pagamento)|Solicitar pagamento|Cobrar baixa)/;
 // campos do pedido sobre a situação do pagamento (sem "pagamentos" viram null)
-const CAMPOS_PAG = ["pagEf", "pagAntigo", "pagSol", "pagPago", "pagForma", "pagSit"];
+const CAMPOS_PAG = ["pagEf", "pagAntigo", "pagSol", "pagPago", "pagForma", "pagSit", "linkPag"];
 
 // o que a pessoa pode ver: v = valores, n = notas, p = pagamentos
 type Pode = { v: boolean; n: boolean; p: boolean };
@@ -1228,7 +1246,8 @@ function mascara(d: any, acao: string, pode: Pode) {
   };
   // percorre a resposta; "pai" é o nome do campo em que o valor está (itens de lista herdam o nome da lista)
   const anda = (x: any, pai: string): any => {
-    if (typeof x === "string") return texto(x);
+    // o endereço do link de pagamento não pode ser mexido pela limpeza de textos
+    if (typeof x === "string") return pai === "url" ? x : texto(x);
     if (Array.isArray(x)) {
       if (daAcao && !pode.p && (pai === "parc" || pai === "pagamentos")) return [];
       if (daAcao && !pode.n && (pai === "nf" || pai === "divergencias")) return [];
@@ -1268,7 +1287,7 @@ function limpaFiltros(b: any, pode: Pode) {
   if (!pode.p) {
     delete b.pag;
     delete b.sit_pag;
-    if (b.especial === "pedirPag" || b.especial === "pagEspera") delete b.especial;
+    if (b.especial === "pedirPag" || b.especial === "pagEspera" || b.especial === "linkAguarda") delete b.especial;
   }
   if (!pode.n) delete b.nf;
   if (!pode.v && b.ordem === "valor") b.ordem = "urgencia";
@@ -1309,6 +1328,7 @@ Deno.serve(async (req) => {
       editar_pedido: aEditarPedido, cancelar_pedido: aCancelarPedido, reabrir_pedido: aReabrirPedido, excluir_pedido: aExcluirPedido,
       nf_pedido: aNfPedido, situacao_pagamento: aSitPagamento, rastreio_relatorio: aRastreioRelatorio, rastreio_completo: aRastreioCompleto, planilha_rodar: aPlanilhaRodar, planilha_validar: aPlanilhaValidar, planilha_ligar: aPlanilhaLigar, planilha_criar: aPlanilhaCriar, salvar_parcela: aSalvarParcela, cancelar_parcela: aCancelarParcela, produtos: aProdutos, salvar_itens: aSalvarItens,
       ...acoesCadastros(DEP), ...acoesReceitas(DEP), ...acoesNovoPedido(DEP), ...acoesNotas(DEP),
+      ...acoesLinkPag({ ...DEP, exigeEscrita, travaPedido, filtroUn, detectaTipo, b64bytes, hex, BUCKET, MAX_ARQ }),
     };
     const f = acoes[acao];
     if (!f) throw new Erro(400, "Ação desconhecida.");
