@@ -611,7 +611,7 @@ async function aPedido(c: Ctx, b: any) {
     // receita individual (por paciente): o pedido é a soma das receitas de cada paciente; a ficha mostra cada um
     if (rc && rc.tipo === "paciente") {
       rc.pacientes = await sql`select q.ordem, q.nome, q.sessoes,
-          coalesce((select json_agg(json_build_object('produto', pr.descricao, 'qtd', (i->>'por')::int) order by pr.descricao)
+          coalesce((select json_agg(json_build_object('id', pr.id, 'produto', pr.descricao, 'qtd', (i->>'por')::int) order by pr.descricao)
             from jsonb_array_elements(q.itens) i join pedidos_novo.produto pr on pr.id = (i->>'id')::uuid), '[]') itens
         from pedidos_novo.receita_paciente q where q.receita_id = ${rc.id} order by q.ordem`;
     }

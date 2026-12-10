@@ -954,7 +954,7 @@ function ficha(d,hist){
   if(linksSoltos.length) sNf+='<span class="nota">Portal Omie</span><ul class="arqs">'+linksSoltos.map(function(l){return '<li><span class="nm">'+esc(l.rotulo)+'</span><a class="link" href="'+esc(l.url)+'" target="_blank" rel="noopener noreferrer">abrir</a></li>'}).join('')+'</ul>';
   h+=qd(3,'sec-receita','fdoc',
     sDocs+
-    '<div class="duo"><div class="col" id="sec-itens"><div class="sh2"><h3>Itens</h3><span class="q">'+plural(p.itens.length,'produto','produtos')+(pacs.length?' · soma de '+plural(pacs.length,'paciente','pacientes'):'')+'</span>'+'</div>'+sItens+sPacs+(ed?'<div class="ac-esq"><button type="button" class="btn" id="ed-itens">'+(p.itens.length?'Editar itens':'Completar itens')+'</button></div>':'')+'</div>'+
+    '<div class="duo"><div class="col" id="sec-itens"><div class="sh2"><h3>Itens</h3><span class="q">'+plural(p.itens.length,'produto','produtos')+(pacs.length?' · soma de '+plural(pacs.length,'paciente','pacientes'):'')+'</span>'+'</div>'+sItens+sPacs+(ed||(pacs.length&&podePacs(p))?'<div class="ac-esq">'+(ed?'<button type="button" class="btn" id="ed-itens">'+(p.itens.length?'Editar itens':'Completar itens')+'</button>':'')+(pacs.length&&podePacs(p)?'<button type="button" class="btn" id="ed-pacs">Editar pacientes</button>':'')+'</div>':'')+'</div>'+
     '<div class="col" id="sec-nf"><div class="sh2"><h3>Notas fiscais</h3><span class="q">'+plural(nfsOk.length,'nota','notas')+'</span>'+(nfsOk.length&&cfN&&!cfN.ok&&(cfN.diverg||[]).length?tag([plural(cfN.diverg.length,'diferença','diferenças'),'d']):'')+'</div>'+sNf+(!nfsOk.length?'':(cfN&&!cfN.ok&&(cfN.diverg||[]).length?'<ul class="difs">'+cfN.diverg.map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+'</ul>':(nfD?'<span class="nota">'+nfD+'</span>':'')))+((divNf&&!canc)||ed?'<div class="ac-esq">'+(divNf&&!canc?'<button type="button" class="btn pri" data-div="'+esc(divNf.id)+'">Decidir diferença</button>':'')+(ed?'<button type="button" class="btn" id="nf-ligar">Ligar NF</button>':'')+'</div>':'')+'</div></div>');
 
   // ----- QUADRO 4: pagamento
@@ -1349,6 +1349,54 @@ function linhaItem(it){
   return '<tr class="it-l"><td><select class="ent it-prod">'+ops+'</select></td><td class="r"><input class="ent num it-qtd" inputmode="decimal" value="'+esc(it.qtd===''?'':String(it.qtd).replace('.',','))+'"></td>'+
     '<td class="r"><input class="ent num it-preco" inputmode="decimal" value="'+esc(it.preco===''||it.preco==null?'':valBR(it.preco))+'"></td><td class="r it-total">—</td><td><button type="button" class="link perigo it-rem" aria-label="Remover linha">×</button></td></tr>';
 }
+/* pacientes da receita individual (pedido do dono, 10/12/2026): corrigir erro ou troca de receita. Compras/Operações, com justificativa.
+   Grava os pacientes, a soma da receita e os itens do pedido (soma dos pacientes; o item que continua mantém preço e lote). */
+var edPac=null;
+function podePacs(p){return !!(EU&&EU.pode_gravar&&(EU.permissoes||[]).indexOf('ped_atender')>=0&&p.sit!=='X')}
+function pCurtoN(d){var k=d.indexOf(':');if(k<0)k=d.indexOf(' — ');return k>0?d.slice(0,k).trim():d}
+async function abrirPacs(){
+  var p=fichaAtual.pedido;
+  abrirDlg('Pacientes do pedido '+p.num,'<div class="dlg-corpo"><p class="vazio">Carregando produtos…</p></div>');
+  var cat;try{cat=await api('produtos',{pedido_id:p.id})}catch(x){$('#dlg .dlg-corpo').innerHTML='<div class="erro">'+esc(x.message)+'</div>';return}
+  var cols=[];(p.receita.pacientes||[]).forEach(function(x){(x.itens||[]).forEach(function(i){if(cols.indexOf(i.id)<0)cols.push(i.id)})});
+  edPac={prods:cat.produtos,cols:cols,just:'',pac:(p.receita.pacientes||[]).map(function(x){var q={};(x.itens||[]).forEach(function(i){q[i.id]=i.qtd});return {nome:x.nome,sessoes:x.sessoes,q:q}})};
+  pintaPacs();
+}
+function nomeProd(id){var x=edPac.prods.filter(function(y){return y.id===id})[0];return x?x.descricao:''}
+function lePacs(){
+  if(!$('#pc-corpo'))return;
+  document.querySelectorAll('#pc-corpo tr').forEach(function(tr,k){var x=edPac.pac[k];if(!x)return;x.nome=tr.querySelector('.pc-nome').value;x.sessoes=tr.querySelector('.pc-ses').value;
+    tr.querySelectorAll('.pc-q').forEach(function(inp){x.q[inp.dataset.p]=inp.value})});
+  var j=$('#e-just');if(j)edPac.just=j.value;
+}
+function pintaPacs(){
+  var e=edPac, livres=e.prods.filter(function(x){return e.cols.indexOf(x.id)<0});
+  var tot={};e.pac.forEach(function(x){e.cols.forEach(function(c){var v=parseInt(x.q[c],10);if(v>0)tot[c]=(tot[c]||0)+v})});
+  var html='<form id="f-pacs" novalidate><div class="dlg-corpo"><p class="fraco" style="margin:0 0 10px">Quantidade = total do paciente para todas as sessões. Ao salvar, os itens do pedido passam a ser a soma dos pacientes. Se a receita foi trocada, anexe a nova receita assinada no quadro Receita da ficha.</p>'+
+    '<div class="tabela sem-borda"><table class="t" data-funil="nao"><thead><tr><th style="min-width:200px">Paciente</th><th class="r">Sessões</th>'+e.cols.map(function(c){var d=nomeProd(c);return '<th class="r" style="white-space:normal" title="'+esc(d)+'">'+esc(pCurtoN(d))+'</th>'}).join('')+'<th></th></tr></thead><tbody id="pc-corpo">'+
+    e.pac.map(function(x,k){return '<tr><td><input class="ent pc-nome" maxlength="120" value="'+esc(x.nome||'')+'" aria-label="Nome do paciente '+(k+1)+'"></td><td class="r"><input class="ent num pc-ses" inputmode="numeric" style="width:64px" value="'+esc(x.sessoes==null?'':String(x.sessoes))+'" aria-label="Sessões do paciente '+(k+1)+'"></td>'+
+      e.cols.map(function(c){return '<td class="r"><input class="ent num pc-q" data-p="'+esc(c)+'" inputmode="numeric" style="width:72px" value="'+esc(x.q[c]==null?'':String(x.q[c]))+'" aria-label="'+esc(pCurtoN(nomeProd(c)))+' do paciente '+(k+1)+'"></td>'}).join('')+
+      '<td class="r"><button type="button" class="link perigo" data-pc-tira="'+k+'">remover</button></td></tr>'}).join('')+'</tbody>'+
+    '<tfoot><tr><td><button type="button" class="link" id="pc-mais">+ adicionar paciente</button></td><td class="r">Total</td>'+e.cols.map(function(c){return '<td class="r num">'+(tot[c]||0).toLocaleString('pt-BR')+'</td>'}).join('')+'<td></td></tr></tfoot></table></div>'+
+    (livres.length?campoD('Incluir produto','<select class="ent" id="pc-prod"><option value="">— escolha —</option>'+livres.map(function(x){return '<option value="'+esc(x.id)+'">'+esc(x.descricao)+'</option>'}).join('')+'</select>'):'')+
+    campoJust()+rodapeDlg('Salvar pacientes');
+  abrirDlg('Pacientes do pedido '+fichaAtual.pedido.num,html);$('#dlg .dlg').classList.add('larga');
+  if(e.just&&$('#e-just'))$('#e-just').value=e.just;
+}
+function enviarPacs(ev){
+  ev.preventDefault();lePacs();var e=edPac,erro='';
+  var pac=e.pac.map(function(x,k){var it=e.cols.map(function(c){var v=x.q[c];return {id:c,por:v===''||v==null?0:Number(String(v).replace(/\./g,'').replace(',','.'))}}).filter(function(i){return i.por!==0});
+    if(!String(x.nome||'').trim())erro=erro||('Paciente '+(k+1)+': digite o nome.');
+    else if(!(parseInt(x.sessoes,10)>=1))erro=erro||('Paciente '+(k+1)+': informe as sessões.');
+    else if(it.some(function(i){return !(i.por>0)||Math.floor(i.por)!==i.por}))erro=erro||('Paciente '+(k+1)+': as quantidades devem ser números inteiros.');
+    else if(!it.length)erro=erro||('Paciente '+(k+1)+': informe a quantidade de pelo menos um produto.');
+    return {nome:String(x.nome).trim(),sessoes:parseInt(x.sessoes,10),itens:it}});
+  if(!pac.length)erro='Inclua pelo menos um paciente.';
+  if(erro){erroDlg(erro);return}
+  var j=justOk();if(j===null)return;
+  var bt=$('#f-pacs button[type=submit]'),t=bt.textContent;bt.disabled=true;bt.textContent='Gravando…';
+  api('pacientes',{pedido_id:fichaAtual.pedido.id,pacientes:pac,justificativa:j},REC_API).then(function(r){fecharDlg();avisar(r.mensagem);aposGravar()}).catch(function(x){bt.disabled=false;bt.textContent=t;erroDlg(x)});
+}
 function totalItens(){
   var t=0;document.querySelectorAll('#it-corpo .it-l').forEach(function(tr){var q=numBR(tr.querySelector('.it-qtd').value),pr=numBR(tr.querySelector('.it-preco').value),v=(isNaN(q)||isNaN(pr))?0:r2(q*pr);tr.querySelector('.it-total').textContent=v?R(v):'—';t+=v});
   var e=$('#it-tot');if(e)e.textContent=R(t);
@@ -1629,6 +1677,9 @@ document.addEventListener('click',function(e){
   if(b.dataset.edParc){abrirParcela(b.dataset.edParc);return}
   if(b.dataset.cancParc){var xp=fichaAtual.pedido.parc.filter(function(y){return y.id===b.dataset.cancParc})[0];abrirCancelar('parcela',xp.id,'Cancelar parcela '+xp.n+'/'+xp.de+' — '+fichaAtual.pedido.num,'A parcela continua no sistema, marcada como cancelada, e deixa de ser cobrada. Parcela com comprovante ligado não pode ser cancelada.');return}
   if(b.id==='ed-itens'){abrirItens();return}
+  if(b.id==='ed-pacs'){abrirPacs();return}
+  if(b.id==='pc-mais'){lePacs();edPac.pac.push({nome:'',sessoes:'',q:{}});pintaPacs();var ns=document.querySelectorAll('.pc-nome');if(ns.length)ns[ns.length-1].focus();return}
+  if(b.dataset.pcTira!==undefined){lePacs();edPac.pac.splice(+b.dataset.pcTira,1);pintaPacs();return}
   if(b.id==='it-mais'){$('#it-corpo').insertAdjacentHTML('beforeend',linhaItem({produto_id:'',qtd:'',preco:''}));return}
   if(b.classList.contains('it-rem')){b.closest('tr').remove();totalItens();return}
   if(b.id==='anexar-sel'){var sl=selecionadas();abrirAnexar(sl,sl.map(function(x){return x.id}),'Parcelas marcadas na tela Pagamentos.');return}
@@ -1677,6 +1728,7 @@ document.addEventListener('submit',function(e){
   if(id==='f-lote'){enviarLote(e);return}
   if(id==='f-login')entrar(e); else if(id==='f-pa')pedirAcesso(e); else if(id==='f-senha')salvarSenha(e); else if(id==='f-mfa')confirmarMfa(e);
   else if(MOD.envios.some(function(f){return f(e)})){}
+  else if(id==='f-pacs')enviarPacs(e);
   else if(id==='f-receber')enviarReceber(e); else if(id==='f-edped')enviarEditarPedido(e); else if(id==='f-nfped')enviarNfPedido(e); else if(id==='f-sitpag')enviarSitPag(e); else if(id==='f-canc')enviarCancelar(e); else if(id==='f-parc')enviarParcela(e); else if(id==='f-itens')enviarItens(e); else if(id==='f-anexo')enviarAnexo(e); else if(id==='f-doc')enviarDoc(e);
 });
 var tBuscaG;
@@ -1688,6 +1740,7 @@ document.addEventListener('input',function(e){
 });
 document.addEventListener('change',function(e){
   var t=e.target;
+  if(t.id==='pc-prod'&&t.value){lePacs();edPac.cols.push(t.value);pintaPacs();return}
   if(t.id==='unid-sel'){
     estado.unidade=t.value; guardaUnidade(); montaUnidades(); estado.sel={}; cache.inicio=null; cache.pedidos=null;
     ir(estado.tela==='pedido'||estado.menu?(estado.menu||estado.voltar):estado.tela,true); return}

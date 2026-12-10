@@ -224,6 +224,7 @@ function pintaFicha(){
   if(f.substituta) topo+='<div class="alerta">'+(r.estado==='substituida'?'Substituída por ':'Substituição em andamento: ')+bt('rc-ver-nova',f.substituta.numero,'sm')+' · justificativa: '+esc(f.substituta.motivo||'')+'</div>';
   if(r.cancelada_motivo) topo+='<div class="alerta">Cancelada: '+esc(r.cancelada_motivo)+'</div>';
   var ac='';
+  if(p.reativar) ac+=bt('rc-reativar','Reativar receita','pri');
   if(p.aprovar) ac+=bt('rc-aprovar','Aprovar e abrir o pedido','pri');
   if(p.assinada) ac+=bt('rc-anexar','Anexar receita assinada',r.estado==='rascunho'?'':'pri');
   if(r.pedido_id) ac+=bt('rc-pedido','Abrir o pedido',r.estado==='pedido_criado'?'pri':'');
@@ -235,7 +236,7 @@ function pintaFicha(){
   if(p.dispensar) ac+=bt('rc-dispensar','Gerar pedido sem a receita');
   if(p.mensagem) ac+=bt('rc-msg','Escrever mensagem');
   if(p.cancelar) ac+=bt('rc-cancelar',pre?'Cancelar pré-pedido':'Cancelar receita','perigo rc-fim');
-  if(r.estado==='antiga') topo='<p>'+D.tag(s)+' Receita do mês '+esc(r.numero)+' · situação no antigo: '+esc(r.situacao_antiga||'—')+'. </p>'+(r.cancelada_motivo?'<div class="alerta">Cancelada: '+esc(r.cancelada_motivo)+'</div>':'')+'<dl class="kv kv3">'+D.kvi('CNPJ',esc(r.cnpj||'não cadastrado'))+D.kvi('Quem assinava',esc(r.assinante||'não informado'))+D.kvi('Pedido',r.pedido_id?esc(r.pedido_num||'sem número'):'não ligado'+(r.pedido_num?' (no antigo constava '+esc(r.pedido_num)+')':''))+'</dl>'+'<div class="acoes-f">'+(r.pedido_id?bt('rc-pedido','Abrir o pedido','pri'):'')+(f.pode.ligar?bt('rc-ligar','Ligar a um pedido','pri'):'')+(f.pode.cancelar_antiga?bt('rc-canc-ant','Cancelar receita','perigo'):'')+(f.pode.desligar?bt('rc-desligar','Desfazer ligação'):'')+(f.arquivos||[]).map(function(a){return ver(a.id,a.nome)}).join('')+'</div>'+(r.pedido_id&&!(f.arquivos||[]).length?'<p class="fraco">O pedido ainda não tem a receita assinada anexada.</p>':'');
+  if(r.estado==='antiga') topo='<p>'+D.tag(s)+' Receita do mês '+esc(r.numero)+' · situação no antigo: '+esc(r.situacao_antiga||'—')+'. </p>'+(r.cancelada_motivo?'<div class="alerta">Cancelada: '+esc(r.cancelada_motivo)+'</div>':'')+'<dl class="kv kv3">'+D.kvi('CNPJ',esc(r.cnpj||'não cadastrado'))+D.kvi('Quem assinava',esc(r.assinante||'não informado'))+D.kvi('Pedido',r.pedido_id?esc(r.pedido_num||'sem número'):'não ligado'+(r.pedido_num?' (no antigo constava '+esc(r.pedido_num)+')':''))+'</dl>'+'<div class="acoes-f">'+(r.pedido_id?bt('rc-pedido','Abrir o pedido','pri'):'')+(f.pode.ligar?bt('rc-ligar','Ligar a um pedido','pri'):'')+(f.pode.cancelar_antiga?bt('rc-canc-ant','Cancelar receita','perigo'):'')+(f.pode.reativar?bt('rc-reat-ant','Reativar receita','pri'):'')+(f.pode.desligar?bt('rc-desligar','Desfazer ligação'):'')+(f.arquivos||[]).map(function(a){return ver(a.id,a.nome)}).join('')+'</div>'+(r.pedido_id&&!(f.arquivos||[]).length?'<p class="fraco">O pedido ainda não tem a receita assinada anexada.</p>':'');
   h+=caixa('Situação',topo+'<div class="acoes-f">'+ac+'</div>');
   var tot=0,n=0;
   var linhas=f.itens.map(function(i){tot+=i.qtd*(i.preco||0);n+=i.qtd;return '<tr><td>'+esc(i.nome)+'</td><td class="r num">'+fmtN(i.qtd)+'</td></tr>'}).join('');
@@ -250,12 +251,13 @@ function pintaFicha(){
 }
 var DLG={assinada:['Anexar receita assinada','Anexe a receita assinada (PDF, JPG ou PNG). Ela vai para a conferência do Compras; aprovada, o pedido é liberado.',false,true,'Anexar'],
   aprovar:['Aprovar a receita','Confirme que a receita assinada confere com a digitada: produtos, quantidades, pacientes e quem assina. O pedido é liberado e a ficha dele abre.',false,false,'Aprovar e abrir o pedido'],
+  reativar:['Reativar receita','A receita volta a valer: a gerada volta a pré-pedido, aguardando a receita assinada; o rascunho volta a rascunho. A justificativa fica registrada.',true,false,'Reativar'],
   dispensar:['Gerar pedido sem a receita','O pedido nasce em rascunho agora, sem a receita assinada. O envio ao laboratório só é liberado com a receita assinada anexada e aprovada.',false,false,'Gerar o pedido'],devolver:['Devolver à unidade','Escreva o que precisa ser corrigido.',true,false,'Devolver'],
   mensagem:['Escrever mensagem','A mensagem fica registrada na receita.',false,false,'Enviar'],cancelar:['Cancelar','Escreva o motivo.',true,false,'Confirmar cancelamento']};
 var acao='';
 function dialogo(k){
   acao=k; var c=DLG[k];
-  D.abrirDlg(c[0],'<form id="f-rc" novalidate><div class="dlg-corpo"><p class="nota">'+esc(c[1])+'</p>'+D.campoD((k==='dispensar'?'Observação':'Mensagem')+(c[2]?'':' (opcional)'),'<textarea class="ent" id="rc-txt" maxlength="2000"></textarea>')+(k==='cancelar'||k==='aprovar'||k==='dispensar'?'':D.campoD('Arquivo'+(c[3]?'':' (opcional)'),campoArq('rc-arqs')))+D.rodapeDlg(c[4]));
+  D.abrirDlg(c[0],'<form id="f-rc" novalidate><div class="dlg-corpo"><p class="nota">'+esc(c[1])+'</p>'+D.campoD((k==='dispensar'?'Observação':k==='reativar'?'Justificativa':'Mensagem')+(c[2]?'':' (opcional)'),'<textarea class="ent" id="rc-txt" maxlength="2000"></textarea>')+(k==='cancelar'||k==='aprovar'||k==='dispensar'||k==='reativar'?'':D.campoD('Arquivo'+(c[3]?'':' (opcional)'),campoArq('rc-arqs')))+D.rodapeDlg(c[4]));
 }
 async function enviaAcao(){
   var b=$('#f-rc button[type=submit]'),rot=b.textContent; b.disabled=true;
@@ -462,6 +464,8 @@ M.cliques.push(function(b){
   if(id==='rc-anexar'){dialogo('assinada');return true}
   if(id==='rc-devolver'){dialogo('devolver');return true}
   if(id==='rc-aprovar'){dialogo('aprovar');return true}
+  if(id==='rc-reativar'){dialogo('reativar');return true}
+  if(id==='rc-reat-ant'){D.abrirDlg('Reativar receita','<form id="f-rc-reat-ant" novalidate><div class="dlg-corpo"><p class="nota">A receita volta a valer, sem pedido. A justificativa fica registrada.</p>'+D.campoD('Justificativa','<textarea class="ent" id="rc-ra-mot" maxlength="500"></textarea>')+D.rodapeDlg('Reativar'));return true}
   if(id==='rc-dispensar'){dialogo('dispensar');return true}
   if(id==='rc-msg'){dialogo('mensagem');return true}
   if(id==='rc-cancelar'){dialogo('cancelar');return true}
@@ -529,6 +533,8 @@ M.envios.push(function(e){
     api('ligar_pedido',{id:est.ficha.receita.id,pedido_id:pid,desfazer:des,motivo:des?$('#rc-des-mot').value:null}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);abrirFicha(est.ficha.receita.id,true)}).catch(function(x){bl.disabled=false;D.erroDlg(x)});return true}
   if(f.id==='f-rc-lote'){e.preventDefault();var bo=f.querySelector('button[type=submit]');if(bo.disabled)return true;bo.disabled=true;
     api('ligar_pedido',{ids:est.lote,cancelar:true,motivo:$('#rc-lote-mot').value}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);abrirLista()}).catch(function(x){bo.disabled=false;D.erroDlg(x)});return true}
+  if(f.id==='f-rc-reat-ant'){e.preventDefault();var br=f.querySelector('button[type=submit]');if(br.disabled)return true;br.disabled=true;
+    api('ligar_pedido',{id:est.ficha.receita.id,reativar:true,motivo:$('#rc-ra-mot').value}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);abrirFicha(est.ficha.receita.id,true)}).catch(function(x){br.disabled=false;D.erroDlg(x)});return true}
   if(f.id==='f-rc-canc-ant'){e.preventDefault();var bk=f.querySelector('button[type=submit]');if(bk.disabled)return true;bk.disabled=true;
     api('ligar_pedido',{id:est.ficha.receita.id,cancelar:true,motivo:$('#rc-ca-mot').value}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);abrirFicha(est.ficha.receita.id,true)}).catch(function(x){bk.disabled=false;D.erroDlg(x)});return true}
   if(f.id==='f-rc-sub'){e.preventDefault();var bs=f.querySelector('button[type=submit]');if(bs.disabled)return true;bs.disabled=true;

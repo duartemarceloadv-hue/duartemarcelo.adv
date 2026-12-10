@@ -219,7 +219,7 @@ async function fichaAntiga(c: Ctx, id: string) {
   const e = await empresa(sql, s.unidade_id, h);
   return {
     receita: { id: s.id, estado: "antiga", numero: s.mes, un: e?.nome, cnpj: e?.cnpj ?? null, assinante: s.assinante, lab_nome: "Centro Paulista", por: "Sistema antigo", aberta_em: s.criado_em, situacao_antiga: s.situacao, pedido_num: s.pedido_novo || s.interno, pedido_id: s.pedido_id, cancelada_motivo: s.status === "cancelada" ? s.cancelada_motivo : null },
-    itens: await itensDe(sql, s.id, h), msgs: [], pode: { ligar: atende(c) && !s.pedido_id && s.status !== "cancelada", cancelar_antiga: atende(c) && !s.pedido_id && s.status !== "cancelada", desligar: atende(c) && !!s.pedido_id },
+    itens: await itensDe(sql, s.id, h), msgs: [], pode: { ligar: atende(c) && !s.pedido_id && s.status !== "cancelada", cancelar_antiga: atende(c) && !s.pedido_id && s.status !== "cancelada", desligar: atende(c) && !!s.pedido_id, reativar: atende(c) && s.status === "cancelada" },
     arquivos: s.pedido_id ? await sql`select a.id, a.nome from pedidos_novo.pedido_arquivo pa join pedidos_novo.arquivo a on a.id = pa.arquivo_id and a.categoria = 'receita' where pa.pedido_id = ${s.pedido_id}` : [],
   };
 }
@@ -257,7 +257,7 @@ async function recFicha(c: Ctx, b: any) {
       aprovar: atende(c) && s.estado === "conferencia",
       dispensar: atende(c) && (s.estado === "aguardando_assinatura" || s.estado === "devolvida") && !s.pedido_id && !s.substitui_id,
       substituir: ok && s.estado === "pedido_criado" && !nova && and?.a !== "cancelado",
-      mensagem: ok && viva, cancelar: viva && (atende(c) || s.aberta_por === c.email),
+      mensagem: ok && viva, cancelar: viva && (atende(c) || s.aberta_por === c.email), reativar: atende(c) && s.estado === "cancelada",
     },
   };
 }
@@ -457,7 +457,7 @@ async function recAcao(c: Ctx, b: any) {
   try {
     return await comAuditoria(c, async (tx) => {
       const s = await achar(tx, c, id, true);
-      if (!VIVAS.includes(s.estado) && !(s.estado === "pedido_criado" && (tipo === "devolver" || tipo === "mensagem"))) throw new Erro(409, "Esta receita já foi encerrada.");
+      if (!VIVAS.includes(s.estado) && !(s.estado === "pedido_criado" && (tipo === "devolver" || tipo === "mensagem")) && !(s.estado === "cancelada" && tipo === "reativar")) throw new Erro(409, "Esta receita já foi encerrada.");
       let pedido: string | null = null, mantemPedido = !!s.pedido_id;
       const nega = () => new Erro(403, "Você não pode fazer esta ação agora.", "sem_permissao");
       let novo = s.estado, ok = "Mensagem registrada.", t = "mensagem";
@@ -495,16 +495,26 @@ async function recAcao(c: Ctx, b: any) {
         if (!texto || texto.length < 5) throw new Erro(400, "Escreva o motivo (pelo menos 5 letras).");
         novo = "cancelada"; t = "cancelamento"; ok = "Receita cancelada.";
         if (s.receita_id) await tx`update pedidos_novo.receita set status = 'cancelada', cancelada_motivo = ${texto} where id = ${s.receita_id}`;
+      } else if (tipo === "reativar") {
+        // receita cancelada volta a valer (pedido do dono, 10/12/2026): gerada volta a pré-pedido; rascunho volta a rascunho
+        if (!atende(c) || s.estado !== "cancelada") throw nega();
+        if (!texto || texto.length < 5) throw new Erro(400, "Escreva a justificativa (pelo menos 5 letras).");
+        const [rr] = await tx`select status, emitida_em from pedidos_novo.receita where id = ${s.receita_id}`;
+        const gerada = !!rr?.emitida_em;
+        await tx`update pedidos_novo.receita set status = ${gerada ? "gerada" : "rascunho"}, cancelada_motivo = null, atualizado_em = now() where id = ${s.receita_id}`;
+        novo = gerada ? "aguardando_assinatura" : "rascunho"; t = "mensagem"; ok = "Receita reativada." + (gerada ? " Voltou a ser pré-pedido, aguardando a receita assinada." : " Voltou a ser rascunho.");
       } else if (tipo === "mensagem") {
         if (!pode(c)) throw nega();
         if (!texto && !arqs.length) throw new Erro(400, "Escreva a mensagem ou anexe um arquivo.");
       } else throw new Erro(400, "Ação desconhecida.");
-      if (tipo !== "dispensar") await msg(tx, c, id, t, texto, arqs);
+      if (tipo === "reativar") await msg(tx, c, id, "mensagem", "Receita reativada. Justificativa: " + texto);
+      else if (tipo !== "dispensar") await msg(tx, c, id, t, texto, arqs);
       if (t === "aprovacao") pedido = await gerarPedido(tx, c, { id: s.id, num: s.num, lab: s.lab, unidade_id: s.unidade_id, receita_id: s.receita_id });
       else if (tipo === "dispensar") pedido = await gerarPedido(tx, c, { id: s.id, num: s.num, lab: s.lab, unidade_id: s.unidade_id, receita_id: s.receita_id }, texto || "");
+      else if (tipo === "reativar") await tx`update pedidos_novo.solicitacao set estado = ${novo}, pedido_id = null, cancelada_motivo = null, atualizado_em = now() where id = ${id}`;
       else if (t !== "mensagem") await tx`update pedidos_novo.solicitacao set estado = ${novo}, pedido_id = ${mantemPedido ? s.pedido_id : null}, cancelada_motivo = ${novo === "cancelada" ? texto : null}, atualizado_em = now() where id = ${id}`;
       return { ok: true, mensagem: ok, pedido_id: pedido };
-    }, tipo === "dispensar" ? "Pedido gerado pelo Compras sem a receita assinada" + (texto ? ": " + texto : "") : undefined);
+    }, tipo === "reativar" ? "Receita reativada: " + texto : tipo === "dispensar" ? "Pedido gerado pelo Compras sem a receita assinada" + (texto ? ": " + texto : "") : undefined);
   } catch (e) { await limpar(arqs); throw e; }
 }
 
@@ -907,6 +917,17 @@ async function ligarPedido(c: Ctx, b: any) {
     }, motivo);
   }
   const id = uuid(b.id, "receita");
+  // reativar receita antiga cancelada (pedido do dono, 10/12/2026): volta a "gerada", com justificativa
+  if (b.reativar) {
+    if (!atende(c)) throw new Erro(403, "Só o Compras reativa receita.", "sem_permissao");
+    if (!motivo || motivo.length < 5) throw new Erro(400, "Escreva a justificativa (pelo menos 5 letras).");
+    return await comAuditoria(c, async (tx) => {
+      const [r] = await tx`update pedidos_novo.receita s set status = 'gerada', cancelada_motivo = null, atualizado_em = now()
+        where s.id = ${id} and s.legado_ref like 'receitas:%' and s.status = 'cancelada' and ${filtro(c)} returning id`;
+      if (!r) throw new Erro(409, "Esta receita não está cancelada (ou não foi encontrada).");
+      return { ok: true, mensagem: "Receita reativada." };
+    }, "Receita reativada: " + motivo);
+  }
   if (b.cancelar) {
     if (!motivo || motivo.length < 5) throw new Erro(400, "Escreva o motivo do cancelamento (pelo menos 5 letras).");
     return await comAuditoria(c, async (tx) => {
@@ -961,9 +982,60 @@ function semValores(x: any): any {
   if (x && typeof x === "object") { for (const k of Object.keys(x)) x[k] = (k === "valor" || k === "preco") && (typeof x[k] === "number" || x[k] === null) ? null : semValores(x[k]); return x; }
   return typeof x === "string" ? x.replace(/R\$\s*[\d.,]+/g, "—") : x;
 }
+// editar os pacientes da receita individual ligada a um pedido (pedido do dono, 10/12/2026): erro de digitação ou troca de receita.
+// Compras/Operações, com justificativa. Regrava os pacientes, a soma da receita e os itens do pedido (preço dos itens que já existiam é mantido).
+async function recPacientes(c: Ctx, b: any) {
+  if (!atende(c)) throw new Erro(403, "Só o Compras altera os pacientes da receita.", "sem_permissao");
+  const pid = uuid(b.pedido_id, "pedido"), just = txt(b.justificativa, 500);
+  if (!just || just.length < 5) throw new Erro(400, "Escreva a justificativa (pelo menos 5 letras).");
+  const pacientes = (Array.isArray(b.pacientes) ? b.pacientes : []).map((p: any) => ({
+    nome: String(p?.nome || "").replace(/\s+/g, " ").trim(), sessoes: Number(p?.sessoes),
+    itens: (Array.isArray(p?.itens) ? p.itens : []).map((i: any) => ({ id: uuid(i.id, "produto"), por: Number(i.por) })).filter((i: any) => i.por > 0),
+  }));
+  if (!pacientes.length) throw new Erro(400, "A receita individual precisa de pelo menos um paciente.");
+  const soma: Record<string, number> = {};
+  pacientes.forEach((p: any, k: number) => {
+    const quem = `Paciente ${k + 1}`;
+    if (p.nome.length < 2 || p.nome.length > 120) throw new Erro(400, `${quem}: digite o nome.`);
+    if (!Number.isInteger(p.sessoes) || p.sessoes < 1 || p.sessoes > 100) throw new Erro(400, `${quem}: informe o número de sessões.`);
+    if (!p.itens.length) throw new Erro(400, `${quem}: informe a quantidade de pelo menos um produto.`);
+    if (p.itens.some((i: any) => !Number.isInteger(i.por) || i.por > 1000) || new Set(p.itens.map((i: any) => i.id)).size !== p.itens.length) throw new Erro(400, `${quem}: confira as quantidades (números inteiros).`);
+    for (const i of p.itens) soma[i.id] = (soma[i.id] || 0) + i.por;
+  });
+  return await comAuditoria(c, async (tx) => {
+    const [pe] = await tx`select p.id, p.num_interno, p.laboratorio_id lab, p.unidade_id, p.cancelado_em, coalesce(p.enviado_em, pedidos_novo.hoje())::text ref
+      from pedidos_novo.pedido p where p.id = ${pid} and ${c.todas ? sql`true` : sql`p.unidade_id = any(${arr(c.unidades)}::uuid[])`} for update`;
+    if (!pe) throw new Erro(404, "Pedido não encontrado (ou fora das suas unidades).", "nao_encontrado");
+    if (pe.cancelado_em) throw new Erro(409, "O pedido está cancelado.");
+    const [r] = await tx`select r.id from pedidos_novo.pedido_receita x join pedidos_novo.receita r on r.id = x.receita_id
+      where x.pedido_id = ${pid} and r.tipo = 'paciente' order by r.status = 'cancelada', r.criado_em desc limit 1`;
+    if (!r) throw new Erro(409, "Este pedido não tem receita individual (por paciente).");
+    const ids = Object.keys(soma);
+    const ok = await tx`select id from pedidos_novo.produto where id = any(${arr(ids)}::uuid[]) and laboratorio_id = ${pe.lab}`;
+    if (ok.length !== ids.length) throw new Erro(400, "Algum produto não é do laboratório deste pedido.");
+    await tx`delete from pedidos_novo.receita_paciente where receita_id = ${r.id}`;
+    for (const [k, p] of pacientes.entries()) await tx`insert into pedidos_novo.receita_paciente (receita_id, ordem, nome, sessoes, itens) values (${r.id}, ${k + 1}, ${p.nome}, ${p.sessoes}, ${tx.json(p.itens)})`;
+    await tx`delete from pedidos_novo.receita_item where receita_id = ${r.id}`;
+    for (const id of ids) await tx`insert into pedidos_novo.receita_item (receita_id, produto_id, qtd) values (${r.id}, ${id}, ${soma[id]})`;
+    await tx`update pedidos_novo.receita set atualizado_em = now() where id = ${r.id}`;
+    // itens do pedido = soma dos pacientes; o item que continua mantém preço, lote e validade
+    await tx`delete from pedidos_novo.pedido_item where pedido_id = ${pid} and not (produto_id = any(${arr(ids)}::uuid[]))`;
+    for (const id of ids) {
+      const [u] = await tx`update pedidos_novo.pedido_item set qtd = ${soma[id]} where pedido_id = ${pid} and produto_id = ${id} returning id`;
+      if (u) continue;
+      const [pr] = await tx`select valor from pedidos_novo.preco where produto_id = ${id} and de <= ${pe.ref}::date order by de desc limit 1`;
+      await tx`insert into pedidos_novo.pedido_item (pedido_id, produto_id, qtd, preco_unit) values (${pid}, ${id}, ${soma[id]}, ${pr?.valor ?? 0})`;
+    }
+    await tx`select pedidos_novo.recalcular_conferencia_nf(${arr([pid])}::uuid[])`;
+    const [so] = await tx`select id from pedidos_novo.solicitacao where receita_id = ${r.id} order by aberta_em desc limit 1`;
+    if (so) await msg(tx, c, so.id, "mensagem", `Pacientes alterados no pedido ${pe.num_interno || ""} (${pacientes.length} pacientes). Justificativa: ${just}`);
+    return { ok: true, mensagem: `Pacientes e itens do pedido ${pe.num_interno || ""} atualizados.` };
+  }, "Pacientes da receita individual alterados: " + just);
+}
+
 const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { opcoes: recOpcoes, lista: recLista, ficha: recFicha, documento: recDocumento, arquivo: recArquivo,
   resumo: recResumo, termo_lista: termoLista, termo_ficha: termoFicha, termo_rts: termoRts, unidade_docs: unidadeDocs, termo_alvara: termoAlvara, termo_validade: termoValidade, termo_pessoas: termoPessoas, termo_alertas: termoAlertas, pedidos_livres: pedidosLivres, resumo_lab: resumoLab };
-const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { salvar: recSalvar, acao: recAcao, termo: termoGravar, termo_incluir: termoIncluir, nova_rt: novaRt, ligar_pedido: ligarPedido, substituir: recSubstituir };
+const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { salvar: recSalvar, acao: recAcao, termo: termoGravar, termo_incluir: termoIncluir, nova_rt: novaRt, ligar_pedido: ligarPedido, substituir: recSubstituir, pacientes: recPacientes };
 
 Deno.serve(async (req) => {
   const origem = req.headers.get("Origin") || "";
