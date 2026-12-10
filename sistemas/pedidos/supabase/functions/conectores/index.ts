@@ -330,7 +330,9 @@ async function consultaQuality(nf: string, cnpj: string, base: string | null, ho
   if (!reconhecida) throw new Error(`página da Quality sem etapas reconhecíveis (NF ${nf}) — nada gravado`);
   // canhoto (comprovante de entrega): a página passou a trazer a foto em 07/12/2026; só aceita arquivo do próprio site da Quality
   const cm = html.match(/https:\/\/sistema\.qualityentregas\.com\.br\/canhotos\/[A-Za-z0-9_\/.-]+\.(jpe?g|png|pdf)/i);
-  return { achou: !!(entrada || rota || entrega), entrada, rota, entrega, canhoto: cm ? cm[0] : null } as const;
+  // a nota pode estar só registrada na Quality (nota emitida, ainda sem coleta): é registro, não "não encontrada" (10/12/2026)
+  const emitida = passo(["nf emitido"]);
+  return { achou: !!(entrada || rota || entrega), registrada: !!emitida, emitida, entrada, rota, entrega, canhoto: cm ? cm[0] : null } as const;
 }
 // guarda o canhoto da NF no pedido (uma vez por NF; mesmo arquivo pelo conteúdo é reaproveitado). Erro aqui não para o rastreio.
 const BUCKET = "pedidos-novo";
@@ -403,7 +405,7 @@ function pedidosRastreio(HOJE: string, filtro: any) {
     where ${filtro}
     order by p.rastreio_em nulls first, p.enviado_em`;
 }
-const textoNF = (q: any, HOJE: string) => q.junto ? `✔ SEGUIU JUNTO com a NF ${q.junto}` : !q.achou ? (q.confirmada ? "— NÃO RASTREADA (NF confirmada; outra transportadora, retirada ou junto com outro pedido)" : "✖ NÃO ENCONTRADA") : q.entrega ? "✔ ENTREGUE" : q.rota && q.rota < addD(HOJE, -3) ? "⚠ EM ROTA (sem baixa)" : "🚚 EM TRÂNSITO";
+const textoNF = (q: any, HOJE: string) => q.junto ? `✔ SEGUIU JUNTO com a NF ${q.junto}` : !q.achou ? (q.registrada ? "REGISTRADA NA QUALITY, AINDA SEM COLETA" : q.confirmada ? "— NÃO RASTREADA (NF confirmada; outra transportadora, retirada ou junto com outro pedido)" : "✖ NÃO ENCONTRADA") : q.entrega ? "✔ ENTREGUE" : q.rota && q.rota < addD(HOJE, -3) ? "⚠ EM ROTA (sem baixa)" : "🚚 EM TRÂNSITO";
 const linkQuality = (nf: string, cnpj: string) => `https://sistema.qualityentregas.com.br/sistema/webService/rastreamentoPedido/track-delivery.php?rastreamento_nf=${encodeURIComponent(nf)}&rastreamento_cpfcnpj=${cnpj}`;
 // consulta e grava UM pedido (mesma regra do robô); devolve a situação, o detalhe por NF e as mudanças
 async function rastrearUm(p: any, c: Ctx, POR: string, HOJE: string, justificativa?: string, recPor = "Rastreio automático (Quality)") {

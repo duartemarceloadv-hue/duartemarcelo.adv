@@ -754,6 +754,7 @@ function situacaoNf(n){
   if(n.entrega) return tag(['Recebido','s'])+'<span class="entregue">'+dt(n.entrega)+'</span>'+(n.junto?'<span class="fraco"> seguiu junto com a NF '+esc(n.junto)+'</span>':'');
   if(!n.rastreada) return '<span class="fraco">Não rastreada</span>';
   if(n.saida) return tag(['A caminho','a']);
+  if(n.registrada) return '<span class="fraco" title="A Quality recebeu a nota, mas a encomenda ainda não foi coletada">Na Quality, sem coleta</span>';
   return '<span class="fraco" title="Na Quality só consta a nota emitida">Sem registro na Quality</span>';
 }
 function abreNfSub(b){

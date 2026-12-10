@@ -579,12 +579,12 @@ async function aPedidos(c: Ctx, b: any) {
     const ids = pagina.map((p) => p.id);
     // pedido com mais de uma nota: cada nota com o seu rastreio (subitens na lista, pedido do dono 10/12/2026)
     const r = await sql`select np.pedido_id, n.numero, n.emissao::text emissao, n.total::float8 total, e.d->>'entrada' saida, e.d->>'entrega' entrega, e.d->>'junto' junto,
-        (e.d->>'achou')::boolean achou, e.d is not null rastreada
+        (e.d->>'achou')::boolean achou, coalesce((e.d->>'registrada')::boolean, false) registrada, e.d is not null rastreada
       from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id join pedidos_novo.pedido pe on pe.id = np.pedido_id
       left join lateral (select x d from jsonb_array_elements(case when jsonb_typeof(pe.rastreio_detalhe->'nfs') = 'array' then pe.rastreio_detalhe->'nfs' else '[]'::jsonb end) x
                           where x->>'nf' = n.numero limit 1) e on true
       where np.pedido_id = any(${arr(ids)}::uuid[]) and not n.cancelada order by n.numero`;
-    for (const x of r) { (nfs[x.pedido_id] ||= []).push(x.numero); (nfDet[x.pedido_id] ||= []).push({ nf: x.numero, emissao: x.emissao, total: x.total, saida: x.saida, entrega: x.entrega, junto: x.junto, achou: x.achou, rastreada: x.rastreada }); }
+    for (const x of r) { (nfs[x.pedido_id] ||= []).push(x.numero); (nfDet[x.pedido_id] ||= []).push({ nf: x.numero, emissao: x.emissao, total: x.total, saida: x.saida, entrega: x.entrega, junto: x.junto, achou: x.achou, registrada: x.registrada, rastreada: x.rastreada }); }
   }
   return {
     hoje: HOJE, qtd: l.length, total: r2(l.reduce((t, p) => t + p.total, 0)), etapas,
