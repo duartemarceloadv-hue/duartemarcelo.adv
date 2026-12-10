@@ -306,11 +306,14 @@ function enviarRefazer(e){
 
 /* ---------- termos ---------- */
 var SITT={vigente:['Vigente','s'],vencendo:['Vence em 30 dias','a'],vencido:['Vencido','d'],rt_saiu:['RT saiu da unidade','d'],encerrado:['Encerrado','n']};
+// unidades que precisam regularizar o termo: a mesma regra do aviso e do cartão do Início (termo_alertas; "vencendo" é só atenção)
+var MOTIVO_T={ausente:'Sem termo',vencido:'Termo vencido',rt_saiu:'A RT do termo saiu da unidade',divergente:'O termo não é da RT titular'};
+function regularizar(){return (est.alertasT||[]).filter(function(u){return u.tipo!=='vencendo'&&(!D.estado.unidade||u.unidade_id===D.estado.unidade)})}
 function nomeLab(t){return t.lab==='CP'?'Centro Paulista':t.lab_nome}
 function telaTermos(){
   var d=est.termos, V=est.validade||{};
   var cont=function(k){return d?d.termos.filter(function(t){return (V[t.id]||{}).situacao===k}).length:0};
-  var h=D.titulo('Termos de responsabilidade',((D.eu()||{}).permissoes||[]).indexOf('ped_atender')>=0?'<button type="button" class="btn pri" id="t-incluir">Incluir termo assinado</button>':'',d?'Vale 12 meses, ou até a RT sair da unidade · '+D.plural(d.termos.length,'termo','termos')+' · '+cont('vencido')+' vencido(s) · '+cont('rt_saiu')+' com a RT fora da unidade · '+cont('vencendo')+' vence(m) em 30 dias · '+D.plural(d.sem_termo.length,'unidade sem termo vigente','unidades sem termo vigente'):'');
+  var h=D.titulo('Termos de responsabilidade',((D.eu()||{}).permissoes||[]).indexOf('ped_atender')>=0?'<button type="button" class="btn pri" id="t-incluir">Incluir termo assinado</button>':'',d?'Vale 12 meses, ou até a RT sair da unidade · '+D.plural(d.termos.length,'termo','termos')+' · '+cont('vencido')+' vencido(s) · '+cont('rt_saiu')+' com a RT fora da unidade · '+cont('vencendo')+' vencendo em 30 dias · '+D.plural(regularizar().length,'unidade precisa regularizar','unidades precisam regularizar'):'');
   var labs={}; if(d) d.termos.forEach(function(t){labs[t.lab]=nomeLab(t)});
   h+='<div class="filtros"><input class="sel" id="t-busca" type="search" placeholder="Buscar unidade, RT, registro, arquivo… (use ; para vários)" value="'+esc(est.tBusca)+'">'+D.campo('Laboratório','<select class="sel" id="t-lab">'+D.opt('','Todos',est.tLab)+Object.keys(labs).map(function(k){return D.opt(k,labs[k],est.tLab)}).join('')+'</select>')+
     D.campo('Registro do RT','<select class="sel" id="t-reg">'+D.opt('','Todos',est.tReg)+D.opt('com','Com registro',est.tReg)+D.opt('sem','Sem registro',est.tReg)+'</select>')+
@@ -329,13 +332,14 @@ function telaTermos(){
     '<td class="cl"><span class="rot-m">Situação </span>'+(SITT[(V[t.id]||{}).situacao]?D.tag(SITT[V[t.id].situacao]):'—')+'</td>'+
     '<td class="cl"><span class="rot-m">Arquivo </span>'+(t.arquivo_local==='sistema_novo'?'<button type="button" class="btn sm" data-t-arq="'+esc(t.id)+'" title="'+esc(t.arquivo_nome)+'">Ver termo</button>':'<span class="fraco">—</span>')+'</td></tr>'});
   h+='</tbody></table></div>';
-  var sem=d.sem_termo.filter(function(u){return !D.estado.unidade||u.id===D.estado.unidade});
-  if(sem.length) h+='<section class="sec"><div class="sh"><h2>Unidades sem termo vigente</h2><span class="q">sem termo, a receita não tem quem assine</span></div><div class="cp"><span>'+sem.map(function(u){return esc(u.nome)}).join(', ')+'</span></div></section>';
+  var sem=regularizar();
+  if(sem.length) h+='<section class="sec"><div class="sh"><h2>Unidades que precisam regularizar o termo</h2><span class="q">mesma lista do aviso e do cartão do Início</span></div><div class="tabela cartoes"><table data-funil="nao"><thead><tr><th>Unidade</th><th>Motivo</th><th>RT do termo</th><th>Solicitação</th></tr></thead><tbody>'+
+    sem.map(function(u){return '<tr><td class="c1"><b>'+esc(u.un)+'</b></td><td class="cl"><span class="rot-m">Motivo </span>'+esc(MOTIVO_T[u.tipo]||u.tipo)+'</td><td class="cl"><span class="rot-m">RT do termo </span>'+(u.rt?esc(u.rt):'—')+'</td><td class="cl"><span class="rot-m">Solicitação </span>'+(u.aberta?esc(u.aberta.numero):'<span class="fraco">nenhuma aberta</span>')+'</td></tr>'}).join('')+'</tbody></table></div></section>';
   return h;
 }
 async function carregarTermos(){
   est.termos=null; if(D.estado.tela==='termos') $('#tela').innerHTML=telaTermos();
-  try{var r=await Promise.all([D.api('termos'),D.api('termo_validade',{},D.recApi)]);est.validade={};r[1].itens.forEach(function(x){est.validade[x.id]=x});est.termos=r[0];if(D.estado.tela==='termos')$('#tela').innerHTML=telaTermos()}
+  try{var r=await Promise.all([D.api('termos'),D.api('termo_validade',{},D.recApi),D.api('termo_alertas',{},D.recApi).catch(function(){return {itens:[]}})]);est.validade={};r[1].itens.forEach(function(x){est.validade[x.id]=x});est.alertasT=r[2].itens||[];est.termos=r[0];if(D.estado.tela==='termos')$('#tela').innerHTML=telaTermos()}
   catch(x){if(D.estado.tela==='termos'&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
 }
 

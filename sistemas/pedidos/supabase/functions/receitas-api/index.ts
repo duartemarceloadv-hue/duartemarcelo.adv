@@ -866,8 +866,9 @@ async function recResumo(c: Ctx, b: any) {
     left join lateral (select coalesce(sum(i.qtd * coalesce((select valor from pedidos_novo.preco x where x.produto_id = i.produto_id and x.de <= pedidos_novo.hoje() order by x.de desc limit 1), 0)), 0) valor
       from pedidos_novo.receita_item i where i.receita_id = s.receita_id) v on true
     where ${filtro(c)} and ${u}`;
-  const [t] = await sql`select count(*)::int n from pedidos_novo.termo_pedido s where ${filtro(c)} and ${u} and s.estado = any(${arr(TERMO_ABERTO)}::text[])`;
-  return { ...r, termos: t.n, atende: atende(c) };
+  // cartão "Termos a regularizar": unidades que precisam regularizar, a mesma regra do aviso e da tela de Termos (10/12/2026)
+  const al = await termoAlertas(c, { unidade_id: un });
+  return { ...r, termos: al.itens.filter((i: any) => i.tipo !== "vencendo").length, atende: atende(c) };
 }
 
 // Aviso de termo para a unidade (só o Centro Paulista usa termo). Não bloqueia pedido.

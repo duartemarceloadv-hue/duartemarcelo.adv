@@ -505,12 +505,13 @@ function textoAlerta(x){
 function botaoAlerta(x){return x.aberta?'<button type="button" class="btn sm" data-rc-termo="'+esc(x.aberta.id)+'">Ver solicitação</button>':'<button type="button" class="btn sm" data-rc-regular="'+esc(x.unidade_id)+'">Regularizar</button>'}
 function htmlAlertas(){
   var l=alertas.itens; if(!l.length) return '';
-  var urg=l.filter(function(x){return x.tipo!=='vencendo'&&!x.aberta}).length;
+  // mesma regra do cartão do Início e da tela de Termos: precisa regularizar = tudo menos "vence em 30 dias"
+  var reg=l.filter(function(x){return x.tipo!=='vencendo'}), urg=reg.filter(function(x){return !x.aberta}).length, andam=reg.length-urg, venc=l.length-reg.length;
   var ordem=l.slice().sort(function(a,b){var p=function(x){return x.aberta?2:(x.tipo==='vencendo'?1:0)};return p(a)-p(b)});
   var linhas=ordem.map(function(x){return '<li><span>'+textoAlerta(x)+'</span>'+botaoAlerta(x)+'</li>'}).join('');
   var cls='aviso-termos'+(urg?' urgente':'');
   if(l.length<=3) return '<div id="aviso-termos" class="'+cls+'"><strong>'+(urg?'URGENTE: regularizar o termo':'Termo: atenção')+'</strong><ul>'+linhas+'</ul></div>';
-  return '<details id="aviso-termos" class="'+cls+'"'+(alertas.aberto?' open':'')+'><summary><strong>'+(urg?'URGENTE: '+D.plural(urg,'unidade precisa','unidades precisam')+' regularizar o termo':'Termos em acompanhamento')+'</strong>'+(l.length>urg?' <span>· mais '+(l.length-urg)+' em andamento ou a vencer</span>':'')+'</summary><ul>'+linhas+'</ul></details>';
+  return '<details id="aviso-termos" class="'+cls+'"'+(alertas.aberto?' open':'')+'><summary><strong>'+(reg.length?(urg?'URGENTE: ':'')+D.plural(reg.length,'unidade precisa','unidades precisam')+' regularizar o termo':'Termos em acompanhamento')+'</strong>'+(andam?' <span>· '+D.plural(andam,'já com solicitação aberta','já com solicitação aberta')+'</span>':'')+(venc?' <span>· '+D.plural(venc,'termo vence','termos vencem')+' em 30 dias</span>':'')+'</summary><ul>'+linhas+'</ul></details>';
 }
 function podeVerAlerta(){var e=D.eu();return !!e&&((e.permissoes||[]).indexOf('ped_solicitar')>=0||(e.permissoes||[]).indexOf('ped_atender')>=0)}
 // busca os alertas de termo da unidade escolhida; a tela Início espera por ela e desenha tudo de uma vez

@@ -295,7 +295,7 @@ function defCartoes(d){
    {g:'Receitas',so:!!(sl.assinar||sl.termos||sl.conferir),itens:[
     {acao:'Pré-pedidos em conferência — receita assinada para conferir',det:'Compras: conferir a receita assinada com a digitada e aprovar (o pedido é liberado) ou devolver à unidade.',c:'--blue',r:{n:sl.conferir||0,v:sl.conferir_v||0},ir:['receitas','conferencia'],oculto:!sl.conferir},
     {acao:'Pré-pedidos aguardando a receita assinada',det:'Unidade: anexar a receita assinada (ou cancelar o pré-pedido). O valor é pela tabela de preço de hoje.',c:'--amber',r:{n:sl.assinar,v:sl.assinar_v||0},ir:['receitas','unidade'],oculto:!sl.assinar},
-    {acao:'Termos a regularizar',det:'Quem assina não tem termo: enviar dados e documentos. Não bloqueia o pedido.',c:'--blue',r:{n:sl.termos,v:0},ir:['receitas','termos'],semValor:'solicitações de termo',oculto:!sl.termos}]},
+    {acao:'Termos a regularizar',det:'Sem termo, termo vencido, RT do termo fora da unidade ou termo de outra pessoa. Não bloqueia o pedido.',c:'--blue',r:{n:sl.termos,v:0},ir:['termos',''],semValor:'unidades precisam regularizar',oculto:!sl.termos}]},
    {g:'Financeiro',itens:[
     {acao:'Solicitar pagamento',det:'O laboratório marcou FINALIZAÇÃO e o pagamento do pedido ainda está pendente. Ao financeiro (PIX e boleto) ou ao sócio (cartão).',c:'--blue',r:c.pedirPag||{n:0,v:0},ir:['pedidos','pedirPag']},
     {acao:'Aguardando o financeiro pagar',det:'Pagamento já solicitado (ou link enviado) e ainda não pago.',c:'--gray',r:c.pagEspera||{n:0,v:0},ir:['pedidos','pagEspera']},
@@ -1859,6 +1859,7 @@ document.addEventListener('click',function(e){
       var cat={nf:'Decidir diferença na nota',pv:'Decidir diferença no pedido de venda',lab:'Cobrar o laboratório pela diferença'}[c[1]];
       limpaFiltrosPed(); if(cat){estado.fc[estado.unidade?17:18]=[cat]} cache.pedidos=null; ir('pedidos')}
     else if(c[0]==='receitas'){estado.solFiltro=c[1];ir('receitas')}
+    else if(c[0]==='termos'){ir('termos')}
     else if(c[0]==='planilha'){ir('planilha')}
     else{var g=c[1].split(':');estado.grupo=g[0];estado.gQuem=g[1]||'';estado.abertos={};ir('pagamentos')}
     return}
