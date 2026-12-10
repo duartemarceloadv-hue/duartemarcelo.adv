@@ -184,7 +184,8 @@ async function recLista(c: Ctx, b: any) {
       ${andamento("lp.id")} andamento
     from pedidos_novo.receita s join nucleo.unidade u on u.id = s.unidade_id
     left join lateral (select p.id, p.num_interno from pedidos_novo.pedido_receita x join pedidos_novo.pedido p on p.id = x.pedido_id where x.receita_id = s.id and p.cancelado_em is null limit 1) lp on true
-    where s.legado_ref like 'receitas:%' and ${filtro(c)} and ${un ? sql`s.unidade_id = ${un}` : sql`true`} order by s.mes desc, u.nome`;
+    where s.legado_ref like 'receitas:%' and ${filtro(c)} and ${un ? sql`s.unidade_id = ${un}` : sql`true`}
+      and not exists (select 1 from pedidos_novo.solicitacao q where q.receita_id = s.id and q.estado <> 'cancelada') order by s.mes desc, u.nome`;
   // arquivos de receita anexados a pedidos que não têm receita registrada: aparecem uma linha por pedido
   const anex = await sql`select s.id, 'arquivo' estado, u.nome un, 'Anexo do pedido' por, coalesce(s.enviado_em, s.criado_em::date)::text aberta_em, s.id pedido_id, s.num_interno pedido_num,
       count(a.id)::int arquivos, (select nome from pedidos_novo.laboratorio where id = s.laboratorio_id) lab,
@@ -219,7 +220,7 @@ async function fichaAntiga(c: Ctx, id: string) {
   const e = await empresa(sql, s.unidade_id, h);
   return {
     receita: { id: s.id, estado: "antiga", numero: s.mes, un: e?.nome, cnpj: e?.cnpj ?? null, assinante: s.assinante, lab_nome: "Centro Paulista", por: "Sistema antigo", aberta_em: s.criado_em, situacao_antiga: s.situacao, pedido_num: s.pedido_novo || s.interno, pedido_id: s.pedido_id, cancelada_motivo: s.status === "cancelada" ? s.cancelada_motivo : null },
-    itens: await itensDe(sql, s.id, h), msgs: [], pode: { ligar: atende(c) && !s.pedido_id && s.status !== "cancelada", cancelar_antiga: atende(c) && !s.pedido_id && s.status !== "cancelada", desligar: atende(c) && !!s.pedido_id, reativar: atende(c) && s.status === "cancelada" },
+    itens: await itensDe(sql, s.id, h), msgs: [], pode: { ligar: atende(c) && !s.pedido_id && s.status !== "cancelada", cancelar_antiga: atende(c) && !s.pedido_id && s.status !== "cancelada", desligar: atende(c) && !!s.pedido_id, reativar: atende(c) && s.status === "cancelada", fluxo: atende(c) && !s.pedido_id && s.status !== "cancelada" },
     arquivos: s.pedido_id ? await sql`select a.id, a.nome from pedidos_novo.pedido_arquivo pa join pedidos_novo.arquivo a on a.id = pa.arquivo_id and a.categoria = 'receita' where pa.pedido_id = ${s.pedido_id}` : [],
   };
 }
@@ -917,6 +918,24 @@ async function ligarPedido(c: Ctx, b: any) {
     }, motivo);
   }
   const id = uuid(b.id, "receita");
+  // receita antiga sem pedido entra no fluxo novo (10/12/2026): vira pré-pedido; anexa a assinada → conferência do Compras → pedido.
+  // Mantém o número de pedido que o sistema antigo deu (impresso na receita) se ele estiver livre.
+  if (b.fluxo) {
+    return await comAuditoria(c, async (tx) => {
+      const r = await antigaDe(tx, c, id);
+      const [ja] = await tx`select 1 from pedidos_novo.pedido_receita x join pedidos_novo.pedido p on p.id = x.pedido_id and p.cancelado_em is null where x.receita_id = ${id}`;
+      if (ja) throw new Erro(409, "Esta receita já está ligada a um pedido.");
+      const [so] = await tx`select num from pedidos_novo.solicitacao where receita_id = ${id} and estado <> 'cancelada'`;
+      if (so) throw new Erro(409, `Esta receita já está no fluxo novo (${num(so.num)}).`);
+      const [l] = await tx`select legado->>'interno' interno from pedidos_novo.receita where id = ${id}`;
+      let np: string | null = /^DH-\d{4}-\d{4,}$/.test(l?.interno || "") ? l.interno : null;
+      if (np) { const [u] = await tx`select 1 from pedidos_novo.pedido where num_interno = ${np} union all select 1 from pedidos_novo.solicitacao where num_pedido = ${np} and estado <> 'cancelada'`; if (u) np = null; }
+      const [n] = await tx`insert into pedidos_novo.solicitacao (unidade_id, laboratorio_id, receita_id, estado, aberta_por, num_pedido)
+        values (${r.unidade_id}, ${r.lab}, ${id}, 'aguardando_assinatura', ${c.email}, ${np}) returning id, num`;
+      await msg(tx, c, n.id, "abertura", "Receita do sistema antigo (" + String(r.mes).slice(5, 7) + "/" + String(r.mes).slice(0, 4) + ") trazida para o fluxo novo. Anexe a receita assinada; o Compras confere e aprova para liberar o pedido.");
+      return { ok: true, id: n.id, mensagem: `${num(n.num)} aberta com a receita do sistema antigo${np ? ` (pedido ${np})` : ""}. Anexe a receita assinada para a conferência.` };
+    }, "Receita do sistema antigo levada ao fluxo novo");
+  }
   // reativar receita antiga cancelada (pedido do dono, 10/12/2026): volta a "gerada", com justificativa
   if (b.reativar) {
     if (!atende(c)) throw new Erro(403, "Só o Compras reativa receita.", "sem_permissao");
