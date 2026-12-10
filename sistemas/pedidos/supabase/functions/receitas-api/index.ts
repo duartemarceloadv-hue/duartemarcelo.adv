@@ -944,7 +944,9 @@ async function ligarPedido(c: Ctx, b: any) {
       const [r] = await tx`update pedidos_novo.receita s set status = 'gerada', cancelada_motivo = null, atualizado_em = now()
         where s.id = ${id} and s.legado_ref like 'receitas:%' and s.status = 'cancelada' and ${filtro(c)} returning id`;
       if (!r) throw new Erro(409, "Esta receita não está cancelada (ou não foi encontrada).");
-      return { ok: true, mensagem: "Receita reativada." };
+      // pedido e receita andam juntos (decisão do dono, 10/12/2026): o pedido excluído junto com a receita volta como era
+      const [v] = await tx`select pedidos_novo.restaura_pedido_da_receita(${id}) num`;
+      return { ok: true, mensagem: "Receita reativada." + (v?.num ? ` O pedido ${v.num} voltou junto, como era.` : "") };
     }, "Receita reativada: " + motivo);
   }
   if (b.cancelar) {
