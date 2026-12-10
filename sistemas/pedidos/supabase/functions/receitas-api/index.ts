@@ -798,8 +798,14 @@ async function termoGravar(c: Ctx, b: any) {
 async function recResumo(c: Ctx, b: any) {
   const un = b?.unidade_id ? uuid(b.unidade_id, "unidade") : null;
   const u = un ? sql`s.unidade_id = ${un}` : sql`true`;
-  const [r] = await sql`select count(*) filter (where s.estado = 'rascunho')::int rascunhos, count(*) filter (where s.estado in ('aguardando_assinatura','devolvida'))::int assinar, count(*) filter (where s.estado = 'conferencia')::int conferir
-    from pedidos_novo.solicitacao s where ${filtro(c)} and ${u}`;
+  const [r] = await sql`select count(*) filter (where s.estado = 'rascunho')::int rascunhos, count(*) filter (where s.estado in ('aguardando_assinatura','devolvida'))::int assinar, count(*) filter (where s.estado = 'conferencia')::int conferir,
+      -- pré-pedidos (receita gerada, pedido ainda não liberado): valor pela tabela de preço de hoje
+      coalesce(sum(v.valor) filter (where s.estado in ('aguardando_assinatura','devolvida') and s.pedido_id is null and s.substitui_id is null), 0)::float8 assinar_v,
+      coalesce(sum(v.valor) filter (where s.estado = 'conferencia' and s.pedido_id is null and s.substitui_id is null), 0)::float8 conferir_v
+    from pedidos_novo.solicitacao s
+    left join lateral (select coalesce(sum(i.qtd * coalesce((select valor from pedidos_novo.preco x where x.produto_id = i.produto_id and x.de <= pedidos_novo.hoje() order by x.de desc limit 1), 0)), 0) valor
+      from pedidos_novo.receita_item i where i.receita_id = s.receita_id) v on true
+    where ${filtro(c)} and ${u}`;
   const [t] = await sql`select count(*)::int n from pedidos_novo.termo_pedido s where ${filtro(c)} and ${u} and s.estado = any(${arr(TERMO_ABERTO)}::text[])`;
   return { ...r, termos: t.n, atende: atende(c) };
 }

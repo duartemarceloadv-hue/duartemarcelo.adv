@@ -408,7 +408,10 @@ function marcaPre(){
 }
 // a aba Pedidos busca os pré-pedidos antes de desenhar (app.js), para as linhas não aparecerem depois
 D.novaReceita=function(un){D.navega('#rec/nova');abrirForm(null,un)};
-D.prePedidos={prepara:function(){if(pre&&Date.now()-preEm<15000) return Promise.resolve(); preBusca=true; return api('lista',{}).then(function(r){pre=r.itens.filter(ehPre);preEm=Date.now();preBusca=false}).catch(function(){pre=[];preEm=Date.now();preBusca=false})},marca:marcaPre};
+// resumo para a faixa de atenção da lista de Pedidos (só a unidade escolhida)
+function resumoPre(){if(!pre)return null;var l=pre.filter(function(x){return !D.estado.unidade||x.un===(D.nomeUnidade?D.nomeUnidade(D.estado.unidade):x.un)}),v=0,c=0;
+  l.forEach(function(x){v+=+x.valor||0;if(x.estado==='conferencia')c++});return {n:l.length,v:Math.round(v*100)/100,conf:c,ass:l.length-c}}
+D.prePedidos={resumo:resumoPre,prepara:function(){if(pre&&Date.now()-preEm<15000) return Promise.resolve(); preBusca=true; return api('lista',{}).then(function(r){pre=r.itens.filter(ehPre);preEm=Date.now();preBusca=false}).catch(function(){pre=[];preEm=Date.now();preBusca=false})},marca:marcaPre};
 var tPre; new MutationObserver(function(){clearTimeout(tPre);tPre=setTimeout(marcaPre,200)}).observe($('#tela'),{childList:true,subtree:true});
 
 /* ---------- documentos da unidade na ficha do cadastro ---------- */

@@ -383,12 +383,20 @@ function acoesSolicitacoes() {
 const DOC_TIPO: Record<string, { cat: string; pasta: string; nome: string }> = {
   receita: { cat: "receita", pasta: "receitas", nome: "Receita" },
   pedido_venda: { cat: "pedido_venda", pasta: "pedidos-venda", nome: "Pedido de venda" },
+  // nota fiscal em PDF (DANFE), com o número informado (10/12/2026): liga a nota ao pedido; a mesma nota pode valer para vários pedidos
+  nota_fiscal: { cat: "nota_fiscal", pasta: "notas", nome: "Nota fiscal" },
 };
 async function pedAnexarDocumento(c: Ctx, b: any) {
   if (!c.gravar) throw new Erro(403, "Seu acesso é só de consulta; não é possível gravar.", "so_leitura");
   const id = uuid(b.pedido_id, "pedido");
   const t = DOC_TIPO[String(b.tipo || "")];
-  if (!t) throw new Erro(400, "Escolha o tipo de documento: receita ou pedido de venda.");
+  if (!t) throw new Erro(400, "Escolha o tipo de documento: receita, pedido de venda ou nota fiscal.");
+  const nfNum = String(b.nf_numero ?? "").replace(/\D/g, "").replace(/^0+/, "");
+  const chave = String(b.nf_chave ?? "").replace(/\D/g, "");
+  if (b.tipo === "nota_fiscal") {
+    if (nfNum.length < 3 || nfNum.length > 9) throw new Erro(400, "Informe o número da nota fiscal (só números).");
+    if (chave && (chave.length !== 44 || String(Number(chave.slice(25, 34))) !== nfNum)) throw new Erro(400, "A chave de acesso não corresponde ao número da nota.");
+  }
   const a = b.arquivo || {};
   const nome = String(a.nome || "").replace(/[\\/\u0000-\u001f]/g, "_").trim().slice(0, 200);
   if (!nome || typeof a.base64 !== "string") throw new Erro(400, "Escolha o arquivo.");
@@ -425,6 +433,16 @@ async function pedAnexarDocumento(c: Ctx, b: any) {
       const [arq] = await tx`insert into pedidos_novo.arquivo (bucket, path, nome, tipo, tamanho, sha256, categoria, enviado_por)
         values (${BUCKET}, ${path}, ${nome}, ${tipo.mime}, ${bytes.length}, ${sha}, ${t.cat}, ${c.email}) returning id`;
       await tx`insert into pedidos_novo.pedido_arquivo (pedido_id, arquivo_id) values (${p.id}, ${arq.id}) on conflict do nothing`;
+      if (b.tipo === "nota_fiscal") {
+        const [pl] = await tx`select laboratorio_id lab from pedidos_novo.pedido where id = ${p.id}`;
+        let [n] = await tx`select id, cancelada from pedidos_novo.nota_fiscal where laboratorio_id = ${pl.lab} and numero = ${nfNum} for update`;
+        if (n?.cancelada) throw new Erro(409, `A NF ${nfNum} está cancelada no sistema.`);
+        if (n) await tx`update pedidos_novo.nota_fiscal set danfe_id = coalesce(danfe_id, ${arq.id}), chave_acesso = coalesce(chave_acesso, ${chave || null}) where id = ${n.id}`;
+        else [n] = await tx`insert into pedidos_novo.nota_fiscal (laboratorio_id, numero, origem, danfe_id, chave_acesso) values (${pl.lab}, ${nfNum}, 'manual', ${arq.id}, ${chave || null}) returning id`;
+        await tx`insert into pedidos_novo.nota_pedido (nota_id, pedido_id) values (${n.id}, ${p.id}) on conflict do nothing`;
+        await tx`select pedidos_novo.recalcular_conferencia_nf(${arr([p.id])}::uuid[])`;
+        return { ok: true, arquivo_id: arq.id, repetido: rep.length > 0, mensagem: `Nota fiscal ${nfNum} anexada e ligada ao pedido ${p.num_interno || ""}.` };
+      }
       return { ok: true, arquivo_id: arq.id, repetido: rep.length > 0, mensagem: `${t.nome} anexado ao pedido ${p.num_interno || ""}.` };
     });
   } catch (err) {

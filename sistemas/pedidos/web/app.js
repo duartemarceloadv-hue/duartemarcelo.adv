@@ -293,8 +293,8 @@ function defCartoes(d){
   var sl=d.solic||{assinar:0,termos:0};
   return [
    {g:'Receitas',so:!!(sl.assinar||sl.termos||sl.conferir),itens:[
-    {acao:'Receitas assinadas para conferir',det:'Conferir a receita assinada com a digitada e aprovar (o pedido é liberado) ou devolver à unidade.',c:'--blue',r:{n:sl.conferir||0,v:0},ir:['receitas',''],semValor:'aguardam o Compras',oculto:!sl.conferir},
-    {acao:'Pré-pedidos aguardando a receita assinada',det:'Anexar a receita assinada ou cancelar o pré-pedido.',c:'--amber',r:{n:sl.assinar,v:0},ir:['receitas','unidade'],semValor:'aguardam a unidade',oculto:!sl.assinar},
+    {acao:'Pré-pedidos em conferência — receita assinada para conferir',det:'Compras: conferir a receita assinada com a digitada e aprovar (o pedido é liberado) ou devolver à unidade.',c:'--blue',r:{n:sl.conferir||0,v:sl.conferir_v||0},ir:['receitas',''],oculto:!sl.conferir},
+    {acao:'Pré-pedidos aguardando a receita assinada',det:'Unidade: anexar a receita assinada (ou cancelar o pré-pedido). O valor é pela tabela de preço de hoje.',c:'--amber',r:{n:sl.assinar,v:sl.assinar_v||0},ir:['receitas','unidade'],oculto:!sl.assinar},
     {acao:'Termos a regularizar',det:'Quem assina não tem termo: enviar dados e documentos. Não bloqueia o pedido.',c:'--blue',r:{n:sl.termos,v:0},ir:['receitas',''],semValor:'solicitações de termo',oculto:!sl.termos}]},
    {g:'Financeiro',itens:[
     {acao:'Solicitar pagamento',det:'O laboratório marcou FINALIZAÇÃO e o pagamento do pedido ainda está pendente. Ao financeiro (PIX e boleto) ou ao sócio (cartão).',c:'--blue',r:c.pedirPag||{n:0,v:0},ir:['pedidos','pedirPag']},
@@ -559,6 +559,8 @@ function telaPedidos(d){
     d?plural(d.qtd,'pedido','pedidos')+' · total '+R(d.total)+(escopoTxt()?' · '+escopoTxt():''):'');
   // faixa de atenção (07/12/2026, pedido do dono): Administrador e Superadministrador veem no topo da tela Pedidos
   // quantos pedidos estão em rascunho, aguardando o envio ao laboratório (inclusive os criados pela receita assinada)
+  var pp=window.DH.prePedidos&&window.DH.prePedidos.resumo?window.DH.prePedidos.resumo():null;
+  if(pp&&pp.n>0) h+='<div class="faixa-atencao" role="status"><span><b>Atenção:</b> '+plural(pp.n,'pré-pedido','pré-pedidos')+' · '+R(pp.v)+(pp.conf?' · '+plural(pp.conf,'em conferência','em conferência')+' (Compras)':'')+(pp.ass?' · '+plural(pp.ass,'aguardando','aguardando')+' a receita assinada (unidade)':'')+(escopoTxt()?' · '+escopoTxt():'')+'.</span><button type="button" class="botao mini" data-ir="receitas">Ver receitas</button></div>';
   if(avisoRasc&&avisoRasc.n>0) h+='<div class="faixa-atencao" role="status"><span><b>Atenção:</b> '+plural(avisoRasc.n,'pedido aguardando','pedidos aguardando')+' envio ao laboratório'+(avisoRasc.v?' · '+R(avisoRasc.v):'')+(escopoTxt()?' · '+escopoTxt():'')+'.</span>'+(estado.sit==='D'?'':'<button type="button" class="botao mini" id="faixa-rasc">Ver pedidos</button>')+'</div>';
   if(estado.especial) h+='<div class="filtros"><span class="fraco">Vindo do Início:</span><button type="button" class="botao sec mini" data-f="esp" data-v="">'+esc(FILTRO_NOME[estado.especial])+' — tirar filtro</button></div>';
   h+='<div class="filtros extras umalinha">'+
@@ -955,7 +957,7 @@ function ficha(d,hist){
   h+=qd(3,'sec-receita','fdoc',
     sDocs+
     '<div class="duo"><div class="col" id="sec-itens"><div class="sh2"><h3>Itens</h3><span class="q">'+plural(p.itens.length,'produto','produtos')+(pacs.length?' · soma de '+plural(pacs.length,'paciente','pacientes'):'')+'</span>'+'</div>'+sItens+sPacs+(ed||(pacs.length&&podePacs(p))?'<div class="ac-esq">'+(ed?'<button type="button" class="btn" id="ed-itens">'+(p.itens.length?'Editar itens':'Completar itens')+'</button>':'')+(pacs.length&&podePacs(p)?'<button type="button" class="btn" id="ed-pacs">Editar pacientes</button>':'')+'</div>':'')+'</div>'+
-    '<div class="col" id="sec-nf"><div class="sh2"><h3>Notas fiscais</h3><span class="q">'+plural(nfsOk.length,'nota','notas')+'</span>'+(nfsOk.length&&cfN&&!cfN.ok&&(cfN.diverg||[]).length?tag([plural(cfN.diverg.length,'diferença','diferenças'),'d']):'')+'</div>'+sNf+(!nfsOk.length?'':(cfN&&!cfN.ok&&(cfN.diverg||[]).length?'<ul class="difs">'+cfN.diverg.map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+'</ul>':(nfD?'<span class="nota">'+nfD+'</span>':'')))+((divNf&&!canc)||ed?'<div class="ac-esq">'+(divNf&&!canc?'<button type="button" class="btn pri" data-div="'+esc(divNf.id)+'">Decidir diferença</button>':'')+(ed?'<button type="button" class="btn" id="nf-ligar">Ligar NF</button>':'')+'</div>':'')+'</div></div>');
+    '<div class="col" id="sec-nf"><div class="sh2"><h3>Notas fiscais</h3><span class="q">'+plural(nfsOk.length,'nota','notas')+'</span>'+(nfsOk.length&&cfN&&!cfN.ok&&(cfN.diverg||[]).length?tag([plural(cfN.diverg.length,'diferença','diferenças'),'d']):'')+'</div>'+sNf+(!nfsOk.length?'':(cfN&&!cfN.ok&&(cfN.diverg||[]).length?'<ul class="difs">'+cfN.diverg.map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+'</ul>':(nfD?'<span class="nota">'+nfD+'</span>':'')))+((divNf&&!canc)||ed?'<div class="ac-esq">'+(divNf&&!canc?'<button type="button" class="btn pri" data-div="'+esc(divNf.id)+'">Decidir diferença</button>':'')+(ed?'<button type="button" class="btn" id="nf-ligar">Ligar NF</button><button type="button" class="btn" data-anexar-doc="nota_fiscal">Anexar nota (PDF)</button>':'')+'</div>':'')+'</div></div>');
 
   // ----- QUADRO 4: pagamento
   var livres=p.parc.filter(function(x){return x.livre>0});
@@ -1418,10 +1420,11 @@ function enviarItens(e){
 /* receita assinada e pedido de venda do laboratório: anexados pela ficha (ação anexar_documento) */
 var anexoDoc=null;
 function abrirAnexarDoc(tipo){
-  var nome=tipo==='receita'?'receita assinada':'pedido de venda do laboratório';
+  var nome=tipo==='receita'?'receita assinada':tipo==='nota_fiscal'?'nota fiscal (PDF)':'pedido de venda do laboratório';
   anexoDoc={tipo:tipo,repetidoOk:false};
   abrirDlg('Anexar '+nome+' — '+fichaAtual.pedido.num,'<form id="f-doc" novalidate><div class="dlg-corpo">'+
     '<p style="margin:0 0 10px;color:var(--muted)">O arquivo fica ligado a este pedido e aparece em Documentos. Para trocar um arquivo errado, anexe o certo e avise Operações.</p>'+
+    (tipo==='nota_fiscal'?'<label class="campo"><span>Número da nota fiscal</span><input class="ent" id="d-nf" inputmode="numeric" maxlength="12" required></label>':'')+
     '<label class="campo"><span>Arquivo <small>(PDF, JPG ou PNG, até 10 MB)</small></span><input class="ent" type="file" id="d-arq" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required></label>'+
     '<div id="d-erro"></div></div><div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Cancelar</button><button type="submit" class="botao" id="d-enviar">Anexar</button></div></form>');
 }
@@ -1433,10 +1436,12 @@ async function enviarDoc(e){
   if(!f) return err('Escolha o arquivo.');
   if(f.size>MAX_ARQ) return err('O arquivo passa de 10 MB. Envie uma versão menor.');
   if(!/\.(pdf|jpe?g|png)$/i.test(f.name)) return err('Tipo de arquivo não aceito. Envie PDF, JPG ou PNG.');
+  var nfN=$('#d-nf')?$('#d-nf').value.replace(/\D/g,''):'';
+  if(anexoDoc.tipo==='nota_fiscal'&&nfN.length<3) return err('Informe o número da nota fiscal.');
   bt.disabled=true; bt.textContent='Enviando…'; out.innerHTML='';
   try{
     var b64=await lerArquivo(f);
-    var r=await api('ped_anexar_documento',{pedido_id:fichaAtual.pedido.id,tipo:anexoDoc.tipo,arquivo:{nome:f.name,tipo:f.type,base64:b64},confirmar_repetido:anexoDoc.repetidoOk},SOL_API);
+    var r=await api('ped_anexar_documento',{pedido_id:fichaAtual.pedido.id,tipo:anexoDoc.tipo,nf_numero:nfN||undefined,arquivo:{nome:f.name,tipo:f.type,base64:b64},confirmar_repetido:anexoDoc.repetidoOk},SOL_API);
     fecharDlg(); avisar(r.mensagem||'Documento anexado.'); aposGravar();
   }catch(x){
     bt.disabled=false; bt.textContent='Anexar';
