@@ -1213,7 +1213,7 @@ html{scrollbar-gutter:stable}
 @media (max-width:520px){.pn-col .pn-kpis{grid-template-columns:minmax(0,1fr)}}
 
 /* subitens de notas do pedido (10/12/2026): mesma linha do pedido, mais clara */
-tr.sub-nf>td{background:var(--surface-2);font-size:.95em}
+tr.sub-nf>td{background:var(--surface-2);font-size:.95em;font-style:italic}
 .seta-nf{border:0;background:none;color:var(--fg);cursor:pointer;padding:0 0 0 6px;font-size:1em;line-height:1}
 /* revisão 10/12/2026 — celular: "O que fazer" quebra linha; tabelas largas da ficha rolam dentro do quadro em vez de empurrar a página */
 @media (max-width:860px){
