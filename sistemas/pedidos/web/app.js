@@ -598,10 +598,11 @@ function semItens(p){
 function etapaTxt(e){e=String(e||'').toLowerCase();return e.charAt(0).toUpperCase()+e.slice(1)}
 // texto vindo da planilha do laboratório ou da Quality: tira símbolos (✔, 🚚) e, se estiver todo em maiúsculas, escreve em português formal
 // rastreio por nota: se todas as notas têm a mesma situação, mostra uma vez só
+function recebido(t){return String(t||'').replace(/\bENTREGUE\b/g,'RECEBIDO').replace(/\bEntregue\b/g,'Recebido').replace(/\bentregue\b/g,'recebido')}
 function resumeRast(t){
   var partes=String(t||'').split(' / ').map(function(x){var m=x.match(/^NF\s*(\d+):\s*(.*)$/);return m?{nf:m[1],t:limpaTxt(m[2])}:null});
-  if(partes.length>1&&partes.every(Boolean)&&partes.every(function(x){return x.t===partes[0].t})) return partes[0].t+' (NF '+partes.map(function(x){return x.nf}).join(', ')+')';
-  return limpaTxt(t);
+  if(partes.length>1&&partes.every(Boolean)&&partes.every(function(x){return x.t===partes[0].t})) return recebido(partes[0].t+' (NF '+partes.map(function(x){return x.nf}).join(', ')+')');
+  return recebido(limpaTxt(t));
 }
 function limpaTxt(t){
   t=String(t==null?'':t).replace(/[\u2714\u2713\u2705\u2716\u2715\u274C\u26A0\u{1F69A}]\uFE0F?/gu,'').replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g,'$3/$2/$1').replace(/(^|[:\/])\s*—\s*/g,'$1 ').replace(/(\d),(?=\d{4,})/g,'$1, ').replace(/\s{2,}/g,' ').trim();
@@ -728,7 +729,7 @@ function telaPedidos(d){
      col('Nova previsão','nova',p.id)+
      cel('Saída',p.exp?dt(p.exp):'')+
      cel('Dias de atraso',atr>0?(aberto?'<b class="vermelho">'+atr+'</b>':'<span title="Chegou '+plural(atr,'dia','dias')+' depois do prazo">'+atr+'</span>'):'','r')+
-     '<td class="cl" title="'+esc(SIT_CURTA[p.sit]||'')+'"><span class="rot-m">Situação </span>'+(p.parcial?tag(['Entrega parcial','a']):tag([SIT_CURTA[p.sit]||'—',(SIT_P[p.sit]||SIT_P.E)[1]])+(p.rec?'<span class="entregue">'+dt(p.rec)+'</span>':''))+'</td>'+
+     '<td class="cl" title="'+esc(SIT_CURTA[p.sit]||'')+'"><span class="rot-m">Situação </span>'+(p.parcial?tag(['Recebimento parcial','a']):tag([SIT_CURTA[p.sit]||'—',(SIT_P[p.sit]||SIT_P.E)[1]])+(p.rec?'<span class="entregue">'+dt(p.rec)+'</span>':''))+'</td>'+
      cel('Etapa no laboratório',p.etapa?esc(etapaTxt(p.etapa)):'','quebra3 etapa')+
      cel('Observação do laboratório',p.obsLab?'<span class="corta" title="'+esc(limpaTxt(p.obsLab))+'">'+esc(limpaTxt(p.obsLab))+'</span>':'','obs')+
      '<td class="cl acao fxd">'+(a?'<span class="acoes3" title="'+esc(p.acoes.map(function(z){return z.txt}).join(' | '))+'">'+p.acoes.slice(0,3).map(function(z,k){return '<span style="--c:var('+z.cor+')"><b style="--c:var('+z.cor+')">'+esc(z.txt).replace(/R\$ /g,'R$ ')+'</b>'+(k===2&&p.acoes.length>3?' <span class="fraco">+'+(p.acoes.length-3)+'</span>':'')+'</span>'}).join('')+'</span>':'<span class="fraco">nada a fazer</span>')+'</td>'+
@@ -750,7 +751,7 @@ function telaPedidos(d){
 }
 var seqPed=0, avisoRasc=null, FORMA_NF={pix:'PIX',boleto:'Boleto',cartao:'Cartão',outro:'Outra forma'};
 function situacaoNf(n){
-  if(n.entrega) return tag(['Entregue','s'])+'<span class="entregue">'+dt(n.entrega)+'</span>'+(n.junto?'<span class="fraco"> seguiu junto com a NF '+esc(n.junto)+'</span>':'');
+  if(n.entrega) return tag(['Recebido','s'])+'<span class="entregue">'+dt(n.entrega)+'</span>'+(n.junto?'<span class="fraco"> seguiu junto com a NF '+esc(n.junto)+'</span>':'');
   if(!n.rastreada) return '<span class="fraco">Não rastreada</span>';
   if(n.saida) return tag(['A caminho','a']);
   return '<span class="fraco" title="Na Quality só consta a nota emitida">Sem registro na Quality</span>';
@@ -966,8 +967,8 @@ function ficha(d,hist){
   var passos=passo('Pedido enviado ao laboratório',p.env,[p.conf?'confirmado em '+ver(p.conf):''],p.env?'feito':'')+
     passo('Prazo de entrega do laboratório',p.prazo,[p.prev?'':(p.env&&lab.prazo?lab.prazo+' dias corridos depois do envio do pedido':''),atrasou?(p.rec?'o pedido chegou depois deste prazo':'prazo vencido'):''],atrasou?'ruim':'')+
     passo('Saiu do laboratório',p.exp,[depois(p.env,p.exp)?depois(p.env,p.exp)+' do pedido enviado':'',p.diasCaminho?'a caminho há '+plural(p.diasCaminho,'dia','dias'):'',!p.rec&&rastSit?esc(resumeRast(rastSit)):''],p.exp?'feito':'')+
-    passo('Recebido na unidade',p.rec,[p.parcial?'entrega parcial: '+p.parcial.ent.map(function(x){return 'NF '+esc(x.nf)+' em '+dt(x.em)}).join(', ')+' · falta '+(p.parcial.falta||[]).map(function(n){return 'NF '+esc(n)}).join(', '):'',depois(p.exp,p.rec)?depois(p.exp,p.rec)+' da saída do laboratório':'',p.rec&&p.recPor?esc(p.recPor):'',p.recObs?esc(p.recObs):'',canhotos],p.rec?'bom':'');
-  var q1='<div class="l1"><h1>'+esc(p.num)+'</h1>'+(p.parcial?tag(['Entrega parcial','a']):tag(SIT_P[p.sit]||SIT_P.E))+(atrasou&&diasAt>0?tag([plural(diasAt,'dia','dias')+' de atraso','d']):'')+(vencidas.length&&!canc?tag([plural(vencidas.length,'parcela vencida','parcelas vencidas'),'d']):'')+(p.teste?tag(['Teste — não enviado ao laboratório','a']):'')+(p.tipo?'<span class="selo n">'+(p.tipo==='mae'?'Pedido mãe':'Remessa de pedido mãe')+'</span>':'')+'</div>'+
+    passo('Recebido na unidade',p.rec,[p.parcial?'recebimento parcial: NF '+p.parcial.ent.map(function(x){return esc(x.nf)+' recebida em '+dt(x.em)}).join(', NF ')+' · falta '+(p.parcial.falta||[]).map(function(n){return 'NF '+esc(n)}).join(', '):'',depois(p.exp,p.rec)?depois(p.exp,p.rec)+' da saída do laboratório':'',p.rec&&p.recPor?esc(p.recPor):'',p.recObs?esc(p.recObs):'',canhotos],p.rec?'bom':'');
+  var q1='<div class="l1"><h1>'+esc(p.num)+'</h1>'+(p.parcial?tag(['Recebimento parcial','a']):tag(SIT_P[p.sit]||SIT_P.E))+(atrasou&&diasAt>0?tag([plural(diasAt,'dia','dias')+' de atraso','d']):'')+(vencidas.length&&!canc?tag([plural(vencidas.length,'parcela vencida','parcelas vencidas'),'d']):'')+(p.teste?tag(['Teste — não enviado ao laboratório','a']):'')+(p.tipo?'<span class="selo n">'+(p.tipo==='mae'?'Pedido mãe':'Remessa de pedido mãe')+'</span>':'')+'</div>'+
     '<dl class="kvf">'+kvi('Unidade',esc(p.un))+kvi('Laboratório',esc(lab.nomeLongo||lab.nome))+(p.numLab?kvi(lab.numNome||'Nº no laboratório',esc(p.numLab)):'')+(nfsOk.length?kvi(nfsOk.length>1?'Notas fiscais':'Nota fiscal',nfsOk.map(function(n){return esc(n.num)}).join(', ')):kvi('Nota fiscal','<span class="fraco">sem nota</span>'))+(p.ant?kvi('Nº anterior',esc(p.ant)):'')+(!p.rec&&!canc&&p.etapa?kvi('Etapa no laboratório',esc(etapaTxt(p.etapa))):'')+(!p.rec&&!canc&&obsLab?kvi('Observação do laboratório',esc(limpaTxt(obsLab))):'')+
       kvi('Valor total',p.sub===0&&!canc?semItens(p):R(p.total),'valor')+'</dl>'+
     (rasc?'<div class="alerta">Este pedido ainda é rascunho: não foi enviado ao laboratório.</div>':'')+
@@ -1275,7 +1276,7 @@ function blocoRastreio(nome,x){
   if(!x) return '<h3>'+esc(nome)+'</h3><p class="fraco">Ainda não rodou.</p>';
   var st={ok:'concluído',parcial:'concluído com erros',erro:'falhou',rodando:'rodando'}[x.status]||x.status;
   var h='<h3>'+esc(nome)+'</h3><p>'+dataHora(x.inicio)+' · '+esc(x.fim?st:'rodando')+' · '+plural(x.lidos||0,'pedido consultado','pedidos consultados')+' · '+plural(x.aplicados||0,'alteração','alterações')+'</p>';
-  var li=function(t,l){return l&&l.length?'<p class="fraco">'+esc(t)+'</p><ul class="lista-rel">'+l.map(function(m){return '<li>'+esc(limpaTxt(m))+'</li>'}).join('')+'</ul>':''};
+  var li=function(t,l){return l&&l.length?'<p class="fraco">'+esc(t)+'</p><ul class="lista-rel">'+l.map(function(m){return '<li>'+esc(recebido(limpaTxt(m)))+'</li>'}).join('')+'</ul>':''};
   return h+li('Avisos',x.alertas)+li('Alterações gravadas',x.mudancas)+li('Erros',x.erros);
 }
 async function abrirRastreio(){
