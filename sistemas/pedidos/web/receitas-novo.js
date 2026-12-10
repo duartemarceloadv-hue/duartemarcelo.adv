@@ -238,6 +238,7 @@ function pintaFicha(){
   if(r.pedido_id&&r.estado!=='cancelada'&&D.botoesResumo) ac+=D.botoesResumo(r.pedido_id);
   if(p.documento) ac+=bt('rc-pdf','Baixar PDF')+bt('rc-docx','Baixar Word');
   if(p.editar) ac+=bt('rc-editar','Editar receita');
+  if(p.reabrir) ac+=bt('rc-reabrir','Editar receita');
   if(p.substituir) ac+=bt('rc-substituir','Substituir receita');
   if(p.devolver) ac+=bt('rc-devolver','Devolver à unidade');
   if(p.dispensar) ac+=bt('rc-dispensar','Gerar pedido sem a receita');
@@ -415,6 +416,9 @@ function marcaPre(){
 }
 // a aba Pedidos busca os pré-pedidos antes de desenhar (app.js), para as linhas não aparecerem depois
 D.novaReceita=function(un){D.navega('#rec/nova');abrirForm(null,un)};
+// editar qualquer receita (também a partir da ficha do pedido)
+var editando=null;
+D.editarReceita=function(id){editando=id;D.abrirDlg('Editar receita','<form id="f-rc-reabrir" novalidate><div class="dlg-corpo"><p class="nota">Você pode mudar unidade, quem assina, pacientes, produtos e quantidades. Se o pedido ainda não foi enviado, depois de aprovada a receita os produtos dele passam a ser os dela: confira as quantidades. Pedido já enviado não muda.</p>'+D.campoD('Motivo da edição','<textarea class="ent" id="rc-reab-mot" maxlength="500"></textarea>')+D.rodapeDlg('Editar'))};
 // resumo para a faixa de atenção da lista de Pedidos (só a unidade escolhida)
 function resumoPre(){if(!pre)return null;var l=pre.filter(function(x){return !D.estado.unidade||x.un===(D.nomeUnidade?D.nomeUnidade(D.estado.unidade):x.un)}),v=0,c=0;
   l.forEach(function(x){v+=+x.valor||0;if(x.estado==='conferencia')c++});return {n:l.length,v:Math.round(v*100)/100,conf:c,ass:l.length-c}}
@@ -471,6 +475,7 @@ M.cliques.push(function(b){
   if(id==='rc-nova-rt'){novoTermo(true);return true}
   if(id==='rc-voltar'){D.ir('receitas');return true}
   if(id==='rc-editar'){abrirForm(est.ficha.receita.id);return true}
+  if(id==='rc-reabrir'){D.editarReceita(est.ficha.receita.id);return true}
   if(id==='rc-anexar'){dialogo('assinada');return true}
   if(id==='rc-devolver'){dialogo('devolver');return true}
   if(id==='rc-aprovar'){dialogo('aprovar');return true}
@@ -545,6 +550,8 @@ M.envios.push(function(e){
     api('ligar_pedido',{id:est.ficha.receita.id,pedido_id:pid,desfazer:des,motivo:des?$('#rc-des-mot').value:null}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);abrirFicha(est.ficha.receita.id,true)}).catch(function(x){bl.disabled=false;D.erroDlg(x)});return true}
   if(f.id==='f-rc-lote'){e.preventDefault();var bo=f.querySelector('button[type=submit]');if(bo.disabled)return true;bo.disabled=true;
     api('ligar_pedido',{ids:est.lote,cancelar:true,motivo:$('#rc-lote-mot').value}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);abrirLista()}).catch(function(x){bo.disabled=false;D.erroDlg(x)});return true}
+  if(f.id==='f-rc-reabrir'){e.preventDefault();var be=f.querySelector('button[type=submit]');if(be.disabled)return true;be.disabled=true;
+    api('abrir_edicao',{id:editando,motivo:$('#rc-reab-mot').value}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);D.navega('#rec/'+r.id);abrirForm(r.id)}).catch(function(x){be.disabled=false;D.erroDlg(x)});return true}
   if(f.id==='f-rc-reat-ant'){e.preventDefault();var br=f.querySelector('button[type=submit]');if(br.disabled)return true;br.disabled=true;
     api('ligar_pedido',{id:est.ficha.receita.id,reativar:true,motivo:$('#rc-ra-mot').value}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);abrirFicha(est.ficha.receita.id,true)}).catch(function(x){br.disabled=false;D.erroDlg(x)});return true}
   if(f.id==='f-rc-canc-ant'){e.preventDefault();var bk=f.querySelector('button[type=submit]');if(bk.disabled)return true;bk.disabled=true;

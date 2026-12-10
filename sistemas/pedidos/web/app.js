@@ -1063,7 +1063,7 @@ function ficha(d,hist){
   if(linksSoltos.length) sNf+='<span class="nota">Portal Omie</span><ul class="arqs">'+linksSoltos.map(function(l){return '<li><span class="nm">'+esc(l.rotulo)+'</span><a class="link" href="'+esc(l.url)+'" target="_blank" rel="noopener noreferrer">abrir</a></li>'}).join('')+'</ul>';
   h+=qd(3,'sec-receita','fdoc',
     sDocs+
-    '<div class="duo"><div class="col" id="sec-itens"><div class="sh2"><h3>Itens</h3><span class="q">'+plural(p.itens.length,'produto','produtos')+(pacs.length?' · soma de '+plural(pacs.length,'paciente','pacientes'):'')+'</span>'+'</div>'+sItens+sPacs+(ed||(pacs.length&&podePacs(p))?'<div class="ac-esq">'+(ed&&!pacs.length?'<button type="button" class="btn" id="ed-itens">'+(p.itens.length?'Editar itens':'Completar itens')+'</button>':'')+(pacs.length&&podePacs(p)?'<button type="button" class="btn" id="ed-pacs">Editar pacientes</button>':'')+'</div>':'')+'</div>'+
+    '<div class="duo"><div class="col" id="sec-itens"><div class="sh2"><h3>Itens</h3><span class="q">'+plural(p.itens.length,'produto','produtos')+(pacs.length?' · soma de '+plural(pacs.length,'paciente','pacientes'):'')+'</span>'+'</div>'+sItens+sPacs+(ed||(p.receita&&podePacs(p))?'<div class="ac-esq">'+(p.receita&&p.receita.id&&podePacs(p)?'<button type="button" class="btn" data-ed-rec="'+esc(p.receita.id)+'">Editar receita</button>':'')+(ed&&!pacs.length?'<button type="button" class="btn" id="ed-itens">'+(p.itens.length?'Editar itens':'Completar itens')+'</button>':'')+(pacs.length&&podePacs(p)?'<button type="button" class="btn" id="ed-pacs">Editar pacientes</button>':'')+'</div>':'')+'</div>'+
     '<div class="col" id="sec-nf"><div class="sh2"><h3>Notas fiscais</h3><span class="q">'+plural(nfsOk.length,'nota','notas')+'</span>'+(nfsOk.length&&cfN&&!cfN.ok&&(cfN.diverg||[]).length?tag([plural(cfN.diverg.length,'diferença','diferenças'),'d']):'')+'</div>'+sNf+(!nfsOk.length?'':(cfN&&!cfN.ok&&(cfN.diverg||[]).length?'<ul class="difs">'+cfN.diverg.map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+'</ul>':(nfD?'<span class="nota">'+nfD+'</span>':'')))+((divNf&&!canc)||ed?'<div class="ac-esq">'+(divNf&&!canc?'<button type="button" class="btn pri" data-div="'+esc(divNf.id)+'">Decidir diferença</button>':'')+(ed?'<button type="button" class="btn" id="nf-ligar">Ligar NF</button><button type="button" class="btn" data-anexar-doc="nota_fiscal">Anexar nota (PDF)</button>':'')+'</div>':'')+'</div></div>');
 
   // ----- QUADRO 4: pagamento
@@ -1799,6 +1799,7 @@ document.addEventListener('click',function(e){
   if(b.id==='lk-mesmo'){linkRepetidoOk=true;enviarLinkComp();return}
   if(b.id==='ed-itens'){abrirItens();return}
   if(b.id==='ed-pacs'){abrirPacs();return}
+  if(b.dataset.edRec){window.DH.editarReceita(b.dataset.edRec);return}
   if(b.id==='pc-mais'){lePacs();edPac.pac.push({nome:'',sessoes:'',q:{}});pintaPacs();var ns=document.querySelectorAll('.pc-nome');if(ns.length)ns[ns.length-1].focus();return}
   if(b.dataset.pcTira!==undefined){lePacs();edPac.pac.splice(+b.dataset.pcTira,1);pintaPacs();return}
   if(b.id==='it-mais'){$('#it-corpo').insertAdjacentHTML('beforeend',linhaItem({produto_id:'',qtd:'',preco:''}));return}
