@@ -58,12 +58,13 @@ function telaLista(){
   h+='<div class="filtros"><input class="sel" id="rc-busca" type="search" placeholder="Buscar nº, unidade, pessoa, produto… (use ; para vários)" value="'+esc(est.busca)+'">'+
     sel('lab','Laboratório',igual(labs))+
     D.campo('De','<input class="sel" type="date" data-rcf="de" value="'+esc(f.de)+'">')+D.campo('até','<input class="sel" type="date" data-rcf="ate" value="'+esc(f.ate)+'">')+sel('prod','Produto',igual(prods))+
-    (est.so?'<span class="selo i">Mostrando só o que falta anexar</span>'+bt('rc-todas','Mostrar todas'):'')+'</div>';
+    (est.so?'<span class="selo i">'+SO[est.so][0]+'</span>'+bt('rc-todas','Mostrar todas'):'')+'</div>';
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando…</div></div>';
   h+='<div class="acoes-f rc-grupos" role="group" aria-label="Situação">'+GRUPOS.map(function(g){var n=itens.filter(function(x){return !g[0]||grupo(x)===g[0]}).length;return '<button type="button" class="btn sm'+((f.sit||'')===g[0]?' pri':'')+'" data-rc-grupo="'+g[0]+'">'+g[1]+' ('+n+')</button>'}).join('')+'</div>';
-  var l=d.itens.filter(function(x){var dia=String(x.aberta_em).slice(0,10);return (!est.so||x.estado==='aguardando_assinatura'||x.estado==='devolvida')&&(!f.lab||x.lab===f.lab)&&(!f.sit||grupo(x)===f.sit)&&(!f.de||dia>=f.de)&&(!f.ate||dia<=f.ate)&&(!f.prod||String(x.produtos||'').split(' · ').indexOf(f.prod)>=0)});
+  var l=d.itens.filter(function(x){var dia=String(x.aberta_em).slice(0,10);return (!est.so||SO[est.so][1](x))&&(!f.lab||x.lab===f.lab)&&(!f.sit||grupo(x)===f.sit)&&(!f.de||dia>=f.de)&&(!f.ate||dia<=f.ate)&&(!f.prod||String(x.produtos||'').split(' · ').indexOf(f.prod)>=0)});
   // só aparece em "Pendentes de ação"; vale para as antigas que os filtros e a busca estão mostrando
   if(d.atende&&f.sit==='pendente'&&l.some(function(x){return x.estado==='antiga'})) h+='<div class="acoes-f">'+bt('rc-canc-lote','Cancelar antigas sem pedido','perigo')+'</div>';
+  if(est.so!=='termos'){
   h+='<div class="tabela cartoes rc-lista"><table><thead><tr><th>Nº</th><th>Data</th><th>Unidade</th><th>Aberta por</th><th>Laboratório</th><th>Produtos</th><th class="r">Unidades</th><th>Situação</th><th>Pedido</th><th>O que fazer</th></tr></thead><tbody>';
   if(!l.length) h+='<tr><td colspan="10" class="vazio">Nenhuma receita'+(est.so||f.sit||f.lab||f.de||f.ate||f.prod?' com esses filtros':' ainda')+'.</td></tr>';
   l.sort(function(a,b){return (grupo(b)==='pendente'?1:0)-(grupo(a)==='pendente'?1:0)});
@@ -71,8 +72,9 @@ function telaLista(){
     h+='<tr class="lp" '+(x.estado==='arquivo'?'data-p="':'data-rc="')+esc(x.id)+'" tabindex="0"><td class="c1"><b class="dh">'+esc(x.numero)+'</b></td><td class="cl num">'+D.dt(x.aberta_em)+'</td><td class="cl">'+esc(x.un)+'</td><td class="cl">'+esc(x.por)+'</td><td class="cl">'+esc(x.lab)+'</td>'+
       '<td class="cl" title="'+esc((x.produtos||'')+(x.nomes?' | '+x.nomes:''))+'"><span class="rc-corta">'+(x.pacientes?'<b>'+D.plural(x.pacientes,'paciente','pacientes')+'</b> · ':'')+esc(x.produtos||'—')+'</span></td><td class="cl r num">'+fmtN(x.qtd)+'</td><td class="cl">'+D.tag(s)+'</td><td class="cl">'+(x.pedido_id?esc(x.pedido_num||'rascunho'):esc(x.pedido_num||'—'))+'</td><td class="cl">'+esc(st[1])+'</td></tr>'});
   h+='</tbody></table></div>';
+  }
   var t=est.termos;
-  if(t&&t.itens.length){
+  if(t&&t.itens.length&&(!est.so||est.so==='termos')){
     h+='<section class="sec"><div class="sh"><h2>Termos a regularizar</h2><span class="q">não bloqueiam o pedido</span></div><div class="tabela cartoes"><table><thead><tr><th>Nº</th><th>Unidade</th><th>Quem vai assinar</th><th>Aberta em</th><th>Situação</th><th>O que fazer</th></tr></thead><tbody>';
     t.itens.forEach(function(x){var s=STT[x.estado];h+='<tr class="lp" data-rc-termo="'+esc(x.id)+'" tabindex="0"><td class="c1"><b class="dh">'+esc(x.numero)+'</b></td><td class="cl">'+esc(x.un)+'</td><td class="cl">'+esc(x.rt)+'</td><td class="cl num">'+D.dt(x.aberto_em)+'</td><td class="cl">'+D.tag(s)+'</td><td class="cl">'+esc(s[2])+'</td></tr>'});
     h+='</tbody></table></div></section>';
@@ -82,9 +84,14 @@ function telaLista(){
 function buscar(){
   [].forEach.call(document.querySelectorAll('.rc-lista tbody tr.lp'),function(tr){tr.classList.toggle('rc-fora',!!est.busca&&!D.acha(est.busca,{t:tr.textContent+' '+[].map.call(tr.querySelectorAll('[title]'),function(x){return x.title}).join(' ')}))});
 }
+var SO={unidade:['Mostrando só os pré-pedidos aguardando a receita assinada',function(x){return !x.substitui&&!x.pedido_id&&(x.estado==='aguardando_assinatura'||x.estado==='devolvida')}],
+  conferencia:['Mostrando só os pré-pedidos em conferência',function(x){return x.estado==='conferencia'}],
+  pre:['Mostrando só os pré-pedidos',function(x){return !x.substitui&&!x.pedido_id&&(x.estado==='aguardando_assinatura'||x.estado==='devolvida'||x.estado==='conferencia')}],
+  termos:['Mostrando só os termos a regularizar',function(){return false}]};
 function pintaLista(){tela().innerHTML=telaLista();buscar()}
 async function abrirLista(){
-  var f=D.estado.solFiltro; D.estado.solFiltro=''; est.so=f==='unidade'?f:'';
+  // cartão ou link que trouxe para cá: a lista abre só com aquelas pendências (pedido do dono, 10/12/2026)
+  var f=D.estado.solFiltro; D.estado.solFiltro=''; est.so=SO[f]?f:'';
   // mantém a lista na tela enquanto atualiza (só esvazia se mudou a unidade)
   if(est.listaUn!==D.estado.unidade){est.lista=null;est.listaUn=D.estado.unidade} pintaLista();
   try{var r=await Promise.all([api('lista',{unidade_id:D.estado.unidade}),api('termo_lista',{unidade_id:D.estado.unidade})]);est.lista=r[0];est.termos=r[1];if(D.estado.tela==='receitas')pintaLista()}catch(x){erroTela(x)}

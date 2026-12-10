@@ -293,9 +293,9 @@ function defCartoes(d){
   var sl=d.solic||{assinar:0,termos:0};
   return [
    {g:'Receitas',so:!!(sl.assinar||sl.termos||sl.conferir),itens:[
-    {acao:'Pré-pedidos em conferência — receita assinada para conferir',det:'Compras: conferir a receita assinada com a digitada e aprovar (o pedido é liberado) ou devolver à unidade.',c:'--blue',r:{n:sl.conferir||0,v:sl.conferir_v||0},ir:['receitas',''],oculto:!sl.conferir},
+    {acao:'Pré-pedidos em conferência — receita assinada para conferir',det:'Compras: conferir a receita assinada com a digitada e aprovar (o pedido é liberado) ou devolver à unidade.',c:'--blue',r:{n:sl.conferir||0,v:sl.conferir_v||0},ir:['receitas','conferencia'],oculto:!sl.conferir},
     {acao:'Pré-pedidos aguardando a receita assinada',det:'Unidade: anexar a receita assinada (ou cancelar o pré-pedido). O valor é pela tabela de preço de hoje.',c:'--amber',r:{n:sl.assinar,v:sl.assinar_v||0},ir:['receitas','unidade'],oculto:!sl.assinar},
-    {acao:'Termos a regularizar',det:'Quem assina não tem termo: enviar dados e documentos. Não bloqueia o pedido.',c:'--blue',r:{n:sl.termos,v:0},ir:['receitas',''],semValor:'solicitações de termo',oculto:!sl.termos}]},
+    {acao:'Termos a regularizar',det:'Quem assina não tem termo: enviar dados e documentos. Não bloqueia o pedido.',c:'--blue',r:{n:sl.termos,v:0},ir:['receitas','termos'],semValor:'solicitações de termo',oculto:!sl.termos}]},
    {g:'Financeiro',itens:[
     {acao:'Solicitar pagamento',det:'O laboratório marcou FINALIZAÇÃO e o pagamento do pedido ainda está pendente. Ao financeiro (PIX e boleto) ou ao sócio (cartão).',c:'--blue',r:c.pedirPag||{n:0,v:0},ir:['pedidos','pedirPag']},
     {acao:'Aguardando o financeiro pagar',det:'Pagamento já solicitado (ou link enviado) e ainda não pago.',c:'--gray',r:c.pagEspera||{n:0,v:0},ir:['pedidos','pagEspera']},
@@ -560,7 +560,7 @@ function telaPedidos(d){
   // faixa de atenção (07/12/2026, pedido do dono): Administrador e Superadministrador veem no topo da tela Pedidos
   // quantos pedidos estão em rascunho, aguardando o envio ao laboratório (inclusive os criados pela receita assinada)
   var pp=window.DH.prePedidos&&window.DH.prePedidos.resumo?window.DH.prePedidos.resumo():null;
-  if(pp&&pp.n>0) h+='<div class="faixa-atencao" role="status"><span><b>Atenção:</b> '+plural(pp.n,'pré-pedido','pré-pedidos')+' · '+R(pp.v)+(pp.conf?' · '+plural(pp.conf,'em conferência','em conferência')+' (Compras)':'')+(pp.ass?' · '+plural(pp.ass,'aguardando','aguardando')+' a receita assinada (unidade)':'')+(escopoTxt()?' · '+escopoTxt():'')+'.</span><button type="button" class="botao mini" data-ir="receitas">Ver receitas</button></div>';
+  if(pp&&pp.n>0) h+='<div class="faixa-atencao" role="status"><span><b>Atenção:</b> '+plural(pp.n,'pré-pedido','pré-pedidos')+' · '+R(pp.v)+(pp.conf?' · '+plural(pp.conf,'em conferência','em conferência')+' (Compras)':'')+(pp.ass?' · '+plural(pp.ass,'aguardando','aguardando')+' a receita assinada (unidade)':'')+(escopoTxt()?' · '+escopoTxt():'')+'.</span><button type="button" class="botao mini" data-card="receitas:pre">Ver pré-pedidos</button></div>';
   if(avisoRasc&&avisoRasc.n>0) h+='<div class="faixa-atencao" role="status"><span><b>Atenção:</b> '+plural(avisoRasc.n,'pedido aguardando','pedidos aguardando')+' envio ao laboratório'+(avisoRasc.v?' · '+R(avisoRasc.v):'')+(escopoTxt()?' · '+escopoTxt():'')+'.</span>'+(estado.sit==='D'?'':'<button type="button" class="botao mini" id="faixa-rasc">Ver pedidos</button>')+'</div>';
   if(estado.especial) h+='<div class="filtros"><span class="fraco">Vindo do Início:</span><button type="button" class="botao sec mini" data-f="esp" data-v="">'+esc(FILTRO_NOME[estado.especial])+' — tirar filtro</button></div>';
   h+='<div class="filtros extras umalinha">'+
