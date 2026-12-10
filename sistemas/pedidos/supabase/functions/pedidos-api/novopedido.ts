@@ -55,6 +55,12 @@ export function acoesNovoPedido(D: Dep) {
     if (r.status === "rascunho") throw new Erro(409, "A receita ainda está em rascunho. Marque como gerada (assinada pelo RT do termo) antes de pedir.");
     return r;
   }
+  // receita assinada no pedido (arquivo de categoria receita, não substituído): exigida para confirmar o envio (decisão do dono, 10/12/2026)
+  async function temReceitaAnexada(tx: any, pedido: string) {
+    const [a] = await tx`select 1 from pedidos_novo.pedido_arquivo pa join pedidos_novo.arquivo a on a.id = pa.arquivo_id
+      where pa.pedido_id = ${pedido} and a.categoria = 'receita' and a.substituido_por is null limit 1`;
+    return !!a;
+  }
   // saldo da receita por produto (receita − o que outros pedidos não cancelados ligados a ela já pediram)
   async function saldo(tx: any, receita: string, excluir: string | null) {
     return await tx`select i.produto_id, pr.descricao, i.qtd::float8 receita,
@@ -88,8 +94,12 @@ export function acoesNovoPedido(D: Dep) {
     return { receitas: l.map((r) => ({ ...r, nome: r.tipo === "paciente" ? "Receita individual" + (r.sol_num ? " REC-" + String(r.sol_num).padStart(4, "0") : "") + " de " + nomeMes(r.mes) : "Receita de " + nomeMes(r.mes) })) };
   }
 
+  // pedido sem passar pela receita: só com a receita dispensada, com justificativa (decisão do dono, 10/12/2026).
+  // O caminho normal é Nova receita → assinada → conferência do Compras → pedido. O envio exige a receita anexada.
   async function npCriar(c: Ctx, b: any) {
     exigeCriar(c);
+    const just = String(b.justificativa || "").replace(/\s+/g, " ").trim().slice(0, 500);
+    if (just.length < 10) throw new Erro(400, "Escreva a justificativa da dispensa da receita (pelo menos 10 letras).");
     const un = uuid(b.unidade_id, "unidade");
     const lab = String(b.laboratorio_id || "");
     const labs = await labsAtivos();
@@ -102,8 +112,8 @@ export function acoesNovoPedido(D: Dep) {
     return await comAuditoria(c, async (tx) => {
       let r: any = null;
       if (rec) r = await receitaOk(tx, c, rec, un, lab);
-      const [p] = await tx`insert into pedidos_novo.pedido (laboratorio_id, unidade_id, rascunho, teste, origem, criado_por, frete)
-        values (${lab}, ${un}, true, ${teste}, ${r ? "receita" : "digitado"}, ${c.email}, 0) returning id`;
+      const [p] = await tx`insert into pedidos_novo.pedido (laboratorio_id, unidade_id, rascunho, teste, origem, criado_por, frete, obs)
+        values (${lab}, ${un}, true, ${teste}, ${r ? "receita" : "digitado"}, ${c.email}, 0, ${"Receita dispensada pelo Compras: " + just}) returning id`;
       let n = 0;
       if (r) {
         await tx`insert into pedidos_novo.pedido_receita (pedido_id, receita_id) values (${p.id}, ${r.id})`;
@@ -118,9 +128,9 @@ export function acoesNovoPedido(D: Dep) {
       }
       return {
         ok: true, pedido_id: p.id,
-        mensagem: r ? `Rascunho criado a partir da receita de ${nomeMes(r.mes)}: ${plural(n, "produto", "produtos")} pelo saldo da receita.` : "Rascunho criado. Inclua os produtos e confirme o envio.",
+        mensagem: (r ? `Rascunho criado a partir da receita de ${nomeMes(r.mes)}: ${plural(n, "produto", "produtos")} pelo saldo da receita.` : "Rascunho criado com a receita dispensada. Inclua os produtos.") + " O envio só é liberado com a receita assinada anexada.",
       };
-    });
+    }, "Receita dispensada pelo Compras: " + just);
   }
 
   async function dadosRascunho(c: Ctx, id: string) {
@@ -153,6 +163,7 @@ export function acoesNovoPedido(D: Dep) {
     if (!itens.length) falta.push("Inclua ao menos um produto.");
     if (L.exige_receita && !rl) falta.push("O Centro Paulista exige a receita do mês: ligue a receita da unidade (já gerada, assinada pelo RT do termo).");
     if (rl && rl.status === "rascunho") falta.push("A receita ligada ainda está em rascunho: marque como gerada antes de enviar.");
+    if (!(await temReceitaAnexada(sql, id))) falta.push("Falta a receita assinada anexada ao pedido. Ela entra quando o Compras aprova a conferência da receita, ou pode ser anexada aqui na ficha do pedido.");
     const semPreco = itens.filter((x) => !x.preco).map((x) => x.descricao);
     if (semPreco.length) falta.push("Sem preço na tabela vigente: " + semPreco.join(", ") + ". O total fica menor até o laboratório informar.");
     const exced = rec ? itens.map((i) => { const s = rec.saldo.find((x: any) => x.produto_id === i.produto_id); return { descricao: i.descricao, pedido: i.qtd, saldo: s ? s.saldo : 0 }; }).filter((x) => x.pedido > x.saldo + 0.001) : [];
@@ -252,6 +263,7 @@ export function acoesNovoPedido(D: Dep) {
       if (!L) throw new Erro(409, "O laboratório está inativo.");
       const itens = await tx`select i.produto_id, pr.descricao, i.qtd::float8 qtd from pedidos_novo.pedido_item i join pedidos_novo.produto pr on pr.id = i.produto_id where i.pedido_id = ${id}`;
       if (!itens.length) throw new Erro(409, "Inclua ao menos um produto antes de enviar.");
+      if (!(await temReceitaAnexada(tx, id))) throw new Erro(409, "Só dá para confirmar o envio com a receita assinada anexada ao pedido. Se a receita está na conferência, o Compras precisa aprovar; ou anexe a receita na ficha do pedido.");
       const [lig] = await tx`select receita_id from pedidos_novo.pedido_receita where pedido_id = ${id}`;
       if (L.exige_receita && !lig) throw new Erro(409, "O Centro Paulista exige a receita do mês: ligue a receita da unidade antes de enviar.");
       if (lig) {

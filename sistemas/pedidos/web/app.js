@@ -110,6 +110,8 @@ function menuPorAcesso(){
   ['pagamentos','valores','notas'].forEach(function(p){var ok=!!(EU&&(EU.permissoes||[]).indexOf(p)>=0);document.querySelectorAll('[data-acesso='+p+']').forEach(function(e){e.hidden=!ok})});
 }
 // nesta fase quem cria pedido é a central (Operações); o servidor continua decidindo
+// unidade (ped_solicitar): o novo pedido começa pela receita
+function podeSolicitar(){return !!(EU&&EU.pode_gravar&&(EU.permissoes||[]).indexOf('ped_solicitar')>=0)}
 function podeCriar(){return !!(EU&&EU.pode_gravar&&(EU.papeis||[EU.papel]).some(function(p){return ['operacoes','admin','central','compras'].indexOf(p)>=0}))}
 function iniciais(n){var p=String(n||'?').trim().split(/\s+/);return ((p[0]||'?')[0]+(p.length>1?p[p.length-1][0]:'')).toUpperCase()}
 
@@ -290,7 +292,8 @@ function defCartoes(d){
   var c=d.cartoes;
   var sl=d.solic||{assinar:0,termos:0};
   return [
-   {g:'Receitas',so:!!(sl.assinar||sl.termos),itens:[
+   {g:'Receitas',so:!!(sl.assinar||sl.termos||sl.conferir),itens:[
+    {acao:'Receitas assinadas para conferir',det:'Conferir a receita assinada com a digitada e aprovar (o pedido é liberado) ou devolver à unidade.',c:'--blue',r:{n:sl.conferir||0,v:0},ir:['receitas',''],semValor:'aguardam o Compras',oculto:!sl.conferir},
     {acao:'Pré-pedidos aguardando a receita assinada',det:'Anexar a receita assinada ou cancelar o pré-pedido.',c:'--amber',r:{n:sl.assinar,v:0},ir:['receitas','unidade'],semValor:'aguardam a unidade',oculto:!sl.assinar},
     {acao:'Termos a regularizar',det:'Quem assina não tem termo: enviar dados e documentos. Não bloqueia o pedido.',c:'--blue',r:{n:sl.termos,v:0},ir:['receitas',''],semValor:'solicitações de termo',oculto:!sl.termos}]},
    {g:'Financeiro',itens:[
@@ -552,7 +555,7 @@ async function enviarLote(e){
 }
 function telaPedidos(d){
   var comUn=true; // a unidade fica sempre visível na tabela, mesmo com o filtro de unidade ligado
-  var h=titulo('Pedidos',(podeLote()?'<button type="button" class="botao sec" id="lote-modo">'+(estado.modoLote?'Sair da seleção':'Selecionar vários')+'</button>':'')+(podeCriar()?'<button type="button" class="botao sec" id="planilha-rel">Planilha do laboratório</button><button type="button" class="botao sec" id="rastreio-rel">Rastreio da Quality</button><button type="button" class="botao sec" id="omie-rel">'+rotOmie()+'</button><button type="button" class="btn pri" id="novo">Novo pedido</button>':''),
+  var h=titulo('Pedidos',(podeLote()?'<button type="button" class="botao sec" id="lote-modo">'+(estado.modoLote?'Sair da seleção':'Selecionar vários')+'</button>':'')+(podeCriar()?'<button type="button" class="botao sec" id="planilha-rel">Planilha do laboratório</button><button type="button" class="botao sec" id="rastreio-rel">Rastreio da Quality</button><button type="button" class="botao sec" id="omie-rel">'+rotOmie()+'</button><button type="button" class="btn pri" id="novo">Novo pedido</button>':(podeSolicitar()?'<button type="button" class="btn pri" id="novo">Novo pedido</button>':'')),
     d?plural(d.qtd,'pedido','pedidos')+' · total '+R(d.total)+(escopoTxt()?' · '+escopoTxt():''):'');
   // faixa de atenção (07/12/2026, pedido do dono): Administrador e Superadministrador veem no topo da tela Pedidos
   // quantos pedidos estão em rascunho, aguardando o envio ao laboratório (inclusive os criados pela receita assinada)
@@ -1630,7 +1633,7 @@ document.addEventListener('click',function(e){
   if(b.classList.contains('it-rem')){b.closest('tr').remove();totalItens();return}
   if(b.id==='anexar-sel'){var sl=selecionadas();abrirAnexar(sl,sl.map(function(x){return x.id}),'Parcelas marcadas na tela Pagamentos.');return}
   if(b.id==='limpar-sel'){estado.sel={};render();return}
-  if(b.id==='novo'){if(window.DH.novoPedido)window.DH.novoPedido();return}
+  if(b.id==='novo'){if(!podeCriar()&&window.DH.novaReceita){window.DH.novaReceita(estado.unidade||'');return}if(window.DH.novoPedido)window.DH.novoPedido();return}
   if(b.id==='rastreio-rel'){abrirRastreio();return}
   if(b.id==='faixa-rasc'){limpaFiltrosPed();estado.sit='D';cache.pedidos=null;ir('pedidos');return}
   if(b.id==='planilha-rel'){abrirPlanilha();return}

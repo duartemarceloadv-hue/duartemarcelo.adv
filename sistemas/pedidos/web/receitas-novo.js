@@ -9,9 +9,9 @@ function fmtN(v){return Number(v||0).toLocaleString('pt-BR')}
 var ocupado=false;
 function pesa(inputs){var t=0;inputs.forEach(function(i){[].forEach.call((i&&i.files)||[],function(f){t+=f.size})});return t>20*1024*1024}
 var ST={antiga:['Sistema antigo','n','Só consulta'],arquivo:['Receita anexada ao pedido','i','Abrir o pedido para ver o arquivo'],rascunho:['Rascunho','n','Terminar e gerar a receita'],aguardando_assinatura:['Pré-pedido','a','Anexar a receita assinada ou cancelar'],devolvida:['Devolvida à unidade','d','Corrigir, assinar e anexar'],
-  aberta:['Pré-pedido','a','Anexar a receita assinada ou cancelar'],assinada_recebida:['Pré-pedido','a','Anexar a receita assinada ou cancelar'],pedido_criado:['Vinculada a pedido','s','—'],substituida:['Substituída','n','—'],cancelada:['Cancelada','n','—']};
+  aberta:['Pré-pedido','a','Anexar a receita assinada ou cancelar'],assinada_recebida:['Pré-pedido','a','Anexar a receita assinada ou cancelar'],conferencia:['Em conferência','a','Compras: conferir a receita assinada e aprovar ou devolver'],pedido_criado:['Vinculada a pedido','s','—'],substituida:['Substituída','n','—'],cancelada:['Cancelada','n','—']};
 var STT={documentos:['Falta enviar documentos','a','Unidade: preencher, anexar e enviar'],compras:['Com o Compras','i','Compras: aprovar o cadastro e fazer o termo'],laboratorio:['No laboratório','i','Compras: anexar o termo assinado'],concluido:['Concluído','s','—'],cancelado:['Cancelado','n','—']};
-var TIPO={abertura:'Gerou a receita',devolucao:'Devolveu à unidade',resposta:'Respondeu',assinada:'Anexou a receita assinada',recebida:'Anexou a receita assinada',mensagem:'Mensagem',pedido:'Pedido criado',cancelamento:'Cancelou'};
+var TIPO={abertura:'Gerou a receita',devolucao:'Devolveu à unidade',resposta:'Respondeu',assinada:'Anexou a receita assinada',recebida:'Anexou a receita assinada',mensagem:'Mensagem',pedido:'Pedido criado',cancelamento:'Cancelou',aprovacao:'Conferiu e aprovou a receita',dispensa:'Dispensou a receita assinada'};
 var est={lista:null,termos:null,busca:'',so:'',f:{lab:'',sit:'',de:'',ate:'',prod:''},ficha:null,form:null,termo:null};
 function tela(){return $('#tela')}
 function erroTela(x){if(x.status!==401&&x.status!==403)tela().innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
@@ -50,7 +50,7 @@ function situacao(x){
 }
 function telaLista(){
   var d=est.lista;
-  var h=D.titulo('Receitas',d&&d.pode_abrir?bt('rc-nova','Nova receita','pri')+' '+bt('rc-termo-novo','Solicitar novo termo'):'','Gerar a receita cria um pré-pedido. Com a receita assinada anexada, ele vira pedido.');
+  var h=D.titulo('Receitas',d&&d.pode_abrir?bt('rc-nova','Nova receita','pri')+' '+bt('rc-termo-novo','Solicitar novo termo'):'','Gerar a receita cria um pré-pedido. Com a receita assinada anexada, o Compras confere; aprovada, ela vira pedido.');
   var f=est.f, itens=d?d.itens:[];
   var labs=[],prods=[]; itens.forEach(function(x){if(x.lab&&labs.indexOf(x.lab)<0)labs.push(x.lab);String(x.produtos||'').split(' · ').forEach(function(n){if(n&&prods.indexOf(n)<0)prods.push(n)})}); prods.sort();
   var sel=function(k,rot,ops){return D.campo(rot,'<select class="sel" data-rcf="'+k+'">'+D.opt('','Todos',f[k])+ops.map(function(o){return D.opt(o[0],o[1],f[k])}).join('')+'</select>')};
@@ -92,11 +92,11 @@ async function abrirLista(){
 
 /* ---------- nova / alterar ---------- */
 function entra(t,hash,sem){D.estado.tela=t;D.estado.menu='receitas';D.marcaMenu();if(!sem)D.navega(hash);window.scrollTo(0,0)}
-async function abrirForm(id){
+async function abrirForm(id,unPre){
   entra('rec','#rec/'+(id||'nova'),true); tela().innerHTML='<p class="vazio">Carregando…</p>';
   try{
     var f=id?await api('ficha',{id:id}):null;
-    var un=f?f.receita.unidade_id:(D.estado.unidade||'');
+    var un=f?f.receita.unidade_id:(unPre||D.estado.unidade||'');
     var o=await api('opcoes',{unidade_id:un||null});
     if(!un&&o.unidades.length===1){un=o.unidades[0].id;o=await api('opcoes',{unidade_id:un})}
     var q={}; if(f) f.itens.forEach(function(i){q[i.id]=i.qtd});
@@ -216,21 +216,23 @@ async function abrirFicha(id,sem){
 }
 function pintaFicha(){
   var f=est.ficha,r=f.receita,p=f.pode,s=ST[r.estado]||[r.estado,'n','—'];
-  var pre=r.estado==='aguardando_assinatura'||r.estado==='devolvida';
+  var pre=r.estado==='aguardando_assinatura'||r.estado==='devolvida'||r.estado==='conferencia';
   var h=trilha(r.numero)+D.titulo('Receita '+r.numero,'',esc(r.un)+' · '+esc(r.lab_nome)+' · aberta por '+esc(r.por)+' em '+D.dt(r.aberta_em));
-  var topo='<p>'+D.tag(s)+(s[2]!=='—'?' <b>'+esc(s[2])+'</b>':'')+'</p><dl class="kv kv3">'+D.kvi('CNPJ',esc(r.cnpj||'não cadastrado'))+D.kvi('Quem assina',esc(r.assinante||'ninguém cadastrado'))+(r.pedido_id||r.pedido_num?D.kvi('Pedido',esc(r.pedido_num||'rascunho')+(r.pedido_id?'':' <span class="fraco">(número reservado; o pedido nasce com a receita assinada)</span>')):'')+'</dl>';
+  var topo='<p>'+D.tag(s)+(s[2]!=='—'?' <b>'+esc(s[2])+'</b>':'')+'</p><dl class="kv kv3">'+D.kvi('CNPJ',esc(r.cnpj||'não cadastrado'))+D.kvi('Quem assina',esc(r.assinante||'ninguém cadastrado'))+(r.pedido_id||r.pedido_num?D.kvi('Pedido',esc(r.pedido_num||'rascunho')+(r.pedido_id?(r.estado!=='pedido_criado'&&r.estado!=='substituida'?' <span class="fraco">(gerado com a receita dispensada)</span>':''):' <span class="fraco">(número reservado; o pedido nasce quando o Compras aprovar a receita assinada)</span>')):'')+'</dl>';
   if(r.pedido_id&&f.andamento) topo+='<p>Pedido: <b>'+esc(ANDA[f.andamento]||'')+'</b></p>';
   if(f.substitui) topo+='<p>Substitui a '+bt('rc-ver-ant',f.substitui.numero,'sm')+' · justificativa: '+esc(f.substitui.motivo||'')+'</p>';
   if(f.substituta) topo+='<div class="alerta">'+(r.estado==='substituida'?'Substituída por ':'Substituição em andamento: ')+bt('rc-ver-nova',f.substituta.numero,'sm')+' · justificativa: '+esc(f.substituta.motivo||'')+'</div>';
   if(r.cancelada_motivo) topo+='<div class="alerta">Cancelada: '+esc(r.cancelada_motivo)+'</div>';
   var ac='';
+  if(p.aprovar) ac+=bt('rc-aprovar','Aprovar e abrir o pedido','pri');
   if(p.assinada) ac+=bt('rc-anexar','Anexar receita assinada',r.estado==='rascunho'?'':'pri');
-  if(r.pedido_id) ac+=bt('rc-pedido','Abrir o pedido','pri');
+  if(r.pedido_id) ac+=bt('rc-pedido','Abrir o pedido',r.estado==='pedido_criado'?'pri':'');
   if(r.pedido_id&&r.estado!=='cancelada'&&D.botoesResumo) ac+=D.botoesResumo(r.pedido_id);
   if(p.documento) ac+=bt('rc-pdf','Baixar PDF')+bt('rc-docx','Baixar Word');
   if(p.editar) ac+=bt('rc-editar','Alterar produtos');
   if(p.substituir) ac+=bt('rc-substituir','Substituir receita');
   if(p.devolver) ac+=bt('rc-devolver','Devolver à unidade');
+  if(p.dispensar) ac+=bt('rc-dispensar','Gerar pedido sem a receita');
   if(p.mensagem) ac+=bt('rc-msg','Escrever mensagem');
   if(p.cancelar) ac+=bt('rc-cancelar',pre?'Cancelar pré-pedido':'Cancelar receita','perigo rc-fim');
   if(r.estado==='antiga') topo='<p>'+D.tag(s)+' Receita do mês '+esc(r.numero)+' · situação no antigo: '+esc(r.situacao_antiga||'—')+'. </p>'+(r.cancelada_motivo?'<div class="alerta">Cancelada: '+esc(r.cancelada_motivo)+'</div>':'')+'<dl class="kv kv3">'+D.kvi('CNPJ',esc(r.cnpj||'não cadastrado'))+D.kvi('Quem assinava',esc(r.assinante||'não informado'))+D.kvi('Pedido',r.pedido_id?esc(r.pedido_num||'sem número'):'não ligado'+(r.pedido_num?' (no antigo constava '+esc(r.pedido_num)+')':''))+'</dl>'+'<div class="acoes-f">'+(r.pedido_id?bt('rc-pedido','Abrir o pedido','pri'):'')+(f.pode.ligar?bt('rc-ligar','Ligar a um pedido','pri'):'')+(f.pode.cancelar_antiga?bt('rc-canc-ant','Cancelar receita','perigo'):'')+(f.pode.desligar?bt('rc-desligar','Desfazer ligação'):'')+(f.arquivos||[]).map(function(a){return ver(a.id,a.nome)}).join('')+'</div>'+(r.pedido_id&&!(f.arquivos||[]).length?'<p class="fraco">O pedido ainda não tem a receita assinada anexada.</p>':'');
@@ -246,18 +248,21 @@ function pintaFicha(){
   if(r.estado!=='antiga') h+=caixa('Conversa e arquivos',m||'<p class="fraco">Nada ainda.</p>');
   tela().innerHTML=h;
 }
-var DLG={assinada:['Anexar receita assinada','Anexe a receita assinada (PDF, JPG ou PNG). O pré-pedido vira pedido.',false,true,'Anexar'],devolver:['Devolver à unidade','Escreva o que precisa ser corrigido.',true,false,'Devolver'],
+var DLG={assinada:['Anexar receita assinada','Anexe a receita assinada (PDF, JPG ou PNG). Ela vai para a conferência do Compras; aprovada, o pedido é liberado.',false,true,'Anexar'],
+  aprovar:['Aprovar a receita','Confirme que a receita assinada confere com a digitada: produtos, quantidades, pacientes e quem assina. O pedido é liberado e a ficha dele abre.',false,false,'Aprovar e abrir o pedido'],
+  dispensar:['Gerar pedido sem a receita','O pedido nasce em rascunho agora, sem a receita assinada. O envio ao laboratório só é liberado com a receita assinada anexada e aprovada.',true,false,'Gerar o pedido'],devolver:['Devolver à unidade','Escreva o que precisa ser corrigido.',true,false,'Devolver'],
   mensagem:['Escrever mensagem','A mensagem fica registrada na receita.',false,false,'Enviar'],cancelar:['Cancelar','Escreva o motivo.',true,false,'Confirmar cancelamento']};
 var acao='';
 function dialogo(k){
   acao=k; var c=DLG[k];
-  D.abrirDlg(c[0],'<form id="f-rc" novalidate><div class="dlg-corpo"><p class="nota">'+esc(c[1])+'</p>'+D.campoD('Mensagem'+(c[2]?'':' (opcional)'),'<textarea class="ent" id="rc-txt" maxlength="2000"></textarea>')+(k==='cancelar'?'':D.campoD('Arquivo'+(c[3]?'':' (opcional)'),campoArq('rc-arqs')))+D.rodapeDlg(c[4]));
+  D.abrirDlg(c[0],'<form id="f-rc" novalidate><div class="dlg-corpo"><p class="nota">'+esc(c[1])+'</p>'+D.campoD((k==='dispensar'?'Justificativa':'Mensagem')+(c[2]?'':' (opcional)'),'<textarea class="ent" id="rc-txt" maxlength="2000"></textarea>')+(k==='cancelar'||k==='aprovar'||k==='dispensar'?'':D.campoD('Arquivo'+(c[3]?'':' (opcional)'),campoArq('rc-arqs')))+D.rodapeDlg(c[4]));
 }
 async function enviaAcao(){
   var b=$('#f-rc button[type=submit]'),rot=b.textContent; b.disabled=true;
   try{
     var r=await api('acao',{id:est.ficha.receita.id,tipo:acao,texto:$('#rc-txt').value,arquivos:await lerArquivos($('#rc-arqs'))});
-    D.fecharDlg(); D.avisar(r.mensagem); abrirFicha(est.ficha.receita.id,true);
+    D.fecharDlg(); D.avisar(r.mensagem); pre=null;
+    if(acao==='aprovar'&&r.pedido_id) D.abrirFicha(r.pedido_id); else abrirFicha(est.ficha.receita.id,true);
   }catch(x){b.disabled=false;b.textContent=rot;D.erroDlg(x)}
 }
 function script(src,pronto){return pronto()?Promise.resolve():new Promise(function(ok,no){var s=document.createElement('script');s.src=src;s.onload=function(){ok()};s.onerror=function(){no(new Error('Não consegui carregar '+src+'. Recarregue a página.'))};document.head.appendChild(s)})}
@@ -378,19 +383,21 @@ function enviaTermoNovo(){
 
 /* ---------- pré-pedidos na lista de Pedidos: linhas transparentes, fora dos totais ---------- */
 var pre=null, preEm=0, preBusca=false;
+// pré-pedido: receita viva sem pedido no banco (a dispensada já tem pedido e aparece como pedido)
+function ehPre(x){return !x.substitui&&!x.pedido_id&&(x.estado==='aguardando_assinatura'||x.estado==='devolvida'||x.estado==='conferencia')}
 function marcaPre(){
   if(D.estado.tela!=='pedidos') return;
   var t=$('#tela .tabela.lped table'); if(!t||!t.tHead||!t.tBodies[0]||t.querySelector('tr.pre-ped')) return;
   if(!pre||Date.now()-preEm>15000){
     if(preBusca) return; preBusca=true;
-    api('lista',{}).then(function(r){pre=r.itens.filter(function(x){return !x.substitui&&(x.estado==='aguardando_assinatura'||x.estado==='devolvida')});preEm=Date.now();preBusca=false;marcaPre()}).catch(function(){pre=[];preEm=Date.now();preBusca=false});
+    api('lista',{}).then(function(r){pre=r.itens.filter(ehPre);preEm=Date.now();preBusca=false;marcaPre()}).catch(function(){pre=[];preEm=Date.now();preBusca=false});
     return;
   }
   // filtros que vão ao servidor (situação, laboratório, datas, pagamento, etapa, NF, atraso): o pré-pedido não tem esses dados, então não aparece
   var E=D.estado; if(E.sit||E.lab||E.pDe||E.pAte||E.pPag||E.especial||E.pEtapa||E.pNf||E.pAtraso||E.pSitPag) return;
   var nomes=[].map.call(t.tHead.rows[0].cells,function(c){return c.textContent.trim()});
   pre.filter(function(x){return !D.estado.unidade||x.un===(D.nomeUnidade?D.nomeUnidade(D.estado.unidade):x.un)}).reverse().forEach(function(x){
-    var v={'Nº DH':x.pedido_num||x.numero,'Unidade':x.un,'Valor total':D.R(x.valor),'Pedido':D.dt(x.aberta_em),'Situação':'Pré-pedido','O que fazer':'Anexar a receita assinada ou cancelar'};
+    var v={'Nº DH':x.pedido_num||x.numero,'Unidade':x.un,'Valor total':D.R(x.valor),'Pedido':D.dt(x.aberta_em),'Situação':x.estado==='conferencia'?'Pré-pedido em conferência':'Pré-pedido','O que fazer':x.estado==='conferencia'?'Compras: conferir a receita assinada':'Anexar a receita assinada ou cancelar'};
     var tr=document.createElement('tr'); tr.className='lp pre-ped'; tr.tabIndex=0; tr.dataset.rc=x.id; tr.title='Pré-pedido: não entra em totais nem pendências';
     tr.innerHTML=nomes.map(function(n){return '<td class="cl">'+(v[n]?'<span class="c2l">'+esc(v[n])+'</span>':'—')+'</td>'}).join('');
     t.tBodies[0].insertBefore(tr,t.tBodies[0].firstChild);
@@ -398,7 +405,8 @@ function marcaPre(){
   if(pre.length&&D.datas&&D.datas.filtra) D.datas.filtra();
 }
 // a aba Pedidos busca os pré-pedidos antes de desenhar (app.js), para as linhas não aparecerem depois
-D.prePedidos={prepara:function(){if(pre&&Date.now()-preEm<15000) return Promise.resolve(); preBusca=true; return api('lista',{}).then(function(r){pre=r.itens.filter(function(x){return !x.substitui&&(x.estado==='aguardando_assinatura'||x.estado==='devolvida')});preEm=Date.now();preBusca=false}).catch(function(){pre=[];preEm=Date.now();preBusca=false})},marca:marcaPre};
+D.novaReceita=function(un){D.navega('#rec/nova');abrirForm(null,un)};
+D.prePedidos={prepara:function(){if(pre&&Date.now()-preEm<15000) return Promise.resolve(); preBusca=true; return api('lista',{}).then(function(r){pre=r.itens.filter(ehPre);preEm=Date.now();preBusca=false}).catch(function(){pre=[];preEm=Date.now();preBusca=false})},marca:marcaPre};
 var tPre; new MutationObserver(function(){clearTimeout(tPre);tPre=setTimeout(marcaPre,200)}).observe($('#tela'),{childList:true,subtree:true});
 
 /* ---------- documentos da unidade na ficha do cadastro ---------- */
@@ -447,12 +455,14 @@ M.cliques.push(function(b){
   if(id==='rc-substituir'){D.abrirDlg('Substituir receita','<form id="f-rc-sub" novalidate><div class="dlg-corpo"><p class="nota">Abre uma cópia para corrigir. Esta receita continua valendo até a nova ser anexada assinada; depois fica guardada como substituída.</p>'+D.campoD('Justificativa','<textarea class="ent" id="rc-sub-mot" maxlength="500"></textarea>')+D.rodapeDlg('Abrir substituta'));return true}
   if(id==='rc-gerar'){conferir();return true}
   if(id==='rc-rascunho'){salvar('rascunho',[],b);return true}
-  if(id==='rc-assinada'){D.abrirDlg('Receita já assinada','<form id="f-rc-ass" novalidate><div class="dlg-corpo"><p class="nota">Os produtos e quantidades digitados precisam ser iguais aos da receita anexada.</p>'+D.campoD('Receita assinada',campoArq('rc-arqs'))+D.rodapeDlg('Criar o pedido'));return true}
+  if(id==='rc-assinada'){D.abrirDlg('Receita já assinada','<form id="f-rc-ass" novalidate><div class="dlg-corpo"><p class="nota">Os produtos e quantidades digitados precisam ser iguais aos da receita anexada. Ela vai para a conferência do Compras; aprovada, o pedido é liberado.</p>'+D.campoD('Receita assinada',campoArq('rc-arqs'))+D.rodapeDlg('Enviar para conferência'));return true}
   if(id==='rc-nova-rt'){novoTermo(true);return true}
   if(id==='rc-voltar'){D.ir('receitas');return true}
   if(id==='rc-editar'){abrirForm(est.ficha.receita.id);return true}
   if(id==='rc-anexar'){dialogo('assinada');return true}
   if(id==='rc-devolver'){dialogo('devolver');return true}
+  if(id==='rc-aprovar'){dialogo('aprovar');return true}
+  if(id==='rc-dispensar'){dialogo('dispensar');return true}
   if(id==='rc-msg'){dialogo('mensagem');return true}
   if(id==='rc-cancelar'){dialogo('cancelar');return true}
   if(id==='rc-pdf'){documento('pdf',b);return true}
