@@ -50,7 +50,7 @@ function situacao(x){
 }
 function telaLista(){
   var d=est.lista;
-  var h=D.titulo('Receitas',d&&d.pode_abrir?bt('rc-nova','Nova receita','pri')+' '+bt('rc-termo-novo','Solicitar novo termo'):'','Gerar a receita cria um pré-pedido. Com a receita assinada anexada, o Compras confere; aprovada, ela vira pedido.');
+  var h=D.titulo('Receitas',d&&d.pode_abrir?'<button type="button" class="btn pri" id="novo">Novo pedido</button>'+' '+bt('rc-termo-novo','Solicitar novo termo'):'','Gerar a receita cria um pré-pedido. Com a receita assinada anexada, o Compras confere; aprovada, ela vira pedido.');
   var f=est.f, itens=d?d.itens:[];
   var labs=[],prods=[]; itens.forEach(function(x){if(x.lab&&labs.indexOf(x.lab)<0)labs.push(x.lab);String(x.produtos||'').split(' · ').forEach(function(n){if(n&&prods.indexOf(n)<0)prods.push(n)})}); prods.sort();
   var sel=function(k,rot,ops){return D.campo(rot,'<select class="sel" data-rcf="'+k+'">'+D.opt('','Todos',f[k])+ops.map(function(o){return D.opt(o[0],o[1],f[k])}).join('')+'</select>')};
@@ -250,12 +250,12 @@ function pintaFicha(){
 }
 var DLG={assinada:['Anexar receita assinada','Anexe a receita assinada (PDF, JPG ou PNG). Ela vai para a conferência do Compras; aprovada, o pedido é liberado.',false,true,'Anexar'],
   aprovar:['Aprovar a receita','Confirme que a receita assinada confere com a digitada: produtos, quantidades, pacientes e quem assina. O pedido é liberado e a ficha dele abre.',false,false,'Aprovar e abrir o pedido'],
-  dispensar:['Gerar pedido sem a receita','O pedido nasce em rascunho agora, sem a receita assinada. O envio ao laboratório só é liberado com a receita assinada anexada e aprovada.',true,false,'Gerar o pedido'],devolver:['Devolver à unidade','Escreva o que precisa ser corrigido.',true,false,'Devolver'],
+  dispensar:['Gerar pedido sem a receita','O pedido nasce em rascunho agora, sem a receita assinada. O envio ao laboratório só é liberado com a receita assinada anexada e aprovada.',false,false,'Gerar o pedido'],devolver:['Devolver à unidade','Escreva o que precisa ser corrigido.',true,false,'Devolver'],
   mensagem:['Escrever mensagem','A mensagem fica registrada na receita.',false,false,'Enviar'],cancelar:['Cancelar','Escreva o motivo.',true,false,'Confirmar cancelamento']};
 var acao='';
 function dialogo(k){
   acao=k; var c=DLG[k];
-  D.abrirDlg(c[0],'<form id="f-rc" novalidate><div class="dlg-corpo"><p class="nota">'+esc(c[1])+'</p>'+D.campoD((k==='dispensar'?'Justificativa':'Mensagem')+(c[2]?'':' (opcional)'),'<textarea class="ent" id="rc-txt" maxlength="2000"></textarea>')+(k==='cancelar'||k==='aprovar'||k==='dispensar'?'':D.campoD('Arquivo'+(c[3]?'':' (opcional)'),campoArq('rc-arqs')))+D.rodapeDlg(c[4]));
+  D.abrirDlg(c[0],'<form id="f-rc" novalidate><div class="dlg-corpo"><p class="nota">'+esc(c[1])+'</p>'+D.campoD((k==='dispensar'?'Observação':'Mensagem')+(c[2]?'':' (opcional)'),'<textarea class="ent" id="rc-txt" maxlength="2000"></textarea>')+(k==='cancelar'||k==='aprovar'||k==='dispensar'?'':D.campoD('Arquivo'+(c[3]?'':' (opcional)'),campoArq('rc-arqs')))+D.rodapeDlg(c[4]));
 }
 async function enviaAcao(){
   var b=$('#f-rc button[type=submit]'),rot=b.textContent; b.disabled=true;

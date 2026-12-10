@@ -94,12 +94,11 @@ export function acoesNovoPedido(D: Dep) {
     return { receitas: l.map((r) => ({ ...r, nome: r.tipo === "paciente" ? "Receita individual" + (r.sol_num ? " REC-" + String(r.sol_num).padStart(4, "0") : "") + " de " + nomeMes(r.mes) : "Receita de " + nomeMes(r.mes) })) };
   }
 
-  // pedido sem passar pela receita: só com a receita dispensada, com justificativa (decisão do dono, 10/12/2026).
+  // pedido sem passar pela receita: só o Compras, sem justificativa, porque o envio exige a receita anexada (decisão do dono, 10/12/2026).
   // O caminho normal é Nova receita → assinada → conferência do Compras → pedido. O envio exige a receita anexada.
   async function npCriar(c: Ctx, b: any) {
     exigeCriar(c);
     const just = String(b.justificativa || "").replace(/\s+/g, " ").trim().slice(0, 500);
-    if (just.length < 10) throw new Erro(400, "Escreva a justificativa da dispensa da receita (pelo menos 10 letras).");
     const un = uuid(b.unidade_id, "unidade");
     const lab = String(b.laboratorio_id || "");
     const labs = await labsAtivos();
@@ -113,7 +112,7 @@ export function acoesNovoPedido(D: Dep) {
       let r: any = null;
       if (rec) r = await receitaOk(tx, c, rec, un, lab);
       const [p] = await tx`insert into pedidos_novo.pedido (laboratorio_id, unidade_id, rascunho, teste, origem, criado_por, frete, obs)
-        values (${lab}, ${un}, true, ${teste}, ${r ? "receita" : "digitado"}, ${c.email}, 0, ${"Receita dispensada pelo Compras: " + just}) returning id`;
+        values (${lab}, ${un}, true, ${teste}, ${r ? "receita" : "digitado"}, ${c.email}, 0, ${"Gerado sem receita pelo Compras. O envio exige a receita assinada anexada." + (just ? " Observação: " + just : "")}) returning id`;
       let n = 0;
       if (r) {
         await tx`insert into pedidos_novo.pedido_receita (pedido_id, receita_id) values (${p.id}, ${r.id})`;
@@ -128,9 +127,9 @@ export function acoesNovoPedido(D: Dep) {
       }
       return {
         ok: true, pedido_id: p.id,
-        mensagem: (r ? `Rascunho criado a partir da receita de ${nomeMes(r.mes)}: ${plural(n, "produto", "produtos")} pelo saldo da receita.` : "Rascunho criado com a receita dispensada. Inclua os produtos.") + " O envio só é liberado com a receita assinada anexada.",
+        mensagem: (r ? `Rascunho criado a partir da receita de ${nomeMes(r.mes)}: ${plural(n, "produto", "produtos")} pelo saldo da receita.` : "Rascunho criado sem receita. Inclua os produtos.") + " O envio só é liberado com a receita assinada anexada.",
       };
-    }, "Receita dispensada pelo Compras: " + just);
+    }, "Pedido gerado sem receita pelo Compras" + (just ? ": " + just : ""));
   }
 
   async function dadosRascunho(c: Ctx, id: string) {

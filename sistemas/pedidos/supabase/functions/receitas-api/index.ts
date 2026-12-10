@@ -2,7 +2,7 @@
 // Abre a unidade (ped_solicitar) ou o Compras (ped_atender). Estados (tabela solicitacao): rascunho → aguardando_assinatura
 // → conferencia (Compras confere a assinada com a digitada) → pedido_criado; devolvida (voltou à unidade) ou cancelada.
 // Aguardando assinatura é o "pré-pedido": ainda não existe pedido no banco. O pedido nasce quando o Compras aprova a receita
-// assinada (decisão do dono, 10/12/2026). O Compras pode dispensar a receita com justificativa e gerar o pedido antes; o envio
+// assinada (decisão do dono, 10/12/2026). O Compras pode gerar o pedido antes, sem a receita (sem justificativa); o envio
 // ao laboratório só é liberado com a receita anexada ao pedido (pedidos-api). verify_jwt = true.
 import postgres from "npm:postgres@3.4.4";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -323,7 +323,7 @@ async function gerarPedido(tx: any, c: Ctx, s: { id: string; num: number; lab: s
   const itens = await itensDe(tx, s.receita_id, await hoje(tx));
   if (!itens.length) throw new Erro(409, "A receita não tem produtos.");
   // pedido já gerado com a receita dispensada: a receita aprovada assume o pedido (itens atualizados enquanto for rascunho)
-  const [ja] = dispensa ? [] : await tx`select p.id, p.rascunho from pedidos_novo.solicitacao s join pedidos_novo.pedido p on p.id = s.pedido_id
+  const [ja] = dispensa !== undefined ? [] : await tx`select p.id, p.rascunho from pedidos_novo.solicitacao s join pedidos_novo.pedido p on p.id = s.pedido_id
     where s.id = ${s.id} and p.cancelado_em is null for update of p`;
   if (ja) {
     await tx`insert into pedidos_novo.pedido_receita (pedido_id, receita_id) values (${ja.id}, ${s.receita_id}) on conflict do nothing`;
@@ -362,9 +362,9 @@ async function gerarPedido(tx: any, c: Ctx, s: { id: string; num: number; lab: s
     values (${s.lab}, ${s.unidade_id}, true, ${pm ? pm.valor !== false : true}, 'receita', ${c.email}, 0, ${"Criado a partir da receita " + num(s.num)}, ${numP}) returning id`;
   await tx`insert into pedidos_novo.pedido_receita (pedido_id, receita_id) values (${p.id}, ${s.receita_id})`;
   for (const i of itens) await tx`insert into pedidos_novo.pedido_item (pedido_id, produto_id, qtd, preco_unit) values (${p.id}, ${i.id}, ${i.qtd}, ${i.preco ?? 0})`;
-  if (dispensa) {
+  if (dispensa !== undefined) {
     await tx`update pedidos_novo.solicitacao set pedido_id = ${p.id}, atualizado_em = now() where id = ${s.id}`;
-    await msg(tx, c, s.id, "dispensa", "Pedido gerado sem a receita assinada (dispensada pelo Compras). Justificativa: " + dispensa + ". O envio ao laboratório só é liberado com a receita assinada anexada e aprovada.");
+    await msg(tx, c, s.id, "dispensa", "Pedido gerado pelo Compras sem a receita assinada." + (dispensa ? " Observação: " + dispensa + "." : "") + " O envio ao laboratório só é liberado com a receita assinada anexada e aprovada.");
     return p.id as string;
   }
   await anexarNoPedido(tx, s.id, p.id);
@@ -478,7 +478,6 @@ async function recAcao(c: Ctx, b: any) {
         t = "aprovacao"; ok = "Receita conferida e aprovada. Pedido liberado.";
       } else if (tipo === "dispensar") {
         if (!atende(c) || !(s.estado === "aguardando_assinatura" || s.estado === "devolvida") || s.pedido_id || s.substitui_id) throw nega();
-        if (!texto || texto.length < 10) throw new Erro(400, "Escreva a justificativa da dispensa (pelo menos 10 letras).");
         t = "mensagem"; ok = "Pedido gerado sem a receita assinada. O envio ao laboratório só é liberado com a receita anexada.";
       } else if (tipo === "devolver") {
         if (!atende(c) || !(s.estado === "pedido_criado" || s.estado === "conferencia")) throw nega();
@@ -502,10 +501,10 @@ async function recAcao(c: Ctx, b: any) {
       } else throw new Erro(400, "Ação desconhecida.");
       if (tipo !== "dispensar") await msg(tx, c, id, t, texto, arqs);
       if (t === "aprovacao") pedido = await gerarPedido(tx, c, { id: s.id, num: s.num, lab: s.lab, unidade_id: s.unidade_id, receita_id: s.receita_id });
-      else if (tipo === "dispensar") pedido = await gerarPedido(tx, c, { id: s.id, num: s.num, lab: s.lab, unidade_id: s.unidade_id, receita_id: s.receita_id }, texto!);
+      else if (tipo === "dispensar") pedido = await gerarPedido(tx, c, { id: s.id, num: s.num, lab: s.lab, unidade_id: s.unidade_id, receita_id: s.receita_id }, texto || "");
       else if (t !== "mensagem") await tx`update pedidos_novo.solicitacao set estado = ${novo}, pedido_id = ${mantemPedido ? s.pedido_id : null}, cancelada_motivo = ${novo === "cancelada" ? texto : null}, atualizado_em = now() where id = ${id}`;
       return { ok: true, mensagem: ok, pedido_id: pedido };
-    }, tipo === "dispensar" ? "Receita dispensada pelo Compras: " + texto : undefined);
+    }, tipo === "dispensar" ? "Pedido gerado pelo Compras sem a receita assinada" + (texto ? ": " + texto : "") : undefined);
   } catch (e) { await limpar(arqs); throw e; }
 }
 

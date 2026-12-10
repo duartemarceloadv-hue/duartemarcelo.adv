@@ -17,7 +17,7 @@ function migalha(t){return '<nav class="migalha" aria-label="Caminho"><button ty
 
 /* ---------- 1) novo pedido: começa pela receita (decisão do dono, 10/12/2026) ----------
    Caminho normal: Nova receita → anexa a assinada → Compras confere e aprova → o pedido é liberado e a ficha abre.
-   Sem receita só com a dispensa do Compras, com justificativa; o envio ao laboratório continua exigindo a receita anexada. */
+   Sem receita só pelo Compras (sem justificativa); o envio ao laboratório continua exigindo a receita anexada. */
 function telaEscolha(){
   var o=est.op, h=migalha('Novo pedido')+D.titulo('Novo pedido','','Todo pedido começa pela receita. Com a receita assinada anexada, o Compras confere e aprova; aí o pedido é liberado e a ficha dele abre.');
   if(!o) return h+'<p class="vazio">Carregando…</p>';
@@ -27,10 +27,9 @@ function telaEscolha(){
     '<p class="nota">Escolha a unidade e preencha a receita (da unidade ou por paciente). Ao gerar, o pedido aparece na lista como pré-pedido até a receita assinada ser aprovada.</p>'+
     '<div class="duas">'+D.campoD('Unidade','<select class="ent" id="np-un">'+D.opt('','— escolha —',e.un)+o.unidades.map(function(u){return D.opt(u.id,u.nome,e.un)}).join('')+'</select>')+'</div>'+
     '<div class="acoes-f"><button type="button" class="botao" id="np-receita">Fazer a receita</button><button type="button" class="botao sec" data-ir="pedidos">Voltar</button></div></div></section>';
-  if(o.pode_criar) h+='<section class="sec"><div class="sh"><h2>Dispensar a receita (Compras)</h2></div><form id="f-np" class="cp" novalidate>'+
-    '<p class="nota">Gera o pedido em rascunho sem a receita assinada. A justificativa fica registrada. O envio ao laboratório só é liberado com a receita assinada anexada ao pedido.</p>'+
+  if(o.pode_criar) h+='<section class="sec"><div class="sh"><h2>Gerar sem receita (Compras)</h2></div><form id="f-np" class="cp" novalidate>'+
+    '<p class="nota">Gera o pedido em rascunho sem a receita. O envio ao laboratório só é liberado com a receita assinada anexada ao pedido.</p>'+
     '<div class="duas">'+D.campoD('Laboratório','<select class="ent" id="np-lab">'+D.opt('','— escolha —',e.lab)+o.laboratorios.map(function(l){return D.opt(l.id,l.nome,e.lab)}).join('')+'</select>')+'</div>'+
-    D.campoD('Justificativa da dispensa','<textarea class="ent" id="np-just" maxlength="500" placeholder="Por que o pedido precisa ser gerado antes da receita assinada"></textarea>')+
     '<div id="np-erro"></div><div class="acoes-f"><button type="submit" class="botao sec" id="np-criar">Gerar rascunho sem receita</button></div></form></section>';
   return h;
 }
@@ -49,12 +48,11 @@ function fazerReceita(){
 }
 async function criar(e){
   e.preventDefault();
-  var s=est.esc, bt=$('#np-criar'), out=$('#np-erro'), j=($('#np-just').value||'').trim();
+  var s=est.esc, bt=$('#np-criar'), out=$('#np-erro');
   if(!s.un){out.innerHTML='<div class="erro">Escolha a unidade (no quadro acima).</div>';return}
   if(!s.lab){out.innerHTML='<div class="erro">Escolha o laboratório.</div>';return}
-  if(j.length<10){out.innerHTML='<div class="erro">Escreva a justificativa da dispensa (pelo menos 10 letras).</div>';return}
   bt.disabled=true; bt.textContent='Gerando…';
-  try{var r=await D.api('np_criar',{unidade_id:s.un,laboratorio_id:s.lab,justificativa:j});D.avisar(r.mensagem);abrirRascunho(r.pedido_id)}
+  try{var r=await D.api('np_criar',{unidade_id:s.un,laboratorio_id:s.lab});D.avisar(r.mensagem);abrirRascunho(r.pedido_id)}
   catch(x){bt.disabled=false;bt.textContent='Gerar rascunho sem receita';out.innerHTML='<div class="erro">'+esc(x.message)+'</div>'}
 }
 
