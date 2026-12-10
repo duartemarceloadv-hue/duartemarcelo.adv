@@ -1,13 +1,15 @@
 // =====================================================================
 // Link de pagamento no cartão (pedido do dono, 10/12/2026).
-// O Compras coloca no pedido o link do cartão (valor, vezes, condições, validade). O sócio abre, paga e
-// anexa o comprovante. Se o pedido já tem parcela em aberto, o comprovante vira pagamento dela na hora;
+// O Compras coloca no pedido o link do cartão (valor, condições, validade). O sócio abre, escolhe em quantas
+// vezes paga (até 6x; vale o que ele informar — o número do Compras é só sugestão) e anexa o comprovante. Se o pedido já tem parcela em aberto, o comprovante vira pagamento dela na hora;
 // se ainda não tem (sem nota), fica guardado no link e o Compras lança quando a parcela chegar.
 // Nenhuma parcela é criada aqui: a sincronização da Omie cria as dela.
 // =====================================================================
 import type { Ctx } from "./index.ts";
 
 // endereço do link: só https, com domínio de verdade e sem usuário/senha embutidos (engana quem lê)
+export const MAX_VEZES = 6;
+
 export function linkValido(v: unknown): { url: string; dominio: string } | null {
   const t = String(v ?? "").trim();
   if (!t || t.length > 2000 || /\s/.test(t)) return null;
@@ -56,7 +58,7 @@ export function acoesLinkPag(d: any) {
 
   function vezesDe(v: unknown): number {
     const n = Number(v);
-    if (!Number.isInteger(n) || n < 1 || n > 24) throw new Erro(400, "Informe em quantas vezes (de 1 a 24).");
+    if (!Number.isInteger(n) || n < 1 || n > MAX_VEZES) throw new Erro(400, `Informe em quantas vezes (de 1 a ${MAX_VEZES}).`);
     return n;
   }
 
@@ -94,7 +96,7 @@ export function acoesLinkPag(d: any) {
     if (!link) throw new Erro(400, "Cole o link completo, começando por https://");
     const valor = r2(numero(b.valor));
     if (!isFinite(valor) || valor <= 0) throw new Erro(400, "Informe o valor do pagamento (maior que zero).");
-    const vezes = vezesDe(b.vezes);
+    const vezes = b.vezes ? vezesDe(b.vezes) : MAX_VEZES; // opcional: o sócio é quem escolhe
     const condicoes = txt(b.condicoes, 500);
     const HOJE = await hojeBanco();
     const validade = b.validade ? dataValida(b.validade, "validade do link") : null;
