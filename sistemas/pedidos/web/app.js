@@ -1377,12 +1377,15 @@ function pintaPacs(){
     e.pac.map(function(x,k){return '<tr><td><input class="ent pc-nome" maxlength="120" value="'+esc(x.nome||'')+'" aria-label="Nome do paciente '+(k+1)+'"></td><td class="r"><input class="ent num pc-ses" inputmode="numeric" style="width:64px" value="'+esc(x.sessoes==null?'':String(x.sessoes))+'" aria-label="Sessões do paciente '+(k+1)+'"></td>'+
       e.cols.map(function(c){return '<td class="r"><input class="ent num pc-q" data-p="'+esc(c)+'" inputmode="numeric" style="width:72px" value="'+esc(x.q[c]==null?'':String(x.q[c]))+'" aria-label="'+esc(pCurtoN(nomeProd(c)))+' do paciente '+(k+1)+'"></td>'}).join('')+
       '<td class="r"><button type="button" class="link perigo" data-pc-tira="'+k+'">remover</button></td></tr>'}).join('')+'</tbody>'+
-    '<tfoot><tr><td><button type="button" class="link" id="pc-mais">+ adicionar paciente</button></td><td class="r">Total</td>'+e.cols.map(function(c){return '<td class="r num">'+(tot[c]||0).toLocaleString('pt-BR')+'</td>'}).join('')+'<td></td></tr></tfoot></table></div>'+
+    '<tfoot><tr><td><button type="button" class="link" id="pc-mais">+ adicionar paciente</button></td><td class="r">Total</td>'+e.cols.map(function(c){return '<td class="r num pc-t" data-p="'+esc(c)+'">'+(tot[c]||0).toLocaleString('pt-BR')+'</td>'}).join('')+'<td></td></tr></tfoot></table></div>'+
     (livres.length?campoD('Incluir produto','<select class="ent" id="pc-prod"><option value="">— escolha —</option>'+livres.map(function(x){return '<option value="'+esc(x.id)+'">'+esc(x.descricao)+'</option>'}).join('')+'</select>'):'')+
     campoJust()+rodapeDlg('Salvar pacientes');
   abrirDlg('Pacientes do pedido '+fichaAtual.pedido.num,html);$('#dlg .dlg').classList.add('larga');
   if(e.just&&$('#e-just'))$('#e-just').value=e.just;
 }
+function totPacs(){var t={};document.querySelectorAll('#pc-corpo .pc-q').forEach(function(i){var v=parseInt(i.value,10);if(v>0)t[i.dataset.p]=(t[i.dataset.p]||0)+v});
+  document.querySelectorAll('#f-pacs .pc-t').forEach(function(td){td.textContent=(t[td.dataset.p]||0).toLocaleString('pt-BR')})}
+document.addEventListener('input',function(e){if(e.target.classList&&e.target.classList.contains('pc-q'))totPacs()});
 function enviarPacs(ev){
   ev.preventDefault();lePacs();var e=edPac,erro='';
   var pac=e.pac.map(function(x,k){var it=e.cols.map(function(c){var v=x.q[c];return {id:c,por:v===''||v==null?0:Number(String(v).replace(/\./g,'').replace(',','.'))}}).filter(function(i){return i.por!==0});
