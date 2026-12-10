@@ -138,9 +138,9 @@ function totalForm(){
 }
 function pintaForm(){
   var f=est.form,o=f.o,u=o.unidade;
-  var h=trilha(f.numero||'Nova receita')+D.titulo(f.numero?'Alterar '+f.numero:'Nova receita','','Digite só as quantidades. Unidade, CNPJ, quem assina, data e preços o sistema preenche.');
+  var h=trilha(f.numero||'Nova receita')+D.titulo(f.numero?'Alterar '+f.numero:'Nova receita','',f.numero?'Altere o que precisar: unidade, laboratório, quem assina, pacientes e quantidades. Ao salvar, a receita precisa ser assinada de novo.':'Digite só as quantidades. Unidade, CNPJ, quem assina, data e preços o sistema preenche.');
   if(!f.id) h+='<div class="acoes-f" role="group" aria-label="Tipo de receita">'+bt('rc-tipo-un','Da unidade',f.tipo==='un'?'pri':'')+bt('rc-tipo-pac','Por paciente',f.tipo==='pac'?'pri':'')+'</div>';
-  var cab=D.campoD('Unidade','<select class="ent" id="rc-un"'+(f.id?' disabled':'')+'>'+D.opt('','— escolha —',f.un)+o.unidades.map(function(x){return D.opt(x.id,x.nome,f.un)}).join('')+'</select>');
+  var cab=D.campoD('Unidade','<select class="ent" id="rc-un">'+D.opt('','— escolha —',f.un)+o.unidades.map(function(x){return D.opt(x.id,x.nome,f.un)}).join('')+'</select>');
   var labs=[]; o.produtos.forEach(function(p){if(!labs.some(function(l){return l.id===p.lab}))labs.push({id:p.lab,nome:p.lab_nome})});
   cab+=D.campoD('Laboratório','<select class="ent" id="rc-lab">'+D.opt('','— escolha —',f.lab)+labs.map(function(l){return D.opt(l.id,l.nome,f.lab)}).join('')+'</select>');
   if(u) cab+='<dl class="kv kv3">'+D.kvi('CNPJ',esc(u.cnpj||'não cadastrado'))+D.kvi('Data',D.dt(o.hoje))+'</dl>';
@@ -237,7 +237,7 @@ function pintaFicha(){
   if(r.pedido_id) ac+=bt('rc-pedido','Abrir o pedido',r.estado==='pedido_criado'?'pri':'');
   if(r.pedido_id&&r.estado!=='cancelada'&&D.botoesResumo) ac+=D.botoesResumo(r.pedido_id);
   if(p.documento) ac+=bt('rc-pdf','Baixar PDF')+bt('rc-docx','Baixar Word');
-  if(p.editar) ac+=bt('rc-editar','Alterar produtos');
+  if(p.editar) ac+=bt('rc-editar','Editar receita');
   if(p.substituir) ac+=bt('rc-substituir','Substituir receita');
   if(p.devolver) ac+=bt('rc-devolver','Devolver à unidade');
   if(p.dispensar) ac+=bt('rc-dispensar','Gerar pedido sem a receita');
