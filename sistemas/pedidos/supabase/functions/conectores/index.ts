@@ -380,24 +380,15 @@ async function canhotosDe(p: any, res: any[], c: Ctx, POR: string) {
   }
   return n;
 }
-// "Seguiu junto" (regra do antigo): NF não encontrada na Quality, com frete zero, mesma emissão e mesma unidade
-// de outra NF já entregue = foi na mesma caixa; vale a entrega da outra.
-async function seguiuJunto(x: any, unidadeId: string, res: any[]) {
+// "Seguiu junto": NF não encontrada na Quality, com frete zero e mesma emissão de outra NF DO MESMO PEDIDO já entregue = foi na
+// mesma caixa; vale a entrega da outra. Nota de outro pedido nunca conta (decisão do dono, 10/12/2026: cada pedido tem as suas
+// notas e o seu rastreio). Sem isso, o pedido com uma nota entregue e outra não fica como entrega parcial.
+async function seguiuJunto(x: any, _unidadeId: string, res: any[]) {
   if (!x.emissao || Number(x.frete || 0) !== 0) return null;
   // empate: vale a NF de número mais próximo (notas da mesma caixa saem em sequência) e, entre duas, a seguinte, como no antigo
   const dist = (n: string) => Math.abs((+n || 0) - (+x.nf || 0));
   const mesma = res.filter((q) => q.nf !== x.nf && q.entrega && q.emissao === x.emissao).sort((a, b) => dist(a.nf) - dist(b.nf) || (+b.nf || 0) - (+a.nf || 0))[0];
-  if (mesma) return { nf: mesma.nf, entrega: mesma.entrega };
-  // entrega da própria NF (rastreio anterior); sem ela, a data de recebimento do pedido dela
-  const [o] = await sql`select n2.numero nf,
-        coalesce((select e->>'entrega' from jsonb_array_elements(coalesce(p2.rastreio_detalhe->'nfs', '[]')) e where e->>'nf' = n2.numero and e->>'entrega' is not null limit 1),
-                 p2.recebido_em::text) entrega
-      from pedidos_novo.nota_fiscal n2
-      join pedidos_novo.nota_pedido np2 on np2.nota_id = n2.id join pedidos_novo.pedido p2 on p2.id = np2.pedido_id
-     where n2.id <> ${x.id} and not n2.cancelada and n2.emissao = ${x.emissao}::date and p2.unidade_id = ${unidadeId}
-       and p2.cancelado_em is null and p2.recebido_em is not null
-     order by abs(coalesce(nullif(regexp_replace(n2.numero, '\\D', '', 'g'), '')::bigint, 0) - ${String(+x.nf || 0)}::bigint), n2.numero desc, p2.recebido_em limit 1`;
-  return o ? { nf: o.nf, entrega: o.entrega } : null;
+  return mesma ? { nf: mesma.nf, entrega: mesma.entrega } : null;
 }
 // pedidos do Centro Paulista com o necessário para consultar a Quality (filtro decide quais)
 function pedidosRastreio(HOJE: string, filtro: any) {
