@@ -439,7 +439,9 @@ function diasAntes(iso,n){var d=new Date(String(iso).slice(0,10)+'T12:00:00');d.
 /* ---------- link de pagamento no cartão (pedido do dono, 10/12/2026) ----------
    Compras coloca o link no pedido; o sócio paga e anexa o comprovante. */
 function temPerm(x){return !!(EU&&(EU.permissoes||[]).indexOf(x)>=0)}
-function vezesTxt(n){return n>1?'em até '+n+'x':'à vista'}
+var MAX_VEZES=6;
+// quem escolhe as parcelas é o sócio; número menor que o máximo é só a sugestão do Compras
+function vezesTxt(n){return (n&&n<MAX_VEZES?'sugestão '+(n===1?'à vista':n+'x')+' · ':'')+'o sócio escolhe, até '+MAX_VEZES+'x'}
 function blocoLink(p,pode,canc){
   var L=p.linkPag, mexe=pode&&!canc&&temPerm('pagamentos'), gere=mexe&&temPerm('ped_editar'), paga=mexe&&temPerm('anexar');
   if(!temPerm('pagamentos')) return '';
@@ -450,7 +452,7 @@ function blocoLink(p,pode,canc){
   if(!L.pagoEm&&quitado){
     h+='<p style="margin:0"><b>Não pague pelo link: as parcelas deste pedido já estão pagas.</b></p>'+(gere?'<div class="ac-esq"><button type="button" class="btn perigo" data-link="cancelar">Cancelar link</button></div>':'');
   }else if(!L.pagoEm){
-    h+='<p style="margin:0 0 8px"><b>Pagamento no cartão aguardando o sócio</b></p><dl class="kvf">'+kv('Valor',R(L.valor))+kv('Condições',esc(vezesTxt(L.vezes)+(L.condicoes?' · '+L.condicoes:'')))+
+    h+='<p style="margin:0 0 8px"><b>Pagamento no cartão aguardando o sócio</b></p><dl class="kvf">'+kv('Valor',R(L.valor))+kv('Parcelas',esc(vezesTxt(L.vezes)))+(L.condicoes?kv('Condições',esc(L.condicoes)):'')+
       (L.validade?kv('Link válido até',dt(L.validade)):'')+kv('Site do pagamento',esc(L.dominio))+'</dl><div class="ac-esq">'+
       (paga?'<a class="btn pri" href="'+esc(L.url)+'" target="_blank" rel="noopener noreferrer">Pagar no cartão</a><button type="button" class="btn" data-link="comprovante">Já paguei: anexar comprovante</button>':'')+
       (gere?'<button type="button" class="btn" data-link="mensagem">Mensagem para o WhatsApp</button><button type="button" class="btn" data-link="novo">Trocar link</button><button type="button" class="btn perigo" data-link="cancelar">Cancelar link</button>':'')+'</div>';
@@ -465,18 +467,18 @@ function blocoLink(p,pode,canc){
 }
 function textoLink(p){
   var L=p.linkPag;
-  return 'Olá! Segue o link para pagamento no cartão do pedido '+p.num+' ('+p.un+').\n\nValor: '+R(L.valor)+'\nCondições: '+vezesTxt(L.vezes)+(L.condicoes?' · '+L.condicoes:'')+
+  return 'Olá! Segue o link para pagamento no cartão do pedido '+p.num+' ('+p.un+').\n\nValor: '+R(L.valor)+'\nParcelas: você escolhe, até '+MAX_VEZES+'x'+(L.vezes<MAX_VEZES?' (sugestão: '+(L.vezes===1?'à vista':L.vezes+'x')+')':'')+(L.condicoes?'\nCondições: '+L.condicoes:'')+
     (L.validade?'\nVálido até: '+dt(L.validade):'')+'\nLink: '+L.url+'\n\nDepois de pagar, anexe o comprovante no sistema: '+location.origin;
 }
 var linkRepetidoOk=false;
 function acaoLink(qual,bt){
   var d=fichaAtual,p=d.pedido,L=p.linkPag,hoje=d.hoje||HOJE;
-  var vezes=function(sel){var o='';for(var i=1;i<=24;i++)o+=opt(i,i===1?'à vista (1x)':i+'x',sel);return '<select class="ent" id="lk-vezes">'+o+'</select>'};
+  var vezes=function(vazio,sel){var o=opt('',vazio,sel);for(var i=1;i<=MAX_VEZES;i++)o+=opt(i,i===1?'à vista (1x)':i+'x',sel);return '<select class="ent" id="lk-vezes">'+o+'</select>'};
   if(qual==='novo'){
     var aberto=L&&!L.pagoEm?L:null, falta=p.parc.reduce(function(t,x){return t+(x.livre||0)},0), v=aberto?aberto.valor:(falta||p.total||0);
     abrirDlg((aberto?'Trocar':'Colocar')+' link de pagamento — '+p.num,'<form id="f-link" novalidate><div class="dlg-corpo">'+
       campoD('Link de pagamento','<input class="ent" id="lk-url" type="url" maxlength="2000" placeholder="https://…" value="'+esc(aberto?aberto.url:'')+'">')+
-      '<div class="duas">'+campoD('Valor (R$)','<input class="ent num" id="lk-valor" inputmode="decimal" value="'+esc(v?valBR(v):'')+'">')+campoD('Pode parcelar em até',vezes(aberto?aberto.vezes:1))+'</div>'+
+      '<div class="duas">'+campoD('Valor (R$)','<input class="ent num" id="lk-valor" inputmode="decimal" value="'+esc(v?valBR(v):'')+'">')+campoD('Sugerir parcelas',vezes('o sócio escolhe',aberto&&aberto.vezes<MAX_VEZES?aberto.vezes:''),'opcional')+'</div>'+
       campoD('Link válido até','<input class="ent" type="date" id="lk-validade" min="'+hoje+'" value="'+esc(aberto&&aberto.validade||'')+'">','opcional')+
       campoD('Condições','<textarea class="ent" id="lk-cond" maxlength="500" placeholder="Ex.: sem juros">'+esc(aberto&&aberto.condicoes||'')+'</textarea>','opcional')+rodapeDlg('Salvar link'));
     return;
@@ -493,7 +495,7 @@ function acaoLink(qual,bt){
   if(qual==='comprovante'){
     linkRepetidoOk=false;
     abrirDlg('Comprovante do cartão — '+p.num,'<form id="f-link-comp" novalidate><div class="dlg-corpo"><p style="margin:0 0 10px;color:var(--muted)">Pagamento de <b>'+R(L.valor)+'</b> pelo link.</p>'+
-      '<div class="duas">'+campoD('Data do pagamento',inData('lk-data',hoje,hoje))+campoD('Pagou em quantas vezes',vezes(L.vezes))+'</div>'+
+      '<div class="duas">'+campoD('Data do pagamento',inData('lk-data',hoje,hoje))+campoD('Em quantas vezes você pagou',vezes('— escolha —',''))+'</div>'+
       campoD('Arquivo do comprovante','<input class="ent" type="file" id="lk-arq" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">','PDF, JPG ou PNG, até 10 MB')+rodapeDlg('Enviar comprovante'));
     return;
   }
@@ -518,6 +520,7 @@ async function enviarLinkComp(e){
   if(e) e.preventDefault();
   var data=$('#lk-data').value, f=$('#lk-arq').files[0], bt=$('#f-link-comp button[type=submit]');
   if(!data){erroDlg('Informe a data do pagamento.');return}
+  if(!$('#lk-vezes').value){erroDlg('Escolha em quantas vezes você pagou.');return}
   if(!f){erroDlg('Escolha o arquivo do comprovante.');return}
   if(f.size>MAX_ARQ){erroDlg('O arquivo passa de 10 MB. Envie uma versão menor.');return}
   if(!/\.(pdf|jpe?g|png)$/i.test(f.name)){erroDlg('Envie o comprovante em PDF, JPG ou PNG.');return}
