@@ -1111,7 +1111,7 @@ html{scrollbar-gutter:stable}
 .aviso-termos{border:1px solid #d9a21b;background:#fff8e6;color:#4a3500;border-radius:8px;padding:10px 14px;margin:0 0 14px}
 .aviso-termos.urgente{border:1px solid #c0392b;border-left-width:6px;background:#fdeeec;color:#7d1d13}
 .aviso-termos summary{cursor:pointer}
-.aviso-termos ul{list-style:none;margin:8px 0 0;padding:0;max-height:260px;overflow:auto}
+.aviso-termos ul{list-style:none;margin:8px 0 0;padding:0}
 .aviso-termos li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:5px 0;border-top:1px solid rgba(0,0,0,.08)}
 
 /* leitura de PDF anexado */
@@ -1214,4 +1214,10 @@ html{scrollbar-gutter:stable}
 
 /* subitens de notas do pedido (10/12/2026): mesma linha do pedido, mais clara */
 tr.sub-nf>td{background:var(--surface-2);font-size:.95em}
-.seta-nf{border:0;background:none;color:var(--fg);cursor:pointer;padding:0 6px 0 0;font-size:1em;line-height:1}
+.seta-nf{border:0;background:none;color:var(--fg);cursor:pointer;padding:0 0 0 6px;font-size:1em;line-height:1}
+/* revisão 10/12/2026 — celular: "O que fazer" quebra linha; tabelas largas da ficha rolam dentro do quadro em vez de empurrar a página */
+@media (max-width:860px){
+  .lped .acao .acoes3,.lped .acao .acoes3 span,.lped .acao .acoes3 b{white-space:normal!important;overflow:visible!important;max-height:none!important;text-overflow:clip!important}
+  #sec-itens .tabela,.planilha .tabela,#tela .rc-cp .tabela{max-width:100%;overflow-x:auto}
+  .filtros .sel,.filtros select{max-width:100%}
+}

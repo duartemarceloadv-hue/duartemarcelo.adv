@@ -113,7 +113,7 @@ function menuPorAcesso(){
 // unidade (ped_solicitar): o novo pedido começa pela receita
 function podeSolicitar(){return !!(EU&&EU.pode_gravar&&(EU.permissoes||[]).indexOf('ped_solicitar')>=0)}
 function podeCriar(){return !!(EU&&EU.pode_gravar&&(EU.papeis||[EU.papel]).some(function(p){return ['operacoes','admin','central','compras'].indexOf(p)>=0}))}
-function iniciais(n){var p=String(n||'?').trim().split(/\s+/);return ((p[0]||'?')[0]+(p.length>1?p[p.length-1][0]:'')).toUpperCase()}
+function iniciais(n){var p=String(n||'?').replace(/[^A-Za-zÀ-ÿ\s]/g,' ').trim().split(/\s+/);if(!p[0])p=['?'];return ((p[0]||'?')[0]+(p.length>1?p[p.length-1][0]:'')).toUpperCase()}
 
 /* ---------- acesso: login, troca de senha, autenticador ---------- */
 function telaAcesso(h){
@@ -299,8 +299,8 @@ function defCartoes(d){
    {g:'Financeiro',itens:[
     {acao:'Solicitar pagamento',det:'O laboratório marcou FINALIZAÇÃO e o pagamento do pedido ainda está pendente. Ao financeiro (PIX e boleto) ou ao sócio (cartão).',c:'--blue',r:c.pedirPag||{n:0,v:0},ir:['pedidos','pedirPag']},
     {acao:'Aguardando o financeiro pagar',det:'Pagamento já solicitado (ou link enviado) e ainda não pago.',c:'--gray',r:c.pagEspera||{n:0,v:0},ir:['pedidos','pagEspera']},
-    {acao:'Pedir pagamento ao financeiro — vencidas',det:'PIX e boleto vencidos sem nenhuma baixa (Omie, comprovante ou planilha). Comprovante parcial: a diferença.',c:'--red',r:c.Vfin||c.V,ir:['pagamentos','V']},
-    {acao:'Pedir pagamento ao sócio — vencidas no cartão',det:'Cartão vencido sem nenhuma baixa. O comprovante do sócio vai ao laboratório para a baixa.',c:'--red',r:c.Vsoc||{n:0,v:0},ir:['pagamentos','V'],oculto:!c.Vsoc||!c.Vsoc.n},
+    {acao:'Pedir pagamento ao financeiro — vencidas',det:'PIX e boleto vencidos sem nenhuma baixa (Omie, comprovante ou planilha). Comprovante parcial: a diferença.',c:'--red',r:c.Vfin||c.V,ir:['pagamentos','V:financeiro']},
+    {acao:'Pedir pagamento ao sócio — vencidas no cartão',det:'Cartão vencido sem nenhuma baixa. O comprovante do sócio vai ao laboratório para a baixa.',c:'--red',r:c.Vsoc||{n:0,v:0},ir:['pagamentos','V:sócio'],oculto:!c.Vsoc||!c.Vsoc.n},
     {acao:'Pedir para programar — vencem nos próximos 7 dias',det:'Vencem até '+dt(d.h7)+'. Financeiro (PIX e boleto) ou sócio (cartão).',c:'--blue',r:c.A7,ir:['pagamentos','A7']},
     {acao:'Confirmar a forma de pagamento com o laboratório',det:'Pedido no cartão com boleto emitido. Confirmar a forma e, com o sócio e o financeiro, se algo já foi pago; se foi, pedir a correção ao laboratório.',c:'--amber',r:c.F||{n:0,v:0},ir:['pagamentos','F'],oculto:!c.F||!c.F.n},
     {acao:'Confirmar pagamento com quem pagou',det:'A planilha do laboratório diz pago, mas não há comprovante nem baixa na Omie. Confirmar com o financeiro (ou o sócio, no cartão) e pedir o comprovante.',c:'--amber',r:c.C||{n:0,v:0},ir:['pagamentos','C']},
@@ -316,7 +316,7 @@ function defCartoes(d){
     {acao:'Cobrar o laboratório — diferenças',det:'Diferenças marcadas para o laboratório corrigir. O valor é a nota menos o pedido.',c:'--blue',r:c.labDiv||{n:0,v:0},ir:['notas','lab']},
     {acao:'Cobrado acima da tabela — pedir ao laboratório',det:'Preço da nota maior que a tabela da data de emissão, marcado para cobrar o laboratório.',c:'--amber',r:c.precoAcima||{n:0,v:0},ir:['notas','lab'],oculto:!c.precoAcima}]},
    {g:'Cadastro',itens:[
-    {acao:'Completar itens — pedidos sem itens',det:'Sem produtos cadastrados; o total mostrado é um valor informado, a confirmar com o pedido recebido e a nota.',c:'--gray',r:c.semitens,ir:['pedidos','semitens'],semValor:true},
+    {acao:'Completar itens — pedidos sem itens',det:'Sem produtos cadastrados; o total mostrado é um valor informado, a confirmar com o pedido recebido e a nota.',c:'--gray',r:c.semitens,ir:['pedidos','semitens']},
     {acao:'Confirmar recebimento',det:'O laboratório marcou como enviado, mas não temos data de envio nem de entrega.',c:'--amber',r:c.labEnviou,ir:['pedidos','labEnviou']}]}];
 }
 var FILTRO_NOME={atraso:'Prazo de entrega vencido',caminho:'A caminho há mais de 7 dias',semitens:'Pedidos sem itens',labEnviou:'Confirmar recebimento',pedirPag:'Solicitar pagamento (laboratório em finalização)',pagEspera:'Aguardando o financeiro pagar'};
@@ -597,8 +597,14 @@ function semItens(p){
 }
 function etapaTxt(e){e=String(e||'').toLowerCase();return e.charAt(0).toUpperCase()+e.slice(1)}
 // texto vindo da planilha do laboratório ou da Quality: tira símbolos (✔, 🚚) e, se estiver todo em maiúsculas, escreve em português formal
+// rastreio por nota: se todas as notas têm a mesma situação, mostra uma vez só
+function resumeRast(t){
+  var partes=String(t||'').split(' / ').map(function(x){var m=x.match(/^NF\s*(\d+):\s*(.*)$/);return m?{nf:m[1],t:limpaTxt(m[2])}:null});
+  if(partes.length>1&&partes.every(Boolean)&&partes.every(function(x){return x.t===partes[0].t})) return partes[0].t+' (NF '+partes.map(function(x){return x.nf}).join(', ')+')';
+  return limpaTxt(t);
+}
 function limpaTxt(t){
-  t=String(t==null?'':t).replace(/[\u2714\u2713\u2705\u{1F69A}]\uFE0F?/gu,'').replace(/(\d),(?=\d{4,})/g,'$1, ').replace(/\s{2,}/g,' ').trim();
+  t=String(t==null?'':t).replace(/[\u2714\u2713\u2705\u2716\u2715\u274C\u26A0\u{1F69A}]\uFE0F?/gu,'').replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g,'$3/$2/$1').replace(/(^|[:\/])\s*—\s*/g,'$1 ').replace(/(\d),(?=\d{4,})/g,'$1, ').replace(/\s{2,}/g,' ').trim();
   var letras=t.replace(/[^A-Za-zÀ-ÿ]/g,'');
   if(letras.length>3&&letras===letras.toUpperCase()) t=t.toLowerCase().replace(/(^|[.!?]\s+)([a-zà-ÿ])/g,function(m,a,b){return a+b.toUpperCase()});
   return t}
@@ -707,8 +713,8 @@ function telaPedidos(d){
     var ol=p.obsLab&&aberto?esc(limpaTxt(p.obsLab)):'';
     var falta=!canc&&p.parc.n&&p.parc.falta>0?R(p.parc.falta):'';
     h+='<tr class="lp'+(canc?' canc':'')+'" data-p="'+esc(p.id)+'"'+(p.sit==='D'?' data-rasc="1"':'')+' tabindex="0">'+
-     '<td class="c1 fx1">'+(lote?'<input type="checkbox" class="selped" data-selped="'+esc(p.id)+'" aria-label="Marcar pedido '+esc(p.num)+'"'+(estado.selPed&&estado.selPed[p.id]?' checked':'')+'>':'')+(!comUn&&p.nfDet?'<button type="button" class="seta-nf" data-nf-sub="'+esc(p.id)+'" aria-expanded="false" title="Ver as '+p.nfDet.length+' notas deste pedido" aria-label="Ver as '+p.nfDet.length+' notas deste pedido">&#9662;</button>':'')+'<b class="dh">'+esc(p.num)+'</b>'+(p.sit==='D'?'<span class="num-ant" data-c="antigo" data-id="'+esc(p.id)+'"></span>':'')+'</td>'+
-     (comUn?'<td class="cl fx2 quebra3"><span class="rot-m">Unidade </span>'+(p.nfDet?'<button type="button" class="seta-nf" data-nf-sub="'+esc(p.id)+'" aria-expanded="false" title="Ver as '+p.nfDet.length+' notas deste pedido" aria-label="Ver as '+p.nfDet.length+' notas deste pedido">&#9662;</button>':'')+(p.unidade_id?'<button type="button" class="link un-filtro" data-un-filtro="'+esc(p.unidade_id)+'" title="Ver todos os pedidos de '+esc(p.un)+'">'+esc(p.un)+'</button>':esc(p.un))+'</td>':'')+
+     '<td class="c1 fx1">'+(lote?'<input type="checkbox" class="selped" data-selped="'+esc(p.id)+'" aria-label="Marcar pedido '+esc(p.num)+'"'+(estado.selPed&&estado.selPed[p.id]?' checked':'')+'>':'')+'<b class="dh">'+esc(p.num)+'</b>'+(p.nfDet?'<button type="button" class="seta-nf" data-nf-sub="'+esc(p.id)+'" aria-expanded="false" title="Ver as '+p.nfDet.length+' notas deste pedido" aria-label="Ver as '+p.nfDet.length+' notas deste pedido">&#9662;</button>':'')+(p.sit==='D'?'<span class="num-ant" data-c="antigo" data-id="'+esc(p.id)+'"></span>':'')+'</td>'+
+     (comUn?'<td class="cl fx2 quebra3"><span class="rot-m">Unidade </span>'+(p.unidade_id?'<button type="button" class="link un-filtro" data-un-filtro="'+esc(p.unidade_id)+'" title="Ver todos os pedidos de '+esc(p.un)+'">'+esc(p.un)+'</button>':esc(p.un))+'</td>':'')+
      cel('Nº no laboratório',p.numLab?esc(p.numLab):'')+
      cel('NF',nf,'nfl')+
      cel('Valor total',p.sub===0&&!canc?semItens(p):R(p.total),'r')+
@@ -817,6 +823,7 @@ function telaPagamentos(d){
     if(estado.unidade&&x.unidade_id!==estado.unidade) return false;
     if(estado.gLab&&x.lab!==estado.gLab) return false;
     if(estado.gForma&&x.forma!==estado.gForma) return false;
+    if(estado.gQuem&&x.quem!==estado.gQuem) return false;
     if(estado.gDe&&x.venc<estado.gDe) return false;
     if(estado.gAte&&x.venc>estado.gAte) return false;
     if(bq&&window.DH.acha&&!window.DH.acha(bq,x,'ped',x.num)) return false;
@@ -834,7 +841,8 @@ function telaPagamentos(d){
    campo('Pagamento informado','<select class="sel" data-gf="gSis">'+opt('','Todas',estado.gSis)+opt('comp','Com comprovante',estado.gSis)+opt('semcomp','Sem comprovante',estado.gSis)+opt('falta','Falta',estado.gSis)+'</select>')+
    campo('Vence de','<input class="sel" type="date" data-gf="gDe" value="'+esc(estado.gDe)+'">')+
    campo('até','<input class="sel" type="date" data-gf="gAte" value="'+esc(estado.gAte)+'">')+
-   ((estado.gLab||estado.gForma||estado.gDe||estado.gAte||estado.gBusca||estado.gOmie||estado.gPlan||estado.gSis)?'<button type="button" class="botao sec mini" id="limpar-g">Limpar filtros</button>':'')+
+   (estado.gQuem?'<span class="selo i">Só o que o '+esc(estado.gQuem)+' paga</span>':'')+
+   ((estado.gLab||estado.gForma||estado.gDe||estado.gAte||estado.gBusca||estado.gOmie||estado.gPlan||estado.gSis||estado.gQuem)?'<button type="button" class="botao sec mini" id="limpar-g">Limpar filtros</button>':'')+
    '<span class="contagem">'+plural(base.length,'parcela','parcelas')+' · '+R(base.reduce(function(t,x){return t+x.valor},0))+'</span></div>';
   GRUPOS.forEach(function(g){
     var s=SIT_PC[g.id]||SIT_PC.A;
@@ -844,8 +852,8 @@ function telaPagamentos(d){
     var lim=estado.abertos['lim'+g.id]||25;
     var txt=g.id==='A7'?'Ainda não venceram, mas vencem até '+dt(d.h7)+'.':GRUPO_TXT[g.id];
     h+='<section class="gp'+(l.length?'':' vazio-g')+'" id="g-'+g.id+'" style="--c:var('+cor+')">'+
-     '<button type="button" class="gp-cab" data-g="'+g.id+'" aria-expanded="'+aberto+'"><span class="t"><b class="gn">'+esc(nome)+'</b><span>'+esc(txt)+'</span><span class="faz">'+esc(acao)+'</span></span>'+
-     '<span class="tot"><b>'+R(l.reduce(function(t,x){return t+((g.id==='V'||g.id==='A7')?x.livre:x.valor)},0))+'</b><span>'+plural(l.length,'parcela','parcelas')+' · '+(aberto?'ocultar':'ver lista')+'</span></span></button>';
+     '<button type="button" class="gp-cab" data-g="'+g.id+'" aria-expanded="'+(aberto&&!!l.length)+'"'+(l.length?'':' disabled')+'><span class="t"><b class="gn">'+esc(nome)+'</b><span>'+esc(txt)+'</span><span class="faz">'+esc(acao)+'</span></span>'+
+     '<span class="tot"><b>'+R(l.reduce(function(t,x){return t+((g.id==='V'||g.id==='A7')?x.livre:x.valor)},0))+'</b><span>'+plural(l.length,'parcela','parcelas')+(l.length?' · '+(aberto?'ocultar':'ver lista'):'')+'</span></span></button>';
     if(aberto&&l.length){
       h+='<div class="gp-corpo">';
       if(g.cob) h+='<div class="gp-acoes">'+(estado.unidade?'<button type="button" class="botao mini" data-cob-un="'+esc(estado.unidade)+'">Gerar mensagem ao laboratório desta unidade</button><span>Pede a baixa na Omie das parcelas pagas com comprovante, com datas e valores. Nada é enviado.</span>':'<span>Para gerar a mensagem ao laboratório, escolha a unidade no alto da tela (ou abra um pedido).</span>')+'</div>';
@@ -957,8 +965,8 @@ function ficha(d,hist){
   var canhotos=canhL.map(function(a){var m=String(a.nome).match(/NF\s*(\S+?)\.\w+$/);return abre(a,canhL.length>1&&m?'canhoto NF '+m[1]:'canhoto')}).join(' · ');
   var passos=passo('Pedido enviado ao laboratório',p.env,[p.conf?'confirmado em '+ver(p.conf):''],p.env?'feito':'')+
     passo('Prazo de entrega do laboratório',p.prazo,[p.prev?'':(p.env&&lab.prazo?lab.prazo+' dias corridos depois do envio do pedido':''),atrasou?(p.rec?'o pedido chegou depois deste prazo':'prazo vencido'):''],atrasou?'ruim':'')+
-    passo('Saiu do laboratório',p.exp,[depois(p.env,p.exp)?depois(p.env,p.exp)+' do pedido enviado':'',p.diasCaminho?'a caminho há '+plural(p.diasCaminho,'dia','dias'):'',!p.rec&&rastSit?esc(limpaTxt(rastSit)):''],p.exp?'feito':'')+
-    passo('Recebido na unidade',p.rec||(p.parcial&&p.parcial.ent&&p.parcial.ent.length?p.parcial.ent[p.parcial.ent.length-1].em:null),[p.parcial?'entrega parcial: '+p.parcial.ent.map(function(x){return 'NF '+esc(x.nf)+' em '+dt(x.em)}).join(', ')+' · falta '+(p.parcial.falta||[]).map(function(n){return 'NF '+esc(n)}).join(', '):'',depois(p.exp,p.rec)?depois(p.exp,p.rec)+' da saída do laboratório':'',p.rec&&p.recPor?esc(p.recPor):'',p.recObs?esc(p.recObs):'',canhotos],p.rec?'bom':'');
+    passo('Saiu do laboratório',p.exp,[depois(p.env,p.exp)?depois(p.env,p.exp)+' do pedido enviado':'',p.diasCaminho?'a caminho há '+plural(p.diasCaminho,'dia','dias'):'',!p.rec&&rastSit?esc(resumeRast(rastSit)):''],p.exp?'feito':'')+
+    passo('Recebido na unidade',p.rec,[p.parcial?'entrega parcial: '+p.parcial.ent.map(function(x){return 'NF '+esc(x.nf)+' em '+dt(x.em)}).join(', ')+' · falta '+(p.parcial.falta||[]).map(function(n){return 'NF '+esc(n)}).join(', '):'',depois(p.exp,p.rec)?depois(p.exp,p.rec)+' da saída do laboratório':'',p.rec&&p.recPor?esc(p.recPor):'',p.recObs?esc(p.recObs):'',canhotos],p.rec?'bom':'');
   var q1='<div class="l1"><h1>'+esc(p.num)+'</h1>'+tag(SIT_P[p.sit]||SIT_P.E)+(p.parcial?tag(['Entrega parcial','a']):'')+(atrasou&&diasAt>0?tag([plural(diasAt,'dia','dias')+' de atraso','d']):'')+(vencidas.length&&!canc?tag([plural(vencidas.length,'parcela vencida','parcelas vencidas'),'d']):'')+(p.teste?tag(['Teste — não enviado ao laboratório','a']):'')+(p.tipo?'<span class="selo n">'+(p.tipo==='mae'?'Pedido mãe':'Remessa de pedido mãe')+'</span>':'')+'</div>'+
     '<dl class="kvf">'+kvi('Unidade',esc(p.un))+kvi('Laboratório',esc(lab.nomeLongo||lab.nome))+(p.numLab?kvi(lab.numNome||'Nº no laboratório',esc(p.numLab)):'')+(nfsOk.length?kvi(nfsOk.length>1?'Notas fiscais':'Nota fiscal',nfsOk.map(function(n){return esc(n.num)}).join(', ')):kvi('Nota fiscal','<span class="fraco">sem nota</span>'))+(p.ant?kvi('Nº anterior',esc(p.ant)):'')+(!p.rec&&!canc&&p.etapa?kvi('Etapa no laboratório',esc(etapaTxt(p.etapa))):'')+(!p.rec&&!canc&&obsLab?kvi('Observação do laboratório',esc(limpaTxt(obsLab))):'')+
       kvi('Valor total',p.sub===0&&!canc?semItens(p):R(p.total),'valor')+'</dl>'+
@@ -1267,7 +1275,7 @@ function blocoRastreio(nome,x){
   if(!x) return '<h3>'+esc(nome)+'</h3><p class="fraco">Ainda não rodou.</p>';
   var st={ok:'concluído',parcial:'concluído com erros',erro:'falhou',rodando:'rodando'}[x.status]||x.status;
   var h='<h3>'+esc(nome)+'</h3><p>'+dataHora(x.inicio)+' · '+esc(x.fim?st:'rodando')+' · '+plural(x.lidos||0,'pedido consultado','pedidos consultados')+' · '+plural(x.aplicados||0,'alteração','alterações')+'</p>';
-  var li=function(t,l){return l&&l.length?'<p class="fraco">'+esc(t)+'</p><ul class="lista-rel">'+l.map(function(m){return '<li>'+esc(m)+'</li>'}).join('')+'</ul>':''};
+  var li=function(t,l){return l&&l.length?'<p class="fraco">'+esc(t)+'</p><ul class="lista-rel">'+l.map(function(m){return '<li>'+esc(limpaTxt(m))+'</li>'}).join('')+'</ul>':''};
   return h+li('Avisos',x.alertas)+li('Alterações gravadas',x.mudancas)+li('Erros',x.erros);
 }
 async function abrirRastreio(){
@@ -1303,7 +1311,7 @@ function blocoOmie(c){
   var st={ok:['s','Sincronizado'],parcial:['a','Sincronizado com avisos'],'precisa de login':['d','Precisa de novo login'],erro:['d','Falhou']}[c.status]||['n',c.status||'Ainda não rodou'];
   if(c.precisa_login&&st[0]!=='d') st=['d','Precisa de novo login'];
   var n=function(v,s,p){return v==null?'':plural(v,s,p)};
-  var li=function(t,l,cls){return l&&l.length?'<p class="fraco">'+esc(t)+' ('+l.length+')</p><ul class="lista-rel'+(cls?' '+cls:'')+'">'+l.map(function(m){return '<li>'+esc(m)+'</li>'}).join('')+'</ul>':''};
+  var li=function(t,l,cls){return l&&l.length?'<p class="fraco">'+esc(t)+' ('+l.length+')</p><ul class="lista-rel'+(cls?' '+cls:'')+'">'+l.map(function(m){return '<li>'+esc(limpaTxt(m))+'</li>'}).join('')+'</ul>':''};
   var h='<h3>'+esc(c.conta)+' <span class="selo '+st[0]+'">'+esc(st[1])+'</span></h3>'+
     '<p>Última rodada: '+dataHora(c.rodou_em)+(c.segundos!=null?' ('+c.segundos+' s)':'')+' · acesso válido até '+dataHora(c.acesso_ate)+'</p>'+
     '<p>'+[n(c.lidos,'nota lida','notas lidas'),n(c.baixas,'baixa nova','baixas novas'),n(c.parcelas_novas,'parcela nova','parcelas novas'),n(c.cobrancas,'cobrança manual','cobranças manuais'),n(c.cob_abertas,'parcela de cobrança em aberto','parcelas de cobrança em aberto'),n(c.abertas,'documento aberto','documentos abertos'),n(c.arquivos,'arquivo anexado','arquivos anexados')].filter(Boolean).join(' · ')+(c.pendentes?' · '+plural(c.pendentes,'nota fica','notas ficam')+' para a próxima rodada':'')+'</p>';
@@ -1338,7 +1346,7 @@ function blocoPlanilha(x){
   if(!x) return '<p class="fraco">Ainda não foi lida.</p>';
   var st={ok:'concluída',parcial:'concluída com erros',erro:'falhou',rodando:'rodando'}[x.status]||x.status;
   var h='<p>'+dataHora(x.inicio)+' · '+esc(x.fim?st:'lendo agora…')+' · '+plural(x.lidos||0,'linha lida','linhas lidas')+' · '+plural(x.aplicados||0,'alteração','alterações')+'</p>';
-  var li=function(t,l){return l&&l.length?'<p class="fraco">'+esc(t)+'</p><ul class="lista-rel">'+l.map(function(m){return '<li>'+esc(m)+'</li>'}).join('')+'</ul>':''};
+  var li=function(t,l){return l&&l.length?'<p class="fraco">'+esc(t)+'</p><ul class="lista-rel">'+l.map(function(m){return '<li>'+esc(limpaTxt(m))+'</li>'}).join('')+'</ul>':''};
   return h+li('Avisos',x.alertas)+li('Alterações gravadas',x.mudancas)+li('Erros',x.erros);
 }
 async function abrirPlanilha(esperaDesde){
@@ -1772,7 +1780,7 @@ document.addEventListener('click',function(e){
     else if(b.dataset.anx) atualizaValorAnexo();
     e.stopPropagation(); return;
   }
-  if(b.dataset.ir){e.preventDefault();estado.especial='';estado.grupo='';ir(b.dataset.ir);return}
+  if(b.dataset.ir){e.preventDefault();estado.especial='';estado.grupo='';estado.gQuem='';ir(b.dataset.ir);return}
   for(var mi=0;mi<MOD.cliques.length;mi++){if(MOD.cliques[mi](b,e))return}
   if(b.id==='usr-btn'){var pp=$('#usr-pop');pp.hidden=!pp.hidden;b.setAttribute('aria-expanded',String(!pp.hidden));return}
   if(b.id==='sair'){sair();return}
@@ -1852,13 +1860,13 @@ document.addEventListener('click',function(e){
       limpaFiltrosPed(); if(cat){estado.fc[estado.unidade?17:18]=[cat]} cache.pedidos=null; ir('pedidos')}
     else if(c[0]==='receitas'){estado.solFiltro=c[1];ir('receitas')}
     else if(c[0]==='planilha'){ir('planilha')}
-    else{estado.grupo=c[1];estado.abertos={};ir('pagamentos')}
+    else{var g=c[1].split(':');estado.grupo=g[0];estado.gQuem=g[1]||'';estado.abertos={};ir('pagamentos')}
     return}
   if(b.dataset.sit&&b.classList.contains('barra')){limpaFiltrosPed();estado.sit=b.dataset.sit;ir('pedidos');return}
   if(b.dataset.etapaIr){limpaFiltrosPed();estado.pEtapa=b.dataset.etapaIr;ir('pedidos');return}
   if(b.dataset.f==='esp'){estado.especial='';cache.pedidos=null;render();carregarPedidos();return}
   if(b.id==='limpar-filtros'){limpaFiltrosPed();cache.pedidos=null;render();carregarPedidos();return}
-  if(b.id==='limpar-g'){estado.gLab='';estado.gForma='';estado.gDe='';estado.gAte='';estado.gBusca='';estado.gOmie='';estado.gPlan='';estado.gSis='';render();return}
+  if(b.id==='limpar-g'){estado.gQuem='';estado.gLab='';estado.gForma='';estado.gDe='';estado.gAte='';estado.gBusca='';estado.gOmie='';estado.gPlan='';estado.gSis='';render();return}
   if(b.id==='maisPed'){b.disabled=true;b.textContent='Carregando…';carregarPedidos(true);return}
   if(b.dataset.g){var id=b.dataset.g;var cur=b.getAttribute('aria-expanded')==='true';estado.abertos[id]=!cur;render();return}
   if(b.dataset.mais){estado.abertos['lim'+b.dataset.mais]=(estado.abertos['lim'+b.dataset.mais]||25)+50;render();return}

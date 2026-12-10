@@ -162,11 +162,12 @@ function temFiltro(){
   return [].some.call(tela.querySelectorAll('.filtros input[type=search]'),function(i){return i.value})||!!tela.querySelector(ANTIGOS);
 }
 function botaoLimpar(){
-  var tela=document.getElementById('tela'); if(!tela||/^#(inicio|novo-pedido)\b/.test(location.hash)) return;
+  // só nas listas com barra de filtros (nunca dentro de fichas: hash com "/"), revisão de 10/12/2026
+  var tela=document.getElementById('tela'); if(!tela||/^#(inicio|novo-pedido)\b/.test(location.hash)||location.hash.indexOf('/')>=0) return;
   // sempre à vista nas telas com filtro; fica destacado quando há algo filtrando
   var b=document.getElementById('limpa-tudo'), f=tela.querySelector('.filtros input[type=search]');
   if(b){b.classList.toggle('ativo',!!temFiltro());return}
-  var onde=tela.querySelector('.filtros.extras')||(f?f.closest('.filtros'):tela.querySelector('.filtros,.tabela')); if(!onde||!tela.querySelector('.filtros,.funil')) return;
+  var onde=tela.querySelector('.filtros.extras')||(f?f.closest('.filtros'):tela.querySelector('.filtros')); if(!onde) return;
   b=document.createElement('button'); b.type='button'; b.id='limpa-tudo'; b.className='btn'; b.textContent='Limpar filtros';
   b.addEventListener('click',function(e){
     e.stopPropagation(); fechaPop();
