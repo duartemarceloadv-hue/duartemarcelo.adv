@@ -42,12 +42,12 @@ export function acoesNovoPedido(D: Dep) {
     if (!u) throw new Erro(400, "Unidade não encontrada (ou inativa).");
     return u;
   }
-  // receita do mês ligável: mesma unidade e laboratório, já gerada (assinada pelo RT) ou enviada ao RT
+  // receita ligável (do mês ou individual por paciente): mesma unidade e laboratório, já gerada (assinada pelo RT) ou enviada ao RT
   async function receitaOk(tx: any, c: Ctx, id: string, unidade: string, lab: string) {
     if (!c.receitas) throw new Erro(403, "Seu acesso não inclui receitas.", "sem_acesso");
     const [r] = await tx`select r.id, r.unidade_id, r.laboratorio_id, r.status, to_char(r.mes, 'YYYY-MM') mes, p.nome prescritor
       from pedidos_novo.receita r left join nucleo.pessoa p on p.id = r.prescritor_id
-      where r.id = ${id} and r.tipo = 'mensal' and ${filtro(c, "r.unidade_id")}`;
+      where r.id = ${id} and r.tipo in ('mensal', 'paciente') and ${filtro(c, "r.unidade_id")}`;
     if (!r) throw new Erro(404, "Receita não encontrada (ou fora das suas unidades).", "nao_encontrado");
     if (r.unidade_id !== unidade) throw new Erro(400, "A receita escolhida é de outra unidade.");
     if (r.laboratorio_id !== lab) throw new Erro(400, "A receita escolhida é de outro laboratório.");
@@ -78,13 +78,14 @@ export function acoesNovoPedido(D: Dep) {
   async function npReceitas(c: Ctx, b: any) {
     if (!c.receitas) return { receitas: [] };
     const un = uuid(b.unidade_id, "unidade"), lab = String(b.laboratorio_id || "");
-    const l = await sql`select r.id, to_char(r.mes, 'YYYY-MM') mes, r.status, p.nome prescritor,
+    const l = await sql`select r.id, to_char(r.mes, 'YYYY-MM') mes, r.status, r.tipo, p.nome prescritor,
+        (select q.num from pedidos_novo.solicitacao q where q.receita_id = r.id order by q.aberta_em desc limit 1)::int sol_num,
         (select count(*) from pedidos_novo.receita_item i where i.receita_id = r.id and i.qtd > 0)::int produtos,
         (select count(*) from pedidos_novo.pedido_receita x join pedidos_novo.pedido pe on pe.id = x.pedido_id where x.receita_id = r.id and pe.cancelado_em is null)::int pedidos
       from pedidos_novo.receita r left join nucleo.pessoa p on p.id = r.prescritor_id
-      where r.tipo = 'mensal' and r.unidade_id = ${un} and r.laboratorio_id = ${lab} and r.status <> 'cancelada' and ${filtro(c, "r.unidade_id")}
-      order by r.mes desc limit 6`;
-    return { receitas: l.map((r) => ({ ...r, nome: "Receita de " + nomeMes(r.mes) })) };
+      where r.tipo in ('mensal', 'paciente') and r.unidade_id = ${un} and r.laboratorio_id = ${lab} and r.status <> 'cancelada' and ${filtro(c, "r.unidade_id")}
+      order by r.mes desc, r.criado_em desc limit 12`;
+    return { receitas: l.map((r) => ({ ...r, nome: r.tipo === "paciente" ? "Receita individual" + (r.sol_num ? " REC-" + String(r.sol_num).padStart(4, "0") : "") + " de " + nomeMes(r.mes) : "Receita de " + nomeMes(r.mes) })) };
   }
 
   async function npCriar(c: Ctx, b: any) {
