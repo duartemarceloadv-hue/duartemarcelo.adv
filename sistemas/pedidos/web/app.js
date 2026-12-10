@@ -700,6 +700,8 @@ function telaPedidos(d){
     // atraso: em aberto, o que o sistema conta; recebido, quantos dias chegou depois do prazo (continua visível)
     var atr=canc?0:(aberto?p.atraso:(p.rec&&p.prazo?Math.round((Date.parse(String(p.rec).slice(0,10))-Date.parse(String(p.prazo).slice(0,10)))/864e5):0));
     var nf=p.nf.length?p.nf.slice(0,3).map(function(n,k){return '<span>'+esc(n)+(k===2&&p.nf.length>3?' +'+(p.nf.length-3):'')+'</span>'}).join(' '):'';
+    // mais de uma nota: subitens escondidos, cada nota com o seu rastreio (pedido do dono, 10/12/2026)
+    if(p.nfDet){nfDetPed[p.id]=p.nfDet;nf+=' <button type="button" class="link nf-sub" data-nf-sub="'+esc(p.id)+'" aria-expanded="false">ver as '+p.nfDet.length+' notas</button>'}
     var et=p.etapa&&aberto?'<span class="corta" title="'+esc(etapaTxt(p.etapa))+'">'+esc(etapaTxt(p.etapa))+'</span>':'';
     var ol=p.obsLab&&aberto?esc(limpaTxt(p.obsLab)):'';
     var falta=!canc&&p.parc.n&&p.parc.falta>0?R(p.parc.falta):'';
@@ -730,7 +732,22 @@ function telaPedidos(d){
   if(resta>0) h+='<button type="button" class="mais" id="maisPed">Mostrar mais '+Math.min(2000,resta)+' de '+resta+' restantes</button>';
   return h;
 }
-var seqPed=0, avisoRasc=null;
+var seqPed=0, avisoRasc=null, nfDetPed={};
+function situacaoNf(n){
+  if(n.entrega) return '<span class="tag s">Entregue '+dt(n.entrega)+'</span>'+(n.junto?' <span class="fraco">seguiu junto com a NF '+esc(n.junto)+'</span>':'');
+  if(!n.rastreada) return '<span class="fraco">ainda não rastreada</span>';
+  if(n.saida) return '<span class="tag a">A caminho</span>';
+  return '<span class="fraco">sem registro na Quality (só a nota emitida)</span>';
+}
+function abreNfSub(b){
+  var id=b.dataset.nfSub, tr=b.closest('tr'), prox=tr.nextElementSibling;
+  if(prox&&prox.classList.contains('sub-nf')){prox.remove();b.setAttribute('aria-expanded','false');b.textContent='ver as '+nfDetPed[id].length+' notas';return}
+  var l=nfDetPed[id]||[], n=tr.cells.length;
+  var h='<td colspan="'+n+'"><table class="t sub-nf-t" data-funil="nao"><thead><tr><th>Nota</th><th>Emissão</th><th class="r">Valor</th><th>Saída (Quality)</th><th>Situação da entrega</th></tr></thead><tbody>'+
+    l.map(function(x){return '<tr><td>NF '+esc(x.nf)+'</td><td>'+(x.emissao?dt(x.emissao):'—')+'</td><td class="r num">'+(x.total?R(x.total):'—')+'</td><td>'+(x.saida?dt(x.saida):'—')+'</td><td>'+situacaoNf(x)+'</td></tr>'}).join('')+'</tbody></table></td>';
+  var s=document.createElement('tr');s.className='sub-nf';s.innerHTML=h;tr.parentNode.insertBefore(s,tr.nextSibling);
+  b.setAttribute('aria-expanded','true');b.textContent='esconder as notas';
+}
 function veAvisoRasc(){return !!(EU&&(EU.papeis||[EU.papel]).some(function(p){return p==='admin'||p==='operacoes'}))}
 // a contagem vem junto com a lista (a tela é desenhada uma vez só; antes redesenhava quando a contagem chegava)
 async function carregarAvisoRasc(){
@@ -1797,6 +1814,7 @@ document.addEventListener('click',function(e){
   if(b.dataset.cancParc){var xp=fichaAtual.pedido.parc.filter(function(y){return y.id===b.dataset.cancParc})[0];abrirCancelar('parcela',xp.id,'Cancelar parcela '+xp.n+'/'+xp.de+' — '+fichaAtual.pedido.num,'A parcela continua no sistema, marcada como cancelada, e deixa de ser cobrada. Parcela com comprovante ligado não pode ser cancelada.');return}
   if(b.dataset.link){acaoLink(b.dataset.link,b);return}
   if(b.id==='lk-mesmo'){linkRepetidoOk=true;enviarLinkComp();return}
+  if(b.dataset.nfSub){abreNfSub(b);return}
   if(b.id==='ed-itens'){abrirItens();return}
   if(b.id==='ed-pacs'){abrirPacs();return}
   if(b.dataset.edRec){window.DH.editarReceita(b.dataset.edRec);return}

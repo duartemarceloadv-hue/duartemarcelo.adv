@@ -382,7 +382,7 @@ async function aInicio(c: Ctx, b: any) {
     },
   };
 }
-const linhaPedido = (p: Ped, nfs: Record<string, string[]>) => {
+const linhaPedido = (p: Ped, nfs: Record<string, string[]>, nfDet: Record<string, any[]> = {}) => {
   const ativas = p.parc.filter((x: Parc) => x.sit !== "X");
   const abertas = ativas.filter((x: Parc) => x.livre > 0 && (x.sit === "V" || x.sit === "A")).sort((a: Parc, b: Parc) => (a.venc < b.venc ? -1 : 1));
   return {
@@ -399,7 +399,7 @@ const linhaPedido = (p: Ped, nfs: Record<string, string[]>) => {
       falta: r2(abertas.reduce((t: number, x: Parc) => t + x.livre, 0)),
       prox: abertas[0]?.venc || null,
     },
-    nf: nfs[p.id] || [],
+    nf: nfs[p.id] || [], nfDet: (nfDet[p.id] || []).length > 1 ? nfDet[p.id] : null,
   };
 };
 const ORDEM: Record<string, (x: Ped, y: Ped) => number> = {
@@ -564,17 +564,22 @@ async function aPedidos(c: Ctx, b: any) {
   const ini = Math.max(0, Math.floor(+b.inicio || 0));
   const lim = Math.min(2000, Math.max(1, Math.floor(+b.limite || 100)));
   const pagina = l.slice(ini, ini + lim);
-  const nfs: Record<string, string[]> = {};
+  const nfs: Record<string, string[]> = {}, nfDet: Record<string, any[]> = {};
   if (pagina.length) {
     const ids = pagina.map((p) => p.id);
-    const r = await sql`select np.pedido_id, n.numero from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id
+    // pedido com mais de uma nota: cada nota com o seu rastreio (subitens na lista, pedido do dono 10/12/2026)
+    const r = await sql`select np.pedido_id, n.numero, n.emissao::text emissao, n.total::float8 total, e.d->>'entrada' saida, e.d->>'entrega' entrega, e.d->>'junto' junto,
+        (e.d->>'achou')::boolean achou, e.d is not null rastreada
+      from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id join pedidos_novo.pedido pe on pe.id = np.pedido_id
+      left join lateral (select x d from jsonb_array_elements(case when jsonb_typeof(pe.rastreio_detalhe->'nfs') = 'array' then pe.rastreio_detalhe->'nfs' else '[]'::jsonb end) x
+                          where x->>'nf' = n.numero limit 1) e on true
       where np.pedido_id = any(${arr(ids)}::uuid[]) and not n.cancelada order by n.numero`;
-    for (const x of r) (nfs[x.pedido_id] ||= []).push(x.numero);
+    for (const x of r) { (nfs[x.pedido_id] ||= []).push(x.numero); (nfDet[x.pedido_id] ||= []).push({ nf: x.numero, emissao: x.emissao, total: x.total, saida: x.saida, entrega: x.entrega, junto: x.junto, achou: x.achou, rastreada: x.rastreada }); }
   }
   return {
     hoje: HOJE, qtd: l.length, total: r2(l.reduce((t, p) => t + p.total, 0)), etapas,
     unidades: Object.entries(uns).map(([id, nome]) => ({ id, nome })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
-    itens: pagina.map((p) => linhaPedido(p, nfs)),
+    itens: pagina.map((p) => linhaPedido(p, nfs, nfDet)),
   };
 }
 async function aPedido(c: Ctx, b: any) {
