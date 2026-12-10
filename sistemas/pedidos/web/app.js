@@ -436,9 +436,116 @@ function htmlPainel(pn){
     graficos:q.length?'<section class="grupo"><h2>Para decidir</h2><div class="pn-grade">'+q.join('')+'</div></section>':''};
 }
 function diasAntes(iso,n){var d=new Date(String(iso).slice(0,10)+'T12:00:00');d.setDate(d.getDate()-n);return d.toISOString().slice(0,10)}
+/* ---------- link de pagamento no cartão (pedido do dono, 10/12/2026) ----------
+   Compras coloca o link no pedido; o sócio paga e anexa o comprovante. */
+function temPerm(x){return !!(EU&&(EU.permissoes||[]).indexOf(x)>=0)}
+function vezesTxt(n){return n>1?'em até '+n+'x':'à vista'}
+function blocoLink(p,pode,canc){
+  var L=p.linkPag, mexe=pode&&!canc&&temPerm('pagamentos'), gere=mexe&&temPerm('ped_editar'), paga=mexe&&temPerm('anexar');
+  if(!temPerm('pagamentos')) return '';
+  if(!L) return gere?'<div class="ac-esq" style="margin-bottom:12px"><button type="button" class="btn" data-link="novo">Colocar link de pagamento (cartão)</button></div>':'';
+  var kv=function(r,v){return '<div><dt>'+r+'</dt><dd>'+v+'</dd></div>'};
+  var h='<div class="painel" style="margin-bottom:12px">';
+  var ativas=p.parc.filter(function(x){return x.sit!=='X'}), quitado=ativas.length>0&&ativas.every(function(x){return x.sit==='Q'||x.sit==='P'});
+  if(!L.pagoEm&&quitado){
+    h+='<p style="margin:0"><b>Não pague pelo link: as parcelas deste pedido já estão pagas.</b></p>'+(gere?'<div class="ac-esq"><button type="button" class="btn perigo" data-link="cancelar">Cancelar link</button></div>':'');
+  }else if(!L.pagoEm){
+    h+='<p style="margin:0 0 8px"><b>Pagamento no cartão aguardando o sócio</b></p><dl class="kvf">'+kv('Valor',R(L.valor))+kv('Condições',esc(vezesTxt(L.vezes)+(L.condicoes?' · '+L.condicoes:'')))+
+      (L.validade?kv('Link válido até',dt(L.validade)):'')+kv('Site do pagamento',esc(L.dominio))+'</dl><div class="ac-esq">'+
+      (paga?'<a class="btn pri" href="'+esc(L.url)+'" target="_blank" rel="noopener noreferrer">Pagar no cartão</a><button type="button" class="btn" data-link="comprovante">Já paguei: anexar comprovante</button>':'')+
+      (gere?'<button type="button" class="btn" data-link="mensagem">Mensagem para o WhatsApp</button><button type="button" class="btn" data-link="novo">Trocar link</button><button type="button" class="btn perigo" data-link="cancelar">Cancelar link</button>':'')+'</div>';
+  }else{
+    var solto=!L.lancado, temAberta=p.parc.some(function(x){return x.livre>0});
+    h+='<p style="margin:0 0 8px"><b>Pago no cartão pelo link</b></p><dl class="kvf">'+kv('Valor',R(L.valor))+kv('Pago em',dt(L.pagoEm)+' · '+(L.pagoVezes>1?L.pagoVezes+'x':'à vista'))+kv('Comprovante enviado por',esc(L.pagoPor||'—'))+
+      (L.arquivo_id?kv('Comprovante','<button type="button" class="link" data-abrir="'+esc(L.arquivo_id)+'">ver</button>'):'')+'</dl>'+
+      (solto&&!temAberta?'<span class="nota">Ainda não há parcela para receber este comprovante. Quando a nota chegar, o Compras lança.</span>':'')+
+      (gere?'<div class="ac-esq">'+(solto&&temAberta?'<button type="button" class="btn pri" data-link="lancar">Lançar nas parcelas</button>':'')+'<button type="button" class="btn" data-link="novo">Novo link</button></div>':'');
+  }
+  return h+'</div>';
+}
+function textoLink(p){
+  var L=p.linkPag;
+  return 'Olá! Segue o link para pagamento no cartão do pedido '+p.num+' ('+p.un+').\n\nValor: '+R(L.valor)+'\nCondições: '+vezesTxt(L.vezes)+(L.condicoes?' · '+L.condicoes:'')+
+    (L.validade?'\nVálido até: '+dt(L.validade):'')+'\nLink: '+L.url+'\n\nDepois de pagar, anexe o comprovante no sistema: '+location.origin;
+}
+var linkRepetidoOk=false;
+function acaoLink(qual,bt){
+  var d=fichaAtual,p=d.pedido,L=p.linkPag,hoje=d.hoje||HOJE;
+  var vezes=function(sel){var o='';for(var i=1;i<=24;i++)o+=opt(i,i===1?'à vista (1x)':i+'x',sel);return '<select class="ent" id="lk-vezes">'+o+'</select>'};
+  if(qual==='novo'){
+    var aberto=L&&!L.pagoEm?L:null, falta=p.parc.reduce(function(t,x){return t+(x.livre||0)},0), v=aberto?aberto.valor:(falta||p.total||0);
+    abrirDlg((aberto?'Trocar':'Colocar')+' link de pagamento — '+p.num,'<form id="f-link" novalidate><div class="dlg-corpo">'+
+      campoD('Link de pagamento','<input class="ent" id="lk-url" type="url" maxlength="2000" placeholder="https://…" value="'+esc(aberto?aberto.url:'')+'">')+
+      '<div class="duas">'+campoD('Valor (R$)','<input class="ent num" id="lk-valor" inputmode="decimal" value="'+esc(v?valBR(v):'')+'">')+campoD('Pode parcelar em até',vezes(aberto?aberto.vezes:1))+'</div>'+
+      campoD('Link válido até','<input class="ent" type="date" id="lk-validade" min="'+hoje+'" value="'+esc(aberto&&aberto.validade||'')+'">','opcional')+
+      campoD('Condições','<textarea class="ent" id="lk-cond" maxlength="500" placeholder="Ex.: sem juros">'+esc(aberto&&aberto.condicoes||'')+'</textarea>','opcional')+rodapeDlg('Salvar link'));
+    return;
+  }
+  if(!L) return;
+  if(qual==='mensagem'){
+    abrirDlg('Mensagem para o sócio — '+p.num,'<div class="dlg-corpo"><p style="margin:0 0 12px;color:var(--muted)">Copie e envie ao sócio pelo WhatsApp. <b>O sistema não envia nada sozinho.</b></p><textarea class="txt-cob" id="lk-msg" readonly style="min-height:220px">'+esc(textoLink(p))+'</textarea><div class="acoes-f"><button type="button" class="botao mini" data-copiar="lk-msg">Copiar mensagem</button></div></div><div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Fechar</button></div>');
+    return;
+  }
+  if(qual==='cancelar'){
+    abrirDlg('Cancelar link de pagamento — '+p.num,'<form id="f-link-canc" novalidate><div class="dlg-corpo">'+campoD('Motivo','<textarea class="ent" id="lk-motivo" maxlength="500"></textarea>')+rodapeDlg('Cancelar o link'));
+    return;
+  }
+  if(qual==='comprovante'){
+    linkRepetidoOk=false;
+    abrirDlg('Comprovante do cartão — '+p.num,'<form id="f-link-comp" novalidate><div class="dlg-corpo"><p style="margin:0 0 10px;color:var(--muted)">Pagamento de <b>'+R(L.valor)+'</b> pelo link.</p>'+
+      '<div class="duas">'+campoD('Data do pagamento',inData('lk-data',hoje,hoje))+campoD('Pagou em quantas vezes',vezes(L.vezes))+'</div>'+
+      campoD('Arquivo do comprovante','<input class="ent" type="file" id="lk-arq" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">','PDF, JPG ou PNG, até 10 MB')+rodapeDlg('Enviar comprovante'));
+    return;
+  }
+  if(qual==='lancar'){
+    bt.disabled=true;
+    api('link_lancar',{link_id:L.id}).then(function(r){avisar(r.mensagem);aposGravar()}).catch(function(x){bt.disabled=false;avisar(x.message)});
+  }
+}
+function enviarLink(e){
+  e.preventDefault();
+  var url=$('#lk-url').value.trim(), v=r2(numBR($('#lk-valor').value));
+  if(!/^https:\/\/\S+\.\S+/i.test(url)){erroDlg('Cole o link completo, começando por https://');return}
+  if(!(v>0)){erroDlg('Informe o valor do pagamento.');return}
+  gravarDlg('f-link','link_salvar',{pedido_id:fichaAtual.pedido.id,url:url,valor:v,vezes:+$('#lk-vezes').value,validade:$('#lk-validade').value,condicoes:$('#lk-cond').value},'Link gravado.');
+}
+function enviarLinkCancelar(e){
+  e.preventDefault();var m=$('#lk-motivo').value.trim();
+  if(m.length<5){erroDlg('Escreva o motivo (pelo menos 5 letras).');return}
+  gravarDlg('f-link-canc','link_cancelar',{link_id:fichaAtual.pedido.linkPag.id,motivo:m},'Link cancelado.');
+}
+async function enviarLinkComp(e){
+  if(e) e.preventDefault();
+  var data=$('#lk-data').value, f=$('#lk-arq').files[0], bt=$('#f-link-comp button[type=submit]');
+  if(!data){erroDlg('Informe a data do pagamento.');return}
+  if(!f){erroDlg('Escolha o arquivo do comprovante.');return}
+  if(f.size>MAX_ARQ){erroDlg('O arquivo passa de 10 MB. Envie uma versão menor.');return}
+  if(!/\.(pdf|jpe?g|png)$/i.test(f.name)){erroDlg('Envie o comprovante em PDF, JPG ou PNG.');return}
+  bt.disabled=true;bt.textContent='Enviando…';
+  try{
+    var r=await api('link_comprovante',{link_id:fichaAtual.pedido.linkPag.id,pago_em:data,vezes:+$('#lk-vezes').value,
+      arquivo:{nome:f.name,tipo:f.type,base64:await lerArquivo(f)},confirmar_repetido:linkRepetidoOk});
+    fecharDlg();avisar(r.mensagem);aposGravar();
+  }catch(x){
+    bt.disabled=false;bt.textContent='Enviar comprovante';
+    if(x.corpo&&x.corpo.codigo==='repetido'&&$('#dlg-erro'))
+      $('#dlg-erro').innerHTML='<div class="alerta"><b>'+esc(x.message)+'</b><br>'+(x.corpo.repetidos||[]).map(function(a){return esc(a.nome)+' — enviado em '+dt(a.em)+(a.pedidos?' (pedido '+esc(a.pedidos)+')':'')}).join('<br>')+
+        '<div class="acoes-f"><button type="button" class="botao mini" id="lk-mesmo">É outro pagamento — enviar mesmo assim</button></div></div>';
+    else erroDlg(x);
+  }
+}
+function avisoLinks(d){
+  var l=(d&&d.links)||[]; if(!l.length) return '';
+  var socio=EU&&EU.papel==='socio';
+  return '<section class="grupo"><h2>'+(socio?'Pagamentos aguardando você':'Links de pagamento aguardando o sócio')+'</h2><div class="painel">'+
+    l.map(function(x){return '<div class="ac-esq" style="margin:0 0 8px"><button type="button" class="btn'+(socio?' pri':'')+'" data-p="'+esc(x.pedido_id)+'">'+(socio?'Ver e pagar':'Abrir')+'</button><span><b>'+esc(x.un)+'</b> · '+esc(x.num)+' · '+R(x.valor)+' · '+vezesTxt(x.vezes)+(x.validade?' · válido até '+dt(x.validade):'')+'</span></div>'}).join('')+
+    '</div></section>';
+}
+
 function telaInicio(d){
   var h=titulo('Laboratórios — o que fazer','','Cada cartão mostra quantos itens pedem ação e quanto dinheiro envolve'+(escopoTxt()?' ('+escopoTxt()+')':'')+'. Clique para ver a lista.');
   if(!d) return h+'<p class="vazio">Carregando os números…</p>';
+  h+=avisoLinks(d);
   defCartoes(d).forEach(function(g){
     if(g.so===false) return;
     // cartão sem permissão chega do servidor com n = null: some da tela (e o grupo some se ficar vazio)
@@ -495,7 +602,7 @@ function limpaTxt(t){
 
 // situação do pagamento (regra do dono, 02/12/2026): pago só pela baixa na Omie (Centro Paulista) ou pelo comprovante (Injemed);
 // a marcação "pago" do sistema antigo aparece só como informação na ficha
-var PAG_NOME={parcial:'Parcial',cobrar_omie:'Pago — cobrar baixa na Omie',confirmar:'Confirmar pagamento',forma_confirmar:'Forma a confirmar',aguardando_omie:'Aguardando título na Omie',sem_parcela:'Sem parcela a pagar',pendente:'Pendente',solicitado:'Solicitado',link_enviado:'Link enviado',pago:'Pago',cancelado:'Cancelado'};
+var PAG_NOME={parcial:'Parcial',cobrar_omie:'Pago — cobrar baixa na Omie',confirmar:'Confirmar pagamento',forma_confirmar:'Forma a confirmar',aguardando_omie:'Aguardando título na Omie',sem_parcela:'Sem parcela a pagar',pendente:'Pendente',solicitado:'Solicitado',link_enviado:'Link enviado',comprovante_cartao:'Cartão pago — aguardando a nota',pago:'Pago',cancelado:'Cancelado'};
 function pagTxt(p){var s=p.pagEf||'pendente',t=PAG_NOME[s]||s,q=p.pagQtd||{};
   if(s==='parcial'){t='Parcial: '+q.pagas+' de '+q.total+' parcelas pagas';return '<span class="ambar">'+esc(t)+'</span>'}
   if(s==='cobrar_omie'){t='Pago — cobrar baixa na Omie de '+plural(q.cobrar,'parcela','parcelas');return '<span class="ambar">'+esc(t)+'</span>'}
@@ -963,8 +1070,10 @@ function ficha(d,hist){
   var livres=p.parc.filter(function(x){return x.livre>0});
   var temP=p.parc.some(function(x){return x.sit==='P'||x.sit==='B'});
   var compVisto={}, bolVisto={};
-  var bPag=ed?[['solicitado','Marcar solicitado ao '+(/cart/i.test(p.pagForma||'')?'sócio':'financeiro')],['link_enviado','Marcar link enviado'],['pendente','Voltar para pendente']].filter(function(x){return x[0]!==p.pagEf}).map(function(x){return '<button type="button" class="btn" data-sitpag="'+x[0]+'">'+esc(x[1])+'</button>'}).join(''):'';
+  var bPag=ed?[['solicitado','Marcar solicitado ao '+(/cart/i.test(p.pagForma||'')?'sócio':'financeiro')],['pendente','Voltar para pendente']].filter(function(x){return x[0]!==p.pagEf}).map(function(x){return '<button type="button" class="btn" data-sitpag="'+x[0]+'">'+esc(x[1])+'</button>'}).join(''):'';
   var sPag='<dl class="kvf">'+(p.pagAntigo&&!pcs.length?kvi('Pagamento a confirmar','Marcado como pago, sem confirmação da Omie nem comprovante'+(p.pagAntigo.em?' em '+dt(p.pagAntigo.em):'')+(p.pagAntigo.forma?', '+esc(p.pagAntigo.forma):'')+''):'')+(p.pagForma?kvi('Forma (planilha do laboratório)',esc(p.pagForma)):'')+(p.pagSol&&p.pagEf!=='solicitado'?kvi('Solicitado em',dt(p.pagSol)):'')+(bPag?'<div><dt>Alterar situação</dt><dd class="bts">'+bPag+'</dd></div>':'')+'</dl>';
+  sPag+=blocoLink(p,pode,canc);
+  if(p.linkPag&&p.linkPag.arquivo_id) compVisto[p.linkPag.arquivo_id]='link';
   if(!p.parc.length) sPag+='<span class="fraco">Nenhuma parcela cadastrada.</span>';
   else{
     sPag+='<div class="tabela cartoes sem-borda"><table class="ft tparc"><thead><tr><th>Parcela</th><th>Vence</th><th class="r">Valor</th><th>Omie</th><th>Planilha</th><th>Pagamento informado</th><th>Boleto</th><th>Situação</th><th>Ações</th></tr></thead><tbody>'+p.parc.map(function(x){
@@ -1686,6 +1795,8 @@ document.addEventListener('click',function(e){
   if(b.dataset.desfazParc){var xd=fichaAtual.pedido.parc.filter(function(y){return y.id===b.dataset.desfazParc})[0];abrirCancelar('desfazer',xd.id,'Desfazer baixa — parcela '+xd.n+'/'+xd.de+' — '+fichaAtual.pedido.num,'A baixa feita no nosso sistema será desfeita (inclusive o pagamento com comprovante ligado a esta parcela). O arquivo do comprovante continua anexado ao pedido; as baixas da Omie e da planilha não mudam. Fica registrado quem desfez e o motivo.');return}
   if(b.dataset.edParc){abrirParcela(b.dataset.edParc);return}
   if(b.dataset.cancParc){var xp=fichaAtual.pedido.parc.filter(function(y){return y.id===b.dataset.cancParc})[0];abrirCancelar('parcela',xp.id,'Cancelar parcela '+xp.n+'/'+xp.de+' — '+fichaAtual.pedido.num,'A parcela continua no sistema, marcada como cancelada, e deixa de ser cobrada. Parcela com comprovante ligado não pode ser cancelada.');return}
+  if(b.dataset.link){acaoLink(b.dataset.link,b);return}
+  if(b.id==='lk-mesmo'){linkRepetidoOk=true;enviarLinkComp();return}
   if(b.id==='ed-itens'){abrirItens();return}
   if(b.id==='ed-pacs'){abrirPacs();return}
   if(b.id==='pc-mais'){lePacs();edPac.pac.push({nome:'',sessoes:'',q:{}});pintaPacs();var ns=document.querySelectorAll('.pc-nome');if(ns.length)ns[ns.length-1].focus();return}
@@ -1739,6 +1850,9 @@ document.addEventListener('submit',function(e){
   if(id==='f-login')entrar(e); else if(id==='f-pa')pedirAcesso(e); else if(id==='f-senha')salvarSenha(e); else if(id==='f-mfa')confirmarMfa(e);
   else if(MOD.envios.some(function(f){return f(e)})){}
   else if(id==='f-pacs')enviarPacs(e);
+  else if(id==='f-link')enviarLink(e);
+  else if(id==='f-link-canc')enviarLinkCancelar(e);
+  else if(id==='f-link-comp')enviarLinkComp(e);
   else if(id==='f-receber')enviarReceber(e); else if(id==='f-edped')enviarEditarPedido(e); else if(id==='f-nfped')enviarNfPedido(e); else if(id==='f-sitpag')enviarSitPag(e); else if(id==='f-canc')enviarCancelar(e); else if(id==='f-parc')enviarParcela(e); else if(id==='f-itens')enviarItens(e); else if(id==='f-anexo')enviarAnexo(e); else if(id==='f-doc')enviarDoc(e);
 });
 var tBuscaG;
