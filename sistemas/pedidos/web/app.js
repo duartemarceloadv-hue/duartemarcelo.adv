@@ -733,7 +733,7 @@ function telaPedidos(d){
         cel('Nº no laboratório',p.numLab?esc(p.numLab):'')+cel('NF','<b>'+esc(x.nf)+'</b>','nfl')+cel('Valor da nota',x.total?R(x.total):'','r')+
         cel('Parcelas pagas',!canc&&q.n?q.ok+' de '+q.n:'')+cel('Valor pago',!canc&&q.n&&q.valor-q.falta>0.009?R(q.valor-q.falta):'','r')+cel('Falta pagar',!canc&&q.falta>0?R(q.falta):'','r')+
         cel('Próximo vencimento',!canc&&q.prox?(q.venc?'<b class="vermelho">'+dt(q.prox)+'</b>':dt(q.prox)):'')+cel('Modalidade',q.forma?esc(String(q.forma).split(', ').map(function(f){return FORMA_NF[f]||f}).join(', ')):'')+
-        cel('Emissão da nota',x.emissao?dt(x.emissao):'')+cel('Prazo','')+cel('Nova previsão','')+cel('Saída',x.saida?dt(x.saida):'')+cel('Dias de atraso','')+
+        cel('Pedido em',p.env?dt(p.env):'')+cel('Prazo','')+cel('Nova previsão','')+cel('Saída',x.saida?dt(x.saida):'')+cel('Dias de atraso','')+
         '<td class="cl"><span class="rot-m">Situação </span>'+situacaoNf(x)+'</td>'+cel('Etapa no laboratório','')+cel('Observação do laboratório','')+'<td class="cl acao fxd"></td></tr>';
     });
   });
@@ -745,9 +745,9 @@ function telaPedidos(d){
 var seqPed=0, avisoRasc=null, FORMA_NF={pix:'PIX',boleto:'Boleto',cartao:'Cartão',outro:'Outra forma'};
 function situacaoNf(n){
   if(n.entrega) return tag(['Entregue','s'])+'<span class="entregue">'+dt(n.entrega)+'</span>'+(n.junto?'<span class="fraco"> seguiu junto com a NF '+esc(n.junto)+'</span>':'');
-  if(!n.rastreada) return '<span class="fraco">ainda não rastreada</span>';
+  if(!n.rastreada) return '<span class="fraco">Não rastreada</span>';
   if(n.saida) return tag(['A caminho','a']);
-  return '<span class="fraco">sem registro na Quality (só a nota emitida)</span>';
+  return '<span class="fraco" title="Na Quality só consta a nota emitida">Sem registro na Quality</span>';
 }
 function abreNfSub(b){
   var id=b.dataset.nfSub, abre=b.getAttribute('aria-expanded')!=='true';
