@@ -218,7 +218,8 @@ async function carregar(c: Ctx, pedidoId?: string) {
     select v.id, v.pedido_id, v.n, v.de, v.vencimento::text venc, v.valor::float8 valor, v.forma,
       v.baixa_planilha_em::text b_plan, v.baixa_omie_em::text b_omie, v.situacao, v.pago_por_nos::float8 pago,
       pg.pago_em, v.origem, v.cancelada_motivo canc_mot, v.baixa_sistema_em::text b_sis, v.baixa_sistema_por b_sis_por, v.baixa_sistema_obs b_sis_obs,
-      v.baixa_nossa nossa, v.exige_omie, v.exige_planilha, v.pagador
+      v.baixa_nossa nossa, v.exige_omie, v.exige_planilha, v.pagador,
+      (select n.numero from pedidos_novo.parcela x join pedidos_novo.nota_fiscal n on n.id = x.nota_id where x.id = v.id) nf_num
     from pedidos_novo.v_parcela v
     join pedidos_novo.pedido p on p.id = v.pedido_id
     left join lateral (select min(g.pago_em)::text pago_em from pedidos_novo.pagamento_parcela pp
@@ -246,6 +247,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
       id: a.id, pedido_id: a.pedido_id, n: a.n, de: a.de, venc: a.venc, valor: a.valor, forma: a.forma, bPlan: a.b_plan, bOmie: a.b_omie,
       sit: sitParcela(a, HOJE), pago: a.pago, pagoEm: a.pago_em, orig: origemParcela(a.origem), cancMot: a.canc_mot,
       bSis: a.b_sis, bSisPor: a.b_sis_por, bSisObs: a.b_sis_obs, nossa: a.nossa, exOmie: a.exige_omie, exPlan: a.exige_planilha, pagador: a.pagador || null,
+      nf: a.nf_num || null,
     };
     o.prox7 = o.sit === "A" && o.venc <= h7;
     o.livre = o.sit === "X" || o.sit === "Q" || o.sit === "P" || p.sit === "X" ? 0 : Math.max(0, r2(o.valor - o.pago));
@@ -399,7 +401,14 @@ const linhaPedido = (p: Ped, nfs: Record<string, string[]>, nfDet: Record<string
       falta: r2(abertas.reduce((t: number, x: Parc) => t + x.livre, 0)),
       prox: abertas[0]?.venc || null,
     },
-    nf: nfs[p.id] || [], nfDet: (nfDet[p.id] || []).length > 1 ? nfDet[p.id] : null,
+    nf: nfs[p.id] || [],
+    // mais de uma nota: cada nota como subitem, com as mesmas colunas do pedido (parcelas da própria nota)
+    nfDet: (nfDet[p.id] || []).length > 1 ? nfDet[p.id].map((x: any) => {
+      const pa = ativas.filter((y: Parc) => y.nf === x.nf), ab = abertas.filter((y: Parc) => y.nf === x.nf);
+      return { ...x, parc: { n: pa.length, ok: pa.filter((y: Parc) => y.sit === "Q" || y.sit === "P").length, venc: pa.filter((y: Parc) => y.sit === "V").length,
+        valor: r2(pa.reduce((t: number, y: Parc) => t + y.valor, 0)), falta: r2(ab.reduce((t: number, y: Parc) => t + y.livre, 0)), prox: ab[0]?.venc || null,
+        forma: [...new Set(pa.map((y: Parc) => y.forma).filter(Boolean))].join(", ") || null } };
+    }) : null,
   };
 };
 const ORDEM: Record<string, (x: Ped, y: Ped) => number> = {
