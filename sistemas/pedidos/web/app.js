@@ -956,7 +956,7 @@ function ficha(d,hist){
   if(linksSoltos.length) sNf+='<span class="nota">Portal Omie</span><ul class="arqs">'+linksSoltos.map(function(l){return '<li><span class="nm">'+esc(l.rotulo)+'</span><a class="link" href="'+esc(l.url)+'" target="_blank" rel="noopener noreferrer">abrir</a></li>'}).join('')+'</ul>';
   h+=qd(3,'sec-receita','fdoc',
     sDocs+
-    '<div class="duo"><div class="col" id="sec-itens"><div class="sh2"><h3>Itens</h3><span class="q">'+plural(p.itens.length,'produto','produtos')+(pacs.length?' · soma de '+plural(pacs.length,'paciente','pacientes'):'')+'</span>'+'</div>'+sItens+sPacs+(ed||(pacs.length&&podePacs(p))?'<div class="ac-esq">'+(ed?'<button type="button" class="btn" id="ed-itens">'+(p.itens.length?'Editar itens':'Completar itens')+'</button>':'')+(pacs.length&&podePacs(p)?'<button type="button" class="btn" id="ed-pacs">Editar pacientes</button>':'')+'</div>':'')+'</div>'+
+    '<div class="duo"><div class="col" id="sec-itens"><div class="sh2"><h3>Itens</h3><span class="q">'+plural(p.itens.length,'produto','produtos')+(pacs.length?' · soma de '+plural(pacs.length,'paciente','pacientes'):'')+'</span>'+'</div>'+sItens+sPacs+(ed||(pacs.length&&podePacs(p))?'<div class="ac-esq">'+(ed&&!pacs.length?'<button type="button" class="btn" id="ed-itens">'+(p.itens.length?'Editar itens':'Completar itens')+'</button>':'')+(pacs.length&&podePacs(p)?'<button type="button" class="btn" id="ed-pacs">Editar pacientes</button>':'')+'</div>':'')+'</div>'+
     '<div class="col" id="sec-nf"><div class="sh2"><h3>Notas fiscais</h3><span class="q">'+plural(nfsOk.length,'nota','notas')+'</span>'+(nfsOk.length&&cfN&&!cfN.ok&&(cfN.diverg||[]).length?tag([plural(cfN.diverg.length,'diferença','diferenças'),'d']):'')+'</div>'+sNf+(!nfsOk.length?'':(cfN&&!cfN.ok&&(cfN.diverg||[]).length?'<ul class="difs">'+cfN.diverg.map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+'</ul>':(nfD?'<span class="nota">'+nfD+'</span>':'')))+((divNf&&!canc)||ed?'<div class="ac-esq">'+(divNf&&!canc?'<button type="button" class="btn pri" data-div="'+esc(divNf.id)+'">Decidir diferença</button>':'')+(ed?'<button type="button" class="btn" id="nf-ligar">Ligar NF</button><button type="button" class="btn" data-anexar-doc="nota_fiscal">Anexar nota (PDF)</button>':'')+'</div>':'')+'</div></div>');
 
   // ----- QUADRO 4: pagamento
@@ -1337,6 +1337,8 @@ function enviarParcela(e){
 var itensCat=null;
 async function abrirItens(){
   var p=fichaAtual.pedido;
+  // pedido por paciente: os itens são a soma dos pacientes, então a edição é sempre pelos pacientes (pedido do dono, 10/12/2026)
+  if(p.receita&&p.receita.tipo==='paciente'&&(p.receita.pacientes||[]).length){if(podePacs(p))abrirPacs();else avisar('Os itens deste pedido são a soma dos pacientes. Só o Compras altera os pacientes.');return}
   abrirDlg('Itens do pedido '+p.num,'<div class="dlg-corpo"><p class="vazio">Carregando produtos e preços…</p></div>');
   try{itensCat=await api('produtos',{pedido_id:p.id})}catch(x){$('#dlg .dlg-corpo').innerHTML='<div class="erro">'+esc(x.message)+'</div>';return}
   var linhas=itensCat.itens.length?itensCat.itens:[{produto_id:'',qtd:'',preco:''}];
