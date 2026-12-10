@@ -398,7 +398,8 @@ const linhaPedido = (p: Ped, nfs: Record<string, string[]>, nfDet: Record<string
       venc: ativas.filter((x: Parc) => x.sit === "V").length,
       semComp: ativas.filter((x: Parc) => x.sit === "C").length,
       valor: r2(ativas.reduce((t: number, x: Parc) => t + x.valor, 0)),
-      falta: r2(abertas.reduce((t: number, x: Parc) => t + x.livre, 0)),
+      // falta pagar = tudo o que está em aberto (vencido, a vencer e o que ainda não entrou na janela), como na ficha (revisão 10/12/2026)
+      falta: r2(ativas.reduce((t: number, x: Parc) => t + (x.livre || 0), 0)),
       prox: abertas[0]?.venc || null,
     },
     nf: nfs[p.id] || [],
@@ -406,7 +407,7 @@ const linhaPedido = (p: Ped, nfs: Record<string, string[]>, nfDet: Record<string
     nfDet: (nfDet[p.id] || []).length > 1 ? nfDet[p.id].map((x: any) => {
       const pa = ativas.filter((y: Parc) => y.nf === x.nf), ab = abertas.filter((y: Parc) => y.nf === x.nf);
       return { ...x, parc: { n: pa.length, ok: pa.filter((y: Parc) => y.sit === "Q" || y.sit === "P").length, venc: pa.filter((y: Parc) => y.sit === "V").length,
-        valor: r2(pa.reduce((t: number, y: Parc) => t + y.valor, 0)), falta: r2(ab.reduce((t: number, y: Parc) => t + y.livre, 0)), prox: ab[0]?.venc || null,
+        valor: r2(pa.reduce((t: number, y: Parc) => t + y.valor, 0)), falta: r2(pa.reduce((t: number, y: Parc) => t + (y.livre || 0), 0)), prox: ab[0]?.venc || null,
         forma: [...new Set(pa.map((y: Parc) => y.forma).filter(Boolean))].join(", ") || null } };
     }) : null,
   };
