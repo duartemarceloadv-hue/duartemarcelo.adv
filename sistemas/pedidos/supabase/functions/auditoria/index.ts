@@ -109,26 +109,26 @@ async function planilha_arquivo() {
   return new Response(r.body, { headers: { ...cors, "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" } });
 }
 const dig = (v: unknown) => String(v ?? "").replace(/\D/g, "");
-// linhas: [{aba, linha, num_lab, nota, valor, dados, observacao}] (até 200 por chamada); inicio = true apaga a leitura anterior
+// linhas: [{aba, linha, num_lab, nota, valor, dados, observacao}] (até 200 por chamada); inicio = true apaga a leitura anterior.
+// Uma instrução para todas as linhas (linha a linha estourava o tempo da função).
 async function planilha_gravar(b: any) {
-  const linhas = (Array.isArray(b.linhas) ? b.linhas : []).slice(0, 200);
+  const linhas = (Array.isArray(b.linhas) ? b.linhas : []).slice(0, 200).map((x: any) => ({
+    aba: String(x.aba), linha: Number(x.linha), num_lab: dig(x.num_lab) || null, nota: x.nota ?? null, valor: x.valor ?? null, dados: x.dados || {}, observacao: x.observacao ?? null }));
   return await leve(async (t) => {
     if (b.inicio === true) { await t`delete from auditoria.planilha_inverso`; await t`delete from auditoria.dossie_doc where fonte = 'planilha'`; }
-    let ligadas = 0;
-    for (const x of linhas) {
-      const num = dig(x.num_lab);
-      const ids = num ? (await t`select id from pedidos_novo.pedido where not teste and regexp_replace(coalesce(num_lab, ''), '\\D', '', 'g') = ${num}`).map((r: any) => r.id) : [];
-      if (ids.length) ligadas++;
-      const obs = [x.observacao, ids.length > 1 ? `nº do laboratório em ${ids.length} pedidos` : null].filter(Boolean).join("; ") || null;
-      await t`insert into auditoria.planilha_inverso (aba, linha, num_lab, nota, valor, dados, pedido_id_no_sistema, observacao)
-        values (${String(x.aba)}, ${Number(x.linha)}, ${num || null}, ${x.nota ?? null}, ${x.valor ?? null}, ${t.json(x.dados || {})}, ${ids[0] || null}, ${obs})`;
-      for (const pid of ids) {
-        await t`insert into auditoria.dossie_doc (pedido_id, num_interno, fonte, ref, texto, dados)
-          select ${pid}, num_interno, 'planilha', ${String(x.aba) + ": linha " + x.linha}, ${Object.entries(x.dados || {}).map(([k, v]) => `${k}: ${v}`).join("\n")}, ${t.json(x.dados || {})}
-          from pedidos_novo.pedido where id = ${pid} on conflict do nothing`;
-      }
-    }
-    return { gravadas: linhas.length, ligadas };
+    const [r] = await t`with l as (select * from jsonb_to_recordset(${t.json(linhas)}::jsonb) as x(aba text, linha int, num_lab text, nota text, valor text, dados jsonb, observacao text)),
+      p as (select id, num_interno, regexp_replace(coalesce(num_lab, ''), '[^0-9]', '', 'g') num from pedidos_novo.pedido where not teste),
+      ins as (insert into auditoria.planilha_inverso (aba, linha, num_lab, nota, valor, dados, pedido_id_no_sistema, observacao)
+        select l.aba, l.linha, l.num_lab, l.nota, l.valor, l.dados,
+          (select min(p.id::text)::uuid from p where p.num = l.num_lab),
+          nullif(concat_ws('; ', l.observacao, case when (select count(*) from p where p.num = l.num_lab) > 1 then 'nº do laboratório em ' || (select count(*) from p where p.num = l.num_lab) || ' pedidos' end), '')
+        from l returning pedido_id_no_sistema),
+      doc as (insert into auditoria.dossie_doc (pedido_id, num_interno, fonte, ref, texto, dados)
+        select p.id, p.num_interno, 'planilha', l.aba || ': linha ' || l.linha,
+          (select string_agg(k || ': ' || v, E'\n') from jsonb_each_text(l.dados) e(k, v)), l.dados
+        from l join p on p.num = l.num_lab on conflict do nothing returning 1)
+      select (select count(*) from ins) gravadas, (select count(pedido_id_no_sistema) from ins) ligadas, (select count(*) from doc) docs`;
+    return { gravadas: Number(r.gravadas), ligadas: Number(r.ligadas), docs: Number(r.docs) };
   });
 }
 
