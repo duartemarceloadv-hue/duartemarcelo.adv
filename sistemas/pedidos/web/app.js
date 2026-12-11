@@ -317,7 +317,7 @@ function defCartoes(d){
     {acao:'Cobrar o laboratório — diferenças',det:'Diferenças marcadas para o laboratório corrigir. O valor é a nota menos o pedido.',c:'--blue',r:c.labDiv||{n:0,v:0},ir:['notas','lab']},
     {acao:'Cobrado acima da tabela — pedir ao laboratório',det:'Preço da nota maior que a tabela da data de emissão, marcado para cobrar o laboratório.',c:'--amber',r:c.precoAcima||{n:0,v:0},ir:['notas','lab'],oculto:!c.precoAcima}]},
    {g:'Cadastro',itens:[
-    {acao:'Completar itens — pedidos sem itens',det:'Sem produtos cadastrados; o total mostrado é um valor informado, a confirmar com o pedido recebido e a nota.',c:'--gray',r:c.semitens,ir:['pedidos','semitens']},
+    {acao:'Pedidos sem itens — falta a receita',det:'Sem produtos cadastrados e sem itens na nota. Lançar os itens pela receita; quando a nota tiver itens, o sistema completa sozinho.',c:'--gray',r:c.semitens,ir:['pedidos','semitens']},
     {acao:'Confirmar recebimento',det:'O laboratório marcou como enviado, mas não temos data de envio nem de entrega.',c:'--amber',r:c.labEnviou,ir:['pedidos','labEnviou']}]}];
 }
 var FILTRO_NOME={atraso:'Prazo de entrega vencido',caminho:'A caminho há mais de 7 dias',semitens:'Pedidos sem itens',labEnviou:'Confirmar recebimento',pedirPag:'Solicitar pagamento (laboratório em finalização)',pagEspera:'Aguardando o financeiro pagar'};
@@ -994,6 +994,7 @@ function ficha(d,hist){
     (rasc?'<div class="alerta">Este pedido ainda é rascunho: não foi enviado ao laboratório.</div>':'')+
     (canc?'<div class="cancelado">Cancelado: '+esc(p.cancMot||'motivo não informado')+'</div>':'')+
     (p.obs?'<div class="obs-p"><span class="nota">Observação</span> '+esc(p.obs)+'</div>':'')+
+    ((p.avisos||[]).length&&!canc?'<div class="alerta">'+p.avisos.map(esc).join('<br>')+'</div>':'')+
     (acs||btRast||(rasc&&pode)?'<div class="ac-esq"'+(p.rastEm?' title="Rastreio consultado '+esc(dtHora(p.rastEm))+'"':'')+'>'+(rasc&&pode&&!canc?'<button type="button" class="btn pri" data-rasc-ab="'+esc(p.id)+'">Continuar o rascunho</button>':'')+acs+btRast+'</div>':'')+
     '<ol class="linha-tempo" id="lt-passos">'+passos+'</ol>'+
     (podeReceber?'<div class="lt-bloco"><span class="bts"><button type="button" class="btn pri" id="b-receber">Receber</button></span></div>':'')+

@@ -241,6 +241,13 @@ async function carregar(c: Ctx, pedidoId?: string) {
       (select max(e->>'pagoEm') from jsonb_array_elements(case when jsonb_typeof(c.parcelas) = 'array' then c.parcelas else '[]'::jsonb end) e) pago_em,
       (select min(e->>'venc') from jsonb_array_elements(case when jsonb_typeof(c.parcelas) = 'array' then c.parcelas else '[]'::jsonb end) e) venc
       from pedidos_novo.cobranca_manual c where c.numero is null and c.pedido_id = any(${idsPed}::uuid[]) order by c.emissao`) (avs[r.pedido_id] ||= []).push(r);
+  // (0013) avisos do pedido (NF de outro pedido, itens preenchidos pela NF ou pela receita, frete pela planilha)
+  const avi: Record<string, string[]> = {};
+  const temNfP = new Set<string>();
+  if (idsPed.length) {
+    for (const r of await sql`select pedido_id, texto from pedidos_novo.pedido_aviso where resolvido_em is null and pedido_id = any(${idsPed}::uuid[]) order by criado_em`) (avi[r.pedido_id] ||= []).push(r.texto);
+    for (const r of await sql`select distinct np.pedido_id from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id and not n.cancelada where np.pedido_id = any(${idsPed}::uuid[])`) temNfP.add(r.pedido_id);
+  }
   const porId: Record<string, Ped> = {};
   const PED: Ped[] = peds.map((a) => {
     const lab = LABS[a.lab];
@@ -325,6 +332,8 @@ async function carregar(c: Ctx, pedidoId?: string) {
         ? `Parcela ${q.n} pode ter sido paga duas vezes: boleto avulso de ${R(a.valor)} pago em ${dt(a.pago_em)} e título ${q.n}/${q.de} da nota pago em ${dt(q.bOmie)}, junto com o ${junto.n}/${junto.de}. Confirmar com o laboratório.`
         : `Boleto avulso de ${R(a.valor)} pago em ${dt(a.pago_em)} e título ${q.n}/${q.de} baixado na Omie só em ${dt(q.bOmie)}: confirmar com o laboratório se é o mesmo pagamento.`);
     }
+    p.avisos = avi[p.id] || [];
+    p.temNf = temNfP.has(p.id);
     p.acoes = acoesDo(p);
     // sem a permissão "pagamentos", a pessoa não vê as ações de pagamento (pagar, solicitar, aguardar, cobrar baixa)
     if (!c.perm.includes("pagamentos")) p.acoes = p.acoes.filter((x) => !ACAO_PAG.test(x.txt));
@@ -411,7 +420,8 @@ function acoesDo(p: Ped) {
     if (p.parc.some((x: Parc) => x.livre > 0)) a.push({ peso: 70, cor: "--amber", txt: "Lançar nas parcelas o comprovante do cartão enviado pelo sócio" });
     else a.push({ peso: 24, cor: "--gray", txt: "Cartão pago, com comprovante — aguardando a nota para lançar" });
   }
-  if (p.sub === 0) a.push({ peso: 25, cor: "--gray", txt: "Completar itens — pedido sem itens cadastrados" });
+  if (p.sub === 0) a.push({ peso: 25, cor: "--gray", txt: p.temNf ? "Completar itens — completar pelos itens da nota" : "Pedido sem itens — falta a receita" });
+  for (const t of p.avisos || []) a.push({ peso: 30, cor: "--amber", txt: "Conferir — " + t });
   a.sort((x, y) => y.peso - x.peso);
   return a;
 }

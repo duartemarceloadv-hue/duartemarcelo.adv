@@ -1,4 +1,3 @@
--- AINDA NÃO APLICADA (aguardando a confirmação do dono no Supabase).
 -- 0098 — Correção 0013 da auditoria (itens × NF × receita × planilha), aprovada pelo dono em 11/12/2026.
 -- Cópia antes em pedidos_novo_copia_0013. Não mexe em dado vindo da Omie nem em situação de pagamento.
 -- 1. Uma NF vale para um pedido só (fora pedido-mãe e remessa): 0346 fica só com a NF 76596 e 0347 só com a 76597
@@ -76,6 +75,9 @@ begin
        where np.pedido_id = r.id group by ni.produto_id having sum(ni.qtd) > 0;
     if found then
       n := n + 1;
+      update pedidos_novo.pedido p set frete = x.f
+        from (select sum(coalesce(nf.frete, 0)) f from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal nf on nf.id = np.nota_id and not nf.cancelada where np.pedido_id = r.id) x
+       where p.id = r.id and coalesce(p.frete, 0) = 0 and x.f > 0;
       insert into pedidos_novo.pedido_aviso (pedido_id, texto, origem)
         values (r.id, 'Itens preenchidos pelos itens da NF (o pedido estava sem itens): conferir com a receita.', 'regra') on conflict do nothing;
     end if;
@@ -150,6 +152,8 @@ update pedidos_novo.pedido set frete = 200 where num_interno in ('DH-2026-0134',
 update pedidos_novo.pedido set frete = 160 where num_interno = 'DH-2026-0276' and coalesce(frete, 0) = 0;
 -- 4b. 0395 pelos itens do XML da NF 77333 (já em nota_item)
 select pedidos_novo.preencher_itens_pela_nf(array(select id from _p where num_interno in ('DH-2026-0134', 'DH-2026-0183', 'DH-2026-0276', 'DH-2026-0395')));
+-- 0395: frete da NF 77333 (R$ 165,00); na aplicação a função ainda não copiava o frete e o valor foi gravado em seguida
+update pedidos_novo.pedido set frete = 165 where num_interno = 'DH-2026-0395' and coalesce(frete, 0) = 0;
 -- 4c. pela receita, com a tabela vigente; frete R$ 200 (diferença para a planilha)
 insert into pedidos_novo.pedido_item (pedido_id, produto_id, qtd, preco_unit)
   select _p.id, _pr.id, x.qtd, (select pc.valor from pedidos_novo.preco pc where pc.produto_id = _pr.id and pc.de <= pedidos_novo.hoje() order by pc.de desc limit 1)
