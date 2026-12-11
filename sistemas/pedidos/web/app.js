@@ -548,6 +548,7 @@ function avisoLinks(d){
 function telaInicio(d){
   var h=titulo('Laboratórios — o que fazer','','Cada cartão mostra quantos itens pedem ação e quanto dinheiro envolve'+(escopoTxt()?' ('+escopoTxt()+')':'')+'. Clique para ver a lista.');
   if(!d) return h+'<p class="vazio">Carregando os números…</p>';
+  if(d.copia&&d.copia.atrasada) h+='<div class="faixa-atencao" role="alert"><span><b>Atenção:</b> A cópia de segurança de '+(d.copia.esperada?dt(d.copia.esperada):'hoje')+' não foi feita. As três tentativas automáticas falharam. A última cópia guardada é de '+(d.copia.ultima?dt(d.copia.ultima):'(nenhuma)')+'. Peça a quem cuida do sistema para conferir.</span></div>';
   h+=avisoLinks(d);
   defCartoes(d).forEach(function(g){
     if(g.so===false) return;
@@ -1739,8 +1740,10 @@ async function ir(t,recarregar){
     var vePed=EU&&((EU.permissoes||[]).indexOf('ped_solicitar')>=0||(EU.permissoes||[]).indexOf('ped_atender')>=0);
     var extras=Promise.race([Promise.all([DD.datas&&DD.datas.preparaInicio?DD.datas.preparaInicio():null,DD.alertasTermo?DD.alertasTermo.prepara():null]),new Promise(function(ok){setTimeout(ok,6000)})]);
     var r=await Promise.all([api('inicio',u),vePed?api('resumo',u,REC_API).catch(nada):null,api('painel',u,PAINEL_API).catch(nada),
-      EU&&!EU.ver_como?api('precos_cobrar',u,SUPA_URL+'/functions/v1/precos-api').catch(function(){return undefined}):undefined,extras]);
-    var d=r[0]; d.solic=vePed?r[1]:undefined; d.painel=r[2]; if(r[3]!==undefined&&d.cartoes) d.cartoes.precoAcima=r[3];
+      EU&&!EU.ver_como?api('precos_cobrar',u,SUPA_URL+'/functions/v1/precos-api').catch(function(){return undefined}):undefined,extras,
+      // situação da cópia de segurança diária (só admin e operações; auditoria de 11/12/2026)
+      veAvisoRasc()?sb.rpc('pedidos_copia_situacao').then(function(x){return x&&!x.error?x.data:null},nada):null]);
+    var d=r[0]; d.solic=vePed?r[1]:undefined; d.painel=r[2]; d.copia=r[5]||null; if(r[3]!==undefined&&d.cartoes) d.cartoes.precoAcima=r[3];
     cache.inicio=d;if(estado.tela==='inicio')render()}catch(x){if(estado.tela==='inicio'&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}}
 }
 function rota(){
