@@ -163,6 +163,84 @@ async function omie() {
   });
 }
 
+// ---------- 0007 (11/12/2026): completar o dossiê, só leitura do sistema ----------
+// Notas da Omie ligadas a pedido: uma por número, com os pedidos (fora teste e rascunho) e os links do XML nos anexos do portal.
+async function omie_notas() {
+  const l = await leve((t) => t`with n as (select distinct on (o.numero) o.numero, o.dados->'data'->'anexos' anexos
+        from auditoria.omie_inverso o where o.tipo = 'nota' and o.pedido_id_no_sistema is not null order by o.numero, o.lido_em desc)
+      select n.numero, coalesce((select jsonb_agg(a) from jsonb_array_elements(case when jsonb_typeof(n.anexos) = 'array' then n.anexos else '[]'::jsonb end) a
+          where a->>'type' ilike '%xml%' or a->>'filename' ilike '%.xml'), '[]'::jsonb) xml,
+        (select jsonb_agg(distinct np.pedido_id) from pedidos_novo.nota_fiscal nf join pedidos_novo.nota_pedido np on np.nota_id = nf.id
+          join pedidos_novo.pedido p on p.id = np.pedido_id and not p.teste and not p.rascunho where nf.numero = n.numero) pedidos
+      from n order by n.numero`);
+  return { notas: l };
+}
+// grava a nota lida da Omie no dossiê de cada pedido ligado a ela (substitui a leitura anterior dessa nota)
+async function omie_nota_gravar(b: any) {
+  const numero = String(b.numero || "");
+  if (!numero) throw new Recusa(400, "número da nota ausente");
+  return await leve(async (t) => {
+    await t`delete from auditoria.dossie_doc where fonte = 'omie_nota' and ref = ${numero}`;
+    const r = await t`insert into auditoria.dossie_doc (pedido_id, num_interno, fonte, ref, texto, dados, sha256, erro)
+      select p.id, p.num_interno, 'omie_nota', ${numero}, ${b.texto ?? null}, ${b.dados == null ? null : t.json(b.dados)}, ${b.sha256 ?? null}, ${b.erro ?? null}
+      from pedidos_novo.pedido p where not p.teste and not p.rascunho and p.id in
+        (select np.pedido_id from pedidos_novo.nota_fiscal nf join pedidos_novo.nota_pedido np on np.nota_id = nf.id where nf.numero = ${numero})
+      on conflict do nothing returning 1`;
+    return { gravados: r.length };
+  });
+}
+// pedidos sem receita nem pedido no dossiê: a receita ligada (registro com itens e pacientes) e os arquivos de receita do pedido
+async function receitas(b: any) {
+  if (b.lista === true) {
+    const l = await leve((t) => t`select p.id, p.num_interno num, p.cancelado_em is not null cancelado from pedidos_novo.pedido p
+      where not p.teste and not p.rascunho and not exists (select 1 from auditoria.dossie_doc d where d.pedido_id = p.id and d.fonte in ('receita','pedido') and d.erro is null)
+      order by p.num_interno`);
+    return { pedidos: l };
+  }
+  const ids = (Array.isArray(b.ids) ? b.ids : []).filter((x: unknown) => typeof x === "string" && UUID.test(x)).slice(0, 20);
+  const out: any[] = [];
+  for (const id of ids) {
+    const r = await leve(async (t) => {
+      const regs = await t`select r.id, r.tipo, r.mes, r.status, r.emitida_em, r.validade, r.paciente_codigo, r.legado, r.legado_ref, r.arquivo_id,
+          (select jsonb_agg(jsonb_build_object('produto', pr.codigo || ' ' || pr.descricao || coalesce(' ' || pr.apresentacao, ''), 'qtd', i.qtd, 'qtd_calculada', i.qtd_calculada) order by pr.descricao)
+             from pedidos_novo.receita_item i join pedidos_novo.produto pr on pr.id = i.produto_id where i.receita_id = r.id) itens,
+          (select jsonb_agg(jsonb_build_object('ordem', rp.ordem, 'nome', rp.nome, 'sessoes', rp.sessoes, 'itens', rp.itens) order by rp.ordem)
+             from pedidos_novo.receita_paciente rp where rp.receita_id = r.id) pacientes
+        from pedidos_novo.receita r where r.id in (select receita_id from pedidos_novo.pedido_receita where pedido_id = ${id}
+          union select receita_id from pedidos_novo.solicitacao where pedido_id = ${id} and receita_id is not null)`;
+      const arqs = await t`select distinct a.id, a.nome, a.bucket, a.path, a.sha256, a.tipo from pedidos_novo.arquivo a where a.substituido_por is null and a.categoria = 'receita'
+        and (a.id in (select arquivo_id from pedidos_novo.pedido_arquivo where pedido_id = ${id})
+          or a.id in (select r.arquivo_id from pedidos_novo.receita r join pedidos_novo.pedido_receita pr on pr.receita_id = r.id where pr.pedido_id = ${id})
+          or a.id in (select ma.arquivo_id from pedidos_novo.solicitacao s join pedidos_novo.solicitacao_msg m on m.solicitacao_id = s.id
+             join pedidos_novo.solicitacao_msg_arquivo ma on ma.msg_id = m.id where s.pedido_id = ${id}))`;
+      return { regs, arqs };
+    });
+    const docs: any[] = [];
+    for (const a of r.arqs) {
+      const { data, error } = await admin.storage.from(a.bucket || "pedidos-novo").createSignedUrl(a.path, 3600);
+      docs.push({ arquivo_id: a.id, fonte: "receita", ref: a.nome, nome: a.nome, tipo: a.tipo, sha256: a.sha256, url: data?.signedUrl || null, erro: error ? "arquivo não encontrado no armazenamento: " + error.message : null });
+    }
+    out.push({ pedido_id: id, registros: r.regs, docs });
+  }
+  return { pedidos: out };
+}
+// grava as receitas de um pedido (substitui as linhas de receita desse pedido)
+async function receita_gravar(b: any) {
+  const id = String(b.pedido_id || "");
+  if (!UUID.test(id)) throw new Recusa(400, "pedido_id inválido");
+  const rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 100);
+  return await leve(async (t) => {
+    const [p] = await t`select num_interno from pedidos_novo.pedido where id = ${id}`;
+    if (!p) throw new Recusa(404, "pedido não encontrado");
+    await t`delete from auditoria.dossie_doc where pedido_id = ${id} and fonte = 'receita'`;
+    for (const r of rows) {
+      await t`insert into auditoria.dossie_doc (pedido_id, num_interno, fonte, ref, texto, dados, arquivo_id, sha256, erro)
+        values (${id}, ${p.num_interno}, 'receita', ${r.ref ?? null}, ${r.texto ?? null}, ${r.dados == null ? null : t.json(r.dados)}, ${UUID.test(String(r.arquivo_id || "")) ? r.arquivo_id : null}, ${r.sha256 ?? null}, ${r.erro ?? null})`;
+    }
+    return { ok: true, gravados: rows.length };
+  });
+}
+
 async function foto(b: any) {
   const etapa = String(b.etapa || "foto");
   return await leve(async (t) => { const [r] = await t`insert into auditoria.execucao (etapa, dados) values (${etapa}, auditoria.foto_pedidos_novo()) returning dados`; return r.dados; });
@@ -178,7 +256,7 @@ Deno.serve(async (req) => {
     await chefe(req);
     const b = await req.json().catch(() => ({}));
     if (b.acao === "planilha_arquivo") return await planilha_arquivo();
-    const f: Record<string, (b: any) => Promise<unknown>> = { pedidos, docs, gravar, planilha_gravar, omie, foto, marca };
+    const f: Record<string, (b: any) => Promise<unknown>> = { pedidos, docs, gravar, planilha_gravar, omie, omie_notas, omie_nota_gravar, receitas, receita_gravar, foto, marca };
     const fn = f[String(b.acao || "")];
     if (!fn) return J({ erro: "ação desconhecida" }, 400);
     return J(await fn(b));
