@@ -1126,7 +1126,10 @@ function ficha(d,hist){
   var temP=p.parc.some(function(x){return x.sit==='P'||x.sit==='B'});
   var compVisto={}, bolVisto={};
   var bPag=ed?[['solicitado','Marcar solicitado ao '+(/cart/i.test(p.pagForma||'')?'sócio':'financeiro')],['pendente','Voltar para pendente']].filter(function(x){return x[0]!==p.pagEf}).map(function(x){return '<button type="button" class="btn" data-sitpag="'+x[0]+'">'+esc(x[1])+'</button>'}).join(''):'';
-  var sPag='<dl class="kvf">'+(p.pagAntigo&&p.pagAntigo.aviso?kvi('Confirmar pagamento',esc(p.pagAntigo.aviso)):'')+(p.pagAntigo&&p.pagAntigo.em?kvi('Planilha do laboratório informa pago em',dt(p.pagAntigo.em)+(pcs.length?' (não é baixa: vale a Omie ou o comprovante)':' — sem comprovante')):'')+(p.pagForma?kvi('Forma (planilha do laboratório)',esc(p.pagForma)):'')+(p.pagSol&&p.pagEf!=='solicitado'?kvi('Solicitado em',dt(p.pagSol)):'')+(bPag?'<div><dt>Alterar situação</dt><dd class="bts">'+bPag+'</dd></div>':'')+'</dl>';
+  // (0012) cobrança avulsa da Omie (boleto sem nota): só informação, não conta como pagamento do pedido
+  var sAvul=(p.avulsas||[]).map(function(c){return kvi('Cobrança avulsa da Omie (sem nota)',R(c.valor)+(c.pago_em?', paga em '+dt(c.pago_em):(c.venc?', vence em '+dt(c.venc):''))+' · não conta como pagamento deste pedido')}).join('')+
+    (p.avisosAvulsa||[]).map(function(t){return kvi('Confirmar com o laboratório','<span class="ambar">'+esc(t)+'</span>')}).join('');
+  var sPag='<dl class="kvf">'+sAvul+(p.pagAntigo&&p.pagAntigo.aviso?kvi('Confirmar pagamento',esc(p.pagAntigo.aviso)):'')+(p.pagAntigo&&p.pagAntigo.em?kvi('Planilha do laboratório informa pago em',dt(p.pagAntigo.em)+(pcs.length?' (não é baixa: vale a Omie ou o comprovante)':' — sem comprovante')):'')+(p.pagForma?kvi('Forma (planilha do laboratório)',esc(p.pagForma)):'')+(p.pagSol&&p.pagEf!=='solicitado'?kvi('Solicitado em',dt(p.pagSol)):'')+(bPag?'<div><dt>Alterar situação</dt><dd class="bts">'+bPag+'</dd></div>':'')+'</dl>';
   sPag+=blocoLink(p,pode,canc);
   if(p.linkPag&&p.linkPag.arquivo_id) compVisto[p.linkPag.arquivo_id]='link';
   if(!p.parc.length) sPag+='<span class="fraco">Nenhuma parcela cadastrada.</span>';

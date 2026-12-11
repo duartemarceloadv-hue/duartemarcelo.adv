@@ -235,6 +235,12 @@ async function carregar(c: Ctx, pedidoId?: string) {
   const idsPed = peds.map((a: any) => a.id);
   if (idsPed.length) for (const r of await sql`select v.pedido_id, v.situacao, v.pago_em::text pago_em, v.informado_pago_em::text inf, x.pag_confirmar_motivo mot
       from pedidos_novo.v_pedido_pagamento v join pedidos_novo.pedido x on x.id = v.pedido_id where v.pedido_id = any(${idsPed}::uuid[])`) regs[r.pedido_id] = r;
+  // (0012) cobranças avulsas da Omie (boleto sem nota) ligadas ao pedido: aparecem na ficha, não contam como pagamento
+  const avs: Record<string, any[]> = {};
+  if (idsPed.length) for (const r of await sql`select c.pedido_id, c.valor::float8 valor, c.emissao::text emissao, c.situacao_omie sit,
+      (select max(e->>'pagoEm') from jsonb_array_elements(case when jsonb_typeof(c.parcelas) = 'array' then c.parcelas else '[]'::jsonb end) e) pago_em,
+      (select min(e->>'venc') from jsonb_array_elements(case when jsonb_typeof(c.parcelas) = 'array' then c.parcelas else '[]'::jsonb end) e) venc
+      from pedidos_novo.cobranca_manual c where c.numero is null and c.pedido_id = any(${idsPed}::uuid[]) order by c.emissao`) (avs[r.pedido_id] ||= []).push(r);
   const porId: Record<string, Ped> = {};
   const PED: Ped[] = peds.map((a) => {
     const lab = LABS[a.lab];
@@ -307,6 +313,18 @@ async function carregar(c: Ctx, pedidoId?: string) {
     p.pedirPag = !p.linkPag && !!((p.sit === "E" || p.sit === "L") && p.etapa && /^FINALIZA/i.test(p.etapa) && (p.pagEf === "pendente" || p.pagEf === "aguardando_omie") && p.pagSit !== "pago" && !p.pagReg?.inf);
     // (09/12/2026) no cartão o pagamento é pedido ao sócio, não ao financeiro
     p.pagEspera = (p.pagEf === "solicitado" || p.pagEf === "link_enviado" || p.linkAberto) && p.sit !== "D";
+    // (0012) boleto avulso pago e parcela de mesmo valor com título pago: pode ter sido pago duas vezes
+    p.avulsas = avs[p.id] || null;
+    p.avisosAvulsa = [];
+    for (const a of p.avulsas || []) {
+      if (!a.pago_em) continue;
+      const q = p.parc.filter((x: Parc) => x.sit !== "X" && x.bOmie && Math.abs(x.valor - a.valor) < 0.02).sort((x: Parc, y: Parc) => (x.venc < y.venc ? -1 : 1) || x.n - y.n)[0];
+      if (!q) continue;
+      const junto = p.parc.find((x: Parc) => x.id !== q.id && x.sit !== "X" && x.bOmie === q.bOmie);
+      p.avisosAvulsa.push(junto
+        ? `Parcela ${q.n} pode ter sido paga duas vezes: boleto avulso de ${R(a.valor)} pago em ${dt(a.pago_em)} e título ${q.n}/${q.de} da nota pago em ${dt(q.bOmie)}, junto com o ${junto.n}/${junto.de}. Confirmar com o laboratório.`
+        : `Boleto avulso de ${R(a.valor)} pago em ${dt(a.pago_em)} e título ${q.n}/${q.de} baixado na Omie só em ${dt(q.bOmie)}: confirmar com o laboratório se é o mesmo pagamento.`);
+    }
     p.acoes = acoesDo(p);
     // sem a permissão "pagamentos", a pessoa não vê as ações de pagamento (pagar, solicitar, aguardar, cobrar baixa)
     if (!c.perm.includes("pagamentos")) p.acoes = p.acoes.filter((x) => !ACAO_PAG.test(x.txt));
@@ -382,6 +400,7 @@ function acoesDo(p: Ped) {
   // (0009) pedido sem parcela: confirmar o pagamento (o sistema antigo ou a planilha disse pago, sem comprovante nem data)
   if (p.pagEf === "confirmar" && !p.parc.some((x: Parc) => x.sit !== "X"))
     a.push({ peso: 46, cor: "--amber", txt: "Confirmar pagamento — " + (p.pagAntigo?.aviso || "sem comprovante e sem data de pagamento na planilha") });
+  for (const t of p.avisosAvulsa || []) a.push({ peso: 44, cor: "--amber", txt: "Confirmar com o laboratório — " + t });
   if (p.pagEspera) a.push({ peso: 22, cor: "--gray", txt: (p.pagEf === "solicitado" ? "Aguardando o financeiro pagar — solicitado" + (p.pagSol ? " em " + dt(p.pagSol) : "") : "Aguardando o pagamento pelo link enviado") });
   if (p.pedirPag) a.push({ peso: 56, cor: "--blue", txt: "Solicitar pagamento ao " + p.pagador + " — laboratório em " + p.etapa.toLowerCase() });
   if (p.diasCaminho > 7) a.push({ peso: 50, cor: "--amber", txt: "Confirmar recebimento — a caminho há " + p.diasCaminho + " dias" });

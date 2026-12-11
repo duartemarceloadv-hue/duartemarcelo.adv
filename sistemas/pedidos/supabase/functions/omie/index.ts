@@ -247,6 +247,10 @@ async function processaManual(d: any, res: R) {
       on conflict (laboratorio_id, chave) do update set numero = excluded.numero, emissao = excluded.emissao, valor = excluded.valor, situacao_omie = excluded.situacao_omie,
         destinatario = excluded.destinatario, unidade_id = coalesce(excluded.unidade_id, pedidos_novo.cobranca_manual.unidade_id),
         pedido_id = coalesce(excluded.pedido_id, pedidos_novo.cobranca_manual.pedido_id), link = excluded.link, parcelas = excluded.parcelas, omie_em = now()`;
+    // (0012) cobrança sem número de nota (boleto avulso): liga ao único pedido da unidade com parcela do mesmo valor.
+    // Não vira parcela nem pagamento; a ficha mostra a cobrança e avisa quando a parcela também tem título pago.
+    if (!nf) await t`update pedidos_novo.cobranca_manual c set pedido_id = pedidos_novo.pedido_da_cobranca_avulsa(c.id)
+      where c.laboratorio_id = ${LAB} and c.chave = ${chaveDoc} and c.pedido_id is null`;
     res.cob.lidas++;
     if (!ped) { res.cob.semPedido.push(`${rot}: sem pedido no sistema${nf ? "" : " (sem número)"} — conferir`); return; }
     let mexeu = false;
