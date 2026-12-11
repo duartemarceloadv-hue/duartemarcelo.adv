@@ -560,6 +560,75 @@ async function chefe(req: Request) {
   if (a.mfa && payloadJwt(token).aal !== "aal2") throw new Recusa(403, "Confirme o código do aplicativo autenticador para continuar.", "mfa");
   if (!(a.permissoes || []).includes("ped_ver") || a.unidades !== null) throw new Recusa(403, "Só quem vê todas as unidades acompanha o Portal Omie.", "sem_permissao");
 }
+// ---------- auditoria (0006, 11/12/2026): SÓ LEITURA do portal, grava só no esquema auditoria ----------
+// Mesma conta e mesma renovação de acesso do robô. Uma linha por nota, por título (parcela da nota) e por cobrança manual,
+// com o documento inteiro como o portal devolve. Lê o fornecedor do robô (Centro Paulista) e também sem filtro de fornecedor,
+// para pegar qualquer outro laboratório que a conta enxergue. Não toca em pedidos_novo (fora a renovação do acesso, igual ao robô).
+const docsUrlF = (o: number, l: number, f: Record<string, unknown>) => PORTAL + `omie/history/docs?offset=${o}&limit=${l}&orderBy=${encodeURIComponent('{"field":"status_nota","sort":"desc"}')}&filter=${encodeURIComponent(JSON.stringify(f))}`;
+async function acessoAuditoria(conta: string): Promise<{ token: string | null; erro: string | null }> {
+  const [cx] = await sql`select token, refresh_token, token_exp from pedidos_novo.omie_conexao where conta = ${conta}`;
+  if (!cx) return { token: null, erro: "sem conexão" };
+  let token: string = cx.token;
+  const exp = jwtExp(token) || (cx.token_exp ? new Date(cx.token_exp).toISOString() : null);
+  if (exp && Date.parse(exp) > Date.now() + 5 * 60_000) return { token, erro: null };
+  try {  // vencido ou perto de vencer: renova como o robô faz
+    const r = await fetch(RENOVA, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ token, refresh_token: cx.refresh_token }), signal: AbortSignal.timeout(20_000) });
+    const j: any = await r.json().catch(() => null);
+    if (r.ok && typeof j?.token === "string" && j.token.split(".").length === 3 && typeof j?.refresh_token === "string" && j.refresh_token.length >= 10) {
+      token = j.token;
+      await sql`update pedidos_novo.omie_conexao set token = ${token}, refresh_token = ${j.refresh_token}, token_exp = ${jwtExp(token)}, renovado_em = now() where conta = ${conta}`;
+      return { token, erro: null };
+    }
+    return { token: null, erro: `renovação recusada (HTTP ${r.status})` };
+  } catch (e) { return { token: null, erro: "renovação falhou: " + msg(e) }; }
+}
+async function auditoriaOmie() {
+  const contas = await sql`select conta from pedidos_novo.omie_conexao order by conta`;
+  const out: Record<string, unknown>[] = [];
+  for (const { conta } of contas) {
+    const a = await acessoAuditoria(conta);
+    if (!a.token) { out.push({ conta, erro: a.erro }); continue; }
+    const H = { Authorization: "Bearer " + a.token };
+    const vistos = new Map<string, any>();
+    let erro: string | null = null;
+    for (const f of [FILTRO, { ...FILTRO, fornecedor: null }]) {
+      try {
+        for (let o = 0; o < 5000; o += 50) {
+          const { status, j } = await getJ(docsUrlF(o, 50, f as Record<string, unknown>), H);
+          if (!Array.isArray(j?.data)) { erro = `lista recusada (HTTP ${status})`; break; }
+          for (const d of j.data) vistos.set([d?.type, d?.data?.numero_nota, d?.data?.data_emissao, d?.link_view].join("|"), d);
+          if (j.data.length < 50) break;
+        }
+      } catch (e) { erro = "lista: " + msg(e); }
+    }
+    await sql`delete from auditoria.omie_inverso where conta = ${conta}`;
+    const linhas: Record<string, unknown>[] = [];
+    for (const d of vistos.values()) {
+      const lab = d?.data?.fornecedor?.razao_social || d?.data?.emitente?.razao_social || d?.fornecedor?.razao_social || null;
+      const nf = nfNum(d?.data?.numero_nota) || null;
+      const sit = SIT[String(d?.data?.status_nota)] || String(d?.data?.status_nota || "");
+      if (d?.type === "nfe") {
+        linhas.push({ conta, laboratorio: lab, tipo: "nota", numero: nf, chave: d?.data?.chave_acesso || null, emissao: dia(d?.data?.data_emissao), valor: num(d?.data?.valor_total), situacao: sit, dados: d });
+        for (const raw of (d?.data?.parcelas || [])) {
+          const q = parcOmie(raw);
+          linhas.push({ conta, laboratorio: lab, tipo: "titulo", numero: nf, chave: nf ? `NF${nf}:${q.num}/${q.de}` : null, emissao: q.venc, valor: q.valor, situacao: q.sit, dados: { ...raw, nota: nf } });
+        }
+      } else if (d?.type === "manual") {
+        const lv = String(d?.link_view || "");
+        linhas.push({ conta, laboratorio: lab, tipo: "cobranca", numero: nf, chave: lv.split("/").pop() || lv || null, emissao: dia(d?.data?.data_emissao), valor: num(d?.data?.valor_total), situacao: sit, dados: d });
+      } else {
+        linhas.push({ conta, laboratorio: lab, tipo: "nota", numero: nf, chave: null, emissao: dia(d?.data?.data_emissao), valor: num(d?.data?.valor_total), situacao: sit, dados: d, observacao: `tipo do portal: ${d?.type ?? "?"}` });
+      }
+    }
+    for (let i = 0; i < linhas.length; i += 200) {
+      const l = linhas.slice(i, i + 200).map((x) => ({ observacao: null, ...x, dados: sql.json(x.dados as any) }));
+      await sql`insert into auditoria.omie_inverso ${sql(l, "conta", "laboratorio", "tipo", "numero", "chave", "emissao", "valor", "situacao", "dados", "observacao")}`;
+    }
+    out.push({ conta, documentos: vistos.size, linhas: linhas.length, erro });
+  }
+  return { contas: out };
+}
 async function omieStatus() {
   const l = await sql`select conta, token_exp::text token_exp, usado_em::text usado_em, sessao is not null tem_sessao, ultimo_status, ultimo_erro, ultimo_resumo r
       from pedidos_novo.omie_conexao order by conta`;
@@ -590,7 +659,7 @@ Deno.serve(async (req) => {
   const quem = await autorizado(req);
   if (!quem) {
     const b = await req.json().catch(() => ({}));
-    const telas: Record<string, () => Promise<unknown>> = { omie_status: omieStatus, omie_rodar: omieRodar };
+    const telas: Record<string, () => Promise<unknown>> = { omie_status: omieStatus, omie_rodar: omieRodar, auditoria_omie: auditoriaOmie };
     const f = telas[String(b?.acao || "")];
     if (!f) return J({ erro: "não autorizado" }, 403);
     try { await chefe(req); return J(await f()); }
