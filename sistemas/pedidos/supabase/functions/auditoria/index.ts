@@ -148,11 +148,18 @@ async function omie() {
       from (select n.numero, min(np.pedido_id::text)::uuid pid from pedidos_novo.nota_fiscal n join pedidos_novo.nota_pedido np on np.nota_id = n.id group by n.numero) x
       where o.tipo = 'cobranca' and o.pedido_id_no_sistema is null and o.numero = x.numero`;
     await t`delete from auditoria.dossie_doc where fonte in ('omie_titulo','omie_cobranca')`;
-    // títulos: a nota de cada pedido (todas as notas ligadas a ele), não só o pedido escolhido no caminho inverso
+    // títulos: a nota de cada pedido (todas as notas ligadas a ele), não só o pedido escolhido no caminho inverso.
+    // (0009) o mesmo título vindo duas vezes da Omie com situação diferente: fica a versão paga e a duplicidade é registrada.
+    await t`update auditoria.omie_inverso o set observacao = concat_ws('; ', nullif(o.observacao, ''), 'título repetido na Omie com situação diferente (' || x.sits || '): no dossiê fica a versão paga')
+      from (select chave, string_agg(distinct coalesce(situacao, '?'), ' / ') sits from auditoria.omie_inverso where tipo = 'titulo' and chave is not null
+            group by chave having count(distinct coalesce(situacao, '?')) > 1) x
+      where o.tipo = 'titulo' and o.chave = x.chave`;
     await t`insert into auditoria.dossie_doc (pedido_id, num_interno, fonte, ref, texto, dados)
-      select distinct on (p.id, o.id) p.id, p.num_interno, 'omie_titulo', o.chave, jsonb_pretty(o.dados), o.dados
+      select distinct on (p.id, o.chave) p.id, p.num_interno, 'omie_titulo', o.chave, jsonb_pretty(o.dados),
+        case when o.observacao like '%título repetido%' then o.dados || jsonb_build_object('duplicidade', o.observacao) else o.dados end
       from auditoria.omie_inverso o join pedidos_novo.nota_fiscal n on n.numero = o.numero join pedidos_novo.nota_pedido np on np.nota_id = n.id
-      join pedidos_novo.pedido p on p.id = np.pedido_id where o.tipo = 'titulo' and not p.teste and not p.rascunho on conflict do nothing`;
+      join pedidos_novo.pedido p on p.id = np.pedido_id where o.tipo = 'titulo' and not p.teste and not p.rascunho
+      order by p.id, o.chave, (o.situacao = 'pago') desc, o.lido_em desc on conflict do nothing`;
     await t`insert into auditoria.dossie_doc (pedido_id, num_interno, fonte, ref, texto, dados)
       select p.id, p.num_interno, 'omie_cobranca', coalesce(o.chave, o.numero), jsonb_pretty(o.dados), o.dados
       from auditoria.omie_inverso o join pedidos_novo.pedido p on p.id = o.pedido_id_no_sistema where o.tipo = 'cobranca' and not p.teste and not p.rascunho on conflict do nothing`;

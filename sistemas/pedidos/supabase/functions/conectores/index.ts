@@ -129,7 +129,7 @@ async function planilha(c: Ctx) {
   const faltam = Object.keys(NOME_COL).filter((k) => col[k] === undefined).map((k) => NOME_COL[k]);
   if (faltam.length) c.alertas.push(`Planilha: não encontrei a(s) coluna(s) ${faltam.join(", ")} (o laboratório pode ter mudado o nome ou tirado). Essas informações não foram lidas nesta rodada.`);
   const peds = await sql`select p.id, regexp_replace(coalesce(p.num_lab,''),'\\D','','g') num, p.num_interno, p.obs, p.expedido_em::text exp, p.saida_informada_em::text inf,
-      p.previsao_envio::text prev, p.cancelado_em, p.obs_lab, p.pag_situacao, p.pag_forma, u.nome un, p.unidade_id, p.enviado_em::text env, p.rascunho,
+      p.previsao_envio::text prev, p.cancelado_em, p.obs_lab, p.pag_situacao, p.pag_informado_em::text pag_informado_em, p.pag_forma, u.nome un, p.unidade_id, p.enviado_em::text env, p.rascunho,
       (select coalesce(sum(i.qtd), 0)::float8 from pedidos_novo.pedido_item i where i.pedido_id = p.id) itens_qtd, p.valor_informado::float8 vinf, p.qtd_informada::float8 qinf,
       (select e.etapa from pedidos_novo.etapa_lab e where e.pedido_id = p.id and e.origem <> 'migracao' order by e.em desc, e.id desc limit 1) etapa,
       (select e.previsao::text from pedidos_novo.etapa_lab e where e.pedido_id = p.id and e.origem <> 'migracao' order by e.em desc, e.id desc limit 1) etapa_prev
@@ -264,12 +264,16 @@ async function planilha(c: Ctx) {
         const forma = limpa(g("forma")).slice(0, 80);
         if (forma && forma !== String(p.pag_forma || "")) { mud.push(`forma de pagamento: ${forma}`); if (!c.simular) await tx`update pedidos_novo.pedido set pag_forma = ${forma} where id = ${p.id}`; }
         const dp = data(g("dataPag"));
-        if (dp && dp <= HOJE && p.pag_situacao !== "pago") {
-          mud.push(`pagamento: pago em ${dp} (planilha)`);
-          if (!c.simular) await tx`update pedidos_novo.pedido set pag_situacao = 'pago', pag_pago_em = ${dp} where id = ${p.id}`;
+        // (0008/0009, 11/12/2026) a Data Pagto da planilha não é baixa: fica no pedido como informação (pag_informado_em).
+        // A situação do pagamento sai das parcelas (Omie ou comprovante); sem parcela, vira "pago pela planilha, sem comprovante".
+        if (dp && dp <= HOJE && dp !== (p.pag_informado_em || null)) {
+          mud.push(`planilha informa pago em ${dp}`);
+          if (!c.simular) await tx`update pedidos_novo.pedido set pag_informado_em = ${dp} where id = ${p.id}`;
         }
         if (dp && dp <= HOJE) {
-          const [pa] = await tx`select id, baixa_planilha_em::text b from pedidos_novo.parcela where pedido_id = ${p.id} and n = 1 and cancelada_motivo is null order by de limit 1`;
+          // só vai para a 1ª parcela quando ela não é título da Omie, ou quando a Omie deu baixa na mesma data
+          const [pa] = await tx`select id, baixa_planilha_em::text b from pedidos_novo.parcela where pedido_id = ${p.id} and n = 1 and cancelada_motivo is null
+              and (chave_omie is null or baixa_omie_em = ${dp}::date) order by de limit 1`;
           if (pa && pa.b !== dp) { mud.push(`baixa na planilha (1ª parcela): ${pa.b || "—"} → ${dp}`); if (!c.simular) await tx`update pedidos_novo.parcela set baixa_planilha_em = ${dp} where id = ${pa.id}`; }
         }
       });

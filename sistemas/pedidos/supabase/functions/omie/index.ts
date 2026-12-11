@@ -205,8 +205,17 @@ async function processaNF(d: any, mapa: Record<string, string>, res: R) {
           where np.nota_id = ${notaId} and pa.pedido_id <> ${ped.id} and pa.chave_omie is null and pa.cancelada_motivo is null
             and pa.vencimento = ${q.venc} and abs(pa.valor - ${q.valor}) < 0.02 limit 1`;
         if (jaMao) continue;
-        await t`insert into pedidos_novo.parcela ${t({ ...dados, pedido_id: ped.id, n: 900 + (q.num || 1), de: 999, forma: dados.forma || "outro", origem: "omie" })}`;
+        const [nova] = await t`insert into pedidos_novo.parcela ${t({ ...dados, pedido_id: ped.id, n: 900 + (q.num || 1), de: 999, forma: dados.forma || "outro", origem: "omie" })} returning id`;
         res.novas.push(`${ped.num_interno} NF ${nf} ${q.num}/${q.de} venc ${brData(q.venc)} ${brl(q.valor)}`);
+        // (0009, 11/12/2026) parcela digitada no sistema (link/cartão) do mesmo pedido e mesmo valor: o comprovante passa para o
+        // título da Omie e a digitada é cancelada com motivo (nada é apagado). Só quando há uma única candidata.
+        const dig = await t`select pa.id from pedidos_novo.parcela pa where pa.pedido_id = ${ped.id} and pa.id <> ${nova.id} and pa.chave_omie is null
+            and pa.cancelada_motivo is null and pa.origem in ('digitado', 'anexada à mão') and abs(pa.valor - ${q.valor}) < 0.02`;
+        if (dig.length === 1) {
+          await t`update pedidos_novo.pagamento_parcela set parcela_id = ${nova.id} where parcela_id = ${dig[0].id}`;
+          await t`update pedidos_novo.parcela set cancelada_motivo = 'substituída pelo título da Omie' where id = ${dig[0].id}`;
+          res.novas.push(`${ped.num_interno}: parcela digitada de ${brl(q.valor)} substituída pelo título da Omie (NF ${nf} ${q.num}/${q.de})`);
+        }
         mexeu = true;
       }
       res.parcelas++;

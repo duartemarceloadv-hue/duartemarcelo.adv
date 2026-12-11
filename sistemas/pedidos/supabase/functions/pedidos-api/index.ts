@@ -82,6 +82,8 @@ const CAT: Record<string, string> = {
   xml_nf: "Nota fiscal (XML)", boleto: "Boleto", pedido_venda: "Pedido de venda do laboratório", espelho: "Espelho do pedido", outro: "Outro",
 };
 function origemParcela(o: string): string {
+  if (o === "omie") return "título da Omie";
+  if (/anexada/i.test(o)) return "anexada à mão (com boleto ou comprovante)";
   if (/injemed/i.test(o)) return "migrado do sistema antigo (espelho da Injemed)";
   if (/omie/i.test(o)) return "migrado do sistema antigo (parcelas da Omie)";
   if (/m[aã]o/i.test(o)) return "migrado do sistema antigo (lançada à mão lá)";
@@ -218,7 +220,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
     select v.id, v.pedido_id, v.n, v.de, v.vencimento::text venc, v.valor::float8 valor, v.forma,
       v.baixa_planilha_em::text b_plan, v.baixa_omie_em::text b_omie, v.situacao, v.pago_por_nos::float8 pago,
       pg.pago_em, v.origem, v.cancelada_motivo canc_mot, v.baixa_sistema_em::text b_sis, v.baixa_sistema_por b_sis_por, v.baixa_sistema_obs b_sis_obs,
-      v.baixa_nossa nossa, v.exige_omie, v.exige_planilha, v.pagador,
+      v.baixa_nossa nossa, v.exige_omie, v.exige_planilha, v.pagador, v.valor_liquido::float8 liq,
       (select n.numero from pedidos_novo.parcela x join pedidos_novo.nota_fiscal n on n.id = x.nota_id where x.id = v.id) nf_num
     from pedidos_novo.v_parcela v
     join pedidos_novo.pedido p on p.id = v.pedido_id
@@ -227,6 +229,11 @@ async function carregar(c: Ctx, pedidoId?: string) {
     where ${filtroUn(c, "p.unidade_id")} and ${fp}
     order by v.vencimento, v.n`;
   const links = await linksDosPedidos(sql, sql`${filtroUn(c, "p.unidade_id")} and ${fp}`);
+  // situação do pagamento pela regra da auditoria (0008/0009, 11/12/2026): view v_pedido_pagamento
+  const regs: Record<string, any> = {};
+  const idsPed = peds.map((a: any) => a.id);
+  if (idsPed.length) for (const r of await sql`select v.pedido_id, v.situacao, v.pago_em::text pago_em, v.informado_pago_em::text inf, x.pag_confirmar_motivo mot
+      from pedidos_novo.v_pedido_pagamento v join pedidos_novo.pedido x on x.id = v.pedido_id where v.pedido_id = any(${idsPed}::uuid[])`) regs[r.pedido_id] = r;
   const porId: Record<string, Ped> = {};
   const PED: Ped[] = peds.map((a) => {
     const lab = LABS[a.lab];
@@ -244,13 +251,14 @@ async function carregar(c: Ctx, pedidoId?: string) {
     const p = porId[a.pedido_id];
     if (!p) continue;
     const o: Parc = {
-      id: a.id, pedido_id: a.pedido_id, n: a.n, de: a.de, venc: a.venc, valor: a.valor, forma: a.forma, bPlan: a.b_plan, bOmie: a.b_omie,
+      id: a.id, pedido_id: a.pedido_id, n: a.n, de: a.de, venc: a.venc, valor: a.valor, liq: a.liq ?? a.valor, forma: a.forma, bPlan: a.b_plan, bOmie: a.b_omie,
       sit: sitParcela(a, HOJE), pago: a.pago, pagoEm: a.pago_em, orig: origemParcela(a.origem), cancMot: a.canc_mot,
       bSis: a.b_sis, bSisPor: a.b_sis_por, bSisObs: a.b_sis_obs, nossa: a.nossa, exOmie: a.exige_omie, exPlan: a.exige_planilha, pagador: a.pagador || null,
       nf: a.nf_num || null,
     };
     o.prox7 = o.sit === "A" && o.venc <= h7;
-    o.livre = o.sit === "X" || o.sit === "Q" || o.sit === "P" || p.sit === "X" ? 0 : Math.max(0, r2(o.valor - o.pago));
+    // (0008 E4) valor a receber = valor − desconto da Omie
+    o.livre = o.sit === "X" || o.sit === "Q" || o.sit === "P" || p.sit === "X" ? 0 : Math.max(0, r2(o.liq - o.pago));
     o.quem = o.pagador ? PAGADOR[o.pagador] : null;
     p.parc.push(o);
     PARC.push(o);
@@ -269,7 +277,13 @@ async function carregar(c: Ctx, pedidoId?: string) {
     const nCob = val.filter((x: Parc) => x.sit === "P").length, nPg = val.filter((x: Parc) => x.sit === "Q").length + nCob;
     const nConf = val.filter((x: Parc) => x.sit === "C").length, nForma = val.filter((x: Parc) => x.sit === "F").length;
     const fluxo = p.pagSit === "solicitado" || p.pagSit === "link_enviado" ? p.pagSit : "pendente";
+    // (0009) sem parcela ativa: comprovante = pago; só a Data Pagto da planilha = pago pela planilha, sem comprovante; senão confirmar
+    p.pagReg = regs[p.id] || null;
+    const semParc = !val.some((x: Parc) => (x.liq ?? x.valor) > 0.005);
     p.pagEf = p.sit === "X" ? "cancelado"
+      : semParc && p.pagReg?.situacao === "pago" ? "pago"
+      : semParc && p.pagReg?.situacao === "pago_planilha" ? "pago_planilha"
+      : semParc && p.pagReg?.situacao === "confirmar_pagamento" ? "confirmar"
       : val.length && nPg === val.length ? (nCob ? "cobrar_omie" : "pago")
       : nForma ? "forma_confirmar"
       : nConf ? "confirmar"
@@ -286,9 +300,10 @@ async function carregar(c: Ctx, pedidoId?: string) {
     p.pagQtd = { pagas: nPg, total: val.length, cobrar: nCob, confirmar: nConf, forma: nForma };
     // quem paga o pedido: cartão = sócio; PIX e boleto = financeiro (decisão de 09/12/2026, ajusta a D21)
     p.pagador = p.linkPag || /cart/i.test(p.pagForma || "") ? "sócio" : "financeiro";
-    p.pagAntigo = p.pagSit === "pago" ? { em: p.pagPago, forma: p.pagForma } : null;
+    // (0008/0009) informação de pagamento que não é baixa: Data Pagto da planilha e o aviso de confirmar
+    p.pagAntigo = p.pagReg?.inf || p.pagReg?.mot ? { em: p.pagReg?.inf || null, forma: p.pagForma, aviso: p.pagReg?.mot || null, pagoEm: p.pagReg?.pago_em || null } : null;
     // decisão do dono (28/11/2026): o pagamento é solicitado ao financeiro quando o laboratório marca FINALIZAÇÃO (nada pago ainda).
-    p.pedirPag = !p.linkPag && !!((p.sit === "E" || p.sit === "L") && p.etapa && /^FINALIZA/i.test(p.etapa) && (p.pagEf === "pendente" || p.pagEf === "aguardando_omie") && p.pagSit !== "pago");
+    p.pedirPag = !p.linkPag && !!((p.sit === "E" || p.sit === "L") && p.etapa && /^FINALIZA/i.test(p.etapa) && (p.pagEf === "pendente" || p.pagEf === "aguardando_omie") && p.pagSit !== "pago" && !p.pagReg?.inf);
     // (09/12/2026) no cartão o pagamento é pedido ao sócio, não ao financeiro
     p.pagEspera = (p.pagEf === "solicitado" || p.pagEf === "link_enviado" || p.linkAberto) && p.sit !== "D";
     p.acoes = acoesDo(p);
@@ -322,6 +337,9 @@ function acoesDo(p: Ped) {
   if (pf.length) a.push({ peso: 48, cor: "--amber", txt: "Confirmar a forma de pagamento com o laboratório e o que já foi pago — " + plural(pf.length, "parcela", "parcelas") + ", " + R(r2(pf.reduce((t: number, x: Parc) => t + x.valor, 0))) });
   for (const [q, l] of porQuem(p.parc.filter((x: Parc) => x.sit === "C")))
     a.push({ peso: 46, cor: "--amber", txt: "Confirmar pagamento com o " + q + " — a planilha do laboratório diz pago, sem comprovante e sem baixa na Omie — " + plural(l.length, "parcela", "parcelas") + ", " + R(r2(l.reduce((t: number, x: Parc) => t + x.valor, 0))) });
+  // (0009) pedido sem parcela: confirmar o pagamento (o sistema antigo ou a planilha disse pago, sem comprovante nem data)
+  if (p.pagEf === "confirmar" && !p.parc.some((x: Parc) => x.sit !== "X"))
+    a.push({ peso: 46, cor: "--amber", txt: "Confirmar pagamento — " + (p.pagAntigo?.aviso || "sem comprovante e sem data de pagamento na planilha") });
   if (p.pagEspera) a.push({ peso: 22, cor: "--gray", txt: (p.pagEf === "solicitado" ? "Aguardando o financeiro pagar — solicitado" + (p.pagSol ? " em " + dt(p.pagSol) : "") : "Aguardando o pagamento pelo link enviado") });
   if (p.pedirPag) a.push({ peso: 56, cor: "--blue", txt: "Solicitar pagamento ao " + p.pagador + " — laboratório em " + p.etapa.toLowerCase() });
   if (p.diasCaminho > 7) a.push({ peso: 50, cor: "--amber", txt: "Confirmar recebimento — a caminho há " + p.diasCaminho + " dias" });

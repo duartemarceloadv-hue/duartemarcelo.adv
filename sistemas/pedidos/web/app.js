@@ -615,7 +615,7 @@ function limpaTxt(t){
 
 // situação do pagamento (regra do dono, 02/12/2026): pago só pela baixa na Omie (Centro Paulista) ou pelo comprovante (Injemed);
 // a marcação "pago" do sistema antigo aparece só como informação na ficha
-var PAG_NOME={parcial:'Parcial',cobrar_omie:'Pago — cobrar baixa na Omie',confirmar:'Confirmar pagamento',forma_confirmar:'Forma a confirmar',aguardando_omie:'Aguardando título na Omie',sem_parcela:'Sem parcela a pagar',pendente:'Pendente',solicitado:'Solicitado',link_enviado:'Link enviado',comprovante_cartao:'Cartão pago — aguardando a nota',pago:'Pago',cancelado:'Cancelado'};
+var PAG_NOME={parcial:'Parcial',cobrar_omie:'Pago — cobrar baixa na Omie',confirmar:'Confirmar pagamento',forma_confirmar:'Forma a confirmar',aguardando_omie:'Aguardando título na Omie',sem_parcela:'Sem parcela a pagar',pendente:'Pendente',solicitado:'Solicitado',link_enviado:'Link enviado',comprovante_cartao:'Cartão pago — aguardando a nota',pago_planilha:'Pago pela planilha, sem comprovante',pago:'Pago',cancelado:'Cancelado'};
 function pagTxt(p){var s=p.pagEf||'pendente',t=PAG_NOME[s]||s,q=p.pagQtd||{};
   if(s==='parcial'){t='Parcial: '+q.pagas+' de '+q.total+' parcelas pagas';return '<span class="ambar">'+esc(t)+'</span>'}
   if(s==='cobrar_omie'){t='Pago — cobrar baixa na Omie de '+plural(q.cobrar,'parcela','parcelas');return '<span class="ambar">'+esc(t)+'</span>'}
@@ -625,7 +625,7 @@ function pagTxt(p){var s=p.pagEf||'pendente',t=PAG_NOME[s]||s,q=p.pagQtd||{};
   if(s==='pago'&&q.total>1)t+=' · '+q.total+' parcelas';
   return s==='pago'?'<span class="ok">'+esc(t)+'</span>':(s==='pendente'||s==='aguardando_omie'||s==='sem_parcela'?'<span class="fraco">'+esc(t)+'</span>':esc(t))}
 function pagCurto(p){var s=p.pagEf||'pendente',t=PAG_NOME[s]||s,dica=pagTxt(p).replace(/<[^>]+>/g,'');
-  var c=s==='pago'?'ok':(s==='pendente'||s==='aguardando_omie'||s==='sem_parcela'?'fraco':(s==='parcial'||s==='cobrar_omie'||s==='confirmar'||s==='forma_confirmar'?'ambar':''));
+  var c=s==='pago'?'ok':(s==='pendente'||s==='aguardando_omie'||s==='sem_parcela'||s==='pago_planilha'?'fraco':(s==='parcial'||s==='cobrar_omie'||s==='confirmar'||s==='forma_confirmar'?'ambar':''));
   return '<span class="'+c+'" title="'+esc(dica)+'">'+esc(t)+'</span>'}
 var SIT_CURTA={E:'No laboratório',L:'Confirmado pelo lab.',C:'A caminho',R:'Recebido',X:'Cancelado',D:'Rascunho'};
 /* ---------- vários pedidos de uma vez: cancelar ou excluir (pedido do dono, 05/12/2026) ---------- */
@@ -687,7 +687,7 @@ function telaPedidos(d){
    campo('Buscar','<input class="busca" id="busca" type="search" placeholder="Buscar (use ; para vários: 76908; 75250)" title="Procura em todas as colunas; várias palavras juntas restringem" value="'+esc(estado.busca)+'">','c-busca')+
    (estado.sit?campo('Situação','<select class="sel" data-pf="sit">'+opt('','Todas',estado.sit)+opt('E','No laboratório',estado.sit)+opt('L','Confirmado pelo lab.',estado.sit)+opt('C','A caminho',estado.sit)+opt('R','Recebidos',estado.sit)+opt('X','Cancelados',estado.sit)+opt('D','Rascunhos',estado.sit)+'</select>'):'')+
    (estado.pEtapa?campo('Etapa','<select class="sel" data-pf="pEtapa">'+opt('','Todas',estado.pEtapa)+opt('sem','Sem etapa informada',estado.pEtapa)+((d&&d.etapas)||(estado.pEtapa&&estado.pEtapa!=='sem'?[estado.pEtapa]:[])).map(function(e){return opt(e,etapaTxt(e),estado.pEtapa)}).join('')+'</select>'):'')+
-   (estado.pSitPag?campo('Pagamento','<select class="sel" data-pf="pSitPag">'+opt('','Todas',estado.pSitPag)+opt('pendente','Pendente',estado.pSitPag)+opt('solicitado','Solicitado',estado.pSitPag)+opt('link_enviado','Link enviado',estado.pSitPag)+opt('aguardando_omie','Aguardando título na Omie',estado.pSitPag)+opt('parcial','Parcial',estado.pSitPag)+opt('cobrar_omie','Pago — cobrar baixa na Omie',estado.pSitPag)+opt('confirmar','Confirmar pagamento',estado.pSitPag)+opt('forma_confirmar','Forma a confirmar',estado.pSitPag)+opt('pago','Pago',estado.pSitPag)+opt('sem_parcela','Sem parcela a pagar',estado.pSitPag)+'</select>'):'')+
+   (estado.pSitPag?campo('Pagamento','<select class="sel" data-pf="pSitPag">'+opt('','Todas',estado.pSitPag)+opt('pendente','Pendente',estado.pSitPag)+opt('solicitado','Solicitado',estado.pSitPag)+opt('link_enviado','Link enviado',estado.pSitPag)+opt('aguardando_omie','Aguardando título na Omie',estado.pSitPag)+opt('parcial','Parcial',estado.pSitPag)+opt('cobrar_omie','Pago — cobrar baixa na Omie',estado.pSitPag)+opt('confirmar','Confirmar pagamento',estado.pSitPag)+opt('forma_confirmar','Forma a confirmar',estado.pSitPag)+opt('pago','Pago',estado.pSitPag)+opt('pago_planilha','Pago pela planilha, sem comprovante',estado.pSitPag)+opt('sem_parcela','Sem parcela a pagar',estado.pSitPag)+'</select>'):'')+
    (estado.pPag?campo('Parcelas','<select class="sel" data-pf="pPag">'+opt('','Todos',estado.pPag)+opt('V','Com parcela vencida',estado.pPag)+opt('aberto','Com parcela a pagar',estado.pPag)+opt('P','Cobrar baixa na Omie',estado.pPag)+opt('C','Confirmar pagamento',estado.pPag)+opt('F','Forma a confirmar',estado.pPag)+opt('sem','Sem parcelas',estado.pPag)+'</select>'):'')+
    campo('Lab.','<select class="sel" data-pf="lab">'+opt('','Lab.: todos',estado.lab)+opt('CP','Centro Paulista',estado.lab)+opt('INJ','Injemed',estado.lab)+'</select>')+
    (estado.pNf?campo('NF','<select class="sel" data-pf="pNf">'+opt('','Todos',estado.pNf)+opt('com','Com NF',estado.pNf)+opt('sem','Sem NF',estado.pNf)+'</select>'):'')+
@@ -936,7 +936,7 @@ function ficha(d,hist){
 
   // ----- números que alimentam o resumo e as seções
   var pcs=p.parc.filter(function(x){return x.sit!=='X'});
-  var cobrado=pcs.reduce(function(t,x){return t+x.valor},0), falta=pcs.reduce(function(t,x){return t+(x.livre||0)},0);
+  var cobrado=pcs.reduce(function(t,x){return t+(x.liq!=null?x.liq:x.valor)},0), falta=pcs.reduce(function(t,x){return t+(x.livre||0)},0);
   var vencidas=pcs.filter(function(x){return x.sit==='V'}), vencV=vencidas.reduce(function(t,x){return t+(x.livre||0)},0);
   var prox=pcs.filter(function(x){return x.livre>0&&x.sit!=='V'}).sort(function(a,b){return a.venc<b.venc?-1:1})[0];
   var nfsOk=p.nf.filter(function(n){return !n.canc}), totNf=nfsOk.reduce(function(t,n){return t+(n.total||0)},0);
@@ -1033,8 +1033,8 @@ function ficha(d,hist){
   }
   var c2nf=cel('Notas fiscais','sec-nf',nfC,nfT,nfD,bNf);
   // pagamento
-  var pgC=canc?'x':(p.pagEf==='pago'||p.pagEf==='sem_parcela'?'ok':(vencidas.length?'ru':'at'));
-  var pgD=pcs.length?juntar([falta>0.009?'falta '+R(falta):(p.pagEf==='cobrar_omie'?'quitado com comprovante (falta baixa na Omie)':(p.pagEf==='confirmar'?'a planilha diz pago (confirmar com quem pagou)':(p.pagEf==='forma_confirmar'?'forma de pagamento a confirmar':'quitado'))),vencidas.length?'<span class="vermelho">'+plural(vencidas.length,'parcela vencida','parcelas vencidas')+' · '+R(vencV)+'</span>':'',prox?'próxima vence '+dt(prox.venc)+' · '+R(prox.livre):'']):'nenhuma parcela lançada';
+  var pgC=canc?'x':(p.pagEf==='pago'||p.pagEf==='sem_parcela'||p.pagEf==='pago_planilha'?'ok':(vencidas.length?'ru':'at'));
+  var pgD=pcs.length?juntar([falta>0.009?'falta '+R(falta):(p.pagEf==='cobrar_omie'?'quitado com comprovante (falta baixa na Omie)':(p.pagEf==='confirmar'?'a planilha diz pago (confirmar com quem pagou)':(p.pagEf==='forma_confirmar'?'forma de pagamento a confirmar':'quitado'))),vencidas.length?'<span class="vermelho">'+plural(vencidas.length,'parcela vencida','parcelas vencidas')+' · '+R(vencV)+'</span>':'',prox?'próxima vence '+dt(prox.venc)+' · '+R(prox.livre):'']):(p.pagEf==='pago_planilha'?'pago pela planilha'+(p.pagAntigo&&p.pagAntigo.em?' em '+dt(p.pagAntigo.em):'')+', sem comprovante':(p.pagEf==='pago'?'pago com comprovante'+(p.pagAntigo&&p.pagAntigo.pagoEm?' em '+dt(p.pagAntigo.pagoEm):''):(p.pagEf==='confirmar'?'confirmar pagamento'+(p.pagAntigo&&p.pagAntigo.aviso?': '+esc(p.pagAntigo.aviso):''):'nenhuma parcela lançada')));
   var bPg='';
   if(!canc){
     if(pode&&vencidas.length&&vencV>0) bPg+=btn('Informar pagamento das vencidas '+R(vencV),'data-anexar-ped="V"',true);
@@ -1113,7 +1113,7 @@ function ficha(d,hist){
   var temP=p.parc.some(function(x){return x.sit==='P'||x.sit==='B'});
   var compVisto={}, bolVisto={};
   var bPag=ed?[['solicitado','Marcar solicitado ao '+(/cart/i.test(p.pagForma||'')?'sócio':'financeiro')],['pendente','Voltar para pendente']].filter(function(x){return x[0]!==p.pagEf}).map(function(x){return '<button type="button" class="btn" data-sitpag="'+x[0]+'">'+esc(x[1])+'</button>'}).join(''):'';
-  var sPag='<dl class="kvf">'+(p.pagAntigo&&!pcs.length?kvi('Pagamento a confirmar','Marcado como pago, sem confirmação da Omie nem comprovante'+(p.pagAntigo.em?' em '+dt(p.pagAntigo.em):'')+(p.pagAntigo.forma?', '+esc(p.pagAntigo.forma):'')+''):'')+(p.pagForma?kvi('Forma (planilha do laboratório)',esc(p.pagForma)):'')+(p.pagSol&&p.pagEf!=='solicitado'?kvi('Solicitado em',dt(p.pagSol)):'')+(bPag?'<div><dt>Alterar situação</dt><dd class="bts">'+bPag+'</dd></div>':'')+'</dl>';
+  var sPag='<dl class="kvf">'+(p.pagAntigo&&p.pagAntigo.aviso?kvi('Confirmar pagamento',esc(p.pagAntigo.aviso)):'')+(p.pagAntigo&&p.pagAntigo.em?kvi('Planilha do laboratório informa pago em',dt(p.pagAntigo.em)+(pcs.length?' (não é baixa: vale a Omie ou o comprovante)':' — sem comprovante')):'')+(p.pagForma?kvi('Forma (planilha do laboratório)',esc(p.pagForma)):'')+(p.pagSol&&p.pagEf!=='solicitado'?kvi('Solicitado em',dt(p.pagSol)):'')+(bPag?'<div><dt>Alterar situação</dt><dd class="bts">'+bPag+'</dd></div>':'')+'</dl>';
   sPag+=blocoLink(p,pode,canc);
   if(p.linkPag&&p.linkPag.arquivo_id) compVisto[p.linkPag.arquivo_id]='link';
   if(!p.parc.length) sPag+='<span class="fraco">Nenhuma parcela cadastrada.</span>';
