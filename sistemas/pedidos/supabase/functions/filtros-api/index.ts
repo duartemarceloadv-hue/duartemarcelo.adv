@@ -10,7 +10,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const podeCadastro = new WeakMap<Request, boolean>();
 // o que o usuário pode ver além do pedido: valores (R$), notas fiscais e pagamentos (parcelas e baixas)
-type Visao = { valores: boolean; notas: boolean; pagamentos: boolean };
+type Visao = { valores: boolean; notas: boolean; pagamentos: boolean; receitas: boolean };
 const visao = new WeakMap<Request, Visao>();
 async function unidades(req: Request): Promise<string[] | null> {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
@@ -26,7 +26,7 @@ async function unidades(req: Request): Promise<string[] | null> {
   try { const p = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); aal = JSON.parse(atob(p + "===".slice((p.length + 3) % 4))).aal || "aal1"; } catch { /* sem aal */ }
   if (a.mfa && aal !== "aal2") throw new Erro(403, "Confirme o código do aplicativo autenticador para continuar.");
   podeCadastro.set(req, (a.permissoes || []).includes("cad_ver"));
-  visao.set(req, { valores: (a.permissoes || []).includes("valores"), notas: (a.permissoes || []).includes("notas"), pagamentos: (a.permissoes || []).includes("pagamentos") });
+  visao.set(req, { valores: (a.permissoes || []).includes("valores"), notas: (a.permissoes || []).includes("notas"), pagamentos: (a.permissoes || []).includes("pagamentos"), receitas: (a.permissoes || []).includes("rec_ver") });
   return a.unidades ?? null;
 }
 
@@ -38,9 +38,9 @@ async function listas(un: string[] | null, cadastro: boolean, vis: Visao) {
       (select nullif(upper(trim(coalesce(nullif(d.data->>'presReceita', ''), d.data->>'prescritor'))), '') from pedidos_novo.legado_doc d where 'cp:' || d.id = p.legado_ref limit 1) prescritor,
       -- regra de 09/12/2026: só a planilha diz pago (sem Omie e sem comprovante) = confirmar com quem pagou
       exists(select 1 from pedidos_novo.v_parcela v where v.pedido_id = p.id and v.situacao = 'confirmar_pagamento') sem_comprovante,
-      -- diferenças em aberto, com o motivo; a do pedido de venda deixa de contar quando a nota já chegou
+      -- diferenças em aberto, com o motivo; a do pedido de venda continua até alguém decidir, mesmo com nota (decisão do dono, 11/12/2026); PV só para quem vê receitas
       (select json_agg(json_build_object('tipo', d.tipo, 'status', d.status, 'itens', d.itens) order by d.tipo) from pedidos_novo.divergencia d
-         where d.pedido_id = p.id and d.status in ('aberta', 'cobrar_lab') and (d.tipo = 'nf' or not exists (select 1 from pedidos_novo.nota_pedido np where np.pedido_id = p.id))) dif,
+         where d.pedido_id = p.id and d.status in ('aberta', 'cobrar_lab')) dif,
       (select array_agg(distinct pr.descricao) from pedidos_novo.pedido_item i join pedidos_novo.produto pr on pr.id = i.produto_id where i.pedido_id = p.id) produto
     from pedidos_novo.pedido p where ${esc === null ? sql`true` : sql`p.unidade_id = any(${esc}::uuid[])`}`;
   const itens: Record<string, unknown> = {};
@@ -48,7 +48,7 @@ async function listas(un: string[] | null, cadastro: boolean, vis: Visao) {
     socio: x.socio || [], rt: x.rt || [], prescritor: x.prescritor ? [x.prescritor] : [], produto: x.produto || [],
     semComprovante: vis.pagamentos && x.sem_comprovante === true,
     // a diferença em si é da nota; os itens trazem valores, então somem sem "valores"
-    dif: vis.notas ? (x.dif || []).map((d: Record<string, unknown>) => vis.valores ? d : { ...d, itens: [] }) : [],
+    dif: vis.notas ? (x.dif || []).filter((d: Record<string, unknown>) => vis.receitas || d.tipo !== "pv").map((d: Record<string, unknown>) => vis.valores ? d : { ...d, itens: [] }) : [],
   };
   return { itens, cadastro };
 }

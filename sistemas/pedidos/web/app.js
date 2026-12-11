@@ -940,7 +940,7 @@ function ficha(d,hist){
   var vencidas=pcs.filter(function(x){return x.sit==='V'}), vencV=vencidas.reduce(function(t,x){return t+(x.livre||0)},0);
   var prox=pcs.filter(function(x){return x.livre>0&&x.sit!=='V'}).sort(function(a,b){return a.venc<b.venc?-1:1})[0];
   var nfsOk=p.nf.filter(function(n){return !n.canc}), totNf=nfsOk.reduce(function(t,n){return t+(n.total||0)},0);
-  var cfN=p.confNova, divNf=(p.divergencias||[]).filter(function(x){return x.tipo==='nf'})[0], divPv=(p.nf||[]).length?null:(p.divergencias||[]).filter(function(x){return x.tipo==='pv'})[0];
+  var cfN=p.confNova, divNf=(p.divergencias||[]).filter(function(x){return x.tipo==='nf'})[0], divPv=(p.divergencias||[]).filter(function(x){return x.tipo==='pv'})[0];
   var cf=!cfN&&H.tem&&H.conf;
   var presc=(p.receita&&p.receita.prescritor)||ant.prescritor||ant.presReceita, crbm=ant.crbm||ant.crbmReceita, dRec=ant.dataReceita;
   var recArqs=p.arq.filter(function(a){return a.cod==='receita'});

@@ -99,7 +99,7 @@ Leia isto primeiro ao abrir uma conversa nova (no computador ou na nuvem). Detal
 - Comprovante total ou baixa nossa; planilha vale para a entrada (cartão: pedido todo); comprovante parcial não paga. Ação "pedir comprovante ao financeiro" quando falta o documento.
 
 ## 05/12/2026 — "Notas e PV" saiu do menu
-- Diferença com motivo em "O que fazer" (nota e pedido de venda; a do PV some quando há nota); cartões do Início abrem Pedidos filtrado. `filtros-api` v3.
+- Diferença com motivo em "O que fazer" (nota e pedido de venda; a do PV continua até alguém decidir, mesmo com nota — decisão do dono, 11/12/2026; PV só para quem vê receitas; cartões contam pedidos distintos); cartões do Início abrem Pedidos filtrado. `filtros-api` v3.
 
 ## 05/12/2026 (noite): recópia autorizada do antigo
 - legado_doc/legado_log recopiados do antigo (7.166 logs; 104 receitas arquivadas). A cópia anterior está em pedidos_novo.legado_doc_base (usada por troca_diferencas).

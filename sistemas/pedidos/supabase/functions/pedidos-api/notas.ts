@@ -12,7 +12,8 @@ export const NOTAS_DECIDE = ["operacoes", "admin", "central", "financeiro"];
 // contadores do Início (só itens com dono: abertos e aguardando o laboratório)
 export async function resumoNotas(sql: any, c: Ctx, escopoUn: string[] | null, un: string) {
   const arr = (l: string[]) => "{" + l.join(",") + "}";
-  const l = await sql`select d.tipo, d.status, count(*)::int n,
+  // número do cartão = pedidos distintos (a lista mostra pedidos); o valor continua somando as diferenças (11/12/2026)
+  const l = await sql`select d.tipo, d.status, count(distinct d.pedido_id)::int n, array_agg(distinct d.pedido_id::text) peds,
       coalesce(sum(case when d.tipo = 'nf' then abs(coalesce((d.dados->>'totalNF')::numeric, 0) - coalesce((d.dados->'pedido'->>'total')::numeric, 0)) end), 0)::float8 v
     from pedidos_novo.divergencia d join pedidos_novo.pedido p on p.id = d.pedido_id
     where d.status in ('aberta', 'cobrar_lab')
@@ -25,7 +26,7 @@ export async function resumoNotas(sql: any, c: Ctx, escopoUn: string[] | null, u
   return {
     nfDiv: { n: g("nf", "aberta").n, v: Math.round(g("nf", "aberta").v * 100) / 100 },
     pvDiv: c.receitas ? { n: g("pv", "aberta").n, v: 0 } : null,
-    labDiv: { n: lab.reduce((t: number, x: any) => t + x.n, 0), v: Math.round(lab.reduce((t: number, x: any) => t + x.v, 0) * 100) / 100 },
+    labDiv: { n: new Set(lab.flatMap((x: any) => x.peds || [])).size, v: Math.round(lab.reduce((t: number, x: any) => t + x.v, 0) * 100) / 100 },
   };
 }
 
