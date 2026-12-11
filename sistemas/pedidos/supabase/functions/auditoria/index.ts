@@ -6,7 +6,6 @@
 // (a planilha é lida na hora do Google, todas as abas; a Omie vem de auditoria.omie_inverso, preenchida pela função omie).
 import postgres from "npm:postgres@3.4.4";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
-import * as XLSX from "npm:xlsx@0.18.5";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2, idle_timeout: 20 });
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -102,51 +101,35 @@ async function gravar(b: any) {
 }
 const FONTE_OK = new Set(["receita", "pedido", "nota_xml", "nota_danfe", "comprovante", "boleto", "legado_doc"]);
 
-// planilha do laboratório, lida na hora do Google (todas as abas, inclusive "Arquivo Morto")
-const dig = (v: unknown) => String(v ?? "").replace(/\D/g, "");
-async function planilha() {
+// planilha do laboratório (todas as abas, inclusive "Arquivo Morto"). Ler o arquivo inteiro aqui estoura a memória da função:
+// "planilha_arquivo" só repassa o xlsx do Google; a leitura é feita fora e as linhas voltam em partes por "planilha_gravar".
+async function planilha_arquivo() {
   const r = await fetch(`https://docs.google.com/spreadsheets/d/${PLANILHA_ID}/export?format=xlsx`, { redirect: "follow", signal: AbortSignal.timeout(60_000) });
-  if (!r.ok) throw new Recusa(502, `Não consegui ler a planilha (HTTP ${r.status}).`);
-  const wb = XLSX.read(new Uint8Array(await r.arrayBuffer()), { type: "array", cellDates: false });
-  const peds = await leve((t) => t`select id, regexp_replace(coalesce(num_lab, ''), '\\D', '', 'g') num from pedidos_novo.pedido where not teste and coalesce(num_lab, '') <> ''`);
-  const porNum = new Map<string, string[]>();
-  for (const p of peds) if (p.num) porNum.set(p.num, [...(porNum.get(p.num) || []), p.id]);
-  const linhas: any[] = [];
-  for (const aba of wb.SheetNames) {
-    const m: any[][] = XLSX.utils.sheet_to_json(wb.Sheets[aba], { header: 1, raw: false, defval: "" });
-    // cabeçalho: a primeira linha que tenha uma coluna de nº do pedido do laboratório
-    const hi = m.findIndex((row) => row.some((c) => /pedido|n[ºo°]\s*lab|netsuite/i.test(String(c))));
-    const cab = (hi >= 0 ? m[hi] : []).map((c, j) => String(c || "").trim() || `col${j + 1}`);
-    const ci = (re: RegExp) => cab.findIndex((c) => re.test(c));
-    const cNum = ci(/^(n[ºo°]?\s*)?pedido|netsuite|n[ºo°]\s*lab/i), cNf = ci(/\bnf\b|nota/i), cVal = ci(/valor|total/i);
-    for (let i = hi + 1; i < m.length; i++) {
-      const row = m[i]; if (!row || row.every((c) => String(c).trim() === "")) continue;
-      const dados: Record<string, string> = {}; cab.forEach((k, j) => { dados[k] = String(row[j] ?? ""); });
-      const num = cNum >= 0 ? dig(row[cNum]) : "";
-      const ids = num ? porNum.get(num) || [] : [];
-      linhas.push({ aba, linha: i + 1, num_lab: num || null, nota: cNf >= 0 ? String(row[cNf] || "") || null : null, valor: cVal >= 0 ? String(row[cVal] || "") || null : null,
-        dados, pedido_id_no_sistema: ids[0] || null, observacao: ids.length > 1 ? `nº do laboratório em ${ids.length} pedidos` : (hi < 0 ? "aba sem cabeçalho reconhecido" : null) });
-    }
-  }
-  await leve(async (t) => {
-    await t`delete from auditoria.planilha_inverso`;
-    await t`delete from auditoria.dossie_doc where fonte = 'planilha'`;
-  });
-  for (let i = 0; i < linhas.length; i += 100) {
-    const l = linhas.slice(i, i + 100);
-    await leve(async (t) => {
-      for (const x of l) {
-        await t`insert into auditoria.planilha_inverso (aba, linha, num_lab, nota, valor, dados, pedido_id_no_sistema, observacao)
-          values (${x.aba}, ${x.linha}, ${x.num_lab}, ${x.nota}, ${x.valor}, ${t.json(x.dados)}, ${x.pedido_id_no_sistema}, ${x.observacao})`;
-        for (const pid of x.num_lab ? porNum.get(x.num_lab) || [] : []) {
-          await t`insert into auditoria.dossie_doc (pedido_id, num_interno, fonte, ref, texto, dados)
-            select ${pid}, num_interno, 'planilha', ${x.aba + ": linha " + x.linha}, ${Object.entries(x.dados).map(([k, v]) => `${k}: ${v}`).join("\n")}, ${t.json(x.dados)}
-            from pedidos_novo.pedido where id = ${pid} on conflict do nothing`;
-        }
+  if (!r.ok || !r.body) throw new Recusa(502, `Não consegui ler a planilha (HTTP ${r.status}).`);
+  return new Response(r.body, { headers: { ...cors, "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" } });
+}
+const dig = (v: unknown) => String(v ?? "").replace(/\D/g, "");
+// linhas: [{aba, linha, num_lab, nota, valor, dados, observacao}] (até 200 por chamada); inicio = true apaga a leitura anterior
+async function planilha_gravar(b: any) {
+  const linhas = (Array.isArray(b.linhas) ? b.linhas : []).slice(0, 200);
+  return await leve(async (t) => {
+    if (b.inicio === true) { await t`delete from auditoria.planilha_inverso`; await t`delete from auditoria.dossie_doc where fonte = 'planilha'`; }
+    let ligadas = 0;
+    for (const x of linhas) {
+      const num = dig(x.num_lab);
+      const ids = num ? (await t`select id from pedidos_novo.pedido where not teste and regexp_replace(coalesce(num_lab, ''), '\\D', '', 'g') = ${num}`).map((r: any) => r.id) : [];
+      if (ids.length) ligadas++;
+      const obs = [x.observacao, ids.length > 1 ? `nº do laboratório em ${ids.length} pedidos` : null].filter(Boolean).join("; ") || null;
+      await t`insert into auditoria.planilha_inverso (aba, linha, num_lab, nota, valor, dados, pedido_id_no_sistema, observacao)
+        values (${String(x.aba)}, ${Number(x.linha)}, ${num || null}, ${x.nota ?? null}, ${x.valor ?? null}, ${t.json(x.dados || {})}, ${ids[0] || null}, ${obs})`;
+      for (const pid of ids) {
+        await t`insert into auditoria.dossie_doc (pedido_id, num_interno, fonte, ref, texto, dados)
+          select ${pid}, num_interno, 'planilha', ${String(x.aba) + ": linha " + x.linha}, ${Object.entries(x.dados || {}).map(([k, v]) => `${k}: ${v}`).join("\n")}, ${t.json(x.dados || {})}
+          from pedidos_novo.pedido where id = ${pid} on conflict do nothing`;
       }
-    });
-  }
-  return { abas: wb.SheetNames, linhas: linhas.length, ligadas: linhas.filter((x) => x.pedido_id_no_sistema).length };
+    }
+    return { gravadas: linhas.length, ligadas };
+  });
 }
 
 // Omie: liga o caminho inverso aos pedidos e copia para o dossiê de cada pedido (títulos e cobranças com todos os campos)
@@ -194,7 +177,8 @@ Deno.serve(async (req) => {
   try {
     await chefe(req);
     const b = await req.json().catch(() => ({}));
-    const f: Record<string, (b: any) => Promise<unknown>> = { pedidos, docs, gravar, planilha, omie, foto, marca };
+    if (b.acao === "planilha_arquivo") return await planilha_arquivo();
+    const f: Record<string, (b: any) => Promise<unknown>> = { pedidos, docs, gravar, planilha_gravar, omie, foto, marca };
     const fn = f[String(b.acao || "")];
     if (!fn) return J({ erro: "ação desconhecida" }, 400);
     return J(await fn(b));
