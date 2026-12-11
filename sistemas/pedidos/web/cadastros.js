@@ -171,7 +171,7 @@ function telaPessoas(){
   l.slice(0,300).forEach(function(p){
     h+='<tr class="lp" data-pes="'+esc(p.id)+'" tabindex="0"><td class="c1"><b>'+esc(p.nome)+'</b></td>'+
       '<td class="c2">'+D.tag(p.juntada?['Juntada','n']:(p.ativo?['Ativa','s']:['Inativa','n']))+'</td>'+
-      (am?'<td class="cl'+(am[p.id]?'':' vz')+'"><span class="rot-m">Acesso </span>'+(am[p.id]?(am[p.id].ativo?esc(am[p.id].perfil)+(am[p.id].cargo?' <span class="fraco">· '+esc(am[p.id].cargo)+'</span>':''):'Desativado'):'<span class="fraco">sem acesso</span>')+'</td>':'')+
+      (am?'<td class="cl'+(am[p.id]?'':' vz')+'"><span class="rot-m">Acesso </span>'+(am[p.id]?(am[p.id].ativo?esc(am[p.id].perfil)+(am[p.id].cargo&&String(am[p.id].cargo).trim().toLowerCase()!==String(am[p.id].perfil||'').trim().toLowerCase()?' <span class="fraco">· '+esc(am[p.id].cargo)+'</span>':''):'Desativado'):'<span class="fraco">sem acesso</span>')+'</td>':'')+
       '<td class="cl'+(p.papeis.length?'':' vz')+'"><span class="rot-m">Função </span>'+(esc(p.papeis.join(', '))||'<span class="fraco">—</span>')+'</td>'+
       '<td class="cl"><span class="rot-m">Registro </span>'+(p.registros.length?esc(p.registros.join(', ')):'<span class="fraco">não informado</span>')+'</td>'+
       '<td class="cl w'+(p.unidades.length?'':' vz')+'"><span class="rot-m">Onde atua </span>'+(p.unidades.length?esc(p.unidades.join(', ')):'<span class="fraco">—</span>')+'</td>'+

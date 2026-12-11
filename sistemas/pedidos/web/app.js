@@ -952,7 +952,7 @@ function ficha(d,hist){
   var cab2=function(tit,q,acs){return '<div class="sh2"><h3>'+esc(tit)+'</h3>'+(q?'<span class="q">'+q+'</span>':'')+(acs?'<span class="acs">'+acs+'</span>':'')+'</div>'};
 
   // ----- QUADRO 1: pedido, laboratório e entrega
-  var migalha='<nav class="migalha" aria-label="Caminho"><button type="button" data-ir="'+esc(estado.voltar)+'">'+esc(({pagamentos:'Pagamentos',inicio:'Início',notas:'Notas e PV',receitas:'Receitas do mês'})[estado.voltar]||'Pedidos')+'</button><span aria-hidden="true">›</span><span>Ficha do pedido</span></nav>';
+  var migalha='<nav class="migalha" aria-label="Caminho"><button type="button" data-ir="'+esc(estado.voltar)+'">'+esc(({pagamentos:'Pagamentos',inicio:'Início',notas:'Notas e PV',receitas:'Receitas'})[estado.voltar]||'Pedidos')+'</button><span aria-hidden="true">›</span><span>Ficha do pedido</span></nav>';
   var acs=(ed?'<button type="button" class="btn" id="ed-pedido">Editar dados</button><button type="button" class="btn perigo" id="canc-pedido">Cancelar pedido</button>':'')+(canc&&!p.env&&pode?'<button type="button" class="btn perigo" id="excl-pedido">Excluir pedido</button>':'')+(canc&&d.pode_admin?'<button type="button" class="btn" id="reabrir-pedido">Reabrir pedido</button>':'');
   // etapas vindas do sistema antigo (origem migracao) não valem como situação atual: só a planilha do laboratório (09/12/2026)
   var evo=(p.etapas||[]).filter(function(x){return (x.etapa||x.obs)&&x.origem!=='migracao'});
