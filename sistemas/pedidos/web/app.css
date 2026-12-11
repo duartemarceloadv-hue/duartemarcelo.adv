@@ -1221,3 +1221,11 @@ tr.sub-nf>td{background:var(--surface-2);font-size:.95em;font-style:italic}
   #sec-itens .tabela,.planilha .tabela,#tela .rc-cp .tabela{max-width:100%;overflow-x:auto}
   .filtros .sel,.filtros select{max-width:100%}
 }
+/* revisão 11/12/2026: subitens das notas com o mesmo fundo também nas colunas fixas; planilha e selects no celular; valor completo */
+tr.sub-nf>td.fx1,tr.sub-nf>td.fx2,tr.sub-nf>td.fxd{background:var(--surface-2)!important}
+.pl-val td.r{white-space:nowrap;overflow:visible;text-overflow:clip;max-width:none}
+@media (max-width:860px){
+  .pl-val{overflow-x:auto;max-width:100%}
+  label.campo{min-width:0;max-width:100%}
+  label.campo select,label.campo .sel,label.campo .ent{max-width:100%;min-width:0}
+}

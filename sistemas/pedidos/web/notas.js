@@ -83,7 +83,7 @@ function ficha(d){
   var h='<nav class="migalha" aria-label="Caminho"><button type="button" data-ir="notas">Notas e PV</button><span aria-hidden="true">›</span><span>'+esc(TIPO[it.tipo])+'</span></nav>';
   var acs='<button type="button" class="btn" data-p="'+esc(p.id)+'">Abrir o pedido</button>'+(prox?'<button type="button" class="btn pri" id="nt-prox">Próxima</button>':'');
   h+='<section class="fcab"><div class="l1"><h1>'+esc(p.num||'(rascunho)')+'</h1>'+D.tag([TIPO[it.tipo],'n'])+D.tag(ST[it.status]||[it.status,'n'])+(p.teste?D.tag(['Teste','a']):'')+'<div class="ac">'+acs+'</div></div>'+
-    '<dl class="kv">'+D.kvi('Unidade',esc(p.un))+D.kvi('Laboratório',esc(p.labNome))+D.kvi('Nº no laboratório',esc(p.numLab||'—'))+D.kvi('Desde',D.dt(it.desde))+
+    '<dl class="kv">'+D.kvi('Unidade',esc(p.un))+D.kvi('Laboratório',esc(p.labNome))+D.kvi('Nº do laboratório',esc(p.numLab||'—'))+D.kvi('Desde',D.dt(it.desde))+
     (aberto?D.kvi('Com quem',esc(DONO[it.dono]||'—')):'')+(d.grupo.length?D.kvi('Conferido junto com',d.grupo.map(function(g){return '<button type="button" class="link" data-p="'+esc(g.id)+'">'+esc(g.num)+'</button>'}).join(' ')):'')+'</dl></section>';
   if(it.tipo==='nf'&&d.agora&&aberto){
     if(d.agora.ok) h+='<section class="falta"><h2>A conferência de agora já bate</h2><ul><li>O pedido ou a nota mudou depois desta diferença. Use “Corrigido” para fechar.</li></ul></section>';

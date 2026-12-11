@@ -88,7 +88,7 @@ function fichaUnidade(d){
   h+=D.secao('u-cnpj','Empresa (CNPJ)',D.plural(d.cnpjs.length,'vínculo','vínculos'),'<button type="button" class="botao mini sec" data-uop="cnpj">Novo CNPJ</button>',sC);
   h+=D.secao('u-socios','Sócios','','<button type="button" class="botao mini sec" data-uop="socio_incluir">Incluir sócio</button>',sS);
   h+=D.secao('u-rt','Responsável técnico','titular e substituta','<button type="button" class="botao mini sec" data-uop="rt_incluir">Incluir RT</button>',sR);
-  h+=D.secao('u-termos','Termos com laboratórios','registrados no Laboratórios','',sT);
+  h+=D.secao('u-termos','Termos com laboratórios','registrados no módulo Laboratórios','',sT);
   h+=D.secao('u-apelidos','Apelidos',D.plural(d.apelidos.length,'nome','nomes'),'<button type="button" class="botao mini sec" data-uop="apelido_incluir">Incluir apelido</button>',sA);
   h+=D.secao('u-hist','Histórico',D.plural(d.historico.length,'registro','registros'),'',hist(d.historico));
   return h;

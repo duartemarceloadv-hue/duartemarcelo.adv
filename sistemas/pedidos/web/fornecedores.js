@@ -17,7 +17,7 @@ function lista(d){
   h+='<div class="tabela cartoes"><table><thead><tr><th>Fornecedor</th><th>CNPJ</th><th class="r">Prazo de envio</th><th>Condição de pagamento</th><th class="r">Produtos ativos</th><th class="r">Documentos</th><th>Validade</th><th>Situação</th></tr></thead><tbody>';
   d.labs.forEach(function(l){
     var r=(est.resumo||{})[l.id]||{};
-    var val=!est.resumo?'…':(r.vencidos?D.tag([r.vencidos+' vencido(s)','d']):(r.vencendo?D.tag([r.vencendo+' vence(m) em 30 dias','a']):(r.docs?D.tag(['Em dia','s']):D.tag(['Sem documentos','n']))));
+    var val=!est.resumo?'…':(r.vencidos?D.tag([D.plural(r.vencidos,'vencido','vencidos'),'d']):(r.vencendo?D.tag([D.plural(r.vencendo,'vence','vencem')+' em 30 dias','a']):(r.docs?D.tag(['Em dia','s']):D.tag(['Sem documentos','n']))));
     h+='<tr class="lp" data-forn="'+esc(l.id)+'" tabindex="0"><td class="c1"><b>'+esc(l.nome)+'</b></td><td class="cl num">'+esc(cnpj(l.cnpj))+'</td><td class="cl r num">'+(l.prazo!=null?l.prazo+' dias':'—')+'</td><td class="cl">'+esc(r.condicao_pagamento||'—')+'</td><td class="cl r num">'+d.produtos.filter(function(p){return p.lab===l.id&&p.ativo}).length+'</td><td class="cl r num">'+(r.docs||0)+'</td><td class="cl">'+val+'</td><td class="cl">'+(l.ativo?'Ativo':'Inativo')+'</td></tr>';
   });
   return h+'</tbody></table></div>';

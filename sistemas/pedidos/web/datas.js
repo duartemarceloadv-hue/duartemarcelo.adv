@@ -151,7 +151,7 @@ function daLista(t){return !!t.closest('.lped')}
 function chaveT(t){return location.hash.split('/')[0]+'|'+[].map.call(t.tHead.rows[t.tHead.rows.length-1].cells,function(c){return c.textContent.trim()}).join('|')}
 function filtrosDe(t){if(daLista(t))return D.estado.fc||(D.estado.fc={});var k=chaveT(t);return guardados[k]||(guardados[k]={})}
 function refiltra(t){if(daLista(t))filtra();else filtraTabela(t)}
-function linhasDe(t){return [].filter.call(t.tBodies[0].rows,function(tr){return tr.cells.length===t.tHead.rows[t.tHead.rows.length-1].cells.length})}
+function linhasDe(t){return [].filter.call(t.tBodies[0].rows,function(tr){return !tr.classList.contains('sub-nf')&&tr.cells.length===t.tHead.rows[t.tHead.rows.length-1].cells.length})}
 // um botão só para tirar tudo o que está filtrando a tela: busca, filtros de coluna e filtros do alto
 var ANTIGOS='#limpar-filtros,#limpar-g,#nt-limpar,#u-limpar,#p-limpar';
 function temFiltro(){
@@ -403,6 +403,8 @@ function cabeTudo(t){
 }
 function larguras(){
   var t=document.querySelector('#tela .tabela.lped.larga table'); if(!t||!t.tHead) return;
+  // celular: a lista vira cartões; largura fixa da tabela fazia a página rolar para o lado (revisão 11/12/2026)
+  if(window.matchMedia&&window.matchMedia('(max-width:860px)').matches){t.style.removeProperty('width');[].forEach.call(t.tHead.rows[0].cells,function(th){th.style.width=''});return}
   if(cabeTudo(t)) return;
   var total=0;
   // nunca menor que o título numa linha só, com o botão de filtro ao lado
@@ -416,7 +418,8 @@ function larguras(){
 // diferença ainda sem solução entra em "O que fazer" já com o motivo (no lugar da tela "Notas e PV")
 function motivo(l){
   var a=Array.isArray(l)?l:[]; if(!a.length) return '';
-  var t=String(a[0]).replace(/\s+/g,' '); if(t.length>70) t=t.slice(0,70)+'…';
+  // datas sempre dd/mm/aaaa (o texto guardado vem com o ano em 2 dígitos)
+  var t=String(a[0]).replace(/\s+/g,' ').replace(/\b(\d{2})\/(\d{2})\/(\d{2})\b/g,'$1/$2/20$3'); if(t.length>70) t=t.slice(0,70)+'…';
   return t+(a.length>1?' (+'+(a.length-1)+')':'');
 }
 function acoesDaNota(){

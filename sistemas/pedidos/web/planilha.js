@@ -14,7 +14,7 @@ function pinta(){
   if(!est.d){el.innerHTML=h+'<div class="tabela"><div class="vazio">Carregando…</div></div>';return}
   var l=est.d.linhas||[];
   if(!l.length){el.innerHTML=h+'<div class="tabela"><div class="vazio">Nenhuma linha para validar.</div></div>';return}
-  h+='<div class="tabela"><table><thead><tr><th>Nº do laboratório</th><th>Unidade (planilha)</th><th>Data do pedido</th><th>Nº DH (planilha)</th><th class="r">Qtde</th><th class="r">Valor</th><th>Forma</th><th>Status</th><th>Por que validar</th><th>Pedidos do sistema que podem ser este</th><th></th></tr></thead><tbody>';
+  h+='<div class="tabela pl-val"><table><thead><tr><th>Nº do laboratório</th><th>Unidade (planilha)</th><th>Data do pedido</th><th>Nº DH (planilha)</th><th class="r">Qtde</th><th class="r">Valor</th><th>Forma</th><th>Status</th><th>Por que validar</th><th>Pedidos do sistema que podem ser este</th><th></th></tr></thead><tbody>';
   l.forEach(function(x){
     var sug=(x.sugestoes||[]).length?(x.sugestoes||[]).map(function(s){return esc(s.num_interno)+(s.enviado_em?' ('+D.dt(s.enviado_em)+')':'')+(s.rascunho?' — rascunho':'')}).join('<br>'):'<span class="fraco">nenhum</span>';
     h+='<tr><td class="num"><b>'+esc(x.num_lab)+'</b></td><td>'+esc(x.unidade||'—')+'</td><td class="num">'+(x.data_pedido?D.dt(x.data_pedido):'—')+'</td><td class="num">'+esc(x.dh||'—')+'</td>'+

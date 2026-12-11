@@ -546,6 +546,8 @@ async function aPedidos(c: Ctx, b: any) {
   const etapas = [...new Set(PED.filter((p) => !un || p.unidade_id === un).map((p) => p.etapa).filter(Boolean))].sort((x, y) => x.localeCompare(y, "pt-BR"));
   const l = PED.filter((p) => {
     if (etapa && (etapa === "sem" ? !!p.etapa : p.etapa !== etapa)) return false;
+    // barras de etapa do Início: só os pedidos ainda no laboratório (enviados, sem saída), como a contagem da barra
+    if (b.aberto && !(p.sit === "E" || p.sit === "L")) return false;
     if (temNf && (comNf === "com") !== temNf.has(p.id)) return false;
     if (sitPag && p.pagEf !== sitPag) return false;
     if (atrasado === "sim" && !(p.atraso > 0)) return false;
