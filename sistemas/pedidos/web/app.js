@@ -1171,7 +1171,7 @@ function ficha(d,hist){
       ents.map(function(e){
         var docs=(e.docs||[]).map(function(a){return a.abre?'<button type="button" class="link" data-arq="'+esc(a.id)+'">'+esc(a.nome)+'</button>':esc(a.nome)}).join('<br>');
         return '<tr id="ent-'+esc(e.id)+'"'+(p.focoEntrega===e.id?' class="foco"':'')+(e.canc?' style="opacity:.6"':'')+'><td><b>'+esc(e.num)+'</b>'+(e.canc?' '+tag(['Cancelada','n']):'')+'</td><td>'+(e.num_lab?esc(e.num_lab):'—')+(e.nfs?'<br><small>NF '+esc(e.nfs)+'</small>':'')+'</td>'+
-          '<td>'+(e.env?dt(e.env):'—')+'</td><td>'+(e.itens||[]).map(function(i){return esc(i.prod)+': '+fmtQ(i.qtd)}).join('<br>')+'</td>'+
+          '<td>'+(e.env?dt(e.env):'—')+'</td><td>'+(e.itens||[]).map(function(i){return esc(i.prod)+': <b>'+fmtQ(i.qtd)+'</b>'}).join(' · ')+'</td>'+
           '<td class="r">'+(e.valor_espelho!=null?R(e.valor_espelho):'—')+'</td><td>'+(e.exp?dt(e.exp):'—')+'</td>'+
           '<td>'+(e.rec?dt(e.rec):(e.canc?'—':(ed?'<button type="button" class="btn" data-receber-ent="'+esc(e.id)+'">Confirmar recebimento</button>':'a receber')))+'</td>'+
           '<td>'+(e.rast?esc(e.rast)+(e.rast_sit?'<br><small>'+esc(e.rast_sit)+'</small>':''):'—')+'</td><td>'+(docs||'—')+'</td></tr>'}).join('')+'</tbody></table></div><div id="f-receber-ent-box"></div>';
