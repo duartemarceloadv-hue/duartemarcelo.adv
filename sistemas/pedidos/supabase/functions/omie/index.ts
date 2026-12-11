@@ -54,7 +54,16 @@ function b64bytes(s: string) { const bin = atob(s.replace(/^data:[^,]*,/, "")); 
 const hexHash = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
 
 type Cob = { lidas: number; semPedido: string[]; abertas: number; vencidas: string[]; renegociadas: string[]; conferir: string[] };
+// pedidos que o robô mexeu nesta execução: a conferência das notas deles é refeita no fim (auditoria 11/12/2026)
+const TOCADOS = new Set<string>();
 type R = { recebidos: number; notas: number; ligadas: string[]; criados: string[]; semPedido: string[]; canceladas: string[]; parcelas: number; baixas: number; novas: string[]; anexados: string[]; erros: string[]; cob: Cob; ignorados: number };
+// refaz a conferência das notas dos pedidos tocados (o cron continua como rede de segurança)
+async function reconfere(res: R) {
+  if (SIMULAR || !TOCADOS.size) { TOCADOS.clear(); return; }
+  try { await sql`select pedidos_novo.recalcular_conferencia_nf(${"{" + [...TOCADOS].join(",") + "}"}::uuid[])`; }
+  catch (e) { res.erros.push(`conferência das notas: ${(e as Error).message}`); }
+  TOCADOS.clear();
+}
 const novoR = (recebidos: number): R => ({ recebidos, notas: 0, ligadas: [], criados: [], semPedido: [], canceladas: [], parcelas: 0, baixas: 0, novas: [], anexados: [], erros: [],
   cob: { lidas: 0, semPedido: [], abertas: 0, vencidas: [], renegociadas: [], conferir: [] }, ignorados: 0 });
 const hojeBR = () => new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10);
@@ -191,12 +200,18 @@ async function processaNF(d: any, mapa: Record<string, string>, res: R) {
         // nota que vale para mais de um pedido: a cobrança da Omie é uma só e fica no pedido que já a tem (não duplica, 10/12/2026)
         const [ja] = await t`select 1 from pedidos_novo.parcela where chave_omie = ${chave} and pedido_id <> ${ped.id} limit 1`;
         if (ja) continue;
+        // reforço (11/12/2026): outro pedido da mesma nota já tem a parcela sem chave (lançada à mão), mesmo vencimento e valor
+        const [jaMao] = await t`select 1 from pedidos_novo.parcela pa join pedidos_novo.nota_pedido np on np.pedido_id = pa.pedido_id
+          where np.nota_id = ${notaId} and pa.pedido_id <> ${ped.id} and pa.chave_omie is null and pa.cancelada_motivo is null
+            and pa.vencimento = ${q.venc} and abs(pa.valor - ${q.valor}) < 0.02 limit 1`;
+        if (jaMao) continue;
         await t`insert into pedidos_novo.parcela ${t({ ...dados, pedido_id: ped.id, n: 900 + (q.num || 1), de: 999, forma: dados.forma || "outro", origem: "omie" })}`;
         res.novas.push(`${ped.num_interno} NF ${nf} ${q.num}/${q.de} venc ${brData(q.venc)} ${brl(q.valor)}`);
         mexeu = true;
       }
       res.parcelas++;
     }
+    TOCADOS.add(String(ped.id));
     if (mexeu) await renumera(t, ped.id);
   });
 }
@@ -264,6 +279,7 @@ async function processaManual(d: any, res: R) {
         if (pg.n) res.cob.conferir.push(`${ped.num_interno}: a NF ${nf} tem baixa própria e também a ${rot} — conferir com o financeiro`);
       }
     }
+    TOCADOS.add(String(ped.id));
     if (mexeu) await renumera(t, ped.id);
   });
 }
@@ -430,6 +446,7 @@ async function sincronizar(conta: string) {
   const [ex] = await sql`insert into pedidos_novo.execucao_conector (conector, laboratorio_id) values ('omie', ${LAB}) returning id`;
   for (const d of docs) { try { await processaNF(d, {}, res); } catch (e) { res.erros.push(`NF ${d.data.numero_nota}: ${msg(e)}`); } }
   for (const d of manuais) { try { await processaManual(d, res); } catch (e) { res.erros.push(`cobrança manual ${d.data?.numero_nota || "sem nº"}: ${msg(e)}`); } }
+  await reconfere(res);
 
   // 4. documentos desta conta que ainda precisam de arquivo: boleto em aberto sem PDF, sem XML/DANFE, ou sem pedido (o XML traz o xPed)
   const porNf = new Map(docs.map((d) => [nfNum(d.data.numero_nota), d]));
@@ -612,9 +629,11 @@ Deno.serve(async (req) => {
         const notaId = await upsertNota(t, nf, { emissao: dia(c.emissao), total: c.total ?? null, frete: c.frete ?? null, cancelada: c.cancelada === true ? true : null });
         await gravaItens(t, notaId, c.itens);
         if (c.ped) { const p = await pedidoPorNum(t, dig(c.ped)); if (p && !c.cancelada && (await ligar(t, notaId, p.id))) res.ligadas.push(`NF ${nf} → ${p.num_interno}`); }
+        for (const x of await t`select pedido_id from pedidos_novo.nota_pedido where nota_id = ${notaId}`) TOCADOS.add(String(x.pedido_id));
       });
     } catch (e) { res.erros.push(`conferência NF ${c.nf}: ${(e as Error).message}`); }
   }
+  await reconfere(res);
   const status = res.erros.length ? (res.notas || res.anexados.length ? "parcial" : "erro") : "ok";
   const resumo = { lote: b.lote || null, ligadas: res.ligadas.slice(0, 200), criados: res.criados, semPedido: res.semPedido.slice(0, 200), canceladas: res.canceladas, anexados: res.anexados.slice(0, 200), baixas: res.baixas, parcelas: res.parcelas, novas: res.novas.slice(0, 200), cobrancas: res.cob, ignorados: res.ignorados };
   if (ex.id) await sql`update pedidos_novo.execucao_conector set fim = now(), status = ${status}, lidos = ${res.recebidos + (b.anexar?.length || 0) + (b.conf?.length || 0)},

@@ -106,6 +106,7 @@ async function comAuditoria<T>(por: string, fn: (tx: postgres.TransactionSql) =>
 async function planilha(c: Ctx) {
   const POR = "robo-planilha-cp";
   const HOJE = hojeBR();
+  const tocados: string[] = [];
   const r = await fetch(`https://docs.google.com/spreadsheets/d/${PLANILHA_ID}/export?format=csv&gid=0`, { redirect: "follow" });
   const txt = await r.text();
   if (!r.ok || /^\s*</.test(txt)) throw new Error("Não consegui ler a planilha do laboratório (ela precisa estar compartilhada por link).");
@@ -272,7 +273,7 @@ async function planilha(c: Ctx) {
           if (pa && pa.b !== dp) { mud.push(`baixa na planilha (1ª parcela): ${pa.b || "—"} → ${dp}`); if (!c.simular) await tx`update pedidos_novo.parcela set baixa_planilha_em = ${dp} where id = ${pa.id}`; }
         }
       });
-      if (mud.length) { aplicados++; c.mudancas.push(`${p.num_interno || num} (${p.un}): ${mud.join("; ")}`); }
+      if (mud.length) { aplicados++; tocados.push(String(p.id)); c.mudancas.push(`${p.num_interno || num} (${p.un}): ${mud.join("; ")}`); }
     } catch (e) { c.erros.push(`${num}: ${(e as Error).message}`); }
   }
   // (09/12/2026) linha que existia e sumiu da planilha: avisa e registra no histórico do pedido; coluna nova: avisa
@@ -291,6 +292,11 @@ async function planilha(c: Ctx) {
   if (novas.length) c.alertas.push(`Planilha: coluna(s) nova(s) ${novas.join(", ")}. Já guardadas; ver com Operações se mudam alguma regra.`);
   if (validar.length) c.alertas.push(`${validar.length} linha(s) da planilha sem pedido no sistema — validar no Início (Validar linhas da planilha): ${validar.slice(0, 30).join(", ")}${validar.length > 30 ? "…" : ""}`);
   if (repetidas.length) c.alertas.push(`Nº do laboratório repetido em mais de uma linha da planilha (vale a primeira): ${[...new Set(repetidas)].join(", ")}. Pedir a correção ao laboratório.`);
+  // conferência das notas dos pedidos que a planilha mudou refeita na hora (o cron fica como rede de segurança; auditoria 11/12/2026)
+  if (!c.simular && tocados.length) {
+    try { await sql`select pedidos_novo.recalcular_conferencia_nf(${"{" + [...new Set(tocados)].join(",") + "}"}::uuid[])`; }
+    catch (e) { c.alertas.push(`Conferência das notas não foi refeita agora (${(e as Error).message}); o cron refaz.`); }
+  }
   return { lidos, aplicados };
 }
 
