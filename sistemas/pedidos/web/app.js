@@ -1029,6 +1029,9 @@ function ficha(d,hist){
   var grupoN=cfN&&(cfN.grupo||[]).length>1;
   // regra de 08/12/2026: a conferência compara a nota, a tabela de preço e o cobrado; o valor anotado no sistema antigo não abre diferença
   if(!nfsOk.length) nfD='nenhuma nota ligada ao pedido';
+  // (0011) nota sem itens no sistema: nada a comparar ainda; conferência que falhou: "conferência não feita"
+  else if(cfN&&cfN.falhou){nfC='at';nfD='<span class="vermelho">'+esc((cfN.avisos||['conferência não feita'])[0])+'</span>'}
+  else if(cfN&&cfN.semItens){nfC='at';nfD='nota sem itens no sistema'+((cfN.avisos||[]).length?' · '+cfN.avisos.map(esc).join(' · '):'')}
   else if(cfN){
     nfC=cfN.ok?'ok':(grupoN?'at':'ru');
     nfD=grupoN?'nota compartilhada, conferência em conjunto'+(cfN.ok?' · confere':''):(cfN.ok?'confere com o pedido':'<span class="vermelho">'+esc((cfN.diverg||[]).join(' · ')||'diverge do pedido')+'</span>');

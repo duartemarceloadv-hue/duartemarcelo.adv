@@ -731,7 +731,7 @@ async function aPedido(c: Ctx, b: any) {
     p.receita = rc || null;
   }
   // conferência pedido × NF do sistema novo e itens abertos na fila Notas e PV
-  const [cf] = await sql`select ok, em::text em, resultado->>'nfs' nfs, resultado->'diverg' diverg, resultado->'avisos' avisos, resultado->'grupo' grupo
+  const [cf] = await sql`select ok, em::text em, resultado->>'nfs' nfs, resultado->'diverg' diverg, resultado->'avisos' avisos, resultado->'grupo' grupo, coalesce((resultado->>'semItens')::boolean, false) "semItens", coalesce((resultado->>'falhou')::boolean, false) falhou
     from pedidos_novo.conferencia_nf where pedido_id = ${id}`;
   p.confNova = cf || null;
   p.divergencias = await sql`select id, tipo, status from pedidos_novo.divergencia where pedido_id = ${id} and status in ('aberta', 'cobrar_lab')
