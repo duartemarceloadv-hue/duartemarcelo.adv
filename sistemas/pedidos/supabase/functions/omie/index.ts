@@ -583,6 +583,49 @@ async function acessoAuditoria(conta: string): Promise<{ token: string | null; e
     return { token: null, erro: `renovação recusada (HTTP ${r.status})` };
   } catch (e) { return { token: null, erro: "renovação falhou: " + msg(e) }; }
 }
+// 0007 (11/12/2026): XML das notas para o dossiê da auditoria. SÓ LEITURA: abre a página de cada nota (como o robô, com a
+// sessão da mesma conta) e devolve o XML na resposta; não grava nada no sistema. Até 20 notas por chamada.
+async function auditoriaXml(b: any) {
+  const nums: string[] = (Array.isArray(b?.numeros) ? b.numeros : []).map((x: unknown) => String(x)).filter((x: string) => /^\d{1,12}$/.test(x)).slice(0, 20);
+  const linhas = nums.length ? await sql`select distinct on (o.numero, o.conta) o.numero, o.conta, o.dados->>'link_view' link, o.dados->'data'->>'chave_acesso' chave
+    from auditoria.omie_inverso o where o.tipo = 'nota' and o.numero = any(${sql.array(nums)}::text[]) and o.dados->>'link_view' is not null order by o.numero, o.conta` : [];
+  const acesso = new Map<string, { token: string | null; erro: string | null; sessao: string | null }>();
+  const out: Record<string, unknown>[] = [];
+  const t0 = Date.now();
+  for (const nf of nums) {
+    const cand = linhas.filter((l: any) => l.numero === nf);
+    if (!cand.length) { out.push({ numero: nf, erro: "nota sem página no portal (link_view)" }); continue; }
+    if (Date.now() - t0 > TEMPO) { out.push({ numero: nf, erro: "tempo da chamada esgotado; tentar de novo" }); continue; }
+    const erros: string[] = [];
+    let ok = false;
+    for (const l of cand) {
+      if (!acesso.has(l.conta)) {
+        const a = await acessoAuditoria(l.conta);
+        const [cx] = await sql`select sessao from pedidos_novo.omie_conexao where conta = ${l.conta}`;
+        acesso.set(l.conta, { ...a, sessao: cx?.sessao || null });
+      }
+      const a = acesso.get(l.conta)!;
+      if (!a.token || !a.sessao) { erros.push(a.erro || "conta sem sessão do portal"); continue; }
+      const m = String(l.link || "").match(/^(\d{4}-\d{2})\/(.+)$/);
+      if (!m) { erros.push("link da página fora do padrão"); continue; }
+      try {
+        const { status, j } = await getJ(PORTAL + `view?token=${encodeURIComponent(m[2])}&date=${m[1]}`, { Authorization: "Bearer " + a.token, "X-Session-Id": a.sessao, Origin: "https://portal.omie.com.br", Referer: "https://portal.omie.com.br/" });
+        if (j?.permission === false) { erros.push("documento de outra conta"); continue; }
+        const pg = j?.data?.data;
+        if (!pg) { erros.push(`página não carregou (HTTP ${status})`); continue; }
+        const anexos: any[] = (Array.isArray(pg.anexos) ? pg.anexos : []).filter((x: any) => typeof x?.url === "string");
+        const nomeDe = (x: any) => String(x.nome || x.name || x.filename || x.file_name || "") + " " + x.url.split("?")[0];
+        const xs = anexos.filter((x) => /\.xml\b/i.test(nomeDe(x))).sort((p, q) => +(!!l.chave && nomeDe(q).includes(l.chave)) - +(!!l.chave && nomeDe(p).includes(l.chave)));
+        if (!xs.length) { erros.push("XML não está na página da nota"); continue; }
+        const bytes = await baixa(xs[0].url);
+        out.push({ numero: nf, arquivo: nomeDe(xs[0]).split(" ")[0] || null, xml: new TextDecoder().decode(bytes) });
+        ok = true; break;
+      } catch (e) { erros.push("falha: " + msg(e)); }
+    }
+    if (!ok) out.push({ numero: nf, erro: erros.join("; ") || "não lida" });
+  }
+  return { notas: out };
+}
 async function auditoriaOmie() {
   const contas = await sql`select conta from pedidos_novo.omie_conexao order by conta`;
   const out: Record<string, unknown>[] = [];
@@ -659,10 +702,10 @@ Deno.serve(async (req) => {
   const quem = await autorizado(req);
   if (!quem) {
     const b = await req.json().catch(() => ({}));
-    const telas: Record<string, () => Promise<unknown>> = { omie_status: omieStatus, omie_rodar: omieRodar, auditoria_omie: auditoriaOmie };
+    const telas: Record<string, (b: any) => Promise<unknown>> = { omie_status: omieStatus, omie_rodar: omieRodar, auditoria_omie: auditoriaOmie, auditoria_xml: auditoriaXml };
     const f = telas[String(b?.acao || "")];
     if (!f) return J({ erro: "não autorizado" }, 403);
-    try { await chefe(req); return J(await f()); }
+    try { await chefe(req); return J(await f(b)); }
     catch (e) { if (e instanceof Recusa) return J({ erro: e.message, codigo: e.codigo }, e.status); console.error("tela", msg(e)); return J({ erro: "Não foi possível consultar o Portal Omie agora." }, 500); }
   }
   const b = await req.json().catch(() => ({}));
