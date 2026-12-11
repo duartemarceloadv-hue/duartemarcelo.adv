@@ -1177,7 +1177,7 @@ function ficha(d,hist){
           '<td>'+(e.rast?esc(e.rast)+(e.rast_sit?'<br><small>'+esc(e.rast_sit)+'</small>':''):'—')+'</td><td>'+(docs||'—')+'</td></tr>'}).join('')+'</tbody></table></div><div id="f-receber-ent-box"></div>';
     var tSal=sal?'<div class="tabela sem-borda"><table class="ft"><thead><tr><th>Fórmula</th><th class="r">Contratado</th><th class="r">Entregue</th><th class="r">A entregar</th></tr></thead><tbody>'+
       sal.formulas.map(function(f){return '<tr><td>'+esc(f.prod)+'</td><td class="r">'+fmtQ(f.contratado)+'</td><td class="r">'+fmtQ(f.entregue)+'</td><td class="r">'+(f.aEntregar>0?'<b>'+fmtQ(f.aEntregar)+'</b>':'0')+'</td></tr>'}).join('')+'</tbody></table></div>':'';
-    h+=qd(4,'sec-entregas','fpag',cab2('Entregas',juntar([plural(ents.filter(function(e){return !e.canc}).length,'entrega','entregas'),sal?'a entregar '+fmtQ(sal.aEntregar)+' de '+fmtQ(sal.contratado):'','pagamento só neste pedido']))+tEnt+
+    h+=qd(4,'sec-entregas','fpag',cab2('Entregas',juntar([plural(ents.filter(function(e){return !e.canc}).length,'entrega','entregas'),sal&&sal.aEntregar<=0?'saldo entregue':'','pagamento só neste pedido']))+tEnt+
       (tSal?'<div class="sh2"><h3>Saldo por fórmula</h3></div>'+tSal:''));
   }
   h+=qd(4,'sec-pag','fpag',cab2('Pagamento',(vencidas.length&&!canc?tag([plural(vencidas.length,'parcela vencida','parcelas vencidas')+' · '+R(vencV),'d'])+' ':'')+juntar([R(cobrado)+' cobrados','pago '+R(Math.max(0,cobrado-falta)),lab.cond&&lab.cond!=='—'?'condição padrão: '+esc(lab.cond):'']))+sPag+(bPg||acPag?'<div class="ac-esq">'+bPg+acPag+'</div>':''));
