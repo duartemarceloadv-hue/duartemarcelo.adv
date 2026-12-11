@@ -19,6 +19,11 @@ create schema if not exists pedidos_novo_copia_0008;
 revoke all on schema pedidos_novo_copia_0008 from public, anon, authenticated;
 create table pedidos_novo_copia_0008.pedido as select * from pedidos_novo.pedido;
 create table pedidos_novo_copia_0008.parcela as select * from pedidos_novo.parcela;
+create table pedidos_novo_copia_0008.pagamento_parcela as select * from pedidos_novo.pagamento_parcela;
+create table pedidos_novo_copia_0008.conferencia_nf as select * from pedidos_novo.conferencia_nf;
+create table pedidos_novo_copia_0008.divergencia as select * from pedidos_novo.divergencia;
+create table pedidos_novo_copia_0008.nota_fiscal as select * from pedidos_novo.nota_fiscal;
+create table pedidos_novo_copia_0008.cobranca_manual as select * from pedidos_novo.cobranca_manual;
 create table pedidos_novo_copia_0008.situacao_antes as
   select p.id, p.num_interno, p.pag_situacao, p.pag_pago_em from pedidos_novo.pedido p;
 
