@@ -210,7 +210,7 @@ async function achar(tx: any, c: Ctx, id: string, travar = false) {
 }
 const itensDe = (tx: any, rec: string, data: string) => tx`select i.produto_id id, p.descricao nome, i.qtd::float8 qtd,
     (select valor::float8 from pedidos_novo.preco x where x.produto_id = i.produto_id and x.de <= ${data}::date order by x.de desc limit 1) preco
-  from pedidos_novo.receita_item i join pedidos_novo.produto p on p.id = i.produto_id where i.receita_id = ${rec} and i.qtd > 0 order by p.descricao`;
+  from pedidos_novo.receita_item i join pedidos_novo.produto p on p.id = i.produto_id where i.receita_id = ${rec} and i.qtd > 0 order by i.qtd desc, p.descricao`; // (11/12/2026) do mais pedido para o menos pedido
 
 async function fichaAntiga(c: Ctx, id: string) {
   const [s] = await sql`select s.id, s.unidade_id, to_char(s.mes, 'MM/YYYY') mes,
@@ -624,8 +624,10 @@ async function recDocumento(c: Ctx, b: any) {
   const pac = await pacientesDe(sql, s.receita_id);
   if (pac.length && !pode(c)) throw new Erro(403, "O documento com nomes de pacientes é só da unidade e do Compras.", "sem_permissao");
   const nomeProd = Object.fromEntries(itens.map((x: any) => [x.id, x.nome]));
+  // cada paciente na mesma ordem da receita: do produto mais pedido para o menos pedido
+  const ordemProd: Record<string, number> = Object.fromEntries(itens.map((x: any, k: number) => [x.id, k]));
   return {
-    pacientes: pac.map((p: any) => ({ nome: p.nome, sessoes: p.sessoes, itens: p.itens.map((i: any) => ({ nome: nomeProd[i.id], qtd: i.por })).sort((x: any, y: any) => String(x.nome).localeCompare(String(y.nome))) })),
+    pacientes: pac.map((p: any) => ({ nome: p.nome, sessoes: p.sessoes, itens: p.itens.map((i: any) => ({ nome: nomeProd[i.id], qtd: i.por, k: ordemProd[i.id] ?? 999 })).sort((x: any, y: any) => x.k - y.k).map(({ k, ...i }: any) => i) })),
     // declaração exigida no modelo da Injemed para receita individualizada
     declaracao: pac.length && s.lab === "INJ" ? "Assumo a responsabilidade de que esses medicamentos serão utilizados somente em clínica médica para fins de tratamento específico dos pacientes por mim atendidos de acordo com a RDC 67/2007-5.10." : null,
     referencia: "PEDIDO INTERNO " + numP, titulo: "PRESCRIÇÃO", data: r.data, posologia: l?.posologia ?? null,
