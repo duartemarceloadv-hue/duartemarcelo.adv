@@ -7,6 +7,7 @@ Leia isto primeiro ao abrir uma conversa nova (no computador ou na nuvem). Detal
 - Sistema antigo: https://pedidos-drhair.netlify.app, Supabase `ckgsdvhkpnrrmctlqtma`. **Somente leitura (SELECT/GET). Nunca alterar.**
 - Branch de trabalho: `claude/peaceful-mendel-eflxou`. Publicação das funções grandes: ver `DEPLOY-API.md`.
 - **Publicar o site sempre depois de `git pull` da branch** (mais de uma conversa trabalha nela; publicar uma cópia antiga apaga o que a outra publicou).
+- **Filtros de coluna da lista de Pedidos** (`estado.fc`) usam a **posição da coluna**. "O que fazer" é `COL_ACAO_PED` (= 2 + `TIT_PED.length`), usada pelos cartões de diferença do Início; ao incluir ou tirar coluna, mexer em `TIT_PED`.
 - **Cópia de segurança diária** (`pedidos_copia.copia`, 7 dias, migrações 0086–0088): feita às 06:40 UTC, com novas tentativas às 08:40 e 11:40 UTC; se as três falharem, o Início avisa admin e Operações. **Restaurar uma parte por vez** (`parte = N`): juntar todas as partes da tabela `evento` numa consulta reinicia o banco. Exemplo no comentário da tabela `pedidos_copia.copia`.
 
 ## Regras do dono (sempre)

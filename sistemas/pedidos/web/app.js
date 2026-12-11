@@ -702,7 +702,7 @@ function telaPedidos(d){
   // uma informação por coluna (para filtrar e ordenar): nada empilhado na mesma célula
   var nc=comUn?19:18;
   // uma informação por coluna, todos veem o mesmo (decisão do dono, 05/12/2026); Nº DH, unidade e "O que fazer" ficam fixos
-  var tit=['Nº lab.','NF','Valor total','Parcelas','Valor pago','Falta pagar','Próx. venc.','Modalidade','Pedido','Prazo','Nova prev.','Saída','Atraso','Situação','Etapa no lab.','Obs. do lab.'];
+  var tit=TIT_PED;
   var lote=podeLote()&&!!estado.modoLote; if(lote) h+=barraLote(); // sem selecionar, a planilha fica sem caixinhas
   h+='<div class="tabela cartoes t12 lped larga"><table><thead><tr><th class="fx1">Nº DH</th>'+(comUn?'<th class="fx2">Unidade</th>':'')+tit.map(function(t){return '<th>'+t+'</th>'}).join('')+'<th class="fxd">O que fazer</th></tr></thead><tbody>';
   if(!d.itens.length) h+='<tr><td colspan="'+nc+'" class="vazio">Nenhum pedido com esses filtros.</td></tr>';
@@ -752,6 +752,10 @@ function telaPedidos(d){
   if(resta>0) h+='<button type="button" class="mais" id="maisPed">Mostrar mais '+Math.min(2000,resta)+' de '+resta+' restantes</button>';
   return h;
 }
+// colunas da lista de Pedidos entre "Nº DH"/"Unidade" e "O que fazer"
+var TIT_PED=['Nº lab.','NF','Valor total','Parcelas','Valor pago','Falta pagar','Próx. venc.','Modalidade','Pedido','Prazo','Nova prev.','Saída','Atraso','Situação','Etapa no lab.','Obs. do lab.'];
+// posição da coluna "O que fazer" (Nº DH e Unidade, sempre visíveis, vêm antes): os cartões de diferença do Início filtram por ela em estado.fc
+var COL_ACAO_PED=2+TIT_PED.length;
 var seqPed=0, avisoRasc=null, FORMA_NF={pix:'PIX',boleto:'Boleto',cartao:'Cartão',outro:'Outra forma'};
 // rola até o elemento deixando à vista o que está fixo no alto (cabeçalho e filtros)
 function rolaAte(el){var fixo=0;document.querySelectorAll('header,.topo,.barra-fixa').forEach(function(x){var r=x.getBoundingClientRect(),cs=getComputedStyle(x);if((cs.position==='sticky'||cs.position==='fixed')&&r.top<=1)fixo=Math.max(fixo,r.bottom)});window.scrollTo(0,el.getBoundingClientRect().top+window.scrollY-fixo-12)}
@@ -1866,7 +1870,7 @@ document.addEventListener('click',function(e){
     else if(c[0]==='pedidos'){limpaFiltrosPed();estado.especial=c[1];ir('pedidos')}
     else if(c[0]==='notas'){ // a tela "Notas e PV" saiu: o cartão abre Pedidos já filtrado pela ação
       var cat={nf:'Decidir diferença na nota',pv:'Decidir diferença no pedido de venda',lab:'Cobrar o laboratório pela diferença'}[c[1]];
-      limpaFiltrosPed(); if(cat){estado.fc[estado.unidade?17:18]=[cat]} cache.pedidos=null; ir('pedidos')}
+      limpaFiltrosPed(); if(cat){estado.fc[COL_ACAO_PED]=[cat]} cache.pedidos=null; ir('pedidos')}
     else if(c[0]==='receitas'){estado.solFiltro=c[1];ir('receitas')}
     else if(c[0]==='termos'){ir('termos')}
     else if(c[0]==='planilha'){ir('planilha')}
