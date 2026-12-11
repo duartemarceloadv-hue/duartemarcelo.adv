@@ -699,7 +699,7 @@ async function omieStatus() {
       cob_vencidas: L(r.cob_vencidas), cob_sem_pedido: L(r.cob_sem_pedido), renegociadas: L(r.renegociadas), conferir: L(r.conferir) };
   });
   const problema = contas.some((c) => c.precisa_login || c.status === "erro" || c.erros.length || c.sem_pedido.length || c.cob_sem_pedido.length || c.conferir.length || c.cob_vencidas.length);
-  return { contas, problema, agenda: "3 vezes por dia: 22h15, 6h15 e 14h15 (conta abertura) e 10 minutos depois (conta operações)" };
+  return { contas, problema, agenda: "6 vezes por dia (22h, 2h, 6h, 10h, 14h e 18h): conta abertura aos 15 minutos, operações aos 25 e pagamento aos 35" };
 }
 async function omieRodar() {
   const [r] = await sql`select count(*)::int n from pedidos_novo.execucao_conector where conector = 'omie' and fim is null and inicio > now() - interval '3 minutes'`;
