@@ -210,6 +210,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
         from pedidos_novo.pedido x where x.id = p.id) parcial,
       (select x.valor_informado::float8 from pedidos_novo.pedido x where x.id = p.id) vinf,
       (select x.qtd_informada::float8 from pedidos_novo.pedido x where x.id = p.id) qinf,
+      (select coalesce(x.mae_id, x.pedido_mae_id) from pedidos_novo.pedido x where x.id = p.id and x.tipo = 'remessa') mae,
       (select json_build_object('sit', x.pag_situacao, 'sol', x.pag_solicitado_em, 'pago', x.pag_pago_em, 'forma', x.pag_forma) from pedidos_novo.pedido x where x.id = p.id) pag,
       (select string_agg(x.anterior, ' ' order by x.em) from pedidos_novo.num_interno_anterior x where x.pedido_id = p.id) ant
     from pedidos_novo.v_pedido p
@@ -241,7 +242,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
       id: a.id, num: a.num || "(rascunho)", numLab: a.num_lab, lab: a.lab, labNome: lab?.nome || a.lab, unidade_id: a.unidade_id, un: a.un,
       env: a.env, prev: a.prev, conf: a.conf, exp: a.exp, rast: a.rast, rec: a.rec, parcial: a.parcial || null, recPor: a.recebido_por, recObs: a.rec_obs,
       frete: a.frete, sub: a.sub, total: (a.sub === 0 && a.vinf) ? a.vinf : a.total, inf: (a.sub === 0 && a.vinf) ? { valor: a.vinf, qtd: a.qinf || null } : null, sit: SIT_P[a.situacao] || "E", atraso: a.atraso || 0, cancMot: a.canc_mot,
-      obs: a.obs, leg: a.leg, tipo: a.tipo === "normal" ? null : a.tipo, origem: a.origem, etapa: a.etapa, etapaPrev: a.etapa_prev, parc: [] as Parc[], teste: !!a.teste, ant: a.ant || null, obsLab: a.obs_lab || null, pagSit: a.pag?.sit || null, pagSol: a.pag?.sol || null, pagPago: a.pag?.pago || null, pagForma: a.pag?.forma || null,
+      obs: a.obs, leg: a.leg, tipo: a.tipo === "normal" ? null : a.tipo, origem: a.origem, etapa: a.etapa, etapaPrev: a.etapa_prev, parc: [] as Parc[], teste: !!a.teste, ant: a.ant || null, obsLab: a.obs_lab || null, maeId: a.mae || null, pagSit: a.pag?.sit || null, pagSol: a.pag?.sol || null, pagPago: a.pag?.pago || null, pagForma: a.pag?.forma || null,
     };
     porId[o.id] = o;
     return o;
@@ -311,7 +312,48 @@ async function carregar(c: Ctx, pedidoId?: string) {
     if (!c.perm.includes("pagamentos")) p.acoes = p.acoes.filter((x) => !ACAO_PAG.test(x.txt));
     p.urg = p.acoes.length ? p.acoes[0].peso : 0;
   }
-  return { HOJE, h7, LABS, PED, PARC };
+  // (0010, 11/12/2026) pedido-mãe: as remessas são entregas do mãe. Lista, filas e contadores só com o mãe; pagamento só no mãe;
+  // recebimento por entrega; o mãe fica recebido quando todas as entregas chegaram e o saldo contratado é zero.
+  const maes: Record<string, Ped> = {};
+  for (const p of PED) if (p.tipo === "mae") { maes[p.id] = p; p.entregas = []; }
+  const remessas = PED.filter((p) => p.tipo === "remessa" && p.maeId && maes[p.maeId]);
+  if (Object.keys(maes).length) {
+    const sal = await saldoMaes(Object.keys(maes));
+    for (const r of remessas) {
+      const m = maes[r.maeId];
+      m.entregas.push({ id: r.id, num: r.num, numLab: r.numLab, env: r.env, exp: r.exp, rec: r.rec, rast: r.rast, sit: r.sit, total: r.total, etapa: r.etapa, diasCaminho: r.diasCaminho, parcial: r.parcial });
+      for (const a of r.acoes) if (!ACAO_PAG.test(a.txt)) m.acoes.push({ ...a, txt: "Entrega " + r.num + ": " + a.txt });
+    }
+    for (const m of Object.values(maes)) {
+      m.entregas.sort((x: any, y: any) => String(x.env || "").localeCompare(String(y.env || "")) || String(x.num).localeCompare(String(y.num)));
+      m.saldo = sal[m.id] || null;
+      const ativas = m.entregas.filter((e: any) => e.sit !== "X");
+      if (m.sit !== "X" && m.saldo && m.saldo.aEntregar <= 0 && ativas.length && ativas.every((e: any) => e.rec)) {
+        m.sit = "R"; m.rec = ativas.map((e: any) => e.rec).sort().pop();
+        m.acoes = m.acoes.filter((a: any) => !/^Cobrar laboratório|^Confirmar recebimento/.test(a.txt));
+      }
+      m.acoes.sort((x: any, y: any) => y.peso - x.peso);
+      m.urg = m.acoes.length ? m.acoes[0].peso : 0;
+    }
+  }
+  const fora = new Set(remessas.map((r) => r.id));
+  return { HOJE, h7, LABS, PED: PED.filter((p) => !fora.has(p.id)), PARC: PARC.filter((x) => !fora.has(x.pedido_id)) };
+}
+// saldo por fórmula de cada pedido-mãe: contratado (itens do mãe) − entregue (itens das remessas não canceladas)
+async function saldoMaes(ids: string[]) {
+  const l = await sql`select m.id mae, pr.descricao prod, mi.qtd::float8 contratado,
+      coalesce((select sum(ri.qtd) from pedidos_novo.pedido r join pedidos_novo.pedido_item ri on ri.pedido_id = r.id
+        where r.tipo = 'remessa' and coalesce(r.mae_id, r.pedido_mae_id) = m.id and r.cancelado_em is null and ri.produto_id = mi.produto_id), 0)::float8 entregue
+    from pedidos_novo.pedido m join pedidos_novo.pedido_item mi on mi.pedido_id = m.id join pedidos_novo.produto pr on pr.id = mi.produto_id
+    where m.id = any(${ids}::uuid[]) order by pr.descricao`;
+  const o: Record<string, any> = {};
+  for (const x of l) {
+    const s = (o[x.mae] ||= { formulas: [], contratado: 0, entregue: 0, aEntregar: 0 });
+    const falta = Math.max(0, x.contratado - x.entregue);
+    s.formulas.push({ prod: x.prod, contratado: x.contratado, entregue: x.entregue, aEntregar: falta });
+    s.contratado += x.contratado; s.entregue += x.entregue; s.aEntregar += falta;
+  }
+  return o;
 }
 // valor que ainda falta pagar de um conjunto de parcelas (desconta pagamento parcial): fonte única para ações, cartões do Início e lista
 const faltaPagar = (l: Parc[]) => r2(l.reduce((t: number, x: Parc) => t + (x.livre || 0), 0));
@@ -421,6 +463,9 @@ const linhaPedido = (p: Ped, nfs: Record<string, string[]>, nfDet: Record<string
       prox: abertas[0]?.venc || null,
     },
     nf: nfs[p.id] || [],
+    // (0010) pedido-mãe: entregas (remessas) como subitens e o saldo contratado
+    entregas: p.entregas && p.entregas.length ? p.entregas : null,
+    saldo: p.saldo ? { contratado: p.saldo.contratado, entregue: p.saldo.entregue, aEntregar: p.saldo.aEntregar } : null,
     // mais de uma nota: cada nota como subitem, com as mesmas colunas do pedido (parcelas da própria nota)
     nfDet: (nfDet[p.id] || []).length > 1 ? nfDet[p.id].map((x: any) => {
       const pa = ativas.filter((y: Parc) => y.nf === x.nf), ab = abertas.filter((y: Parc) => y.nf === x.nf);
@@ -588,7 +633,8 @@ async function aPedidos(c: Ctx, b: any) {
       if (pag === "sem" && p.parc.length) return false;
     }
     if (b.so_acao && !p.acoes.length) return false;
-    if (busca && (p.num + " " + (p.ant || "") + " " + (p.numLab || "") + " " + p.un + " " + (p.rast || "") + " " + (p.obsLab || "") + " " + (p.etapa || "")).toLowerCase().indexOf(busca) < 0) return false;
+    if (busca && (p.num + " " + (p.ant || "") + " " + (p.numLab || "") + " " + p.un + " " + (p.rast || "") + " " + (p.obsLab || "") + " " + (p.etapa || "") + " " +
+        (p.entregas || []).map((e: any) => e.num + " " + (e.numLab || "") + " " + (e.rast || "")).join(" ")).toLowerCase().indexOf(busca) < 0) return false;
     return true;
   }).sort(ordem);
   const ini = Math.max(0, Math.floor(+b.inicio || 0));
@@ -609,11 +655,20 @@ async function aPedidos(c: Ctx, b: any) {
   return {
     hoje: HOJE, qtd: l.length, total: r2(l.reduce((t, p) => t + p.total, 0)), etapas,
     unidades: Object.entries(uns).map(([id, nome]) => ({ id, nome })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
-    itens: pagina.map((p) => linhaPedido(p, nfs, nfDet)),
+    itens: pagina.map((p) => {
+      const o: any = linhaPedido(p, nfs, nfDet);
+      // busca pelo número da remessa ou do espelho: abre o mãe já na entrega
+      if (busca && o.entregas) { const e = o.entregas.find((e: any) => (e.num + " " + (e.numLab || "")).toLowerCase().indexOf(busca) >= 0); if (e) o.focoEntrega = e.id; }
+      return o;
+    }),
   };
 }
 async function aPedido(c: Ctx, b: any) {
-  const id = uuid(b.pedido_id);
+  let id = uuid(b.pedido_id);
+  // (0010) remessa de pedido-mãe abre o mãe, já na entrega
+  let foco: string | null = null;
+  const [rm] = await sql`select coalesce(mae_id, pedido_mae_id) mae from pedidos_novo.pedido where id = ${id} and tipo = 'remessa'`;
+  if (rm?.mae) { foco = id; id = rm.mae; }
   const { HOJE, LABS, PED } = await carregar(c, id);
   const p = PED[0];
   if (!p) throw new Erro(404, "Pedido não encontrado (ou fora das suas unidades).", "nao_encontrado");
@@ -683,6 +738,22 @@ async function aPedido(c: Ctx, b: any) {
     and ${c.receitas ? sql`true` : sql`tipo = 'nf'`} order by tipo`;
   const [pvf] = await sql`select exists (select 1 from pedidos_novo.divergencia where pedido_id = ${id} and tipo = 'pv') x`;
   p.pvNaFila = pvf.x;
+  // (0010) pedido-mãe: quadro de entregas (uma linha por remessa) e saldo por fórmula
+  if (p.tipo === "mae") {
+    p.entregas = await sql`select r.id, r.num_interno num, r.num_lab, r.enviado_em::text env, r.expedido_em::text exp, r.recebido_em::text rec, r.recebido_por rec_por,
+        r.rastreio rast, r.rastreio_situacao rast_sit, r.cancelado_em is not null canc,
+        coalesce((select json_agg(json_build_object('prod', pr.descricao, 'qtd', i.qtd::float8) order by pr.descricao)
+          from pedidos_novo.pedido_item i join pedidos_novo.produto pr on pr.id = i.produto_id where i.pedido_id = r.id), '[]') itens,
+        (select sum(pa.valor) from pedidos_novo.parcela pa where pa.pedido_id = r.id)::float8 valor_espelho,
+        coalesce((select json_agg(json_build_object('id', a.id, 'nome', a.nome, 'cat', a.categoria, 'abre', a.bucket in (${BUCKET}, 'legado-outros')) order by a.nome)
+          from pedidos_novo.pedido_arquivo pa join pedidos_novo.arquivo a on a.id = pa.arquivo_id and a.substituido_por is null where pa.pedido_id = r.id), '[]') docs,
+        (select string_agg(n.numero, ', ' order by n.numero) from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id and not n.cancelada where np.pedido_id = r.id) nfs
+      from pedidos_novo.pedido r where r.tipo = 'remessa' and coalesce(r.mae_id, r.pedido_mae_id) = ${id} order by r.enviado_em, r.num_interno`;
+    p.saldo = (await saldoMaes([id]))[id] || null;
+    const ativas = p.entregas.filter((e: any) => !e.canc);
+    if (p.sit !== "X" && p.saldo && p.saldo.aEntregar <= 0 && ativas.length && ativas.every((e: any) => e.rec)) { p.sit = "R"; p.rec = ativas.map((e: any) => e.rec).sort().pop(); }
+    p.focoEntrega = foco;
+  }
   return { hoje: HOJE, lab: LABS[p.lab], pedido: p, unidades, pode_gravar: c.gravar, pode_admin: c.admin,
     pode_criar: c.gravar && c.papeis.some((x) => ["operacoes", "admin", "central"].includes(x)) };
 }
@@ -1258,7 +1329,7 @@ const PERM_ASSUNTO: Record<string, string> = {
 // números de NF viram só "NF". Vale para as ações abaixo; os textos (strings) são limpos em qualquer ação.
 const ACOES_MASCARA = new Set(["inicio", "pedidos", "pedido", "pagamentos", "produtos", "np_rascunho", "np_salvar", "np_enviar", "notas_lista", "notas_item", "notas_decidir"]);
 // campos numéricos de dinheiro (sem "valores" viram null)
-const CAMPOS_VALOR = new Set(["frete", "sub", "total", "valor", "falta", "preco", "pago", "livre", "v", "dif", "difPrecoTotal", "subtotal"]);
+const CAMPOS_VALOR = new Set(["frete", "sub", "total", "valor", "falta", "preco", "pago", "livre", "v", "dif", "difPrecoTotal", "subtotal", "valor_espelho", "liq"]);
 // número de nota fiscal dentro de um texto ("NF 1234", "NF nº 12.345/1")
 const NF_NUM = /\bNF[\s-]*(?:n[ºo°.]*\s*)?\d[\d./-]*/gi;
 // categorias de arquivo de nota (pedem "notas") e de pagamento (pedem "pagamentos")

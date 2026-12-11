@@ -43,6 +43,7 @@ var SIT_PC={
 var FORMA={cartao:'Cartão',pix:'PIX',boleto:'Boleto',outro:'Outra forma'};
 function marca(d,exige){if(exige===false)return '<span class="fraco">não se aplica</span>';return d?'<span class="ok">'+dt(d)+'</span>':'<span class="nao">falta</span>'}
 function tag(t){return '<span class="selo '+t[1]+'">'+esc(t[0])+'</span>'}
+function fmtQ(n){return Number(n||0).toLocaleString('pt-BR')}
 
 /* ---------- API ---------- */
 function ErroApi(status,corpo){this.status=status;this.corpo=corpo||{};this.message=(corpo&&corpo.erro)||('Erro '+status)}
@@ -717,9 +718,9 @@ function telaPedidos(d){
     var ol=p.obsLab&&aberto?esc(limpaTxt(p.obsLab)):'';
     var falta=!canc&&p.parc.n&&p.parc.falta>0?R(p.parc.falta):'';
     h+='<tr class="lp'+(canc?' canc':'')+'" data-p="'+esc(p.id)+'"'+(p.sit==='D'?' data-rasc="1"':'')+' tabindex="0">'+
-     '<td class="c1 fx1">'+(lote?'<input type="checkbox" class="selped" data-selped="'+esc(p.id)+'" aria-label="Marcar pedido '+esc(p.num)+'"'+(estado.selPed&&estado.selPed[p.id]?' checked':'')+'>':'')+'<b class="dh">'+esc(p.num)+'</b>'+(p.nfDet?'<button type="button" class="seta-nf" data-nf-sub="'+esc(p.id)+'" aria-expanded="false" title="Ver as '+p.nfDet.length+' notas deste pedido" aria-label="Ver as '+p.nfDet.length+' notas deste pedido">&#9662;</button>':'')+(p.sit==='D'?'<span class="num-ant" data-c="antigo" data-id="'+esc(p.id)+'"></span>':'')+'</td>'+
+     '<td class="c1 fx1">'+(lote?'<input type="checkbox" class="selped" data-selped="'+esc(p.id)+'" aria-label="Marcar pedido '+esc(p.num)+'"'+(estado.selPed&&estado.selPed[p.id]?' checked':'')+'>':'')+'<b class="dh">'+esc(p.num)+'</b>'+(p.nfDet?'<button type="button" class="seta-nf" data-nf-sub="'+esc(p.id)+'" aria-expanded="false" title="Ver as '+p.nfDet.length+' notas deste pedido" aria-label="Ver as '+p.nfDet.length+' notas deste pedido">&#9662;</button>':(p.entregas?'<button type="button" class="seta-nf" data-nf-sub="'+esc(p.id)+'" aria-expanded="false" title="Ver as '+p.entregas.length+' entregas deste pedido" aria-label="Ver as '+p.entregas.length+' entregas deste pedido">&#9662;</button>':''))+(p.sit==='D'?'<span class="num-ant" data-c="antigo" data-id="'+esc(p.id)+'"></span>':'')+'</td>'+
      (comUn?'<td class="cl fx2 quebra3"><span class="rot-m">Unidade </span>'+(p.unidade_id?'<button type="button" class="link un-filtro" data-un-filtro="'+esc(p.unidade_id)+'" title="Ver todos os pedidos de '+esc(p.un)+'">'+esc(p.un)+'</button>':esc(p.un))+'</td>':'')+
-     cel('Nº do laboratório',p.numLab?esc(p.numLab):'')+
+     cel('Nº do laboratório',p.numLab?esc(p.numLab):(p.entregas?plural(p.entregas.length,'entrega','entregas'):''))+
      cel('NF',nf,'nfl')+
      cel('Valor total',p.sub===0&&!canc?semItens(p):R(p.total),'r')+
      // mesmo critério do dinheiro (05/12/2026, decisão do dono): parcela sem saldo conta como paga
@@ -745,6 +746,15 @@ function telaPedidos(d){
         cel('Próximo vencimento',!canc&&q.prox?(q.venc?'<b class="vermelho">'+dt(q.prox)+'</b>':dt(q.prox)):'')+cel('Modalidade',q.forma?esc(String(q.forma).split(', ').map(function(f){return FORMA_NF[f]||f}).join(', ')):'')+
         cel('Pedido em',p.env?dt(p.env):'')+cel('Prazo','')+cel('Nova previsão','')+cel('Saída',x.saida?dt(x.saida):'')+cel('Dias de atraso','')+
         '<td class="cl"><span class="rot-m">Situação </span>'+situacaoNf(x)+'</td>'+cel('Etapa no laboratório','')+cel('Observação do laboratório','')+'<td class="cl acao fxd"></td></tr>';
+    });
+    // (0010) pedido-mãe: cada remessa é uma entrega (subitem escondido); clicar abre o mãe na entrega
+    if(p.entregas) p.entregas.forEach(function(x){
+      h+='<tr class="sub-nf" data-of="'+esc(p.id)+'" data-p="'+esc(x.id)+'" hidden><td class="c1 fx1"><span class="rot-m">Entrega </span>'+esc(x.num)+'</td>'+(comUn?'<td class="cl fx2"></td>':'')+
+        cel('Nº do laboratório',x.numLab?'espelho '+esc(x.numLab):'')+cel('NF','','nfl')+cel('Valor total','','r')+
+        cel('Parcelas pagas','')+cel('Valor pago','','r')+cel('Falta pagar','','r')+cel('Próximo vencimento','')+cel('Modalidade','pago no pedido-mãe')+
+        cel('Pedido em',x.env?dt(x.env):'')+cel('Prazo','')+cel('Nova previsão','')+cel('Saída',x.exp?dt(x.exp):'')+cel('Dias de atraso','')+
+        '<td class="cl"><span class="rot-m">Situação </span>'+tag([SIT_CURTA[x.sit]||'—',(SIT_P[x.sit]||SIT_P.E)[1]])+(x.rec?'<span class="entregue">'+dt(x.rec)+'</span>':'')+'</td>'+
+        cel('Etapa no laboratório',x.etapa?esc(etapaTxt(x.etapa)):'','quebra3 etapa')+cel('Observação do laboratório','')+'<td class="cl acao fxd"></td></tr>';
     });
   });
   h+='</tbody></table></div>';
@@ -1154,6 +1164,22 @@ function ficha(d,hist){
   var maiorTab=((p.confNova&&p.confNova.diverg)||[]).filter(function(t){return typeof t==='string'&&/^Preço /.test(t)&&/a mais\s*$/.test(t)});
   if(maiorTab.length) sPag+='<span class="nota"><b>Cobrado acima da tabela de preços</b> — o preço da nota ficou maior que o da tabela vigente na data da emissão. Vale cobrar o laboratório.</span><ul class="arqs">'+maiorTab.map(function(t){return '<li><span class="nm">'+esc(t)+'</span></li>'}).join('')+'</ul>';
   var acPag=(ed?'<button type="button" class="btn" id="nova-parc">Lançar parcela</button>':'')+(pode&&livres.length?'<button type="button" class="btn" data-anexar-ped="1">Anexar comprovante</button>':'')+(temP&&!/data-cob-ped/.test(bPg)?'<button type="button" class="btn" data-cob-ped="'+esc(p.id)+'">Mensagem ao laboratório</button>':'');
+  // (0010) pedido-mãe: entregas (uma linha por remessa) e saldo por fórmula; pagamento só aqui no mãe
+  if(p.tipo==='mae'&&p.entregas){
+    var ents=p.entregas, sal=p.saldo;
+    var tEnt='<div class="tabela sem-borda"><table class="ft"><thead><tr><th>Entrega</th><th>Espelho</th><th>Data</th><th>Quantidade por fórmula</th><th class="r">Valor do espelho</th><th>Envio</th><th>Recebimento</th><th>Rastreio</th><th>Documentos</th></tr></thead><tbody>'+
+      ents.map(function(e){
+        var docs=(e.docs||[]).map(function(a){return a.abre?'<button type="button" class="link" data-arq="'+esc(a.id)+'">'+esc(a.nome)+'</button>':esc(a.nome)}).join('<br>');
+        return '<tr id="ent-'+esc(e.id)+'"'+(p.focoEntrega===e.id?' class="foco"':'')+(e.canc?' style="opacity:.6"':'')+'><td><b>'+esc(e.num)+'</b>'+(e.canc?' '+tag(['Cancelada','n']):'')+'</td><td>'+(e.num_lab?esc(e.num_lab):'—')+(e.nfs?'<br><small>NF '+esc(e.nfs)+'</small>':'')+'</td>'+
+          '<td>'+(e.env?dt(e.env):'—')+'</td><td>'+(e.itens||[]).map(function(i){return esc(i.prod)+': '+fmtQ(i.qtd)}).join('<br>')+'</td>'+
+          '<td class="r">'+(e.valor_espelho!=null?R(e.valor_espelho):'—')+'</td><td>'+(e.exp?dt(e.exp):'—')+'</td>'+
+          '<td>'+(e.rec?dt(e.rec):(e.canc?'—':(ed?'<button type="button" class="btn" data-receber-ent="'+esc(e.id)+'">Confirmar recebimento</button>':'a receber')))+'</td>'+
+          '<td>'+(e.rast?esc(e.rast)+(e.rast_sit?'<br><small>'+esc(e.rast_sit)+'</small>':''):'—')+'</td><td>'+(docs||'—')+'</td></tr>'}).join('')+'</tbody></table></div><div id="f-receber-ent-box"></div>';
+    var tSal=sal?'<div class="tabela sem-borda"><table class="ft"><thead><tr><th>Fórmula</th><th class="r">Contratado</th><th class="r">Entregue</th><th class="r">A entregar</th></tr></thead><tbody>'+
+      sal.formulas.map(function(f){return '<tr><td>'+esc(f.prod)+'</td><td class="r">'+fmtQ(f.contratado)+'</td><td class="r">'+fmtQ(f.entregue)+'</td><td class="r">'+(f.aEntregar>0?'<b>'+fmtQ(f.aEntregar)+'</b>':'0')+'</td></tr>'}).join('')+'</tbody></table></div>':'';
+    h+=qd(4,'sec-entregas','fpag',cab2('Entregas',juntar([plural(ents.filter(function(e){return !e.canc}).length,'entrega','entregas'),sal?'a entregar '+fmtQ(sal.aEntregar)+' de '+fmtQ(sal.contratado):'','pagamento só neste pedido']))+tEnt+
+      (tSal?'<div class="sh2"><h3>Saldo por fórmula</h3></div>'+tSal:''));
+  }
   h+=qd(4,'sec-pag','fpag',cab2('Pagamento',(vencidas.length&&!canc?tag([plural(vencidas.length,'parcela vencida','parcelas vencidas')+' · '+R(vencV),'d'])+' ':'')+juntar([R(cobrado)+' cobrados','pago '+R(Math.max(0,cobrado-falta)),lab.cond&&lab.cond!=='—'?'condição padrão: '+esc(lab.cond):'']))+sPag+(bPg||acPag?'<div class="ac-esq">'+bPg+acPag+'</div>':''));
 
   // ----- QUADRO 5: anexos, sistema antigo e histórico
@@ -1212,9 +1238,13 @@ async function abrirFicha(id,semHistorico){
     // pedido, histórico e datas chegam juntos: a ficha é desenhada uma vez só, já completa
     var r=await Promise.all([api('pedido',{pedido_id:id}),api('historico',{pedido_id:id},API_HIST).catch(function(x){return {erro:'Histórico indisponível: '+x.message}}),pDatas]);
     if(meu!==seqFicha||estado.tela!=='pedido') return;
+    // (0010) remessa de pedido-mãe: a ficha é a do mãe, aberta na entrega
+    if(r[0].pedido&&r[0].pedido.id!==id){estado.fichaId=r[0].pedido.id;r[1]=await api('historico',{pedido_id:r[0].pedido.id},API_HIST).catch(function(x){return {erro:'Histórico indisponível: '+x.message}});if(meu!==seqFicha)return}
     fichaAtual=r[0];
-    $('#tela').innerHTML=ficha(r[0],r[1]); if(window.DH.datas)window.DH.datas.ficha(id);
-    if(mesmo) window.scrollTo(0,y); else {var h=$('#tela h1');if(h){h.setAttribute('tabindex','-1');h.focus({preventScroll:true})}}
+    $('#tela').innerHTML=ficha(r[0],r[1]); if(window.DH.datas)window.DH.datas.ficha(estado.fichaId);
+    var fe=r[0].pedido&&r[0].pedido.focoEntrega?$('#ent-'+r[0].pedido.focoEntrega):null;
+    if(fe) fe.scrollIntoView({block:'center'});
+    else if(mesmo) window.scrollTo(0,y); else {var h=$('#tela h1');if(h){h.setAttribute('tabindex','-1');h.focus({preventScroll:true})}}
   }catch(x){if(meu===seqFicha&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
 }
 function aposGravar(){
@@ -1224,8 +1254,9 @@ function aposGravar(){
 }
 
 /* confirmar recebimento (dentro da ficha, seção Entrega) */
-function formReceber(){
-  var box=$('#f-receber-box'); if(!box) return;
+function formReceber(sel){
+  var box=$(sel||'#f-receber-box'); if(!box) return;
+  if(!sel) fichaAtual.recebeId=null;
   var hoje=fichaAtual.hoje||HOJE, env=fichaAtual.pedido.env||'';
   box.innerHTML='<form id="f-receber" class="form-in" novalidate><div class="duas"><label class="campo"><span>Data em que chegou na unidade</span><input class="ent" type="date" id="r-data" value="'+hoje+'" max="'+hoje+'"'+(env?' min="'+env+'"':'')+' required></label></div>'+
     '<label class="campo"><span>Observação <small>(opcional — ex.: chegou com caixa amassada)</small></span><textarea class="ent" id="r-obs" maxlength="500"></textarea></label>'+
@@ -1238,7 +1269,7 @@ async function enviarReceber(e){
   if(!d){out.innerHTML='<div class="erro">Informe a data em que o pedido chegou.</div>';return}
   if(d>hoje){out.innerHTML='<div class="erro">A data não pode ser no futuro.</div>';return}
   bt.disabled=true; bt.textContent='Gravando…';
-  try{var r=await api('confirmar_recebimento',{pedido_id:fichaAtual.pedido.id,data:d,obs:$('#r-obs').value});avisar(r.mensagem||'Recebimento confirmado.');aposGravar()}
+  try{var r=await api('confirmar_recebimento',{pedido_id:fichaAtual.recebeId||fichaAtual.pedido.id,data:d,obs:$('#r-obs').value});avisar(r.mensagem||'Recebimento confirmado.');aposGravar()}
   catch(x){bt.disabled=false;bt.textContent='Confirmar recebimento';if($('#r-erro'))$('#r-erro').innerHTML='<div class="erro">'+esc(x.message)+'</div>'}
 }
 
@@ -1818,7 +1849,8 @@ document.addEventListener('click',function(e){
   if(b.dataset.ancora){var s=$('#'+b.dataset.ancora);if(s){var dd=s.querySelector('details');if(dd)dd.open=true;s.scrollIntoView({block:'start'})}return}
   if(b.dataset.copiar){var tx=b.dataset.copiar;var ok=function(){avisar('Linha digitável copiada.')};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(tx).then(ok,function(){window.prompt('Copie a linha digitável:',tx)})}else window.prompt('Copie a linha digitável:',tx);return}
   if(b.id==='b-receber'||b.dataset.receber){formReceber();var bx=$('#f-receber-box');if(bx)bx.scrollIntoView({block:'center'});return}
-  if(b.id==='r-cancela'){$('#f-receber-box').innerHTML='';return}
+  if(b.dataset.receberEnt){fichaAtual.recebeId=b.dataset.receberEnt;formReceber('#f-receber-ent-box');var be=$('#f-receber-ent-box');if(be)be.scrollIntoView({block:'center'});return}
+  if(b.id==='r-cancela'){var b1=$('#f-receber-box'),b2=$('#f-receber-ent-box');if(b1)b1.innerHTML='';if(b2)b2.innerHTML='';fichaAtual.recebeId=null;return}
   if(b.dataset.cobPed){abrirCobranca({pedido_id:b.dataset.cobPed});return}
   if(b.dataset.unFiltro){e.preventDefault();estado.unidade=b.dataset.unFiltro;guardaUnidade();montaUnidades();estado.sel={};cache.inicio=null;cache.pedidos=null;ir('pedidos',true);return}
   if(b.dataset.cobUn){abrirCobranca({unidade_id:b.dataset.cobUn});return}
