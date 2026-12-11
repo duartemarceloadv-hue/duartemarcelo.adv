@@ -139,7 +139,11 @@ async function recOpcoes(c: Ctx, b: any) {
   const unidades = await sql`select id, nome from nucleo.unidade where ativo and ${c.todas ? sql`true` : sql`id = any(${arr(c.unidades)}::uuid[])`} order by nome`;
   const produtos = await sql`select p.id, p.descricao nome, p.laboratorio_id lab, l.nome lab_nome,
       (select valor::float8 from pedidos_novo.preco x where x.produto_id = p.id and x.de <= ${h}::date order by x.de desc limit 1) preco
-    from pedidos_novo.produto p join pedidos_novo.laboratorio l on l.id = p.laboratorio_id where p.ativo and l.ativo order by l.id = 'CP' desc, l.nome, p.descricao`;
+    from pedidos_novo.produto p join pedidos_novo.laboratorio l on l.id = p.laboratorio_id
+    -- (11/12/2026) produtos do mais pedido para o menos pedido: soma dos pedidos enviados nos últimos 3 meses, todas as unidades
+    left join (select i.produto_id, sum(i.qtd) q from pedidos_novo.pedido x join pedidos_novo.pedido_item i on i.pedido_id = x.id
+      where not x.rascunho and x.cancelado_em is null and x.enviado_em >= ${h}::date - 90 group by 1) u on u.produto_id = p.id
+    where p.ativo and l.ativo order by l.id = 'CP' desc, l.nome, coalesce(u.q, 0) desc, p.descricao`;
   let dados: any = null;
   const un = b?.unidade_id ? uuid(b.unidade_id, "unidade") : "";
   if (un) {
@@ -210,7 +214,7 @@ async function achar(tx: any, c: Ctx, id: string, travar = false) {
 }
 const itensDe = (tx: any, rec: string, data: string) => tx`select i.produto_id id, p.descricao nome, i.qtd::float8 qtd,
     (select valor::float8 from pedidos_novo.preco x where x.produto_id = i.produto_id and x.de <= ${data}::date order by x.de desc limit 1) preco
-  from pedidos_novo.receita_item i join pedidos_novo.produto p on p.id = i.produto_id where i.receita_id = ${rec} and i.qtd > 0 order by i.qtd desc, p.descricao`; // (11/12/2026) do mais pedido para o menos pedido
+  from pedidos_novo.receita_item i join pedidos_novo.produto p on p.id = i.produto_id where i.receita_id = ${rec} and i.qtd > 0 order by p.descricao`;
 
 async function fichaAntiga(c: Ctx, id: string) {
   const [s] = await sql`select s.id, s.unidade_id, to_char(s.mes, 'MM/YYYY') mes,
@@ -624,10 +628,8 @@ async function recDocumento(c: Ctx, b: any) {
   const pac = await pacientesDe(sql, s.receita_id);
   if (pac.length && !pode(c)) throw new Erro(403, "O documento com nomes de pacientes é só da unidade e do Compras.", "sem_permissao");
   const nomeProd = Object.fromEntries(itens.map((x: any) => [x.id, x.nome]));
-  // cada paciente na mesma ordem da receita: do produto mais pedido para o menos pedido
-  const ordemProd: Record<string, number> = Object.fromEntries(itens.map((x: any, k: number) => [x.id, k]));
   return {
-    pacientes: pac.map((p: any) => ({ nome: p.nome, sessoes: p.sessoes, itens: p.itens.map((i: any) => ({ nome: nomeProd[i.id], qtd: i.por, k: ordemProd[i.id] ?? 999 })).sort((x: any, y: any) => x.k - y.k).map(({ k, ...i }: any) => i) })),
+    pacientes: pac.map((p: any) => ({ nome: p.nome, sessoes: p.sessoes, itens: p.itens.map((i: any) => ({ nome: nomeProd[i.id], qtd: i.por })).sort((x: any, y: any) => String(x.nome).localeCompare(String(y.nome))) })),
     // declaração exigida no modelo da Injemed para receita individualizada
     declaracao: pac.length && s.lab === "INJ" ? "Assumo a responsabilidade de que esses medicamentos serão utilizados somente em clínica médica para fins de tratamento específico dos pacientes por mim atendidos de acordo com a RDC 67/2007-5.10." : null,
     referencia: "PEDIDO INTERNO " + numP, titulo: "PRESCRIÇÃO", data: r.data, posologia: l?.posologia ?? null,
