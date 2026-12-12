@@ -298,13 +298,23 @@ async function processaManual(d: any, res: R) {
     if (emissao) {
       const ren = await t`update pedidos_novo.parcela pa set cancelada_motivo = ${`Renegociada na cobrança manual ${nf} do Portal Omie (baixa em ${brData(emissao)}, mesma data da cobrança)`}
         from pedidos_novo.nota_fiscal n where n.id = pa.nota_id and n.laboratorio_id = ${LAB} and n.numero = ${nf} and pa.pedido_id = ${ped.id} and pa.cancelada_motivo is null
-          and (pa.baixa_omie_em = ${emissao}::date or pa.baixa_planilha_em = ${emissao}::date)
+          and (pa.baixa_omie_em = ${emissao}::date or pa.baixa_planilha_em = ${emissao}::date
+               -- (0016, 12/12/2026) título da nota baixado com desconto de 100% e trocado pela cobrança manual: renegociado, em qualquer data
+               or coalesce(pa.desconto_omie, 0) >= pa.valor - 0.01)
           and not exists (select 1 from pedidos_novo.pagamento_parcela pp where pp.parcela_id = pa.id) returning pa.id`;
       if (ren.length) { mexeu = true; res.cob.renegociadas.push(`${ped.num_interno}: parcela da NF ${nf} marcada como renegociada na cobrança manual de ${brData(emissao)}`); }
       else {
         const [pg] = await t`select count(*)::int n from pedidos_novo.parcela pa join pedidos_novo.nota_fiscal n on n.id = pa.nota_id
             where n.numero = ${nf} and pa.pedido_id = ${ped.id} and pa.cancelada_motivo is null and coalesce(pa.baixa_omie_em, pa.baixa_planilha_em, pa.baixa_sistema_em) is not null`;
         if (pg.n) res.cob.conferir.push(`${ped.num_interno}: a NF ${nf} tem baixa própria e também a ${rot} — conferir com o financeiro`);
+      }
+      // (0016) nota renegociada por valor menor: nota × cobrado na cobrança manual, para o financeiro conferir
+      const [cmp] = await t`select n.total::float8 nota, (select coalesce(sum(m.valor), 0)::float8 from pedidos_novo.parcela m where m.pedido_id = ${ped.id} and m.chave_omie like ${"M" + nf + ":%"} and m.cancelada_motivo is null) cob
+          from pedidos_novo.nota_fiscal n where n.laboratorio_id = ${LAB} and n.numero = ${nf}
+            and exists (select 1 from pedidos_novo.parcela pa where pa.nota_id = n.id and pa.pedido_id = ${ped.id} and pa.cancelada_motivo like 'Renegociada%')`;
+      if (cmp && cmp.cob > 0 && Math.abs(cmp.nota - cmp.cob) > 0.5) {
+        const txt = `Nota ${nf} ${brl(cmp.nota)} × cobrado na Omie ${brl(cmp.cob)}: conferir com o financeiro.`;
+        await t`insert into pedidos_novo.pedido_aviso (pedido_id, texto, origem) values (${ped.id}, ${txt}, 'regra') on conflict do nothing`;
       }
     }
     TOCADOS.add(String(ped.id));
