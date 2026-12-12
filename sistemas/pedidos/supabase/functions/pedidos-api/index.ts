@@ -293,7 +293,8 @@ async function carregar(c: Ctx, pedidoId?: string) {
     p.prazoDias = p.prazo_dias ?? lab?.prazo ?? 30;
     p.prazo = p.prev || (p.env ? addD(p.env, p.prazoDias) : null);
     // (0017, item 1) nota emitida = saiu do laboratório: a situação avança para "a caminho" e o atraso para de contar na emissão
-    if (p.sit === "E" || p.sit === "L") {
+    // (0105) o banco já devolve "a caminho" quando há nota emitida e não há data de saída; a data de saída vem da emissão
+    if (p.sit === "E" || p.sit === "L" || (p.sit === "C" && !p.exp)) {
       const em = nfEmis[p.id];
       if (em && !p.rec) {
         p.sit = "C"; p.exp = p.exp || em; p.expPelaNf = true;
