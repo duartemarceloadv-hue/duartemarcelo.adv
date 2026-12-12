@@ -86,3 +86,9 @@ Toda tarefa entregue a outro modelo leva: objetivo, regra (Rnn), arquivos, o que
 - Toda correção manual tem justificativa registrada.
 - Nenhuma função existente se perde.
 - O repositório é público: sem e-mails, senhas, chaves ou nomes de pacientes.
+
+## Fechamento (12/12/2026)
+- Fase 1: livro de regras `REGRAS.md` aprovado pelo dono, bloco a bloco (R01 a R163).
+- Fase 2: verificação por regra (`verificacoes/Rnn.sql`) e correções em lotes com cópia, prévia e "sim" do dono: 0018 a 0022 (migrações 0105 a 0111).
+- Fase 3: rodada final em 12/12/2026 — nenhum erro do sistema em aberto; o que resta está em `verificacoes/RESULTADO-2026-12-12.md` como histórico aceito ou pendência do financeiro (DH-2026-0005, 0113, 0292/0401, 0359, 0605, 0606).
+- Auditoria do módulo Pedidos/Laboratórios encerrada. Próximo: Fase 4 (desempenho da lista no computador, visão por perfil e ajustes de tela), só com desenho aprovado.

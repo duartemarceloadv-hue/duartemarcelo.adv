@@ -38,7 +38,7 @@ R11, R17, R23, R24, R27, R28, R33, R36, R40, R45, R89, R108, R111, R113, R115, R
 - R143: o cargo Compras está ligado ao perfil Administrador (gerir usuários e "ver como"); o perfil Compras existe sem cargo e com as mesmas permissões, inclusive "ver como" (contra a R145). Decisão do dono.
 - R85: forma "outro" (título da Omie sem forma): vale a forma da planilha; sem planilha, financeiro. Confirmado pelo dono; o sistema já faz assim.
 
-## Rodada final (12/12/2026, depois dos lotes 0018 a 0021)
+## Rodada final (12/12/2026, depois dos lotes 0018 a 0021) — lote 0022 aplicado; auditoria encerrada
 163 regras: 107 cumpridas, 19 não verificáveis por dados, 28 com casos já aceitos ou decididos, 9 apontadas como novas e triadas assim:
 - Erro, corrigido no lote 0022: R48 (receita individual do DH-2026-0567 diferente dos pacientes depois do lote 0019); R91 (valor pago do pedido não somava pagamento parcial; só DH-2026-0265, crédito de R$ 30,00).
 - Histórico aceito: R29 (8 receitas com "complexo" digitado à mão, antes da troca automática); R43 (13 pedidos migrados, enviados de 07 a 10/12, antes do bloqueio de 12/12); R59 (DH-2025-0006, DH-2026-0071 e 0074, migração); R78 (DH-2026-0117, migração, preço antigo); R129 (DH-2026-0535 está cancelado); R152 (cargas de acesso de 02 a 09/12, autor "postgres").
