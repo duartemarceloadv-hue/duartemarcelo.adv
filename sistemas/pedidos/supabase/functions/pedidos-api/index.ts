@@ -215,7 +215,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
       (select coalesce(x.mae_id, x.pedido_mae_id) from pedidos_novo.pedido x where x.id = p.id and x.tipo = 'remessa') mae,
       (select json_build_object('sit', x.pag_situacao, 'sol', x.pag_solicitado_em, 'pago', x.pag_pago_em, 'forma', x.pag_forma) from pedidos_novo.pedido x where x.id = p.id) pag,
       (select string_agg(x.anterior, ' ' order by x.em) from pedidos_novo.num_interno_anterior x where x.pedido_id = p.id) ant
-    from ${PREVIEW ? sql`pedidos_novo.v_pedido_prev18` : sql`pedidos_novo.v_pedido`} p
+    from pedidos_novo.v_pedido p
     join pedidos_novo.unidade u on u.id = p.unidade_id
     left join lateral (select etapa, previsao from pedidos_novo.etapa_lab x where x.pedido_id = p.id and x.origem <> 'migracao' order by em desc, id desc limit 1) e on true
     where ${filtroUn(c, "p.unidade_id")} and ${fp}`;
