@@ -349,7 +349,7 @@ Aprovado pelo dono em 12/12/2026 (R27 a R51). R39 vale também para as receitas 
 - Exemplo: nenhum citado.
 
 ### R47 — Receita por paciente (individual)
-- Regra: do paciente guarda-se só o nome (dado de saúde); lote de até 30 pacientes (parâmetro `max_pacientes_lote`); um arquivo por lote, uma receita por página; o lote assinado vira um pedido; é gravada como `tipo = 'paciente'` e o pedido mostra cada paciente.
+- Regra: do paciente guarda-se só o nome (dado de saúde); lote de até 40 pacientes (decisão do dono de 11/12/2026) (parâmetro `max_pacientes_lote`); um arquivo por lote, uma receita por página; o lote assinado vira um pedido; é gravada como `tipo = 'paciente'` e o pedido mostra cada paciente.
 - Decidido em: 05/12/2026; 10/12/2026 (gravada como individual).
 - Onde está no sistema: tarefas/receita-por-paciente.md:1; supabase/migrations/0064_receita_paciente.sql:1; supabase/migrations/0082_receita_por_paciente_tipo.sql:1; decisoes-do-dono.md:81.
 - Como verificar: receita com `receita_paciente` e `tipo` diferente de `paciente`, ou lote com mais pacientes que o parâmetro.
