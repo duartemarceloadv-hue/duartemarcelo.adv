@@ -922,6 +922,8 @@ Aprovado pelo dono em 12/12/2026 (R118 a R124).
 
 ## 7. Rastreio (Quality)
 
+Aprovado pelo dono em 12/12/2026 (R125 a R133).
+
 R127: depois do lote 0018 a retirada usa a data de envio informada pelo laboratório (saida_informada_em); correção no lote 0019.
 
 ### R125 — Quem é rastreado
