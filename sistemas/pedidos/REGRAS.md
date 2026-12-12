@@ -1,7 +1,7 @@
-# Livro de regras — Pedidos/Laboratórios (RASCUNHO)
+# Livro de regras — Pedidos/Laboratórios
 
-Rascunho montado em 12/12/2026 para a Fase 1 do `PLANO-FECHAMENTO-AUDITORIA.md`. **Ainda não foi aprovado pelo dono.**
-Depois de aprovado, este arquivo vira `REGRAS.md` e passa a ser a única fonte para auditoria e correção: só o dono muda uma regra.
+Montado em 12/12/2026 (Fase 1 do `PLANO-FECHAMENTO-AUDITORIA.md`) e **aprovado pelo dono em 12/12/2026, bloco a bloco (R01 a R163)**.
+É a única fonte para auditoria e correção: só o dono muda uma regra. Regra nova ou alterada entra aqui com a data antes de ir para o sistema.
 
 Fontes lidas: os documentos `.md` desta pasta (README, PENDENCIAS, PASSAGEM, PLANO-*, ROTEIRO-TROCA, REFAZER, aceite-troca),
 o registro `../sistema-unico/decisoes-do-dono.md` (citado pelos próprios documentos como a fonte das decisões), os comentários
@@ -1151,6 +1151,8 @@ Aprovado pelo dono em 12/12/2026 (R143 a R154).
 ---
 
 ## 10. Tela e layout
+
+Aprovado pelo dono em 12/12/2026 (R155 a R163). Lista em partes (desempenho no computador) fica para a Fase 4, com desenho aprovado.
 
 ### R155 — Layout congelado
 - Regra: enquanto o plano de fechamento estiver aberto, nada de mudar posição, colunas, cores ou cartões; só conserto de erro que impede o uso; tela nova só com desenho aprovado pelo dono.
