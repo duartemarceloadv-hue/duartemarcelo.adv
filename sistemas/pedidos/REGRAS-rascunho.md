@@ -1363,7 +1363,7 @@ nova pergunta. Só vai para o dono o que não tem decisão, ou tem duas decisõe
 | C05 | Vale 11/12 (uma nota, um pedido; pedidos da mesma nota são juntados) | Corrigir o texto da ação "ligar NF" e os comentários da omie |
 | C06 | Decidido pelo dono em 12/12/2026: pedido acima da quantidade da receita é bloqueado no envio (sai o "estou ciente") | Corrigir novopedido.ts:273 no próximo lote |
 | C07 | Valem as três por perfil (código na lista geral; nome para unidade, Compras e sócios) | Ajustar o README |
-| C08 | Pergunta ao dono | Ordem da data de saída: transportadora, planilha ou emissão da nota |
+| C08 | Decidido pelo dono em 12/12/2026: data de saída existe só quando há rastreio (data da transportadora). Data da planilha sem rastreio e emissão da nota não são data de saída; previsão é outra coisa | Próximo lote: conectores deixa de gravar a "Data Envio" da planilha como saída sem rastreio; a ficha deixa de mostrar a emissão da nota como saída. Falta definir com o dono a situação e o atraso do pedido com nota e sem rastreio |
 | C09 | Vale 10/12 (Compras aprova a receita) | Ajustar o README |
 | C10 | Vale 05/12 (÷ meses) | Corrigir comentários e README |
 | C11 | Vale 02/12 e 10/12 (sócio anexa, solicita e gera receita) | Ajustar aceite-troca |
