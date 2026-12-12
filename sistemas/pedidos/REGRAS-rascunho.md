@@ -922,6 +922,8 @@ Aprovado pelo dono em 12/12/2026 (R118 a R124).
 
 ## 7. Rastreio (Quality)
 
+R127: depois do lote 0018 a retirada usa a data de envio informada pelo laboratório (saida_informada_em); correção no lote 0019.
+
 ### R125 — Quem é rastreado
 - Regra: a Quality é consultada por NF + CNPJ da unidade, só para pedidos do Centro Paulista enviados, não cancelados e ainda não recebidos; rastreio diário às 07:20 e botão "Rastrear agora" por pedido.
 - Decidido em: 27/11/2026; 02/12/2026 (botão).

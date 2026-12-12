@@ -425,7 +425,7 @@ async function seguiuJunto(x: any, _unidadeId: string, res: any[]) {
 // pedidos do Centro Paulista com o necessário para consultar a Quality (filtro decide quais)
 function pedidosRastreio(HOJE: string, filtro: any) {
   return sql`select p.id, p.num_interno, p.unidade_id, p.laboratorio_id lab, p.cancelado_em is not null cancelado, p.rascunho,
-      p.enviado_em::text env, p.expedido_em::text exp, p.recebido_em::text rec,
+      p.enviado_em::text env, p.expedido_em::text exp, p.saida_informada_em::text inf, p.recebido_em::text rec,
       p.rastreio_situacao sit, p.rastreio_em > now() - interval '1 minute' recente, u.nome un,
       (select regexp_replace(c.cnpj,'\\D','','g') from pedidos_novo.unidade_cnpj c where c.unidade_id = p.unidade_id and (c.ate is null or c.ate >= ${HOJE}::date) order by c.de desc limit 1) cnpj,
       (select e.etapa from pedidos_novo.etapa_lab e where e.pedido_id = p.id and e.origem <> 'migracao' order by e.em desc, e.id desc limit 1) etapa,
@@ -442,7 +442,8 @@ async function rastrearUm(p: any, c: Ctx, POR: string, HOJE: string, justificati
   let sit: string; let det: Record<string, unknown> = {}; let expedido: string | null = null; let recebido: string | null = null;
   let res: any[] = [];
   if (/\bRETIRA(DA|DO)?\b/i.test(p.etapa || "")) {
-    sit = "✔ RETIRADO NO LABORATÓRIO (Sorocaba)"; recebido = p.exp || null;
+    // (R127, 12/12/2026) retirada não tem rastreio: vale a data de envio informada pelo laboratório na planilha
+    sit = "✔ RETIRADO NO LABORATÓRIO (Sorocaba)"; recebido = p.exp || p.inf || null;
   } else {
     if (!p.cnpj) { c.alertas.push(`${p.num_interno} (${p.un}): unidade sem CNPJ cadastrado — rastreio não consultado`); return null; }
     for (const x of p.nfs) {
