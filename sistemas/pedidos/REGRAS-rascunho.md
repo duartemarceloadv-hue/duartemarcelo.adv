@@ -582,6 +582,8 @@ Aprovado pelo dono em 12/12/2026 (R52 a R78), inclusive os valores de R$ 5,00 (R
 
 ## 4. Pagamento e parcelas
 
+Aprovado pelo dono em 12/12/2026 (R79 a R104). R83 (crédito do pagamento a mais) a construir no lote 0019.
+
 ### R79 — Na dúvida, não é pago
 - Regra: só conta como pago o que tem baixa na Omie ou comprovante; marcação do sistema antigo ou só da planilha não basta.
 - Decidido em: 02/12/2026 (princípio mantido em 09/12/2026).
