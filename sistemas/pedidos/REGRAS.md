@@ -627,7 +627,7 @@ Aprovado pelo dono em 12/12/2026 (R79 a R104). R83 (crédito do pagamento a mais
 - Exemplo: DH-2026-0430 e 0431 (pagos com comprovante).
 
 ### R85 — Quem paga: financeiro (PIX e boleto) ou sócio (cartão)
-- Regra: PIX e boleto são pagos pelo financeiro; cartão de crédito pelo sócio da unidade, cujo comprovante vai ao laboratório para a baixa; quem paga fica nulo enquanto a forma está a confirmar.
+- Regra: PIX e boleto são pagos pelo financeiro; cartão de crédito pelo sócio da unidade, cujo comprovante vai ao laboratório para a baixa; quem paga fica nulo enquanto a forma está a confirmar. Quando o título da Omie não traz a forma (gravada como "outro"), vale a forma da planilha do laboratório; sem planilha, o financeiro (confirmado pelo dono em 12/12/2026).
 - Decidido em: 09/12/2026 (ajusta a D21 de 28/11).
 - Onde está no sistema: decisoes-do-dono.md:72; supabase/migrations/0077_situacao_da_parcela_regra_0912.sql:9; supabase/functions/pedidos-api/index.ts:335.
 - Como verificar: parcela de cartão com `pagador = 'financeiro'` ou de PIX/boleto com `pagador = 'socio'`.
