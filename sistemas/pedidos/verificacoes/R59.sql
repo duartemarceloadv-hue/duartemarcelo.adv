@@ -8,5 +8,4 @@ where pi.preco_unit > 0
               where np.pedido_id = p.id and ni.produto_id = pi.produto_id and ni.cfop in ('5910','6910'))
   and not exists (select 1 from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal nf on nf.id = np.nota_id and not coalesce(nf.cancelada,false)
                   join pedidos_novo.nota_item ni on ni.nota_id = np.nota_id
-                  where np.pedido_id = p.id and ni.produto_id = pi.produto_id and ni.cfop not in ('5910','6910'))
-  and not exists (select 1 from pedidos_novo.pedido_item o where o.pedido_id = p.id and false);
+                  where np.pedido_id = p.id and ni.produto_id = pi.produto_id and ni.cfop not in ('5910','6910'));

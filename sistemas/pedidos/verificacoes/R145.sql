@@ -1,0 +1,2 @@
+-- R145: 'ver como' só para quem tem usr_vercomo; entradas (evento ver_como) de quem hoje não tem a permissão (devolve só contagem por mês/dia).
+select e.em::date as dia, count(*) as entradas from nucleo.evento e where e.tabela = 'ver_como' and e.acao = 'entrou' and not exists (select 1 from nucleo.usuario_papel up join nucleo.perfil_permissao pp on pp.perfil_id = coalesce(up.perfil_id, (select id from nucleo.perfil where chave = up.papel)) where lower(up.email) = lower(e.por) and pp.permissao = 'usr_vercomo') group by 1 order by 1;

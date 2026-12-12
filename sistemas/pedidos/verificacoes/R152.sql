@@ -1,0 +1,5 @@
+-- R152: mudança de acesso tem justificativa e histórico; ninguém altera o próprio acesso; desligado sem acesso. Devolve contagens por autor (pessoa x sistema) e dia.
+select 'sem justificativa' as problema, e.tabela, case when e.por like '%@%' then 'pessoa' else e.por end as autor, e.em::date as dia, count(*) as qtd from nucleo.evento e where e.tabela in ('usuario_papel', 'usuario_permissao') and e.acao in ('insert', 'update', 'delete') and (e.justificativa is null or btrim(e.justificativa) = '') and e.em >= '2026-12-02' group by 2, 3, 4
+union all select 'altera o próprio acesso', e.tabela, 'pessoa', e.em::date, count(*) from nucleo.evento e where e.tabela in ('usuario_papel', 'usuario_permissao', 'usuario') and e.acao in ('insert', 'update', 'delete') and lower(e.por) = lower(coalesce(e.depois->>'email', e.antes->>'email')) group by 2, 4
+union all select 'desligado com acesso ativo', 'usuario', 'pessoa', current_date, count(*) from nucleo.pessoa ps join nucleo.usuario u on u.pessoa_id = ps.id and u.ativo where ps.data_desligamento is not null and ps.data_desligamento <= current_date having count(*) > 0
+order by 4, 1;

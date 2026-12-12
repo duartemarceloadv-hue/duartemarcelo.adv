@@ -1,0 +1,2 @@
+-- R130: data de entrega da Quality anterior à emissão da NF (ano deduzido errado).
+select p.num_interno, f->>'nf' as nf, f->>'emissao' as emissao, f->>'entrega' as entrega from pedidos_novo.pedido p cross join lateral jsonb_array_elements(p.rastreio_detalhe->'nfs') f where f->>'entrega' is not null and f->>'emissao' is not null and (f->>'entrega')::date < (f->>'emissao')::date and not coalesce(p.teste, false);
