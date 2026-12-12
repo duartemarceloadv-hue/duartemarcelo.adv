@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Início — minha fila</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#F3F5F7}
+a{color:#1D5A85}a:hover{color:#040421}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:100%;font-family:Roboto,'Segoe UI',system-ui,Arial,sans-serif;color:#1F2A33;font-size:13px;line-height:1.45;background:#F3F5F7">
+  <nav aria-label="Menu" style="flex:0 0 200px;background:#040421;color:#DADAE6;padding:18px 0;display:flex;flex-direction:column;gap:2px">
+    <div style="padding:0 18px 16px;color:#DEC87D;font-weight:700;font-size:14px">Dr. Hair · Operações</div>
+    <a href="#" style="color:#FFFFFF;background:#16163D;padding:10px 18px;text-decoration:none;font-weight:600">Início</a>
+    <a href="Lista.dc.html" style="color:#DADAE6;padding:10px 18px;text-decoration:none">Pedidos</a>
+    <a href="#" style="color:#DADAE6;padding:10px 18px;text-decoration:none">Pagamentos</a>
+    <a href="#" style="color:#DADAE6;padding:10px 18px;text-decoration:none">Receitas</a>
+    <a href="#" style="color:#DADAE6;padding:10px 18px;text-decoration:none">Termos</a>
+    <a href="#" style="color:#DADAE6;padding:10px 18px;text-decoration:none">Cadastros</a>
+  </nav>
+  <main style="flex:999 1 560px;min-width:0;padding:24px 32px 40px;display:flex;flex-direction:column;gap:20px">
+    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
+      <div>
+        <h1 style="margin:0;font-size:20px;font-weight:600">Minha fila</h1>
+        <p style="margin:4px 0 0;color:#55636F">O que é seu para resolver hoje, do mais urgente para o menos. Cada item diz o que aconteceu, de onde veio e o que fazer.</p>
+      </div>
+      <label style="display:flex;gap:8px;align-items:center;color:#55636F">Unidade
+        <select style="font:inherit;padding:6px 10px;border:1px solid #8A96A3;border-radius:6px;background:#FFFFFF;color:#1F2A33"><option>Todas as unidades</option></select>
+      </label>
+    </div>
+
+    <div role="tablist" aria-label="Ver a fila como" style="display:flex;flex-wrap:wrap;gap:8px">
+      <sc-for list="{{perfis}}" as="p" hint-placeholder-count="4">
+        <button type="button" role="tab" onClick="{{p.pick}}" style="{{p.estilo}}">{{p.nome}}</button>
+      </sc-for>
+      <span style="align-self:center;color:#55636F;font-size:12px">No sistema, cada pessoa vê só a fila do próprio perfil; aqui dá para trocar para comparar.</span>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+      <div style="background:#FBE7E5;border:1px solid #E9B9B4;border-radius:8px;padding:14px 16px">
+        <div style="color:#A8231A;font-weight:600">Impede o andamento</div>
+        <div style="font-size:24px;font-weight:700;color:#A8231A">{{t.impede}}</div>
+        <div style="color:#55636F;font-size:12px">sem isso o pedido ou o pagamento para</div>
+      </div>
+      <div style="background:#FBEFD6;border:1px solid #E8CF97;border-radius:8px;padding:14px 16px">
+        <div style="color:#855400;font-weight:600">Decidir</div>
+        <div style="font-size:24px;font-weight:700;color:#855400">{{t.decidir}}</div>
+        <div style="color:#55636F;font-size:12px">precisa de uma escolha sua, com justificativa</div>
+      </div>
+      <div style="background:#E2EDF6;border:1px solid #B5CDE2;border-radius:8px;padding:14px 16px">
+        <div style="color:#1D5A85;font-weight:600">Acompanhar</div>
+        <div style="font-size:24px;font-weight:700;color:#1D5A85">{{t.acomp}}</div>
+        <div style="color:#55636F;font-size:12px">só informação; some sozinho quando resolver</div>
+      </div>
+    </div>
+
+    <section style="background:#FFFFFF;border:1px solid #DCE2E8;border-radius:8px;overflow:hidden">
+      <div style="display:grid;grid-template-columns:110px minmax(0,2.2fr) minmax(0,1fr) 120px 150px;gap:12px;padding:10px 16px;background:#F8FAFB;border-bottom:1px solid #DCE2E8;color:#55636F;font-size:12px;font-weight:600">
+        <span>Nível</span><span>O que aconteceu</span><span>De onde veio</span><span style="text-align:right">Valor</span><span>O que fazer</span>
+      </div>
+      <sc-for list="{{itens}}" as="it" hint-placeholder-count="6">
+        <div style="display:grid;grid-template-columns:110px minmax(0,2.2fr) minmax(0,1fr) 120px 150px;gap:12px;padding:12px 16px;border-bottom:1px solid #EEF1F4;align-items:center">
+          <span style="{{it.seloEstilo}}">{{it.nivel}}</span>
+          <span><a href="Ficha.dc.html" style="font-weight:600;text-decoration:none">{{it.ped}}</a> · {{it.un}}<br><span style="color:#1F2A33">{{it.texto}}</span></span>
+          <span style="color:#55636F">{{it.fonte}}</span>
+          <span style="text-align:right;font-weight:600">{{it.valor}}</span>
+          <a href="Ficha.dc.html" style="justify-self:start;padding:7px 12px;border:1px solid #040421;border-radius:6px;text-decoration:none;color:#040421;font-weight:600">{{it.acao}}</a>
+        </div>
+      </sc-for>
+    </section>
+
+    <section style="background:#FFFFFF;border:1px solid #DCE2E8;border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:6px">
+      <h2 style="margin:0;font-size:14px;font-weight:600">Com outras áreas</h2>
+      <p style="margin:0;color:#55636F">Não é seu, mas você sabe que existe e com quem está, sem precisar abrir a fila dos outros.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:16px;margin-top:4px">
+        <sc-for list="{{outras}}" as="o" hint-placeholder-count="3">
+          <span><b>{{o.n}}</b> com {{o.area}}</span>
+        </sc-for>
+      </div>
+    </section>
+    <p style="margin:0;color:#55636F;font-size:12px">Protótipo com dados fictícios. Os números de pedido e valores não são reais.</p>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1180}}'>
+class Component extends DCLogic {
+  constructor(p){ super(p); this.state = { perfil: 'operacoes' }; }
+  renderVals() {
+    const S = {
+      impede: 'display:inline-block;padding:2px 8px;border-radius:10px;background:#FBE7E5;color:#A8231A;font-weight:600;font-size:12px',
+      decidir: 'display:inline-block;padding:2px 8px;border-radius:10px;background:#FBEFD6;color:#855400;font-weight:600;font-size:12px',
+      acomp: 'display:inline-block;padding:2px 8px;border-radius:10px;background:#E2EDF6;color:#1D5A85;font-weight:600;font-size:12px'
+    };
+    const N = { impede: 'Impede', decidir: 'Decidir', acomp: 'Acompanhar' };
+    const F = {
+      operacoes: [
+        ['impede','DH-0000-0412','Unidade Norte','Prazo do laboratório venceu há 12 dias e não há rastreio.','Planilha do laboratório','R$ 14.230,00','Cobrar o laboratório'],
+        ['decidir','DH-0000-0398','Unidade Sul','Nota cobrou o frete duas vezes (NF 70001 e 70002).','Nota fiscal × pedido','R$ 160,00','Decidir diferença'],
+        ['impede','DH-0000-0405','Unidade Leste','A caminho há 9 dias sem recebimento.','Rastreio da transportadora','R$ 8.910,00','Confirmar recebimento'],
+        ['acomp','DH-0000-0420','Unidade Oeste','Laboratório marcou FINALIZAÇÃO; pagamento já pedido ao financeiro.','Planilha do laboratório','R$ 11.600,00','Ver pedido']
+      ],
+      compras: [
+        ['impede','REC-0031','Unidade Norte','Receita assinada anexada: conferir com a digitada e aprovar.','Receita','R$ 9.420,00','Conferir receita'],
+        ['decidir','DH-0000-0398','Unidade Sul','Preço da NF acima da tabela em 3 itens.','Nota fiscal × tabela','R$ 212,40','Cobrar o laboratório'],
+        ['acomp','DH-0000-0388','Unidade Centro','Bonificação a mais, sem cobrança.','Nota fiscal','R$ 0,00','Ver pedido']
+      ],
+      financeiro: [
+        ['impede','DH-0000-0377','Unidade Norte','Parcela 1/1 vencida há 4 dias, sem baixa na Omie nem comprovante.','Omie','R$ 14.650,00','Informar pagamento'],
+        ['decidir','DH-0000-0360','Unidade Sul','Nota de bonificação com título pago: pedir crédito ou aceitar como venda.','Omie × nota fiscal','R$ 10.991,00','Decidir'],
+        ['impede','DH-0000-0301','Unidade Leste','Quitada com comprovante; a Omie ainda não deu baixa.','Comprovante','R$ 6.340,00','Cobrar baixa na Omie'],
+        ['acomp','DH-0000-0410','Unidade Oeste','Vence em 5 dias.','Omie','R$ 3.377,50','Programar']
+      ],
+      socio: [
+        ['impede','DH-0000-0377','Sua unidade','Cartão vencido: o laboratório aguarda o comprovante.','Omie','R$ 14.650,00','Anexar comprovante'],
+        ['impede','REC-0035','Sua unidade','Receita gerada aguardando assinatura do RT.','Receita','R$ 7.120,00','Anexar receita assinada'],
+        ['acomp','DH-0000-0412','Sua unidade','Laboratório atrasado; Operações já está cobrando.','Planilha do laboratório','R$ 14.230,00','Ver pedido']
+      ]
+    };
+    const nomes = [['operacoes','Operações'],['compras','Compras'],['financeiro','Financeiro'],['socio','Sócio']];
+    const atual = this.state.perfil;
+    const lista = F[atual].map(x => ({ nivel: N[x[0]], seloEstilo: S[x[0]], ped: x[1], un: x[2], texto: x[3], fonte: x[4], valor: x[5], acao: x[6] }));
+    const conta = k => F[atual].filter(x => x[0] === k).length;
+    const outras = nomes.filter(n => n[0] !== atual).map(n => ({ area: n[1], n: F[n[0]].length + ' itens' }));
+    return {
+      perfis: nomes.map(n => ({
+        nome: n[1],
+        pick: () => this.setState({ perfil: n[0] }),
+        estilo: n[0] === atual
+          ? 'padding:8px 14px;border-radius:6px;border:1px solid #040421;background:#040421;color:#FFFFFF;font-weight:600;font-size:13px;cursor:pointer'
+          : 'padding:8px 14px;border-radius:6px;border:1px solid #8A96A3;background:#FFFFFF;color:#1F2A33;font-size:13px;cursor:pointer'
+      })),
+      itens: lista,
+      t: { impede: conta('impede'), decidir: conta('decidir'), acomp: conta('acomp') },
+      outras
+    };
+  }
+}
+</script>
+</body>
+</html>
