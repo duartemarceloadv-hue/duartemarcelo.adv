@@ -129,7 +129,7 @@ export function acoesReceitas(D: Dep) {
     if (lista.length > 200) throw new Erro(400, "Unidades demais.");
     const uns: string[] | null = lista.length ? lista.map((x: any) => uuid(x, "unidade")) : null;
     const lab = await labAtivo(b.lab ? txt(b.lab, 20) : "CP");
-    // janela: média dos últimos 1, 2 ou 3 MESES (soma de todos os pedidos da janela ÷ nº de pedidos); 0 = todas do zero; sem informar = o padrão do laboratório (ficha).
+    // janela: média dos últimos 1, 2 ou 3 MESES (soma do que a unidade pediu na janela ÷ nº de meses; R27); 0 = todas do zero; sem informar = o padrão do laboratório (ficha).
     // `pedidos` é aceito como sinônimo (a tela manda os dois com o mesmo valor).
     let pedidos: number | null = null;
     const bruto = b.meses !== undefined && b.meses !== null && b.meses !== "" ? b.meses : b.pedidos;

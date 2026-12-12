@@ -1,5 +1,7 @@
 # Pendências do sistema de Pedidos (lista única)
 
+> Regras vigentes: `REGRAS.md` (livro de regras aprovado pelo dono em 12/12/2026). Onde este documento disser diferente, vale o `REGRAS.md`.
+
 Juntada em 08/12/2026 a partir da leitura completa das conversas de 05/12 a 07/12 (inclusive a do computador). Esta é a lista que vale; quando um item for resolvido, ele sai daqui e vai para o aceite-troca.md ou para decisoes-do-dono.md.
 
 ## Esperando decisão do dono

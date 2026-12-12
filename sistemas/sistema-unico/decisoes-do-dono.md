@@ -1,5 +1,7 @@
 # Decisões do dono (registro)
 
+> Módulo Pedidos/Laboratórios: as regras vigentes estão em `sistemas/pedidos/REGRAS.md` (aprovado em 12/12/2026), que prevalece sobre registros mais antigos desta lista.
+
 | Data | # | Decisão |
 |---|---|---|
 | 27/11/2026 | D1 | Aprovado o desenho global como mapa, a V1 de 3 entregas e a casca como base, com **Laboratórios como item próprio no menu** (não dentro de Compras e estoque). |

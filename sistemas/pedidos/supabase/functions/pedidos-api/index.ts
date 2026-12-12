@@ -920,7 +920,7 @@ async function aAnexarComprovante(c: Ctx, b: any) {
     }
     const livre = r2(l.reduce((t, x) => t + Math.max(0, x.valor - x.pago), 0));
     if (livre <= 0) throw new Erro(409, "Estas parcelas já estão totalmente pagas.");
-    if (valor > livre + 0.005) throw new Erro(400, `O valor informado (${R(valor)}) é maior do que falta pagar nas parcelas escolhidas (${R(livre)}).`);
+    // regra do dono R83: o que passar do que falta vira crédito para a próxima parcela do laboratório (aplicar_credito, 0107)
     return l;
   };
   await confere(sql, false);
@@ -958,9 +958,23 @@ async function aAnexarComprovante(c: Ctx, b: any) {
       for (const pid of [...new Set(l.map((x) => x.pedido_id))]) {
         await tx`insert into pedidos_novo.pedido_arquivo (pedido_id, arquivo_id) values (${pid}, ${arq.id}) on conflict do nothing`;
       }
+      let credito = "";
+      if (resta > 0.005) {
+        const [lb] = await tx`select laboratorio_id lab from pedidos_novo.pedido where id = ${l[0].pedido_id}`;
+        const usadas = await tx`select pe.num_interno num, pa.n, pa.de, pp.valor::float8 v from pedidos_novo.pagamento_parcela pp
+          join pedidos_novo.parcela pa on pa.id = pp.parcela_id join pedidos_novo.pedido pe on pe.id = pa.pedido_id
+          where pp.pagamento_id = ${pag.id} and pp.parcela_id <> all(${arr(l.map((x) => x.id))}::uuid[])`;
+        await tx`select pedidos_novo.aplicar_credito(${l[0].unidade_id}, ${lb.lab})`;
+        const nov = await tx`select pe.num_interno num, pa.n, pa.de, pp.valor::float8 v from pedidos_novo.pagamento_parcela pp
+          join pedidos_novo.parcela pa on pa.id = pp.parcela_id join pedidos_novo.pedido pe on pe.id = pa.pedido_id
+          where pp.pagamento_id = ${pag.id} and pp.parcela_id <> all(${arr(l.map((x) => x.id))}::uuid[])`;
+        const usado = r2(nov.reduce((t: number, x: any) => t + x.v, 0) - usadas.reduce((t: number, x: any) => t + x.v, 0));
+        credito = ` ${R(resta)} ficaram como crédito com o laboratório` + (usado > 0.005 ? `; ${R(usado)} já descontados em ${nov.map((x: any) => `${x.num} parcela ${x.n}/${x.de}`).join(", ")}` : "") +
+          (r2(resta - usado) > 0.005 ? `; ${R(r2(resta - usado))} aguardam a próxima parcela.` : ".");
+      }
       return {
         ok: true, pagamento_id: pag.id, arquivo_id: arq.id, distribuicao: dist, repetido: rep.length > 0,
-        mensagem: `Comprovante de ${R(valor)} registrado em ${plural(dist.length, "parcela", "parcelas")}.`,
+        mensagem: `Comprovante de ${R(valor)} registrado em ${plural(dist.length, "parcela", "parcelas")}.` + credito,
       };
     });
   } catch (e) {

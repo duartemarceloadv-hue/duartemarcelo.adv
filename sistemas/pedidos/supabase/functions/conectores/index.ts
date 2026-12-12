@@ -553,7 +553,6 @@ async function pessoa(req: Request) {
   const a = usu?.a;
   if (!a?.ver) throw new Recusa(403, "Este e-mail não tem acesso ao Sistema de Pedidos. Peça liberação ao administrador.", "sem_acesso");
   if (u.app_metadata?.trocar_senha === true) throw new Recusa(403, "Antes de continuar, troque a senha temporária.", "trocar_senha");
-  if (a.mfa && payloadJwt(token).aal !== "aal2") throw new Recusa(403, "Confirme o código do aplicativo autenticador para continuar.", "mfa");
   if (!(a.permissoes || []).includes("ped_ver")) throw new Recusa(403, "Você não tem permissão para ver pedidos.", "sem_permissao");
   if ((req.headers.get("x-ver-como") || "").trim()) throw new Recusa(403, "No modo \"ver como\" não é possível rastrear.", "so_leitura");
   return { email, unidades: a.unidades as string[] | null };

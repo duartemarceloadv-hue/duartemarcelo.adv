@@ -1,5 +1,7 @@
 # Pedidos novo — refazer a estrutura (plano de 08/12/2026)
 
+> Regras vigentes: `REGRAS.md` (livro de regras aprovado pelo dono em 12/12/2026). Onde este documento disser diferente, vale o `REGRAS.md`.
+
 Pedido do dono: parar com remendos; olhar o sistema inteiro e refazer de forma organizada, sem perder nenhuma função.
 
 ## O que o levantamento mostrou (08/12)

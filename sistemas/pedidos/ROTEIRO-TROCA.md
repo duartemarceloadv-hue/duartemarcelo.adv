@@ -1,5 +1,7 @@
 # Roteiro do dia da troca — Laboratórios (Pedidos antigo → novo)
 
+> Regras vigentes: `REGRAS.md` (livro de regras aprovado pelo dono em 12/12/2026). Onde este documento disser diferente, vale o `REGRAS.md`.
+
 Preparado em 28/11/2026. **Nada deste roteiro foi executado**, exceto a simulação do passo 6 (feita e desfeita).
 Ferramentas no banco novo: migration `supabase/migrations/0017_troca_preparada.sql` (aplicada; só cria funções e uma tabela vazia).
 Condições do dono para marcar o dia: lista de aceite (`aceite-troca.md`) toda conferida, teste do dono no site de teste,

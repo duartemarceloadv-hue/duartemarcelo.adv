@@ -1,5 +1,7 @@
 # Plano de fechamento da auditoria — módulo Pedidos/Laboratórios
 
+> Regras vigentes: `REGRAS.md` (livro de regras aprovado pelo dono em 12/12/2026). Onde este documento disser diferente, vale o `REGRAS.md`.
+
 Escrito em 12/12/2026, a pedido do dono. Vale para qualquer sessão ou modelo que trabalhe neste módulo.
 Enquanto este plano estiver aberto, ele manda sobre pedidos avulsos de correção.
 

@@ -614,7 +614,7 @@ function limpaTxt(t){
   t=t.replace(/\bnf\b/gi,'NF').replace(/\bnfs\b/gi,'NFs').replace(/\bdh-(\d)/gi,'DH-$1').replace(/\btst-(\d)/gi,'TST-$1').replace(/\bpv\b/gi,'PV').replace(/\brt\b/gi,'RT').replace(/\bcnpj\b/gi,'CNPJ').replace(/\bxml\b/gi,'XML');
   return t}
 
-// situação do pagamento (regra do dono, 02/12/2026): pago só pela baixa na Omie (Centro Paulista) ou pelo comprovante (Injemed);
+// situação do pagamento (REGRAS.md R79 a R90): pago = baixa na Omie ou comprovante cobrindo o valor; só a planilha = confirmar;
 // a marcação "pago" do sistema antigo aparece só como informação na ficha
 var PAG_NOME={parcial:'Parcial',cobrar_omie:'Pago — cobrar baixa na Omie',confirmar:'Confirmar pagamento',forma_confirmar:'Forma a confirmar',aguardando_omie:'Aguardando título na Omie',sem_parcela:'Sem parcela a pagar',pendente:'Pendente',solicitado:'Solicitado',link_enviado:'Link enviado',comprovante_cartao:'Cartão pago — aguardando a nota',pago_planilha:'Pago pela planilha, sem comprovante',pago:'Pago',cancelado:'Cancelado'};
 function pagTxt(p){var s=p.pagEf||'pendente',t=PAG_NOME[s]||s,q=p.pagQtd||{};
@@ -1069,7 +1069,7 @@ function ficha(d,hist){
     if(contaSit('P')) bPg+=btn('Cobrar baixa na Omie','data-cob-ped="'+esc(p.id)+'"',true);
   }
   var c2pg=cel('Pagamento','sec-pag',pgC,pagTxt(p),pgD,bPg);
-  // no lugar dos quatro quadros (05/12/2026, decisão do dono): uma linha "Falta fazer", só quando há pendência; o resto está nos quadros abaixo
+  // cada pendência fica no quadro a que pertence (R160); não existe linha "Falta fazer"
 
   // ----- QUADRO 3: receita, itens e notas
   var nomes={}; p.arq.forEach(function(a){nomes[a.nome]=1});
@@ -1700,7 +1700,8 @@ async function enviarAnexo(e){
   if(new Set(l.map(function(x){return x.unidade_id})).size>1) return err('As parcelas marcadas são de unidades diferentes. Use um comprovante por unidade.');
   var livre=r2(l.reduce(function(t,x){return t+x.livre},0)), v=r2(numBR($('#a-valor').value));
   if(!(v>0)) return err('Informe o valor pago.');
-  if(v>livre+0.005) return err('O valor ('+R(v)+') é maior do que falta pagar nas parcelas marcadas ('+R(livre)+').');
+  // regra do dono R83: pagou a mais = parcela quitada e a diferença vira crédito para a próxima parcela do laboratório (pede confirmação)
+  if(v>livre+0.005&&bt.dataset.credito!==String(v)){bt.dataset.credito=String(v);return err('O valor ('+R(v)+') passa em '+R(r2(v-livre))+' do que falta pagar nas parcelas marcadas ('+R(livre)+'). A diferença fica como crédito para a próxima parcela deste laboratório nesta unidade. Para confirmar, clique de novo em enviar.')}
   var data=$('#a-data').value, hoje=$('#a-data').max;
   if(!data) return err('Informe a data do pagamento.');
   if(data>hoje) return err('A data do pagamento não pode ser no futuro.');

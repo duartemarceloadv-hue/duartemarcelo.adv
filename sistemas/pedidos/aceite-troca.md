@@ -1,5 +1,7 @@
 # Lista de aceite — troca do Laboratórios (Pedidos antigo → novo)
 
+> Regras vigentes: `REGRAS.md` (livro de regras aprovado pelo dono em 12/12/2026). Onde este documento disser diferente, vale o `REGRAS.md`.
+
 Situação em 28/11/2026. Fontes: desenho global (Fase 2 e regras do Laboratório em A.2), levantamento `inv-pedidos.md` (§3 e §8),
 decisões do dono D1–D25. Roteiro do dia: `ROTEIRO-TROCA.md`.
 

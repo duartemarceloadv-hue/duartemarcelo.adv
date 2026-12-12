@@ -1,5 +1,7 @@
 # Passagem de trabalho — Pedidos/Laboratórios (05/12/2026)
 
+> Regras vigentes: `REGRAS.md` (livro de regras aprovado pelo dono em 12/12/2026). Onde este documento disser diferente, vale o `REGRAS.md`.
+
 Leia isto primeiro ao abrir uma conversa nova (no computador ou na nuvem). Detalhe item a item: `aceite-troca.md` (B1–B48). Roteiro do dia da troca: `ROTEIRO-TROCA.md`. Plano: `PLANO-ATE-A-TROCA.md`. Decisões do dono: `../sistema-unico/decisoes-do-dono.md`.
 
 ## Onde está cada coisa

@@ -1,5 +1,7 @@
 # Sistema de Pedidos Dr. Hair (novo)
 
+> Regras vigentes: `REGRAS.md` (livro de regras aprovado pelo dono em 12/12/2026). Onde este documento disser diferente, vale o `REGRAS.md`.
+
 Reconstrução do zero do sistema de pedidos aos laboratórios (Centro Paulista, Injemed e próximos),
 conforme o documento de decisão do conselho de 26/11/2026.
 
