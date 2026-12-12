@@ -305,9 +305,9 @@ Aprovado pelo dono em 12/12/2026 (R01 a R26).
 - Exemplo: nenhum citado.
 
 ### R41 — Quem assina a receita
-- Regra (como está no código): assina o RT titular vigente da unidade; sem titular, o RT do termo; no Centro Paulista, se quem assina não tem termo, abre-se pedido de novo termo; sem ninguém, "Informe quem assina".
-- Decidido em: 05/12/2026 (pedido de termo, 0052); regra anterior de 27/11/2026 e 29/11/2026 diz o contrário (ver Contradição C04).
-- Onde está no sistema: supabase/functions/receitas-api/index.ts:377, supabase/functions/receitas-api/index.ts:495; supabase/migrations/0052_pedido_de_novo_termo.sql:1.
+- Regra: assina o RT do termo vigente com o laboratório; sem termo, o RT titular da unidade; no Centro Paulista, se quem assina não tem termo, abre-se pedido de novo termo; sem ninguém, "Informe quem assina".
+- Decidido em: 27/11/2026 e 29/11/2026; confirmado pelo dono em 12/12/2026 (C04, lote 0018).
+- Onde está no sistema: supabase/functions/receitas-api/index.ts (assinante); supabase/migrations/0052_pedido_de_novo_termo.sql:1.
 - Como verificar: receita gerada cujo `prescritor_id` não é o titular vigente nem o RT do termo da unidade na data.
 - Exemplo: nenhum citado.
 
