@@ -793,7 +793,7 @@ function abreNfSub(b){
   document.querySelectorAll('tr.sub-nf[data-of="'+id+'"]').forEach(function(tr){tr.hidden=!abre});
   b.setAttribute('aria-expanded',abre?'true':'false');b.innerHTML=abre?'&#9652;':'&#9662;';
 }
-function veAvisoRasc(){return !!(EU&&(EU.papeis||[EU.papel]).some(function(p){return p==='admin'||p==='operacoes'}))}
+function veAvisoRasc(){return !!(EU&&(EU.papeis||[EU.papel]).some(function(p){return p==='admin'||p==='operacoes'||p==='compras'}))}
 // a contagem vem junto com a lista (a tela é desenhada uma vez só; antes redesenhava quando a contagem chegava)
 async function carregarAvisoRasc(){
   if(!veAvisoRasc()){avisoRasc=null;return}

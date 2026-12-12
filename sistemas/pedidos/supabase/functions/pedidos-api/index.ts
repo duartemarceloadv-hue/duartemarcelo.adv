@@ -818,7 +818,7 @@ async function aPedido(c: Ctx, b: any) {
     p.focoEntrega = foco;
   }
   return { hoje: HOJE, lab: LABS[p.lab], pedido: p, unidades, pode_gravar: c.gravar, pode_admin: c.admin,
-    pode_criar: c.gravar && c.papeis.some((x) => ["operacoes", "admin", "central"].includes(x)) };
+    pode_criar: c.gravar && c.papeis.some((x) => ["operacoes", "admin", "central", "compras"].includes(x)) };
 }
 async function aUnidades(c: Ctx) {
   const e = escopo(c);

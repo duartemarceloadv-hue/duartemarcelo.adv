@@ -34,7 +34,7 @@ async function sessao(req: Request): Promise<Ctx> {
   if (a.mfa && aal !== "aal2") throw new Erro(403, "Confirme o código do aplicativo autenticador para continuar.");
   // Preços são valores em R$: a função inteira exige a permissão "valores".
   if (!(a.permissoes || []).includes("valores")) throw new Erro(403, "Seu acesso não inclui os valores em R$ (tabela de preços).");
-  const edita = a.gravar === true && (a.papeis || []).some((p: string) => p === "admin" || p === "operacoes");
+  const edita = a.gravar === true && (a.papeis || []).some((p: string) => p === "admin" || p === "operacoes" || p === "compras");
   return { uid: u.id, email, unidades: a.unidades ?? null, edita, vc: !!(req.headers.get("x-ver-como") || "").trim() };
 }
 
