@@ -91,7 +91,8 @@ const filtro = (c: Ctx) => (c.todas ? sql`true` : sql`s.unidade_id = any(${arr(c
 const hoje = async (tx: any = sql) => (await tx`select pedidos_novo.hoje()::text h`)[0].h as string;
 const noEscopo = (c: Ctx, un: string) => { if (!c.todas && !c.unidades.includes(un)) throw new Erro(403, "Você não tem acesso a essa unidade."); };
 
-// Quem assina: o RT titular atual da unidade; sem titular, o RT do termo. termo=true quando o termo vigente é dessa pessoa.
+// Quem assina (regra do dono, 12/12/2026, C04): o RT do termo vigente com o laboratório; sem termo, o RT titular atual da unidade.
+// termo=true quando o termo vigente é dessa pessoa.
 async function assinante(tx: any, un: string, lab: string, data: string, escolhido?: string | null) {
   const [t] = await tx`select t.rt_id id, p.nome from pedidos_novo.v_termo t join nucleo.pessoa p on p.id = t.rt_id
     where t.unidade_id = ${un} and t.laboratorio_id = ${lab} and t.de <= ${data}::date and t.situacao in ('vigente', 'vencendo') order by t.de desc limit 1`;
@@ -101,7 +102,7 @@ async function assinante(tx: any, un: string, lab: string, data: string, escolhi
     const [p] = await tx`select id, nome from nucleo.pessoa where id = ${escolhido}`;
     return p ? { id: p.id as string, nome: p.nome as string, termo: !!t && t.id === p.id } : null;
   }
-  const q = u || t;
+  const q = t || u;
   return q ? { id: q.id as string, nome: q.nome as string, termo: !!t && t.id === q.id } : null;
 }
 // só o Centro Paulista trabalha com termo. Abre uma pendência (sem bloquear o pedido) se não houver uma em aberto.
@@ -114,6 +115,19 @@ async function abrirTermo(tx: any, c: Ctx, un: string, lab: string, rt: string) 
   return { num: o.num, novo: false };
 }
 const numT = (n: number) => "TERMO-" + String(n).padStart(4, "0");
+
+// regra do dono (12/12/2026, C03): receita cancelada cancela o pedido ligado a ela; receita substituída não cancela.
+// Pedido que ainda tem outra receita válida ligada (receita individual de vários pacientes) não é cancelado.
+async function cancelaPedidosDaReceita(tx: any, receita: string, motivo: string): Promise<string[]> {
+  const l = await tx`update pedidos_novo.pedido p set cancelado_em = now(), cancelado_motivo = ${"Receita cancelada: " + motivo}
+    where p.cancelado_em is null
+      and (p.id in (select pr.pedido_id from pedidos_novo.pedido_receita pr where pr.receita_id = ${receita})
+           or p.id in (select s.pedido_id from pedidos_novo.solicitacao s where s.receita_id = ${receita} and s.pedido_id is not null))
+      and not exists (select 1 from pedidos_novo.pedido_receita pr join pedidos_novo.receita r on r.id = pr.receita_id
+                       where pr.pedido_id = p.id and r.id <> ${receita} and r.status <> 'cancelada')
+    returning p.num_interno`;
+  return l.map((x: any) => x.num_interno as string);
+}
 
 async function empresa(tx: any, un: string, data: string) {
   const [u] = await tx`select u.nome, u.cidade, u.uf, e.razao_social, e.cnpj, e.logradouro, e.numero, e.complemento, e.bairro, e.cep, e.municipio, e.uf uf_end
@@ -265,7 +279,7 @@ async function recFicha(c: Ctx, b: any) {
       dispensar: atende(c) && (s.estado === "aguardando_assinatura" || s.estado === "devolvida") && !s.pedido_id && !s.substitui_id,
       substituir: ok && s.estado === "pedido_criado" && !nova && and?.a !== "cancelado",
       reabrir: atende(c) && s.estado === "pedido_criado" && and?.a !== "cancelado",
-      mensagem: ok && viva, cancelar: viva && (atende(c) || s.aberta_por === c.email), reativar: atende(c) && s.estado === "cancelada",
+      mensagem: ok && viva, cancelar: (viva && (atende(c) || s.aberta_por === c.email)) || (s.estado === "pedido_criado" && atende(c)), reativar: atende(c) && s.estado === "cancelada",
     },
   };
 }
@@ -477,7 +491,7 @@ async function recAcao(c: Ctx, b: any) {
   try {
     return await comAuditoria(c, async (tx) => {
       const s = await achar(tx, c, id, true);
-      if (!VIVAS.includes(s.estado) && !(s.estado === "pedido_criado" && (tipo === "devolver" || tipo === "mensagem")) && !(s.estado === "cancelada" && tipo === "reativar")) throw new Erro(409, "Esta receita já foi encerrada.");
+      if (!VIVAS.includes(s.estado) && !(s.estado === "pedido_criado" && (tipo === "devolver" || tipo === "mensagem" || tipo === "cancelar")) && !(s.estado === "cancelada" && tipo === "reativar")) throw new Erro(409, "Esta receita já foi encerrada.");
       let pedido: string | null = null, mantemPedido = !!s.pedido_id;
       const nega = () => new Erro(403, "Você não pode fazer esta ação agora.", "sem_permissao");
       let novo = s.estado, ok = "Mensagem registrada.", t = "mensagem";
@@ -511,10 +525,14 @@ async function recAcao(c: Ctx, b: any) {
         } else ok = "Receita devolvida à unidade para corrigir e anexar de novo.";
         novo = "devolvida"; t = "devolucao";
       } else if (tipo === "cancelar") {
-        if (!(atende(c) || s.aberta_por === c.email)) throw nega();
+        if (!(atende(c) || (s.aberta_por === c.email && s.estado !== "pedido_criado"))) throw nega();
         if (!texto || texto.length < 5) throw new Erro(400, "Escreva o motivo (pelo menos 5 letras).");
         novo = "cancelada"; t = "cancelamento"; ok = "Receita cancelada.";
-        if (s.receita_id) await tx`update pedidos_novo.receita set status = 'cancelada', cancelada_motivo = ${texto} where id = ${s.receita_id}`;
+        if (s.receita_id) {
+          await tx`update pedidos_novo.receita set status = 'cancelada', cancelada_motivo = ${texto} where id = ${s.receita_id}`;
+          const canc = await cancelaPedidosDaReceita(tx, s.receita_id, texto);
+          if (canc.length) { ok += (canc.length === 1 ? " O pedido " : " Os pedidos ") + canc.join(", ") + (canc.length === 1 ? " ligado a ela também foi cancelado." : " ligados a ela também foram cancelados."); }
+        }
       } else if (tipo === "reativar") {
         // receita cancelada volta a valer (pedido do dono, 10/12/2026): gerada volta a pré-pedido; rascunho volta a rascunho
         if (!atende(c) || s.estado !== "cancelada") throw nega();
@@ -979,13 +997,13 @@ async function ligarPedido(c: Ctx, b: any) {
     if (!ids.length || ids.length > 500) throw new Erro(400, "Escolha as receitas.");
     if (!motivo || motivo.length < 5) throw new Erro(400, "Escreva o motivo do cancelamento (pelo menos 5 letras).");
     return await comAuditoria(c, async (tx) => {
+      const canc: string[] = [];
       for (const um of ids) {
         await antigaDe(tx, c, um);
-        const [x] = await tx`select 1 from pedidos_novo.pedido_receita pr join pedidos_novo.pedido p on p.id = pr.pedido_id and p.cancelado_em is null where pr.receita_id = ${um}`;
-        if (x) throw new Erro(409, "Há receita já vinculada a pedido na lista. Atualize a tela; nada foi cancelado.");
         await tx`update pedidos_novo.receita set status = 'cancelada', cancelada_motivo = ${motivo + " — por " + c.email}, atualizado_em = now() where id = ${um}`;
+        canc.push(...await cancelaPedidosDaReceita(tx, um, motivo));
       }
-      return { ok: true, mensagem: `${ids.length} receita(s) cancelada(s).` };
+      return { ok: true, mensagem: `${ids.length} receita(s) cancelada(s).` + (canc.length ? ` Pedido(s) cancelado(s) junto: ${canc.join(", ")}.` : "") };
     }, motivo);
   }
   const id = uuid(b.id, "receita");
@@ -1024,10 +1042,9 @@ async function ligarPedido(c: Ctx, b: any) {
     if (!motivo || motivo.length < 5) throw new Erro(400, "Escreva o motivo do cancelamento (pelo menos 5 letras).");
     return await comAuditoria(c, async (tx) => {
       await antigaDe(tx, c, id);
-      const [x] = await tx`select 1 from pedidos_novo.pedido_receita pr join pedidos_novo.pedido p on p.id = pr.pedido_id and p.cancelado_em is null where pr.receita_id = ${id}`;
-      if (x) throw new Erro(409, "Receita vinculada a pedido não é cancelada.");
       await tx`update pedidos_novo.receita set status = 'cancelada', cancelada_motivo = ${motivo + " — por " + c.email}, atualizado_em = now() where id = ${id}`;
-      return { ok: true, mensagem: "Receita cancelada." };
+      const canc = await cancelaPedidosDaReceita(tx, id, motivo);
+      return { ok: true, mensagem: "Receita cancelada." + (canc.length ? ` Pedido(s) cancelado(s) junto: ${canc.join(", ")}.` : "") };
     }, motivo);
   }
   if (b.desfazer && (!motivo || motivo.length < 5)) throw new Erro(400, "Escreva a justificativa (pelo menos 5 letras).");

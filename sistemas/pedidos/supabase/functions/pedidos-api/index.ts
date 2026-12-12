@@ -215,7 +215,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
       (select coalesce(x.mae_id, x.pedido_mae_id) from pedidos_novo.pedido x where x.id = p.id and x.tipo = 'remessa') mae,
       (select json_build_object('sit', x.pag_situacao, 'sol', x.pag_solicitado_em, 'pago', x.pag_pago_em, 'forma', x.pag_forma) from pedidos_novo.pedido x where x.id = p.id) pag,
       (select string_agg(x.anterior, ' ' order by x.em) from pedidos_novo.num_interno_anterior x where x.pedido_id = p.id) ant
-    from pedidos_novo.v_pedido p
+    from ${PREVIEW ? sql`pedidos_novo.v_pedido_prev18` : sql`pedidos_novo.v_pedido`} p
     join pedidos_novo.unidade u on u.id = p.unidade_id
     left join lateral (select etapa, previsao from pedidos_novo.etapa_lab x where x.pedido_id = p.id and x.origem <> 'migracao' order by em desc, id desc limit 1) e on true
     where ${filtroUn(c, "p.unidade_id")} and ${fp}`;
@@ -292,15 +292,8 @@ async function carregar(c: Ctx, pedidoId?: string) {
     // (0101) receita individual: 7 dias; os demais, o prazo do laboratório
     p.prazoDias = p.prazo_dias ?? lab?.prazo ?? 30;
     p.prazo = p.prev || (p.env ? addD(p.env, p.prazoDias) : null);
-    // (0017, item 1) nota emitida = saiu do laboratório: a situação avança para "a caminho" e o atraso para de contar na emissão
-    // (0105) o banco já devolve "a caminho" quando há nota emitida e não há data de saída; a data de saída vem da emissão
-    if (p.sit === "E" || p.sit === "L" || (p.sit === "C" && !p.exp)) {
-      const em = nfEmis[p.id];
-      if (em && !p.rec) {
-        p.sit = "C"; p.exp = p.exp || em; p.expPelaNf = true;
-        p.atraso = p.prazo && em > p.prazo ? dias(p.prazo, em) : 0;
-      }
-    }
+    // regra do dono (12/12/2026, C08): data de saída só com rastreio; nota emitida sem rastreio não muda a situação (continua no
+    // laboratório) e o atraso só para na saída pelo rastreio. Situação e atraso vêm do banco (v_pedido, migração 0106).
     p.diasCaminho = p.sit === "C" && p.exp ? dias(p.exp, HOJE) : 0;
     p.labDizEnviou = !!(p.sit === "E" && p.etapa && /^(ENVIADO|RETIRA)/i.test(p.etapa));
     // regra do dono (09/12/2026): quitada = Omie, ou comprovante cobrindo o valor (sem Omie: pedir a baixa); só a planilha = confirmar

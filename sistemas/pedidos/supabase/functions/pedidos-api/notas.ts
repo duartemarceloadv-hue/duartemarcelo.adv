@@ -7,7 +7,8 @@
 // =====================================================================
 import type { Ctx, Dep } from "./index.ts";
 
-export const NOTAS_DECIDE = ["operacoes", "admin", "central", "financeiro"];
+// regra do dono (12/12/2026, C25): só Compras e Operações decidem as diferenças; os demais papéis só consultam
+export const NOTAS_DECIDE = ["operacoes", "compras"];
 
 // contadores do Início (só itens com dono: abertos e aguardando o laboratório)
 export async function resumoNotas(sql: any, c: Ctx, escopoUn: string[] | null, un: string) {
@@ -180,7 +181,7 @@ export function acoesNotas(D: Dep) {
 
   async function notasDecidir(c: Ctx, b: any) {
     if (!c.gravar) throw new Erro(403, "Seu acesso é só de consulta; não é possível gravar.", "so_leitura");
-    if (!podeDecidir(c)) throw new Erro(403, "Decidir divergências é feito pela central ou pelo financeiro.", "sem_acesso");
+    if (!podeDecidir(c)) throw new Erro(403, "Decidir diferenças é feito pelo Compras ou pela Operações.", "sem_acesso");
     const id = uuid(b.divergencia_id, "divergência");
     const dec = String(b.decisao || "");
     if (!["aceitar", "cobrar", "corrigido", "reabrir"].includes(dec)) throw new Erro(400, "Escolha a decisão.");
@@ -220,7 +221,7 @@ export function acoesNotas(D: Dep) {
   }
 
   async function notasRecalcular(c: Ctx) {
-    if (!podeDecidir(c) || !c.todas) throw new Erro(403, "Recalcular a conferência de todos os pedidos é feito pela central.", "sem_acesso");
+    if (!podeDecidir(c) || !c.todas) throw new Erro(403, "Recalcular a conferência de todos os pedidos é feito pela Operações.", "sem_acesso");
     return await comAuditoria(c, async (tx) => {
       const [r] = await tx`select pedidos_novo.recalcular_conferencia_nf(null) r`;
       const x = r.r;

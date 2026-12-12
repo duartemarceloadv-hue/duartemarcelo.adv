@@ -140,19 +140,17 @@ function abrirEnvio(exced){
   var d=est.d, p=d.pedido, hoje=d.hoje;
   D.abrirDlg('Confirmar envio do pedido','<form id="f-np-env" novalidate><div class="dlg-corpo">'+
     '<p style="margin:0 0 10px">Ao confirmar, o sistema grava a data de envio ('+D.dt(hoje)+'), gera o número'+(d.teste?' de teste (TST)':' DH')+' e registra no histórico. O prazo de entrega fica em branco até o laboratório informar.</p>'+
-    (exced&&exced.length?'<div class="alerta"><b>Passa do saldo da receita:</b><ul class="lista-simples">'+exced.map(function(x){return '<li>'+esc(x.texto)+'</li>'}).join('')+'</ul></div><label class="campo chk"><input type="checkbox" id="np-ciente"><span>Estou ciente e quero enviar assim mesmo</span></label>':'')+
+    (exced&&exced.length?'<div class="alerta"><b>Passa do saldo da receita:</b><ul class="lista-simples">'+exced.map(function(x){return '<li>'+esc(x.texto)+'</li>'}).join('')+'</ul>Ajuste as quantidades do pedido ou substitua a receita antes de enviar.</div>':'')+
     D.rodapeDlg('Confirmar envio'));
 }
 async function enviar(e){
   e.preventDefault();
-  var ck=$('#np-ciente'), bt=$('#f-np-env button[type=submit]');
-  if(ck&&!ck.checked){D.erroDlg('Marque que está ciente de que passa do saldo da receita.');return}
+  var bt=$('#f-np-env button[type=submit]');
   bt.disabled=true; bt.textContent='Enviando…';
   try{
-    var r=await D.api('np_enviar',{pedido_id:est.d.pedido.id,ciente_saldo:!!(ck&&ck.checked)});
+    var r=await D.api('np_enviar',{pedido_id:est.d.pedido.id});
     D.fecharDlg(); D.avisar(r.mensagem); est.d=null; D.abrirFicha(r.pedido_id);
   }catch(x){
-    if(x.corpo&&x.corpo.codigo==='saldo'){abrirEnvio(x.corpo.excedidos);return}
     bt.disabled=false; bt.textContent='Confirmar envio'; D.erroDlg(x);
   }
 }

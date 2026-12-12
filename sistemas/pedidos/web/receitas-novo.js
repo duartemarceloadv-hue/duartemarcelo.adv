@@ -265,6 +265,8 @@ var DLG={assinada:['Anexar receita assinada','Anexe a receita assinada (PDF, JPG
 var acao='';
 function dialogo(k){
   acao=k; var c=DLG[k];
+  // regra do dono (12/12/2026): receita cancelada cancela o pedido ligado a ela
+  if(k==='cancelar'&&est.ficha&&est.ficha.receita&&est.ficha.receita.estado==='pedido_criado') c=['Cancelar','Escreva o motivo. O pedido ligado a esta receita também será cancelado.',true,false,'Confirmar cancelamento'];
   D.abrirDlg(c[0],'<form id="f-rc" novalidate><div class="dlg-corpo"><p class="nota">'+esc(c[1])+'</p>'+D.campoD((k==='dispensar'?'Observação':k==='reativar'?'Justificativa':'Mensagem')+(c[2]?'':' (opcional)'),'<textarea class="ent" id="rc-txt" maxlength="2000"></textarea>')+(k==='cancelar'||k==='aprovar'||k==='dispensar'||k==='reativar'?'':D.campoD('Arquivo'+(c[3]?'':' (opcional)'),campoArq('rc-arqs')))+D.rodapeDlg(c[4]));
 }
 async function enviaAcao(){

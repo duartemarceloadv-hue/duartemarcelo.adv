@@ -270,8 +270,9 @@ export function acoesNovoPedido(D: Dep) {
         const s = await saldo(tx, r.id, id);
         const exced = itens.map((i: any) => { const x = s.find((y: any) => y.produto_id === i.produto_id); return { descricao: i.descricao, pedido: i.qtd, saldo: x ? r2(x.receita - x.usado) : 0 }; })
           .filter((x: any) => x.pedido > x.saldo + 0.001);
-        if (exced.length && b.ciente_saldo !== true) {
-          throw new Erro(409, "Algum produto passa do saldo da receita. Por enquanto o sistema só avisa: confirme que está ciente para enviar.", "saldo", {
+        // regra do dono (12/12/2026, C06): o pedido não passa da quantidade da receita; acima do saldo, o envio é bloqueado
+        if (exced.length) {
+          throw new Erro(409, "Algum produto passa do saldo da receita. Ajuste as quantidades do pedido ou substitua a receita antes de enviar.", "saldo", {
             excedidos: exced.map((x: any) => ({ ...x, texto: `${x.descricao}: pedido ${qtdTxt(x.pedido)}, saldo ${qtdTxt(x.saldo)}` })),
           });
         }
@@ -281,7 +282,7 @@ export function acoesNovoPedido(D: Dep) {
         ok: true, pedido_id: id, num: n.num_interno,
         mensagem: `Pedido ${n.num_interno} registrado como enviado em ${dt(HOJE)}.` + (p.teste ? " Ambiente de teste: nada foi enviado ao laboratório." : ""),
       };
-    }, b.ciente_saldo === true ? "Enviado ciente de que passa do saldo da receita" : undefined);
+    });
   }
 
   return { np_opcoes: npOpcoes, np_receitas: npReceitas, np_criar: npCriar, np_rascunho: npRascunho, np_salvar: npSalvar, np_enviar: npEnviar };

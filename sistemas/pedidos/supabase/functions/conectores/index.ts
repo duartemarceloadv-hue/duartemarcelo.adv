@@ -242,12 +242,12 @@ async function planilha(c: Ctx) {
         // previsão: vale só a informada pelo laboratório na planilha (nunca inventada); copia sempre que houver data
         if (prev && prev !== p.prev) { mud.push(`previsão: ${p.prev || "—"} → ${prev}`); if (!c.simular) await tx`update pedidos_novo.pedido set previsao_envio = ${prev} where id = ${p.id}`; }
         const env = data(g("envio"));
-        // data de saída (decisão do dono, 05/12/2026): se o laboratório corrigir a data na planilha, o sistema acompanha; a anterior fica no histórico.
+        // regra do dono (12/12/2026, C08): data de saída só existe com rastreio (data da transportadora). A "Data Envio" da planilha
+        // fica só como informação do laboratório (saida_informada_em) e não muda a situação nem o atraso.
         // Datas com ano digitado errado (antes de 2025) ou no futuro são ignoradas.
-        // com rastreio, a saída é a da transportadora (0045) e a data do laboratório fica em saida_informada_em: se já está lá, nada mudou
-        if (env && env <= HOJE && env >= "2025-01-01" && env !== (p.exp ? String(p.exp).slice(0, 10) : null) && env !== (p.inf || null)) {
-          mud.push(p.exp ? `saída do laboratório corrigida: ${String(p.exp).slice(0, 10)} → ${env}` : `saída do laboratório: ${env}`);
-          if (!c.simular) await tx`update pedidos_novo.pedido set expedido_em = ${env} where id = ${p.id}`;
+        if (env && env <= HOJE && env >= "2025-01-01" && env !== (p.inf || null)) {
+          mud.push(p.inf ? `data de envio informada pelo laboratório corrigida: ${p.inf} → ${env}` : `data de envio informada pelo laboratório: ${env}`);
+          if (!c.simular) await tx`update pedidos_novo.pedido set saida_informada_em = ${env} where id = ${p.id}`;
         }
         const obs = limpa(g("obs"));
         if (obs && !p.obs) { mud.push(`observação: ${obs}`); if (!c.simular) await tx`update pedidos_novo.pedido set obs = ${obs} where id = ${p.id} and obs is null`; }
