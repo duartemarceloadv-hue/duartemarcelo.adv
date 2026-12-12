@@ -993,6 +993,8 @@ R127: depois do lote 0018 a retirada usa a data de envio informada pelo laborat�
 
 ## 8. Correções manuais, justificativa, cópia de segurança e aprovação
 
+Aprovado pelo dono em 12/12/2026 (R134 a R142). A cópia semanal no computador do dono (registrada em 07/12) não vale mais: vale só a cópia diária na nuvem (C23).
+
 ### R134 — Toda alteração tem histórico com quem fez
 - Regra: toda gravação passa pelo registro de alterações com o autor; o histórico nunca é apagado (inclusive linhas de teste, identificadas).
 - Decidido em: 27/11/2026 (registro imutável); 05/12/2026; 08/12/2026.
@@ -1394,7 +1396,7 @@ nova pergunta. Só vai para o dono o que não tem decisão, ou tem duas decisõe
 | C20 | Vale 05/12 (tela de preços) | Ajustar aceite-troca |
 | C21 | Vale o ajuste de 10/12 (sem justificativa) | Corrigir o comentário da 0083 |
 | C22 | Vale a frequência atual dos robôs | Ajustar README |
-| C23 | Vale 08/12 (nada roda no computador do dono) | Avisar o dono que a tarefa semanal do computador ficou de fora da regra |
+| C23 | Decidido pelo dono em 12/12/2026: nada roda no computador do dono; a cópia semanal no computador não vale mais (vale a diária na nuvem, R142) | Atualizar PASSAGEM.md |
 | C24 | Até 6 vezes (tela e função) | Alinhar o limite do banco |
 | C25 | Decidido pelo dono em 12/12/2026: só Compras e Operações decidem as diferenças entre pedido e nota | Aplicado no lote 0018 (12/12/2026) |
 
