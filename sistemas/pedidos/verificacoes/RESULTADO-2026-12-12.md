@@ -27,3 +27,9 @@ Quatro verificações somente de leitura (R01–R51, R52–R78, R79–R104, R105
 
 ## Histórico aceito
 R11, R17, R23, R24, R27, R28, R33, R36, R40, R45, R89, R108, R111, R113, R115, R136, R142, R145, R154 e os 5 recebidos sem rastreio (decisão de 12/12).
+
+## Atualizações de 12/12/2026 (depois do lote 0019)
+- R59/R58 (DH-2026-0605, 0606): o dono decidiu deixar como pendência do financeiro, com as duas saídas escritas (lote 0020).
+- R69/R70/R74/R25 (NF 71829): DH-2026-0215 será cancelado como juntado ao DH-2026-0121 (lote 0020).
+- R149: os 4 sócios com acesso por unidade não têm registro no cadastro de sócios (`socio_unidade`); o acesso segue o papel dado pelo dono. É cadastro incompleto, não acesso indevido. Não se cria vínculo de sociedade por dedução.
+- R152: os 5 acessos de administrador sem justificativa (10 e 11/12) são dos logins temporários das sessões do Claude (2 ainda ativos).
