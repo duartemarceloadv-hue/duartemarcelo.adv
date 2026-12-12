@@ -102,26 +102,26 @@ Convenções:
 - Como verificar: `recebido_em`, `expedido_em`, `enviado_em` ou `previsao_envio` cujo evento de gravação é de carga/migração sem documento de origem.
 - Exemplo: DH-2026-0014 e DH-2026-0211 (recebimento estimado apagado).
 
-### R13 — Atraso conta do prazo oficial até o recebimento
-- Regra: atraso = dias entre o prazo oficial (previsão do laboratório ou, sem ela, envio + prazo) e o recebimento; enquanto não recebido, conta até hoje.
-- Decidido em: 05/12/2026.
-- Onde está no sistema: supabase/migrations/0045_atraso_ate_a_entrega_e_saida_pelo_rastreio.sql:1; supabase/migrations/0101_prazo_receita_individual.sql:33; PASSAGEM.md:47, PASSAGEM.md:50. (Ver Contradição C01.)
-- Como verificar: pedido não recebido, não cancelado, com hoje > `coalesce(previsao_envio, enviado_em + prazo_dias)` e `v_pedido.dias_atraso = 0`.
-- Exemplo: nenhum citado.
+### R13 — Atraso conta do prazo oficial até a saída pelo rastreio
+- Regra: atraso = dias entre o prazo oficial (previsão do laboratório ou, sem ela, envio + prazo) e a saída do laboratório pelo rastreio; sem rastreio e sem recebimento, conta até hoje.
+- Decidido em: 05/12/2026; alterado em 12/12/2026 (C08).
+- Onde está no sistema: supabase/migrations/0106_saida_so_com_rastreio.sql (v_pedido.dias_atraso).
+- Como verificar: pedido não recebido com `dias_atraso` diferente de `least(coalesce(expedido_em, hoje), hoje) - prazo`.
+- Exemplo: DH-2026-0276 (99 → 6 dias em 12/12/2026).
 
-### R14 — Nota emitida = pedido "a caminho"
-- Regra: quando há nota fiscal emitida, o pedido que estava "no laboratório" passa a "a caminho", com a saída = emissão, e o atraso para de contar na emissão.
-- Decidido em: 12/12/2026 (lote 0017, item 1).
-- Onde está no sistema: supabase/functions/pedidos-api/index.ts:295. (Ver Contradição C01.)
-- Como verificar: pedido sem saída e sem recebimento, com NF ligada não cancelada e emitida, mostrado como "No laboratório".
-- Exemplo: nenhum citado.
+### R14 — Nota emitida não muda a situação
+- Regra: nota fiscal emitida sem rastreio não muda a situação: o pedido continua no laboratório. "A caminho" só com data de saída pelo rastreio.
+- Decidido em: 12/12/2026 (substitui o item 1 do lote 0017).
+- Onde está no sistema: supabase/migrations/0106_saida_so_com_rastreio.sql; supabase/functions/pedidos-api/index.ts.
+- Como verificar: pedido "a caminho" sem `rastreio_detalhe.nfs[].entrada`.
+- Exemplo: DH-2026-0381.
 
-### R15 — Saída do laboratório: vale a transportadora
-- Regra: com rastreio, a saída do laboratório é a entrada na transportadora; a data informada pelo laboratório fica em `saida_informada_em` e aparece como "inf.".
-- Decidido em: 05/12/2026.
-- Onde está no sistema: supabase/migrations/0045_atraso_ate_a_entrega_e_saida_pelo_rastreio.sql:1; PASSAGEM.md:47; supabase/functions/conectores/index.ts:247. (Ver Contradição C08.)
-- Como verificar: pedido com `rastreio_detalhe.nfs[].entrada` e `expedido_em` diferente da menor entrada.
-- Exemplo: 35 pedidos corrigidos em 05/12 (números não listados).
+### R15 — Data de saída só com rastreio
+- Regra: data de saída do laboratório só existe com rastreio (entrada na transportadora). A "Data Envio" da planilha fica em `saida_informada_em`, só como informação.
+- Decidido em: 05/12/2026; 12/12/2026 (C08).
+- Onde está no sistema: supabase/migrations/0045_atraso_ate_a_entrega_e_saida_pelo_rastreio.sql; supabase/migrations/0106_saida_so_com_rastreio.sql; supabase/functions/conectores/index.ts.
+- Como verificar: pedido não recebido com `expedido_em` e sem `rastreio_detalhe.nfs[].entrada`.
+- Exemplo: 9 pedidos corrigidos em 12/12/2026.
 
 ### R16 — Confirmar recebimento quando a caminho há mais de 7 dias
 - Regra: pedido a caminho há mais de 7 dias sem recebimento ganha a ação "Confirmar recebimento"; também quando o laboratório marca enviado/retirado e não há data de envio.
@@ -1122,7 +1122,7 @@ Convenções:
 - Exemplo: nenhum citado.
 
 ### R154 — Decisões que exigem ver todas as unidades
-- Regra: validar linhas da planilha, sincronizar/ver o Portal Omie e recalcular a conferência de todos os pedidos são feitos só por quem vê todas as unidades; decidir diferenças é da central (Operações/Administrador) ou do financeiro.
+- Regra: validar linhas da planilha, sincronizar/ver o Portal Omie e recalcular a conferência de todos os pedidos são feitos só por quem vê todas as unidades; decidir diferenças é só do Compras e da Operações (12/12/2026, C25).
 - Decidido em: 27/11/2026 (diferenças); 05/12/2026 (Omie); 09/12/2026 (planilha).
 - Onde está no sistema: supabase/functions/pedidos-api/index.ts:277; supabase/functions/omie/index.ts:572; supabase/functions/pedidos-api/notas.ts:10, supabase/functions/pedidos-api/notas.ts:183, supabase/functions/pedidos-api/notas.ts:223.
 - Como verificar: decisão em `divergencia` ou `planilha_linha` feita por pessoa com escopo de unidades restrito.
