@@ -1311,7 +1311,7 @@ Convenções:
 
 ## Faltam decisões — situações provisórias ou sem regra clara
 
-1. **Saldo da receita**: o envio acima do saldo "por enquanto só avisa" (supabase/functions/pedidos-api/novopedido.ts:274). Passa a bloquear (regra da quantidade exata, R43) ou continua só aviso?
+1. **(Decidido 12/12/2026: bloquear) Saldo da receita**: o envio acima do saldo "por enquanto só avisa" (supabase/functions/pedidos-api/novopedido.ts:274). Passa a bloquear (regra da quantidade exata, R43) ou continua só aviso?
 2. **Prazo × previsão do laboratório**: o atraso usa `coalesce(previsao_envio, envio + prazo)` (supabase/migrations/0101_prazo_receita_individual.sql:33). Uma previsão do laboratório além dos 30 dias, ou além dos 7 dias da receita individual, adia o atraso. Vale a previsão do laboratório ou o prazo da Dr. Hair?
 3. **"A caminho há mais de 7 dias"** para pedir confirmação de recebimento (supabase/functions/pedidos-api/index.ts:435): número sem decisão registrada.
 4. **Data de envio corrigida na planilha**: "sobrescrever data de envio corrigida na planilha: aguardando resposta" (PASSAGEM.md:38).
@@ -1361,7 +1361,7 @@ nova pergunta. Só vai para o dono o que não tem decisão, ou tem duas decisõe
 | C03 | Decidido pelo dono em 12/12/2026: receita cancelada cancela o pedido ligado; receita substituída não cancela o pedido | Construir no próximo lote (hoje a receitas-api recusa cancelar receita ligada a pedido) |
 | C04 | Decidido pelo dono em 12/12/2026: assina o RT do termo com o laboratório; sem termo, o RT titular | Corrigir a receitas-api (hoje escolhe o titular primeiro, index.ts:94) no próximo lote; vale para receitas novas |
 | C05 | Vale 11/12 (uma nota, um pedido; pedidos da mesma nota são juntados) | Corrigir o texto da ação "ligar NF" e os comentários da omie |
-| C06 | Pergunta ao dono | Passar do saldo da receita: bloqueia ou só avisa |
+| C06 | Decidido pelo dono em 12/12/2026: pedido acima da quantidade da receita é bloqueado no envio (sai o "estou ciente") | Corrigir novopedido.ts:273 no próximo lote |
 | C07 | Valem as três por perfil (código na lista geral; nome para unidade, Compras e sócios) | Ajustar o README |
 | C08 | Pergunta ao dono | Ordem da data de saída: transportadora, planilha ou emissão da nota |
 | C09 | Vale 10/12 (Compras aprova a receita) | Ajustar o README |
