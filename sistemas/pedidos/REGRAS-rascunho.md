@@ -1356,14 +1356,14 @@ nova pergunta. Só vai para o dono o que não tem decisão, ou tem duas decisõe
 
 | Nº | Resultado | O que fazer |
 |----|-----------|-------------|
-| C01 | Substituída pela decisão do dono de 12/12/2026 (ver C08): nota emitida não muda a situação; o atraso para na saída pelo rastreio | Lote 0018: desfazer a 0105 e o item 1 do lote 0017 |
+| C01 | Substituída pela decisão do dono de 12/12/2026 (ver C08): nota emitida não muda a situação; o atraso para na saída pelo rastreio | Aplicado no lote 0018 (12/12/2026) |
 | C02 | Valem as duas, em casos diferentes: parcela só com a planilha = confirmar (09/12); pedido sem parcela com data de pagamento na planilha = pago pela planilha, sem comprovante (11/12) | Ajustar o texto da R-correspondente |
-| C03 | Decidido pelo dono em 12/12/2026: receita cancelada cancela o pedido ligado; receita substituída não cancela o pedido | Construir no próximo lote (hoje a receitas-api recusa cancelar receita ligada a pedido) |
-| C04 | Decidido pelo dono em 12/12/2026: assina o RT do termo com o laboratório; sem termo, o RT titular | Corrigir a receitas-api (hoje escolhe o titular primeiro, index.ts:94) no próximo lote; vale para receitas novas |
+| C03 | Decidido pelo dono em 12/12/2026: receita cancelada cancela o pedido ligado; receita substituída não cancela o pedido | Aplicado no lote 0018 (12/12/2026) |
+| C04 | Decidido pelo dono em 12/12/2026: assina o RT do termo com o laboratório; sem termo, o RT titular | Aplicado no lote 0018 (12/12/2026) |
 | C05 | Vale 11/12 (uma nota, um pedido; pedidos da mesma nota são juntados) | Corrigir o texto da ação "ligar NF" e os comentários da omie |
-| C06 | Decidido pelo dono em 12/12/2026: pedido acima da quantidade da receita é bloqueado no envio (sai o "estou ciente") | Corrigir novopedido.ts:273 no próximo lote |
+| C06 | Decidido pelo dono em 12/12/2026: pedido acima da quantidade da receita é bloqueado no envio (sai o "estou ciente") | Aplicado no lote 0018 (12/12/2026) |
 | C07 | Valem as três por perfil (código na lista geral; nome para unidade, Compras e sócios) | Ajustar o README |
-| C08 | Decidido pelo dono em 12/12/2026: data de saída existe só quando há rastreio (data da transportadora). Data da planilha sem rastreio e emissão da nota não são data de saída; previsão é outra coisa | Próximo lote: conectores deixa de gravar a "Data Envio" da planilha como saída sem rastreio; a ficha deixa de mostrar a emissão da nota como saída. Nota emitida sem rastreio (decidido em 12/12/2026): o pedido continua "no laboratório" e o atraso só para quando aparece o rastreio (data de saída da transportadora). Isso substitui o item 1 do lote 0017 e a migração 0105 |
+| C08 | Decidido pelo dono em 12/12/2026: data de saída existe só quando há rastreio (data da transportadora). Data da planilha sem rastreio e emissão da nota não são data de saída; previsão é outra coisa | Aplicado no lote 0018 (12/12/2026) |
 | C09 | Vale 10/12 (Compras aprova a receita) | Ajustar o README |
 | C10 | Vale 05/12 (÷ meses) | Corrigir comentários e README |
 | C11 | Vale 02/12 e 10/12 (sócio anexa, solicita e gera receita) | Ajustar aceite-troca |
@@ -1380,6 +1380,6 @@ nova pergunta. Só vai para o dono o que não tem decisão, ou tem duas decisõe
 | C22 | Vale a frequência atual dos robôs | Ajustar README |
 | C23 | Vale 08/12 (nada roda no computador do dono) | Avisar o dono que a tarefa semanal do computador ficou de fora da regra |
 | C24 | Até 6 vezes (tela e função) | Alinhar o limite do banco |
-| C25 | Decidido pelo dono em 12/12/2026: só Compras e Operações decidem as diferenças entre pedido e nota | Lote 0018: NOTAS_DECIDE = operacoes, compras (saem admin, central e financeiro; os demais continuam vendo) |
+| C25 | Decidido pelo dono em 12/12/2026: só Compras e Operações decidem as diferenças entre pedido e nota | Aplicado no lote 0018 (12/12/2026) |
 
 Faltam decisões 6 a 17 são casos de pedidos, não regras: vão para a fila do perfil Financeiro na Fase 2.
