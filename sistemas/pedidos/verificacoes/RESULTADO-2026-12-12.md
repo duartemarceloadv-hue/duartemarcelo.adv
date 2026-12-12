@@ -33,3 +33,6 @@ R11, R17, R23, R24, R27, R28, R33, R36, R40, R45, R89, R108, R111, R113, R115, R
 - R69/R70/R74/R25 (NF 71829): DH-2026-0215 será cancelado como juntado ao DH-2026-0121 (lote 0020).
 - R149: os 4 sócios com acesso por unidade não têm registro no cadastro de sócios (`socio_unidade`); o acesso segue o papel dado pelo dono. É cadastro incompleto, não acesso indevido. Não se cria vínculo de sociedade por dedução.
 - R152: os 5 acessos de administrador sem justificativa (10 e 11/12) são dos logins temporários das sessões do Claude (2 ainda ativos).
+- R94: comprovantes repetidos são passadas de cartão que pagaram vários pedidos juntos; somas conferem (R$ 80.098,00; R$ 27.436,65; R$ 62.658,00). Sem erro.
+- R12: DH-2026-0105 tem fonte: retirada em Sorocaba (planilha RETIRA/SOROCABA, R127). Sem erro.
+- R143: o cargo Compras está ligado ao perfil Administrador (gerir usuários e "ver como"); o perfil Compras existe sem cargo e com as mesmas permissões, inclusive "ver como" (contra a R145). Decisão do dono.
