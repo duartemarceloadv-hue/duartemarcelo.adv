@@ -163,11 +163,26 @@ async function processaNF(d: any, mapa: Record<string, string>, res: R) {
     const alvo = CC[nf] || (mapa[nf] ? dig(mapa[nf]) : null);
     if (alvo) ped = await pedidoPorNum(t, alvo);
     if (!ped && ligadas.length) ped = ligadas[0];
+    // (0014, 12/12/2026) nota da mesma unidade e da mesma data de emissão de um pedido criado pela Omie: mesma compra
+    if (!ped && !cancelada && emissao) {
+      const un0 = await unidadePorRazao(t, dest);
+      if (un0) {
+        [ped] = await t`select p.id, p.num_interno from pedidos_novo.pedido p join pedidos_novo.nota_pedido np on np.pedido_id = p.id
+          join pedidos_novo.nota_fiscal x on x.id = np.nota_id and not x.cancelada
+          where p.origem = 'omie' and p.cancelado_em is null and p.unidade_id = ${un0} and x.emissao = ${emissao} and x.id <> ${notaId}
+          order by p.num_interno limit 1`;
+        if (ped) await t`insert into pedidos_novo.pedido_aviso (pedido_id, texto, origem)
+          values (${ped.id}, ${`NF ${nf} ligada a este pedido: mesma unidade e mesma data de emissão de outra nota do pedido. Conferir.`}, 'regra') on conflict do nothing`;
+      }
+    }
     if (!ped && alvo && !cancelada && emissao && emissao >= "2026-09-01") {
       const un = await unidadePorRazao(t, dest);
       if (un) {
-        [ped] = await t`insert into pedidos_novo.pedido (laboratorio_id, unidade_id, num_lab, rascunho, origem, obs, criado_por)
-          values (${LAB}, ${un}, ${alvo}, false, 'omie', ${`Criado a partir da NF ${nf} do Portal Omie (emitida em ${emissao}). Conferir datas e itens.`}, ${POR}) returning id, num_interno`;
+        // (0014) data do pedido estimada pela emissão da nota, com aviso
+        [ped] = await t`insert into pedidos_novo.pedido (laboratorio_id, unidade_id, num_lab, rascunho, origem, obs, criado_por, enviado_em)
+          values (${LAB}, ${un}, ${alvo}, false, 'omie', ${`Criado a partir da NF ${nf} do Portal Omie (emitida em ${brData(emissao)}). Conferir datas e itens.`}, ${POR}, ${emissao}) returning id, num_interno`;
+        await t`insert into pedidos_novo.pedido_aviso (pedido_id, texto, origem)
+          values (${ped.id}, ${`Data do pedido estimada pela emissão da NF ${nf} (${brData(emissao)}): confirmar a data real do pedido.`}, 'regra') on conflict do nothing`;
         res.criados.push(`${alvo} (NF ${nf}, ${dest})`);
       }
     }
