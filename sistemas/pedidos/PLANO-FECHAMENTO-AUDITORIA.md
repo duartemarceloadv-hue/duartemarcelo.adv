@@ -43,6 +43,21 @@ Enquanto este plano estiver aberto, ele manda sobre pedidos avulsos de correçã
 - Avisos em três níveis: **erro que impede**, **decisão a tomar**, **informação**. Cada aviso diz o que aconteceu, de onde veio o dado e o que fazer.
 - Protótipo aprovado pelo dono antes de qualquer código. Depois, tela por tela.
 
+### Cada perfil vê o que é seu (pedido do dono, 12/12/2026)
+O objetivo é que ninguém precise voltar à auditoria: cada pessoa abre o sistema e vê, já separado, o que precisa resolver.
+O resultado das verificações da Fase 2 é distribuído por perfil, com o mesmo número em todas as telas:
+
+| Perfil | O que vê | O que faz |
+|---|---|---|
+| Operações (planejamento) | Pedidos atrasados, sem nota, sem receita, a caminho sem recebimento, diferenças com o laboratório | Cobra o laboratório, confirma recebimento, decide diferenças |
+| Compras | Pré-pedidos e receitas a conferir, itens e preços × tabela, bonificação | Confere e libera o pedido, corrige item |
+| Financeiro | Parcelas vencidas e a vencer, comprovante sem baixa da Omie, bonificação paga, renegociação | Paga, anexa comprovante, pede baixa |
+| Administração / sócio | Resumo por unidade: quanto foi pedido, pago e devido; o que está parado e com quem | Aprova, cobra a área responsável |
+| Auditoria | O painel das verificações: quantas violações por regra, por classe, e a tendência | Só acompanha; não corrige pedido a pedido |
+
+Regra de ouro: toda pendência mostra **o que aconteceu, de onde veio o dado (Omie, planilha, nota, rastreio, sistema) e quem resolve**.
+Pendência sem dono não existe: se a verificação não sabe de quem é, ela vai para a lista de decisões do dono.
+
 ## 3. Quem faz o quê
 
 | Trabalho | Modelo | Por quê |
@@ -54,7 +69,14 @@ Enquanto este plano estiver aberto, ele manda sobre pedidos avulsos de correçã
 
 Toda tarefa entregue a outro modelo leva: objetivo, regra (Rnn), arquivos, o que não pode mexer, teste de aceite e o que devolver. Quem executa não decide regra: na dúvida, devolve a pergunta.
 
-## 4. O que nunca muda
+## 4. Desempenho (12/12/2026)
+
+- O servidor responde em 0,1 a 0,6 s do Brasil. A lentidão estava no navegador ao montar a lista de pedidos: 723 linhas por 20 colunas, com a largura de cada coluna medida célula a célula, até 6 vezes, e de novo a cada letra digitada na busca.
+- Corrigido sem mudar nada na tela (larguras, letra e resultados da busca conferidos iguais): a medida é feita uma vez e reaproveitada, a busca não copia mais as células e, no celular, só os cartões perto da tela são desenhados.
+- Medido com processador simulado mais lento: computador, maior trava de 9,7 s para 3,8 s; celular, de 2,8 s para 0,7 s.
+- O que sobra no computador é o navegador montar a tabela inteira de uma vez. Resolver isso de vez é mostrar a lista em partes (por exemplo, 100 pedidos e "mostrar mais"). Isso muda a tela e fica para a Fase 4, com aprovação do dono.
+
+## 5. O que nunca muda
 
 - Nada vai para produção sem cópia de segurança, print de antes e depois e o "sim" do dono.
 - Nada é alterado na Omie nem na planilha do laboratório.
