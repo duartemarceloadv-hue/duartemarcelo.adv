@@ -412,15 +412,26 @@ async function canhotosDe(p: any, res: any[], c: Ctx, POR: string) {
   }
   return n;
 }
-// "Seguiu junto": NF não encontrada na Quality, com frete zero e mesma emissão de outra NF DO MESMO PEDIDO já entregue = foi na
-// mesma caixa; vale a entrega da outra. Nota de outro pedido nunca conta (decisão do dono, 10/12/2026: cada pedido tem as suas
-// notas e o seu rastreio). Sem isso, o pedido com uma nota entregue e outra não fica como entrega parcial.
-async function seguiuJunto(x: any, _unidadeId: string, res: any[]) {
+// "Seguiu junto" (R128; condição aprovada pelo dono em 12/12/2026): NF não encontrada na Quality, com frete zero, e
+// (a) outra NF DO MESMO PEDIDO, mesma emissão, já entregue; ou, se não houver,
+// (b) outra NF da MESMA UNIDADE (outro pedido), mesma emissão, com frete cobrado e entregue, sendo a única com frete no dia, ou todas
+//     as com frete no dia entregues na mesma data. Vale a entrega dela. Fora disso, o pedido fica para "Confirmar recebimento".
+async function seguiuJunto(x: any, unidadeId: string, res: any[]) {
   if (!x.emissao || Number(x.frete || 0) !== 0) return null;
   // empate: vale a NF de número mais próximo (notas da mesma caixa saem em sequência) e, entre duas, a seguinte, como no antigo
   const dist = (n: string) => Math.abs((+n || 0) - (+x.nf || 0));
   const mesma = res.filter((q) => q.nf !== x.nf && q.entrega && q.emissao === x.emissao).sort((a, b) => dist(a.nf) - dist(b.nf) || (+b.nf || 0) - (+a.nf || 0))[0];
-  return mesma ? { nf: mesma.nf, entrega: mesma.entrega } : null;
+  if (mesma) return { nf: mesma.nf, entrega: mesma.entrega };
+  if (!unidadeId) return null;
+  const outras = await sql`select n.numero::text nf, p.num_interno num,
+      (select e->>'entrega' from jsonb_array_elements(case when jsonb_typeof(p.rastreio_detalhe->'nfs') = 'array' then p.rastreio_detalhe->'nfs' else '[]'::jsonb end) e
+        where e->>'nf' = n.numero::text and coalesce((e->>'achou')::boolean, false) limit 1) entrega
+    from pedidos_novo.nota_fiscal n join pedidos_novo.nota_pedido np on np.nota_id = n.id join pedidos_novo.pedido p on p.id = np.pedido_id
+    where p.unidade_id = ${unidadeId} and p.cancelado_em is null and not n.cancelada and n.frete > 0 and n.emissao = ${x.emissao}::date and n.numero::text <> ${String(x.nf)}`;
+  if (!outras.length || outras.some((o: any) => !o.entrega)) return null;
+  if (new Set(outras.map((o: any) => o.entrega)).size !== 1) return null;
+  const o = [...outras].sort((a: any, b: any) => dist(a.nf) - dist(b.nf) || (+b.nf || 0) - (+a.nf || 0))[0];
+  return { nf: o.nf, entrega: o.entrega, pedido: o.num };
 }
 // pedidos do Centro Paulista com o necessário para consultar a Quality (filtro decide quais)
 function pedidosRastreio(HOJE: string, filtro: any) {
@@ -435,7 +446,7 @@ function pedidosRastreio(HOJE: string, filtro: any) {
     where ${filtro}
     order by p.rastreio_em nulls first, p.enviado_em`;
 }
-const textoNF = (q: any, HOJE: string) => q.junto ? `✔ SEGUIU JUNTO com a NF ${q.junto}` : !q.achou ? (q.registrada ? "REGISTRADA NA QUALITY, AINDA SEM COLETA" : q.confirmada ? "— NÃO RASTREADA (NF confirmada; outra transportadora, retirada ou junto com outro pedido)" : "✖ NÃO ENCONTRADA") : q.entrega ? "✔ ENTREGUE" : q.rota && q.rota < addD(HOJE, -3) ? "⚠ EM ROTA (sem baixa)" : "🚚 EM TRÂNSITO";
+const textoNF = (q: any, HOJE: string) => q.junto ? `✔ SEGUIU JUNTO com a NF ${q.junto}${q.juntoPedido ? ` (pedido ${q.juntoPedido})` : ""}` : !q.achou ? (q.registrada ? "REGISTRADA NA QUALITY, AINDA SEM COLETA" : q.confirmada ? "— NÃO RASTREADA (NF confirmada; outra transportadora, retirada ou junto com outro pedido)" : "✖ NÃO ENCONTRADA") : q.entrega ? "✔ ENTREGUE" : q.rota && q.rota < addD(HOJE, -3) ? "⚠ EM ROTA (sem baixa)" : "🚚 EM TRÂNSITO";
 const linkQuality = (nf: string, cnpj: string) => `https://sistema.qualityentregas.com.br/sistema/webService/rastreamentoPedido/track-delivery.php?rastreamento_nf=${encodeURIComponent(nf)}&rastreamento_cpfcnpj=${cnpj}`;
 // consulta e grava UM pedido (mesma regra do robô); devolve a situação, o detalhe por NF e as mudanças
 async function rastrearUm(p: any, c: Ctx, POR: string, HOJE: string, justificativa?: string, recPor = "Rastreio automático (Quality)") {
@@ -454,7 +465,7 @@ async function rastrearUm(p: any, c: Ctx, POR: string, HOJE: string, justificati
     for (const q of res) {
       if (q.achou) continue;
       const j = await seguiuJunto(q, p.unidade_id, res);
-      if (j) { q.junto = j.nf; q.entrega = j.entrega; }
+      if (j) { q.junto = j.nf; q.entrega = j.entrega; if (j.pedido) q.juntoPedido = j.pedido; }
     }
     sit = res.length === 1 ? textoNF(res[0], HOJE) : res.map((q) => `NF ${q.nf}: ${textoNF(q, HOJE)}`).join(" / ");
     det = { nfs: res.map(({ id: _i, frete: _f, ...q }) => q) };

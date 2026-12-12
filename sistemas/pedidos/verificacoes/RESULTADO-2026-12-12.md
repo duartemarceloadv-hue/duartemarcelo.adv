@@ -13,7 +13,7 @@ Quatro verificações somente de leitura (R01–R51, R52–R78, R79–R104, R105
 | R139 | — | e-mails de contas de função em 3 arquivos do repositório | retirados dos arquivos (12/12); continuam no histórico do git |
 
 ## Decisão (dono ou financeiro)
-- R128: "seguiu junto" com nota de outro pedido em DH-2026-0036, 0078, 0274, 0331 (aplicar a regra deixaria 3 como não recebidos).
+- R128: resolvida em 12/12/2026 (condição nova aprovada); os 4 pedidos cumprem a condição; nenhum outro caso.
 - R60: pedido igual só à venda, bonificação a mais: só aviso (código) × diferença (regra). DH-2026-0021, 0033.
 - R69/R70/R74/R25: NF 71829 em DH-2026-0121 e 0215.
 - R59/R58: bonificação com título pago, DH-2026-0605 e 0606.

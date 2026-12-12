@@ -947,12 +947,12 @@ R127: depois do lote 0018 a retirada usa a data de envio informada pelo laborat�
 - Como verificar: pedido com etapa de retirada, com saída e sem `recebido_em`.
 - Exemplo: nenhum citado.
 
-### R128 — Seguiu junto só dentro do mesmo pedido
-- Regra: NF não encontrada, com frete zero e mesma emissão de outra NF do mesmo pedido já entregue, foi na mesma caixa e recebe a entrega da outra (empate: NF de número mais próximo; entre duas, a seguinte); nota de outro pedido nunca conta.
-- Decidido em: 28/11/2026 (regra do antigo); 10/12/2026 (só o mesmo pedido).
-- Onde está no sistema: supabase/functions/conectores/index.ts:415; aceite-troca.md:43; decisoes-do-dono.md:83.
-- Como verificar: `rastreio_detalhe.nfs[].junto` apontando para NF de outro pedido.
-- Exemplo: DH-2026-0036 (corrigido).
+### R128 — Seguiu junto
+- Regra: NF não encontrada na Quality, com frete zero, conta como "seguiu junto" quando (a) outra NF do mesmo pedido, com a mesma emissão, foi entregue; ou (b) outra NF da mesma unidade (outro pedido), com a mesma emissão e frete cobrado, foi entregue, sendo a única com frete no dia ou todas as com frete no dia entregues na mesma data. Vale a entrega dela e a ficha mostra "seguiu junto com a NF X (pedido Y)". Fora disso, o pedido fica para "Confirmar recebimento".
+- Decidido em: 10/12/2026; condição (b) aprovada pelo dono em 12/12/2026.
+- Onde está no sistema: supabase/functions/conectores/index.ts (seguiuJunto).
+- Como verificar: verificacoes/R128.sql.
+- Exemplo: DH-2026-0036, 0078, 0274 e 0331 (cumprem a condição b).
 
 ### R129 — Página não reconhecida é erro, não "não rastreada"
 - Regra: página da Quality sem nenhuma etapa reconhecível é erro e nada é gravado; nota só registrada na Quality (emitida, sem coleta) é "registrada", não "não encontrada".
