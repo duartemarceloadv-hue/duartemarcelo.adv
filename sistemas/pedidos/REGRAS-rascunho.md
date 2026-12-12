@@ -833,12 +833,12 @@ Aprovado pelo dono em 12/12/2026 (R79 a R104). R83 (crédito do pagamento a mais
 - Como verificar: pedido com itens cujo `valor_informado` foi regravado pelo robô.
 - Exemplo: nenhum citado.
 
-### R114 — Saída corrigida na planilha
-- Regra: se o laboratório corrige a data de saída na planilha, o sistema acompanha e a anterior fica no histórico; ano anterior a 2025 ou data futura são ignorados.
-- Decidido em: 05/12/2026.
-- Onde está no sistema: supabase/functions/conectores/index.ts:245; PASSAGEM.md:43. (Ver Contradição C08.)
-- Como verificar: `expedido_em` com ano < 2025 ou > hoje.
-- Exemplo: DH-2026-0285, 0324, 0382.
+### R114 — Data de envio da planilha é só informação
+- Regra: a "Data Envio" da planilha fica em `saida_informada_em`, só como informação; não é data de saída (R15) e não muda situação nem atraso; ano anterior a 2025 ou data futura são ignorados.
+- Decidido em: 05/12/2026; alterado em 12/12/2026 (C08, lote 0018).
+- Onde está no sistema: supabase/functions/conectores/index.ts (leitura da planilha).
+- Como verificar: pedido sem rastreio com `expedido_em` igual à Data Envio da planilha.
+- Exemplo: nenhum citado.
 
 ### R115 — Planilha só registra a 1ª parcela
 - Regra: a "Data Pagto" da planilha do CP é por pedido e vale só para a 1ª parcela (a entrada); no cartão vale para o pedido todo.
