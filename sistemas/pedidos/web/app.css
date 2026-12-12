@@ -1230,3 +1230,4 @@ tr.sub-nf>td.fx1,tr.sub-nf>td.fx2,tr.sub-nf>td.fxd{background:var(--surface-2)!i
   label.campo select,label.campo .sel,label.campo .ent{max-width:100%;min-width:0}
 }
 .ft tr.foco td{background:var(--amber-bg,#fff4d6)}
+.difs{margin:4px 0 0;padding-left:18px}.difs li{margin:2px 0}

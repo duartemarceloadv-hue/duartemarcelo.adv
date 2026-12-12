@@ -1078,7 +1078,9 @@ function ficha(d,hist){
   };
   var recCampos=campo('Prescritor',presc?esc(presc):'<span class="fraco">não informado</span>')+campo('Registro',crbm?esc(crbm):'<span class="fraco">—</span>')+campo('Data da receita',dRec?ver(dRec):'<span class="fraco">—</span>')+
     (p.receita?campo(p.receita.tipo==='paciente'?'Tipo de receita':'Receita do mês',recLigada(p.receita)):'');
-  var pvCampos=(divPv?campo('Conferência com o pedido','<span class="vermelho">com diferenças a decidir</span>'):(p.pvNaFila?campo('Conferência com o pedido','sem diferenças pendentes'):''))+
+  // (12/12/2026) a ficha mostra quais são as diferenças, não só que existem
+  var pvDifs=divPv&&Array.isArray(divPv.itens)?divPv.itens:[];
+  var pvCampos=(divPv?campo('Conferência com o pedido','<span class="vermelho">com diferenças a decidir'+(pvDifs.length?':':'')+'</span>'+(pvDifs.length?'<ul class="difs">'+pvDifs.map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+'</ul>':'')):(p.pvNaFila?campo('Conferência com o pedido','sem diferenças pendentes'):''))+
     (pvLin.length?campo('Do sistema antigo',pvLin.join('<br>')):'');
   // resumo para o laboratório (PDF/Word), para enviar junto com as receitas
   if(!canc&&p.itens.length&&EU&&EU.receitas) recCampos+='<div class="dc-acao">'+botoesResumo(p.id)+'</div>';

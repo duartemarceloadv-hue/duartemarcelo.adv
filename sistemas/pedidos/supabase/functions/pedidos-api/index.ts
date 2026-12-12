@@ -763,7 +763,7 @@ async function aPedido(c: Ctx, b: any) {
   const [cf] = await sql`select ok, em::text em, resultado->>'nfs' nfs, resultado->'diverg' diverg, resultado->'avisos' avisos, resultado->'grupo' grupo, coalesce((resultado->>'semItens')::boolean, false) "semItens", coalesce((resultado->>'falhou')::boolean, false) falhou
     from pedidos_novo.conferencia_nf where pedido_id = ${id}`;
   p.confNova = cf || null;
-  p.divergencias = await sql`select id, tipo, status from pedidos_novo.divergencia where pedido_id = ${id} and status in ('aberta', 'cobrar_lab')
+  p.divergencias = await sql`select id, tipo, status, coalesce(itens, '[]'::jsonb) itens from pedidos_novo.divergencia where pedido_id = ${id} and status in ('aberta', 'cobrar_lab')
     and ${c.receitas ? sql`true` : sql`tipo = 'nf'`} order by tipo`;
   const [pvf] = await sql`select exists (select 1 from pedidos_novo.divergencia where pedido_id = ${id} and tipo = 'pv') x`;
   p.pvNaFila = pvf.x;
