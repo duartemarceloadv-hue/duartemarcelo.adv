@@ -425,7 +425,7 @@ async function seguiuJunto(x: any, _unidadeId: string, res: any[]) {
 // pedidos do Centro Paulista com o necessário para consultar a Quality (filtro decide quais)
 function pedidosRastreio(HOJE: string, filtro: any) {
   return sql`select p.id, p.num_interno, p.unidade_id, p.laboratorio_id lab, p.cancelado_em is not null cancelado, p.rascunho,
-      p.enviado_em::text env, p.expedido_em::text exp, p.saida_informada_em::text inf, p.recebido_em::text rec,
+      p.enviado_em::text env, p.expedido_em::text exp, p.saida_informada_em::text inf, p.recebido_em::text rec, p.recebido_por rec_por,
       p.rastreio_situacao sit, p.rastreio_em > now() - interval '1 minute' recente, u.nome un,
       (select regexp_replace(c.cnpj,'\\D','','g') from pedidos_novo.unidade_cnpj c where c.unidade_id = p.unidade_id and (c.ate is null or c.ate >= ${HOJE}::date) order by c.de desc limit 1) cnpj,
       (select e.etapa from pedidos_novo.etapa_lab e where e.pedido_id = p.id and e.origem <> 'migracao' order by e.em desc, e.id desc limit 1) etapa,
@@ -465,12 +465,14 @@ async function rastrearUm(p: any, c: Ctx, POR: string, HOJE: string, justificati
   const mud: string[] = [];
   if (sit !== p.sit) mud.push(`rastreio: ${sit}`);
   if (expedido && !p.exp && expedido <= HOJE) mud.push(`saída (Quality): ${expedido}`); else expedido = null;
-  if (recebido && !p.rec && recebido <= HOJE) mud.push(`entregue em ${recebido}`); else recebido = null;
+  // (R18) recebido só com todas as notas, na data da última; recebimento do robô é refeito quando chega nota nova (o manual não)
+  const autoRec = !p.rec_por || p.rec_por === "Rastreio automático (Quality)";
+  if (recebido && recebido <= HOJE && (!p.rec || (autoRec && recebido > String(p.rec).slice(0, 10)))) mud.push(p.rec ? `recebimento refeito pela última nota: ${String(p.rec).slice(0, 10)} → ${recebido}` : `entregue em ${recebido}`); else recebido = null;
   if (!c.simular) {
     await comAuditoria(POR, async (tx) => {
       await tx`update pedidos_novo.pedido set rastreio_situacao = ${sit}, rastreio_em = now(), rastreio_detalhe = ${tx.json(det as any)} where id = ${p.id}`;
       if (expedido) await tx`update pedidos_novo.pedido set expedido_em = ${expedido} where id = ${p.id} and expedido_em is null`;
-      if (recebido) await tx`update pedidos_novo.pedido set recebido_em = ${recebido}, recebido_por = ${recPor} where id = ${p.id} and recebido_em is null`;
+      if (recebido) await tx`update pedidos_novo.pedido set recebido_em = ${recebido}, recebido_por = ${recPor} where id = ${p.id} and (recebido_em is null or recebido_em < ${recebido})`;
     }, justificativa);
     await canhotosDe(p, res, c, POR);
   }
@@ -484,7 +486,10 @@ async function rastreio(c: Ctx, completo = false) {
   const POR = completo ? "rastreio-completo-quality" : "robo-rastreio-quality";
   const HOJE = hojeBR();
   const fimEm = Date.now() + 110000;
-  const filtro = sql`p.recebido_em is null`;
+  // (R18, 12/12/2026) também o pedido recebido pelo robô que ganhou nota emitida depois do recebimento: vale a entrega da última nota
+  const filtro = sql`(p.recebido_em is null or (coalesce(p.recebido_por, '') in ('', 'Rastreio automático (Quality)')
+    and exists (select 1 from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id and not n.cancelada
+                where np.pedido_id = p.id and n.emissao > p.recebido_em)))`;
   const peds = await pedidosRastreio(HOJE, sql`p.cancelado_em is null and not p.rascunho and p.laboratorio_id = 'CP' and ${filtro}`);
   let lidos = 0, aplicados = 0;
   const fila = peds.filter((p) => (p.nfs && p.nfs.length) || /\bRETIRA(DA|DO)?\b/i.test(p.etapa || ""));

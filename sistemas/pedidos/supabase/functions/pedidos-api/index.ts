@@ -1228,7 +1228,8 @@ async function aSalvarParcela(c: Ctx, b: any) {
   const bOmie = dataOuNull(x.baixa_omie_em, "data da baixa na Omie");
   const bPlan = dataOuNull(x.baixa_planilha_em, "data da baixa na planilha");
   if ((bOmie && bOmie > HOJE) || (bPlan && bPlan > HOJE)) throw new Erro(400, "Data de baixa não pode ser no futuro.");
-  const just = id ? exigeJust(b.justificativa) : txt(b.justificativa, 500);
+  // (R135, 12/12/2026) toda parcela lançada ou alterada à mão tem justificativa
+  const just = exigeJust(b.justificativa);
   try {
     return await comAuditoria(c, async (tx) => {
       const p = await travaPedido(tx, c, pedidoId);
@@ -1298,6 +1299,10 @@ async function aSalvarItens(c: Ctx, b: any) {
       const p = await travaPedido(tx, c, id);
       if (p.cancelado_em) throw new Erro(409, "Pedido cancelado: não é possível alterar os itens.");
       if (p.rascunho) throw new Erro(409, "Este pedido ainda é rascunho: altere pela tela do rascunho.");
+      // (R49, 12/12/2026) pedido de receita individual: os itens são a soma dos pacientes e só mudam pelos pacientes
+      const [pac] = await tx`select 1 from pedidos_novo.pedido_receita pr join pedidos_novo.receita r on r.id = pr.receita_id
+        where pr.pedido_id = ${id} and r.tipo = 'paciente' and r.status <> 'cancelada' limit 1`;
+      if (pac) throw new Erro(409, "Pedido de receita individual: os itens são a soma dos pacientes. Corrija pelos pacientes, na ficha do pedido.");
       if (itens.length) {
         const ok = await tx`select count(*)::int n from pedidos_novo.produto where id = any(${arr(itens.map((x: any) => x.produto_id))}::uuid[]) and laboratorio_id = ${p.laboratorio_id}`;
         if (ok[0].n !== itens.length) throw new Erro(400, "Algum produto não é deste laboratório.");

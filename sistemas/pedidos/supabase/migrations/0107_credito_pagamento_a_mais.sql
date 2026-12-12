@@ -12,7 +12,7 @@ select g.id pagamento_id, g.unidade_id, lab.laboratorio_id, g.pago_em, g.valor,
  where g.valor - coalesce((select sum(pp.valor) from pedidos_novo.pagamento_parcela pp where pp.pagamento_id = g.id), 0) > 0.005;
 revoke all on pedidos_novo.v_credito from anon;
 
-create or replace function pedidos_novo.aplicar_credito(p_unidade uuid, p_lab uuid) returns integer
+create or replace function pedidos_novo.aplicar_credito(p_unidade uuid, p_lab text) returns integer
 language plpgsql security definer set search_path = '' as $$
 declare c record; pa record; v numeric; n integer := 0; resta numeric;
 begin
@@ -36,12 +36,12 @@ begin
   end loop;
   return n;
 end $$;
-revoke all on function pedidos_novo.aplicar_credito(uuid, uuid) from public, anon, authenticated;
-grant execute on function pedidos_novo.aplicar_credito(uuid, uuid) to service_role;
+revoke all on function pedidos_novo.aplicar_credito(uuid, text) from public, anon, authenticated;
+grant execute on function pedidos_novo.aplicar_credito(uuid, text) to service_role;
 
 create or replace function pedidos_novo.t_parcela_usa_credito() returns trigger
 language plpgsql security definer set search_path = '' as $$
-declare u uuid; l uuid;
+declare u uuid; l text;
 begin
   if new.cancelada_motivo is not null then return null; end if;
   select pe.unidade_id, pe.laboratorio_id into u, l from pedidos_novo.pedido pe where pe.id = new.pedido_id;

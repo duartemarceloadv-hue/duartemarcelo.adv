@@ -1537,14 +1537,14 @@ function abrirParcela(id){
    '<div class="duas">'+campoD('Vencimento',inData('p-venc',x?x.venc:''))+campoD('Valor (R$)','<input class="ent num" id="p-valor" inputmode="decimal" value="'+(x?esc(valBR(x.valor)):'')+'">')+'</div>'+
    '<div class="duas">'+campoD('Forma','<select class="ent" id="p-forma">'+FORMAS_OK.map(function(f){return '<option value="'+f+'"'+(x&&x.forma===f||(!x&&f==='boleto')?' selected':'')+'>'+FORMA[f]+'</option>'}).join('')+'</select>')+'<span></span></div>'+
    '<div class="duas">'+campoD('Baixa na Omie',inData('p-omie',x?x.bOmie:'',h),'opcional; o robô da Omie preenche')+campoD('Baixa na planilha',inData('p-plan',x?x.bPlan:'',h),'opcional; só 1ª parcela')+'</div>'+
-   (x?campoJust():'')+rodapeDlg(x?'Salvar parcela':'Lançar parcela');
+   campoJust()+rodapeDlg(x?'Salvar parcela':'Lançar parcela');
   abrirDlg(x?('Editar parcela '+x.n+'/'+x.de+' — '+p.num):('Lançar parcela — '+p.num),html);
 }
 function enviarParcela(e){
   e.preventDefault();
   var v=numBR($('#p-valor').value);if(isNaN(v)||v<=0){erroDlg('Informe o valor da parcela.');return}
   if(!$('#p-venc').value){erroDlg('Informe o vencimento.');return}
-  var j=parcAlvo?justOk():'';if(j===null)return;
+  var j=justOk();if(j===null)return;
   gravarDlg('f-parc','salvar_parcela',{pedido_id:fichaAtual.pedido.id,justificativa:j,parcela:{id:parcAlvo,pedido_id:fichaAtual.pedido.id,n:$('#p-n').value,de:$('#p-de').value,vencimento:$('#p-venc').value,valor:v,forma:$('#p-forma').value,baixa_omie_em:$('#p-omie').value,baixa_planilha_em:$('#p-plan').value}},'Parcela salva.');
 }
 var itensCat=null;
