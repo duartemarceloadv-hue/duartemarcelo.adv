@@ -387,6 +387,8 @@ Aprovado pelo dono em 12/12/2026 (R27 a R51). R39 vale também para as receitas 
 
 ## 3. Nota fiscal e conferência
 
+Aprovado pelo dono em 12/12/2026 (R52 a R78), inclusive os valores de R$ 5,00 (R54), metade da tabela (R57) e R$ 0,50 (R64).
+
 ### R52 — A conferência compara só nota, tabela e cobrado
 - Regra: a conferência pedido × nota compara a nota fiscal, a tabela de preço e o valor cobrado; o valor do pedido, do sistema antigo e da planilha ficam só como informação e não abrem diferença.
 - Decidido em: 08/12/2026.
