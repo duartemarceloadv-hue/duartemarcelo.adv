@@ -175,18 +175,8 @@ async function processaNF(d: any, mapa: Record<string, string>, res: R) {
           values (${ped.id}, ${`NF ${nf} ligada a este pedido: mesma unidade e mesma data de emissão de outra nota do pedido. Conferir.`}, 'regra') on conflict do nothing`;
       }
     }
-    if (!ped && alvo && !cancelada && emissao && emissao >= "2026-09-01") {
-      const un = await unidadePorRazao(t, dest);
-      if (un) {
-        // (0014) data do pedido estimada pela emissão da nota, com aviso
-        [ped] = await t`insert into pedidos_novo.pedido (laboratorio_id, unidade_id, num_lab, rascunho, origem, obs, criado_por, enviado_em)
-          values (${LAB}, ${un}, ${alvo}, false, 'omie', ${`Criado a partir da NF ${nf} do Portal Omie (emitida em ${brData(emissao)}). Conferir datas e itens.`}, ${POR}, ${emissao}) returning id, num_interno`;
-        await t`insert into pedidos_novo.pedido_aviso (pedido_id, texto, origem)
-          values (${ped.id}, ${`Data do pedido estimada pela emissão da NF ${nf} (${brData(emissao)}): confirmar a data real do pedido.`}, 'regra') on conflict do nothing`;
-        res.criados.push(`${alvo} (NF ${nf}, ${dest})`);
-      }
-    }
-    if (!ped) { res.semPedido.push(`NF ${nf} (${dest || "?"}${cancelada ? ", cancelada" : ""}, ${brl(d.data.valor_total)})`); return; }
+    // (0017, item 2, 12/12/2026) nota cujo nº de pedido não existe no sistema: não cria pedido; fica na lista "sem pedido", com o nº que veio na nota
+    if (!ped) { res.semPedido.push(`NF ${nf} (${dest || "?"}${cancelada ? ", cancelada" : ""}, ${brl(d.data.valor_total)}${alvo ? `, pedido ${alvo} da nota não existe no sistema` : ""})`); return; }
     if (!cancelada && (await ligar(t, notaId, ped.id))) res.ligadas.push(`NF ${nf} → ${ped.num_interno}`);
     if (cancelada) {
       res.canceladas.push(`NF ${nf} (${ped.num_interno})`);

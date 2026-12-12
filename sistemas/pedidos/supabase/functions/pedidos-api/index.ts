@@ -262,7 +262,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
     const o: Ped = {
       id: a.id, num: a.num || "(rascunho)", numLab: a.num_lab, lab: a.lab, labNome: lab?.nome || a.lab, unidade_id: a.unidade_id, un: a.un,
       env: a.env, prev: a.prev, conf: a.conf, exp: a.exp, rast: a.rast, rec: a.rec, parcial: a.parcial || null, recPor: a.recebido_por, recObs: a.rec_obs,
-      frete: a.frete, sub: a.sub, total: (a.sub === 0 && a.vinf) ? a.vinf : a.total, inf: (a.sub === 0 && a.vinf) ? { valor: a.vinf, qtd: a.qinf || null } : null, sit: SIT_P[a.situacao] || "E", atraso: a.atraso || 0, prazo_dias: a.prazo_dias ?? null, cancMot: a.canc_mot, bonif: PREVIEW && bonifSet.has(a.id),
+      frete: a.frete, sub: a.sub, total: (a.sub === 0 && a.vinf) ? a.vinf : a.total, inf: (a.sub === 0 && a.vinf) ? { valor: a.vinf, qtd: a.qinf || null } : null, sit: SIT_P[a.situacao] || "E", atraso: a.atraso || 0, prazo_dias: a.prazo_dias ?? null, cancMot: a.canc_mot, bonif: bonifSet.has(a.id),
       obs: a.obs, leg: a.leg, tipo: a.tipo === "normal" ? null : a.tipo, origem: a.origem, etapa: a.etapa, etapaPrev: a.etapa_prev, parc: [] as Parc[], teste: !!a.teste, ant: a.ant || null, obsLab: a.obs_lab || null, maeId: a.mae || null, pagSit: a.pag?.sit || null, pagSol: a.pag?.sol || null, pagPago: a.pag?.pago || null, pagForma: a.pag?.forma || null,
     };
     porId[o.id] = o;
@@ -279,7 +279,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
       nf: a.nf_num || null, chave: a.chave || null,
     };
     // (0017, item 3) bonificação sem cobrança: o título da Omie baixado com desconto de 100% não vira parcela do pedido
-    if (PREVIEW && bonifSet.has(a.pedido_id) && a.chave && (a.liq ?? a.valor) <= 0.009) continue;
+    if (bonifSet.has(a.pedido_id) && a.chave && (a.liq ?? a.valor) <= 0.009) continue;
     o.prox7 = o.sit === "A" && o.venc <= h7;
     // (0008 E4) valor a receber = valor − desconto da Omie
     o.livre = o.sit === "X" || o.sit === "Q" || o.sit === "P" || p.sit === "X" ? 0 : Math.max(0, r2(o.liq - o.pago));
@@ -293,7 +293,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
     p.prazoDias = p.prazo_dias ?? lab?.prazo ?? 30;
     p.prazo = p.prev || (p.env ? addD(p.env, p.prazoDias) : null);
     // (0017, item 1) nota emitida = saiu do laboratório: a situação avança para "a caminho" e o atraso para de contar na emissão
-    if (PREVIEW && p.sit === "E" || PREVIEW && p.sit === "L") {
+    if (p.sit === "E" || p.sit === "L") {
       const em = nfEmis[p.id];
       if (em && !p.rec) {
         p.sit = "C"; p.exp = p.exp || em; p.expPelaNf = true;
@@ -797,11 +797,11 @@ async function aPedido(c: Ctx, b: any) {
   p.confNova = cf || null;
   // versão de teste (lote 0016): conferência calculada na hora com a regra atual, sem gravar
   if (PREVIEW) {
-    const [lv] = await sql`select pedidos_novo.conferir_pedido_nf_017(${id}) r`;
+    const [lv] = await sql`select pedidos_novo.conferir_pedido_nf(${id}) r`;
     if (lv?.r) p.confNova = { ok: lv.r.ok, em: null, nfs: lv.r.nfs, diverg: lv.r.diverg, avisos: lv.r.avisos, grupo: lv.r.grupo, semItens: !!lv.r.semItens, falhou: false };
   }
   // (0016) quadro de validação: 7 verificações bate / não bate, calculadas na hora
-  const [vd] = PREVIEW ? await sql`select pedidos_novo.validar_pedido_017(${id}) v` : await sql`select pedidos_novo.validar_pedido(${id}) v`;
+  const [vd] = await sql`select pedidos_novo.validar_pedido(${id}) v`;
   p.validacao = vd?.v || null;
   p.divergencias = await sql`select id, tipo, status, coalesce(itens, '[]'::jsonb) itens from pedidos_novo.divergencia where pedido_id = ${id} and status in ('aberta', 'cobrar_lab')
     and ${c.receitas ? sql`true` : sql`tipo = 'nf'`} order by tipo`;
