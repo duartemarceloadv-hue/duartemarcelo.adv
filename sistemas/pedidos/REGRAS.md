@@ -1114,7 +1114,7 @@ Aprovado pelo dono em 12/12/2026 (R143 a R154).
 - Exemplo: nenhum citado.
 
 ### R150 — Quem dá baixa, cria pedido e gera receita
-- Regra: baixa (informar pagamento, parcelas): Financeiro, Operações e Compras; criar pedido: Operações e Compras; Sócio, Gestor e Profissional técnico geram receita sem criar pedido e abrem solicitação; RT também gera receita.
+- Regra: baixa (informar pagamento, parcelas): Financeiro, Operações e Compras; criar pedido: Operações e Compras; Sócio, Gestor e Profissional técnico geram receita sem criar pedido e abrem solicitação; RT também gera receita. Gerir acessos: Compras e Administrador (12/12/2026); "ver como" só Superadministrador e Administrador (R145). O cargo Compras usa o perfil Compras.
 - Decidido em: 02/12/2026; 08/12/2026 (RT).
 - Onde está no sistema: decisoes-do-dono.md:31, decisoes-do-dono.md:32, decisoes-do-dono.md:67; supabase/functions/pedidos-api/index.ts:1371; aceite-troca.md:121.
 - Como verificar: `parcela`/`pagamento` gravados por perfil sem `baixa`; pedido criado por perfil sem `ped_criar`.
