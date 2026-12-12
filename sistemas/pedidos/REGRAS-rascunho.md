@@ -1359,7 +1359,7 @@ nova pergunta. Só vai para o dono o que não tem decisão, ou tem duas decisõe
 | C01 | Vale a regra do lote 0017 (atraso para na emissão da nota) | Migração 0105 + ajuste no pedidos-api; aguarda o "sim" do dono (muda a contagem do painel) |
 | C02 | Valem as duas, em casos diferentes: parcela só com a planilha = confirmar (09/12); pedido sem parcela com data de pagamento na planilha = pago pela planilha, sem comprovante (11/12) | Ajustar o texto da R-correspondente |
 | C03 | Decidido pelo dono em 12/12/2026: receita cancelada cancela o pedido ligado; receita substituída não cancela o pedido | Construir no próximo lote (hoje a receitas-api recusa cancelar receita ligada a pedido) |
-| C04 | Pergunta ao dono | Quem assina: RT do termo com o laboratório ou RT titular |
+| C04 | Decidido pelo dono em 12/12/2026: assina o RT do termo com o laboratório; sem termo, o RT titular | Corrigir a receitas-api (hoje escolhe o titular primeiro, index.ts:94) no próximo lote; vale para receitas novas |
 | C05 | Vale 11/12 (uma nota, um pedido; pedidos da mesma nota são juntados) | Corrigir o texto da ação "ligar NF" e os comentários da omie |
 | C06 | Pergunta ao dono | Passar do saldo da receita: bloqueia ou só avisa |
 | C07 | Valem as três por perfil (código na lista geral; nome para unidade, Compras e sócios) | Ajustar o README |
