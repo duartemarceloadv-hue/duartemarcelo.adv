@@ -482,7 +482,7 @@ const linhaPedido = (p: Ped, nfs: Record<string, string[]>, nfDet: Record<string
   const abertas = ativas.filter((x: Parc) => x.livre > 0 && (x.sit === "V" || x.sit === "A")).sort((a: Parc, b: Parc) => (a.venc < b.venc ? -1 : 1));
   return {
     id: p.id, num: p.num, ant: p.ant, numLab: p.numLab, lab: p.lab, labNome: p.labNome, un: p.un, unidade_id: p.unidade_id,
-    env: p.env, prazo: p.prazo, prazoDias: p.prazoDias, exp: p.exp, rec: p.rec, parcial: p.parcial, rast: p.rast, etapa: p.etapa, obsLab: p.obsLab, pagEf: p.pagEf, pagQtd: p.pagQtd, pagAntigo: p.pagAntigo, pagSol: p.pagSol, pagPago: p.pagPago, pagForma: p.pagForma, sit: p.sit,
+    env: p.env, prazo: p.prazo, prazoDias: p.prazoDias, exp: p.exp, rec: p.rec, parcial: p.parcial, rast: p.rast, etapa: p.etapa, obsLab: p.obsLab, pagEf: p.pagEf, pagSit: p.pagReg?.situacao || null, pagSitEm: p.pagReg?.pago_em || null, pagQtd: p.pagQtd, pagAntigo: p.pagAntigo, pagSol: p.pagSol, pagPago: p.pagPago, pagForma: p.pagForma, sit: p.sit,
     sub: p.sub, inf: p.inf, frete: p.frete, total: p.total, atraso: p.atraso, diasCaminho: p.diasCaminho, acoes: p.acoes, teste: p.teste,
     parc: {
       n: ativas.length,

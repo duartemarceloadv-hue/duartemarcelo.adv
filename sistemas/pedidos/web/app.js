@@ -702,7 +702,7 @@ function telaPedidos(d){
    '</div>';
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando os pedidos…</div></div>';
   // uma informação por coluna (para filtrar e ordenar): nada empilhado na mesma célula
-  var nc=comUn?19:18;
+  var nc=comUn?20:19;
   // uma informação por coluna, todos veem o mesmo (decisão do dono, 05/12/2026); Nº DH, unidade e "O que fazer" ficam fixos
   var tit=TIT_PED;
   var lote=podeLote()&&!!estado.modoLote; if(lote) h+=barraLote(); // sem selecionar, a planilha fica sem caixinhas
@@ -728,6 +728,7 @@ function telaPedidos(d){
      cel('Parcelas pagas',!canc&&p.parc.n?(p.parc.ok+p.parc.pend)+' de '+p.parc.n:'')+
      cel('Valor pago',!canc&&p.parc.n&&p.parc.valor-p.parc.falta>0.009?R(p.parc.valor-p.parc.falta):'','r')+
      cel('Falta pagar',falta,'r')+
+     cel('Pagamento',sitPagCel(p.pagSit,p.pagSitEm))+
      cel('Próximo vencimento',!canc&&p.parc.prox?(p.parc.venc?'<b class="vermelho">'+dt(p.parc.prox)+'</b>':dt(p.parc.prox)):'')+col('Modalidade','forma',p.id)+
      (p.sit==='D'&&!p.env?col('Pedido criado em','criado',p.id):cel('Pedido em',p.env?dt(p.env):''))+
      cel('Prazo',p.prazo&&!canc?(aberto&&p.atraso>0?'<b class="vermelho">'+dt(p.prazo)+'</b>':dt(p.prazo)):'')+
@@ -743,7 +744,7 @@ function telaPedidos(d){
     if(p.nfDet) p.nfDet.forEach(function(x){var q=x.parc||{};
       h+='<tr class="sub-nf" data-of="'+esc(p.id)+'" hidden><td class="c1 fx1"></td>'+(comUn?'<td class="cl fx2"></td>':'')+
         cel('Nº do laboratório',p.numLab?esc(p.numLab):'')+cel('NF',esc(x.nf),'nfl')+cel('Valor da nota',x.total?R(x.total):'','r')+
-        cel('Parcelas pagas',!canc&&q.n?q.ok+' de '+q.n:'')+cel('Valor pago',!canc&&q.n&&q.valor-q.falta>0.009?R(q.valor-q.falta):'','r')+cel('Falta pagar',!canc&&q.falta>0?R(q.falta):'','r')+
+        cel('Parcelas pagas',!canc&&q.n?q.ok+' de '+q.n:'')+cel('Valor pago',!canc&&q.n&&q.valor-q.falta>0.009?R(q.valor-q.falta):'','r')+cel('Falta pagar',!canc&&q.falta>0?R(q.falta):'','r')+cel('Pagamento','')+
         cel('Próximo vencimento',!canc&&q.prox?(q.venc?'<b class="vermelho">'+dt(q.prox)+'</b>':dt(q.prox)):'')+cel('Modalidade',q.forma?esc(String(q.forma).split(', ').map(function(f){return FORMA_NF[f]||f}).join(', ')):'')+
         cel('Pedido em',p.env?dt(p.env):'')+cel('Prazo','')+cel('Nova previsão','')+cel('Saída',x.saida?dt(x.saida):'')+cel('Dias de atraso','')+
         '<td class="cl"><span class="rot-m">Situação </span>'+situacaoNf(x)+'</td>'+cel('Etapa no laboratório','')+cel('Observação do laboratório','')+'<td class="cl acao fxd"></td></tr>';
@@ -752,7 +753,7 @@ function telaPedidos(d){
     if(p.entregas) p.entregas.forEach(function(x){
       h+='<tr class="sub-nf" data-of="'+esc(p.id)+'" data-p="'+esc(x.id)+'" hidden><td class="c1 fx1"><span class="rot-m">Entrega </span>'+esc(x.num)+'</td>'+(comUn?'<td class="cl fx2"></td>':'')+
         cel('Nº do laboratório',x.numLab?'espelho '+esc(x.numLab):'')+cel('NF','','nfl')+cel('Valor total','','r')+
-        cel('Parcelas pagas','')+cel('Valor pago','','r')+cel('Falta pagar','','r')+cel('Próximo vencimento','')+cel('Modalidade','pago no pedido-mãe')+
+        cel('Parcelas pagas','')+cel('Valor pago','','r')+cel('Falta pagar','','r')+cel('Pagamento','')+cel('Próximo vencimento','')+cel('Modalidade','pago no pedido-mãe')+
         cel('Pedido em',x.env?dt(x.env):'')+cel('Prazo','')+cel('Nova previsão','')+cel('Saída',x.exp?dt(x.exp):'')+cel('Dias de atraso','')+
         '<td class="cl"><span class="rot-m">Situação </span>'+tag([SIT_CURTA[x.sit]||'—',(SIT_P[x.sit]||SIT_P.E)[1]])+(x.rec?'<span class="entregue">'+dt(x.rec)+'</span>':'')+'</td>'+
         cel('Etapa no laboratório',x.etapa?esc(etapaTxt(x.etapa)):'','quebra3 etapa')+cel('Observação do laboratório','')+'<td class="cl acao fxd"></td></tr>';
@@ -764,7 +765,10 @@ function telaPedidos(d){
   return h;
 }
 // colunas da lista de Pedidos entre "Nº DH"/"Unidade" e "O que fazer"
-var TIT_PED=['Nº lab.','NF','Valor total','Parcelas','Valor pago','Falta pagar','Próx. venc.','Modalidade','Pedido','Prazo','Nova prev.','Saída','Atraso','Situação','Etapa no lab.','Obs. do lab.'];
+// (12/12/2026) coluna Pagamento: situação do pagamento do pedido (parcelas da Omie e comprovantes), com a data quando pago
+var SIT_PAG_COL={pago:['Pago','s'],pago_planilha:['Pago pela planilha','a'],confirmar_pagamento:['Confirmar pagamento','a'],em_dia:['Em dia','i'],atrasado:['Atrasado','d'],sem_parcela:['Sem parcela','n'],cancelado:['Cancelado','n']};
+function sitPagCel(s,em){var t=SIT_PAG_COL[s];if(!t)return '';return tag(t)+((s==='pago'||s==='pago_planilha')&&em?'<span class="entregue">'+dt(em)+'</span>':'')}
+var TIT_PED=['Nº lab.','NF','Valor total','Parcelas','Valor pago','Falta pagar','Pagamento','Próx. venc.','Modalidade','Pedido','Prazo','Nova prev.','Saída','Atraso','Situação','Etapa no lab.','Obs. do lab.'];
 // posição da coluna "O que fazer" (Nº DH e Unidade, sempre visíveis, vêm antes): os cartões de diferença do Início filtram por ela em estado.fc
 var COL_ACAO_PED=2+TIT_PED.length;
 var seqPed=0, avisoRasc=null, FORMA_NF={pix:'PIX',boleto:'Boleto',cartao:'Cartão',outro:'Outra forma'};
