@@ -1062,6 +1062,8 @@ Aprovado pelo dono em 12/12/2026 (R134 a R142). A cópia semanal no computador d
 
 ## 9. Perfis de acesso
 
+Aprovado pelo dono em 12/12/2026 (R143 a R154).
+
 ### R143 — Perfis e cargos
 - Regra: perfis = Administrador, Compras, Financeiro, Sócio, Gestor, RT (responsável técnico) e Profissional técnico; o catálogo de cargos é 1:1 com os perfis (mais Recepcionista sem perfil); acesso é por cargo, não por pessoa.
 - Decidido em: 02/12/2026 (por cargo); 07/12/2026 (perfis finais).
