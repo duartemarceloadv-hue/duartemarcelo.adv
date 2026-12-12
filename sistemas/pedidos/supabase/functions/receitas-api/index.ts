@@ -541,6 +541,12 @@ async function recAcao(c: Ctx, b: any) {
         const gerada = !!rr?.emitida_em;
         await tx`update pedidos_novo.receita set status = ${gerada ? "gerada" : "rascunho"}, cancelada_motivo = null, atualizado_em = now() where id = ${s.receita_id}`;
         novo = gerada ? "aguardando_assinatura" : "rascunho"; t = "mensagem"; ok = "Receita reativada." + (gerada ? " Voltou a ser pré-pedido, aguardando a receita assinada." : " Voltou a ser rascunho.");
+        // regra do dono (12/12/2026, R39): reativar a receita traz de volta, como era, o pedido cancelado junto com ela
+        const volta = await tx`update pedidos_novo.pedido p set cancelado_em = null, cancelado_motivo = null
+          where p.cancelado_em is not null and p.cancelado_motivo like 'Receita cancelada:%'
+            and (p.id in (select pr.pedido_id from pedidos_novo.pedido_receita pr where pr.receita_id = ${s.receita_id}) or p.id = ${s.pedido_id})
+          returning p.num_interno`;
+        if (volta.length) { novo = "pedido_criado"; ok = "Receita reativada. O pedido " + volta.map((x: any) => x.num_interno).join(", ") + " voltou junto, como era."; }
       } else if (tipo === "mensagem") {
         if (!pode(c)) throw nega();
         if (!texto && !arqs.length) throw new Erro(400, "Escreva a mensagem ou anexe um arquivo.");

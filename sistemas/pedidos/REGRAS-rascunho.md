@@ -206,6 +206,8 @@ Aprovado pelo dono em 12/12/2026 (R01 a R26).
 
 ## 2. Receita
 
+Aprovado pelo dono em 12/12/2026 (R27 a R51). R39 vale também para as receitas novas (a construir no lote 0019).
+
 ### R27 — Receita do mês: média por mês da janela
 - Regra: média do produto = soma do que a unidade pediu ao laboratório na janela (1, 2 ou 3 meses antes do mês da receita) ÷ número de meses; lote de pedido desmembrado pelo laboratório não conta de novo.
 - Decidido em: 05/12/2026 (substitui a de 29/11, ÷ número de pedidos).
