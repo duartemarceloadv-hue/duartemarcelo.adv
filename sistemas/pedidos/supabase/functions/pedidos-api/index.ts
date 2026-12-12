@@ -23,6 +23,8 @@ const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3,
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
+// versão de teste: a função pedidos-api-prev define globalThis.__PREVIEW antes de carregar este arquivo
+const PREVIEW = (globalThis as any).__PREVIEW === true;
 const BUCKET = "pedidos-novo";
 const MAX_ARQ = 10 * 1024 * 1024;
 const ORIGENS = [
@@ -632,6 +634,10 @@ async function aPedidos(c: Ctx, b: any) {
   if (esp && !FILTRO[esp]) throw new Erro(400, "Filtro desconhecido.");
   const uns: Record<string, string> = {};
   PED.forEach((p) => (uns[p.unidade_id] = p.un));
+  // (0016) validação: pedidos com alguma verificação que não bate
+  const vmap: Record<string, { nao_bate: number; checks: any[] }> = {};
+  for (const x of await sql`select pedido_id, nao_bate, checks from pedidos_novo.pedido_validacao where nao_bate > 0`) vmap[x.pedido_id] = x as any;
+  const verif = Number(b.verif || 0);
   let temNf: Set<string> | null = null;
   if (comNf === "com" || comNf === "sem") {
     const r = await sql`select distinct np.pedido_id from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id where not n.cancelada`;
@@ -664,6 +670,8 @@ async function aPedidos(c: Ctx, b: any) {
       if (pag === "sem" && p.parc.length) return false;
     }
     if (b.so_acao && !p.acoes.length) return false;
+    if (b.nao_bate && !vmap[p.id]) return false;
+    if (verif && !(vmap[p.id]?.checks || []).some((x: any) => Number(x.n) === verif && x.ok === false)) return false;
     if (busca && (p.num + " " + (p.ant || "") + " " + (p.numLab || "") + " " + p.un + " " + (p.rast || "") + " " + (p.obsLab || "") + " " + (p.etapa || "") + " " +
         (p.entregas || []).map((e: any) => e.num + " " + (e.numLab || "") + " " + (e.rast || "")).join(" ")).toLowerCase().indexOf(busca) < 0) return false;
     return true;
@@ -688,6 +696,7 @@ async function aPedidos(c: Ctx, b: any) {
     unidades: Object.entries(uns).map(([id, nome]) => ({ id, nome })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
     itens: pagina.map((p) => {
       const o: any = linhaPedido(p, nfs, nfDet);
+      o.naoBate = vmap[p.id]?.nao_bate || 0;
       // busca pelo número da remessa ou do espelho: abre o mãe já na entrega
       if (busca && o.entregas) { const e = o.entregas.find((e: any) => (e.num + " " + (e.numLab || "")).toLowerCase().indexOf(busca) >= 0); if (e) o.focoEntrega = e.id; }
       return o;
@@ -706,7 +715,12 @@ async function aPedido(c: Ctx, b: any) {
   const itens = await sql`select pr.descricao prod, i.qtd::float8 qtd, i.preco_unit::float8 preco, i.total::float8 total
     from pedidos_novo.pedido_item i join pedidos_novo.produto pr on pr.id = i.produto_id where i.pedido_id = ${id} order by pr.descricao`;
   const nf = await sql`select n.id, n.numero num, n.emissao::text emis, n.total::float8 total, n.frete::float8 frete, n.cancelada canc,
-    n.danfe_id, d.bucket in (${BUCKET}, 'legado-outros') d_abre, n.xml_id, x.bucket in (${BUCKET}, 'legado-outros') x_abre, n.link, n.situacao_omie sit_omie
+    n.danfe_id, d.bucket in (${BUCKET}, 'legado-outros') d_abre, n.xml_id, x.bucket in (${BUCKET}, 'legado-outros') x_abre, n.link, n.situacao_omie sit_omie,
+    -- (0016) nota renegociada na Omie: título da nota trocado pela cobrança manual M<nota> (cancelado como renegociado, ou baixado com desconto de 100%)
+    exists (select 1 from pedidos_novo.parcela pa where pa.chave_omie like 'NF' || n.numero || ':%' and (pa.cancelada_motivo like 'Renegociada%'
+      or (coalesce(pa.desconto_omie, 0) >= pa.valor - 0.01 and exists (select 1 from pedidos_novo.parcela m where m.chave_omie like 'M' || n.numero || ':%' and m.cancelada_motivo is null)))) reneg,
+    (select json_agg(json_build_object('ch', m.chave_omie, 'valor', m.valor::float8, 'venc', m.vencimento::text, 'baixa', m.baixa_omie_em::text) order by m.vencimento)
+       from pedidos_novo.parcela m where m.chave_omie like 'M' || n.numero || ':%' and m.cancelada_motivo is null) tit_novos
     from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id
     left join pedidos_novo.arquivo d on d.id = n.danfe_id left join pedidos_novo.arquivo x on x.id = n.xml_id
     where np.pedido_id = ${id} order by n.emissao, n.numero`;
@@ -765,6 +779,14 @@ async function aPedido(c: Ctx, b: any) {
   const [cf] = await sql`select ok, em::text em, resultado->>'nfs' nfs, resultado->'diverg' diverg, resultado->'avisos' avisos, resultado->'grupo' grupo, coalesce((resultado->>'semItens')::boolean, false) "semItens", coalesce((resultado->>'falhou')::boolean, false) falhou
     from pedidos_novo.conferencia_nf where pedido_id = ${id}`;
   p.confNova = cf || null;
+  // versão de teste (lote 0016): conferência calculada na hora com a regra atual, sem gravar
+  if (PREVIEW) {
+    const [lv] = await sql`select pedidos_novo.conferir_pedido_nf(${id}) r`;
+    if (lv?.r) p.confNova = { ok: lv.r.ok, em: null, nfs: lv.r.nfs, diverg: lv.r.diverg, avisos: lv.r.avisos, grupo: lv.r.grupo, semItens: !!lv.r.semItens, falhou: false };
+  }
+  // (0016) quadro de validação: 7 verificações bate / não bate, calculadas na hora
+  const [vd] = await sql`select pedidos_novo.validar_pedido(${id}) v`;
+  p.validacao = vd?.v || null;
   p.divergencias = await sql`select id, tipo, status, coalesce(itens, '[]'::jsonb) itens from pedidos_novo.divergencia where pedido_id = ${id} and status in ('aberta', 'cobrar_lab')
     and ${c.receitas ? sql`true` : sql`tipo = 'nf'`} order by tipo`;
   const [pvf] = await sql`select exists (select 1 from pedidos_novo.divergencia where pedido_id = ${id} and tipo = 'pv') x`;

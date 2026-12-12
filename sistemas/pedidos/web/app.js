@@ -586,11 +586,11 @@ function telaInicio(d){
 }
 
 /* ---------- Pedidos ---------- */
-function filtrosPedidos(){return {busca:'',sit:estado.sit,lab:estado.lab,so_acao:estado.acao,especial:estado.especial,unidade_id:estado.unidade,de:estado.pDe,ate:estado.pAte,pag:estado.pPag,ordem:estado.pOrdem,etapa:estado.pEtapa,aberto:estado.pAberto?1:0,nf:estado.pNf,atrasado:estado.pAtraso,sit_pag:estado.pSitPag}}
+function filtrosPedidos(){return {busca:'',sit:estado.sit,lab:estado.lab,so_acao:estado.acao,especial:estado.especial,unidade_id:estado.unidade,de:estado.pDe,ate:estado.pAte,pag:estado.pPag,ordem:estado.pOrdem,etapa:estado.pEtapa,aberto:estado.pAberto?1:0,nf:estado.pNf,atrasado:estado.pAtraso,sit_pag:estado.pSitPag,nao_bate:estado.naoBate?1:0}}
 function opt(v,t,cur){return '<option value="'+esc(v)+'"'+(String(v)===String(cur||'')?' selected':'')+'>'+esc(t)+'</option>'}
 function campo(rot,html,cls){return '<label class="campo'+(cls?' '+cls:'')+'"><span>'+esc(rot)+'</span>'+html+'</label>'}
-function filtrosAtivos(){return !!(estado.sit||estado.lab||estado.acao||estado.pDe||estado.pAte||estado.pPag||estado.busca||estado.especial||estado.pEtapa||estado.pAberto||estado.pNf||estado.pAtraso||estado.pSitPag)}
-function limpaFiltrosPed(){estado.sit='';estado.lab='';estado.acao=false;estado.pDe='';estado.pAte='';estado.pPag='';estado.busca='';estado.especial='';estado.pEtapa='';estado.pAberto=false;estado.pNf='';estado.pAtraso='';estado.pSitPag='';estado.fc={}}
+function filtrosAtivos(){return !!(estado.sit||estado.lab||estado.acao||estado.pDe||estado.pAte||estado.pPag||estado.busca||estado.especial||estado.pEtapa||estado.pAberto||estado.pNf||estado.pAtraso||estado.pSitPag||estado.naoBate)}
+function limpaFiltrosPed(){estado.sit='';estado.lab='';estado.acao=false;estado.pDe='';estado.pAte='';estado.pPag='';estado.busca='';estado.especial='';estado.pEtapa='';estado.pAberto=false;estado.pNf='';estado.pAtraso='';estado.pSitPag='';estado.naoBate=false;estado.fc={}}
 // etapa da planilha do laboratório vem em maiúsculas: mostra só a 1ª letra maiúscula
 // pedido sem itens: com valor informado (vindo do antigo) mostra o valor e a etiqueta "informado"; sem nada, "sem itens"
 function semItens(p){
@@ -697,6 +697,7 @@ function telaPedidos(d){
    campo('até','<input class="sel" type="date" data-pf="pAte" value="'+esc(estado.pAte||'')+'">')+
    campo('Ordem','<select class="sel" data-pf="pOrdem">'+opt('urgencia','Mais urgente primeiro',estado.pOrdem)+opt('recentes','Envio mais recente',estado.pOrdem)+opt('antigos','Envio mais antigo',estado.pOrdem)+opt('atraso','Mais dias de atraso',estado.pOrdem)+opt('valor','Maior valor',estado.pOrdem)+opt('unidade','Unidade (A–Z)',estado.pOrdem)+'</select>')+
    '<label class="campo chk"><input type="checkbox" id="so-acao"'+(estado.acao?' checked':'')+'><span>Só com ação</span></label>'+
+   '<label class="campo chk" title="Pedidos com alguma verificação do quadro de validação que não bate (receita, nota, Omie, planilha, situação ou documentos)"><input type="checkbox" id="nao-bate"'+(estado.naoBate?' checked':'')+'><span>Só o que não bate</span></label>'+
    (filtrosAtivos()?'<button type="button" class="botao sec mini" id="limpar-filtros">Limpar filtros</button>':'')+
    '</div>';
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando os pedidos…</div></div>';
@@ -733,7 +734,7 @@ function telaPedidos(d){
      col('Nova previsão','nova',p.id)+
      cel('Saída',p.exp?dt(p.exp):'')+
      cel('Dias de atraso',atr>0?(aberto?'<b class="vermelho">'+atr+'</b>':'<span title="Chegou '+plural(atr,'dia','dias')+' depois do prazo">'+atr+'</span>'):'','r')+
-     '<td class="cl" title="'+esc(SIT_CURTA[p.sit]||'')+'"><span class="rot-m">Situação </span>'+(p.parcial?tag(['Recebimento parcial','a']):tag([SIT_CURTA[p.sit]||'—',(SIT_P[p.sit]||SIT_P.E)[1]])+(p.rec?'<span class="entregue">'+dt(p.rec)+'</span>':''))+'</td>'+
+     '<td class="cl" title="'+esc(SIT_CURTA[p.sit]||'')+'"><span class="rot-m">Situação </span>'+(p.parcial?tag(['Recebimento parcial','a']):tag([SIT_CURTA[p.sit]||'—',(SIT_P[p.sit]||SIT_P.E)[1]])+(p.rec?'<span class="entregue">'+dt(p.rec)+'</span>':''))+(p.naoBate?'<span class="nbate" title="Verificações do quadro de validação que não batem">'+plural(p.naoBate,'verificação não bate','verificações não batem')+'</span>':'')+'</td>'+
      cel('Etapa no laboratório',p.etapa?esc(etapaTxt(p.etapa)):'','quebra3 etapa')+
      cel('Observação do laboratório',p.obsLab?'<span class="corta" title="'+esc(limpaTxt(p.obsLab))+'">'+esc(limpaTxt(p.obsLab))+'</span>':'','obs')+
      '<td class="cl acao fxd">'+(a?'<span class="acoes3" title="'+esc(p.acoes.map(function(z){return z.txt}).join(' | '))+'">'+p.acoes.slice(0,3).map(function(z,k){return '<span style="--c:var('+z.cor+')"><b style="--c:var('+z.cor+')">'+esc(z.txt).replace(/R\$ /g,'R$ ')+'</b>'+(k===2&&p.acoes.length>3?' <span class="fraco">+'+(p.acoes.length-3)+'</span>':'')+'</span>'}).join('')+'</span>':'<span class="fraco">nada a fazer</span>')+'</td>'+
@@ -1112,13 +1113,23 @@ function ficha(d,hist){
       if(xml) arqs.push(xml.abre?'<button type="button" class="link" data-abrir="'+esc(xml.id)+'">XML</button>':'XML <span class="fraco">(no sistema antigo)</span>'), usados[xml.id]=1;
       if(lk) arqs.push('<a class="link" href="'+esc(lk)+'" target="_blank" rel="noopener noreferrer">Portal Omie</a>');
       if(ed) arqs.push('<button type="button" class="btn" data-nf-desligar="'+esc(n.num)+'">desligar</button>');
-      return '<tr class="'+(n.canc?'canc':'')+'"><td class="c1"><b>NF '+esc(n.num)+'</b>'+(n.canc?' '+tag(['Cancelada','n']):'')+(n.sit_omie&&!(n.canc&&/cancel/i.test(n.sit_omie))?' <span class="fraco">· '+esc(n.sit_omie)+'</span>':'')+'</td><td class="cl num"><span class="rot-m">Emissão </span>'+ver(n.emis)+'</td><td class="cl r num"><span class="rot-m">Frete </span>'+R(n.frete)+'</td><td class="c2 r num">'+R(n.total)+'</td><td class="cl">'+(arqs.join(' · ')||'—')+'</td></tr>'}).join('')+'</tbody>'+
+      return '<tr class="'+(n.canc?'canc':'')+'"><td class="c1"><b>NF '+esc(n.num)+'</b>'+(n.canc?' '+tag(['Cancelada','n']):'')+(n.reneg?' <span class="ambar">· renegociada</span>'+(n.tit_novos&&n.tit_novos.length?' <span class="fraco">· títulos novos: '+n.tit_novos.map(function(t){return R(t.valor)+(t.baixa?' pago '+dt(t.baixa):' vence '+dt(t.venc))}).join('; ')+'</span>':''):(n.sit_omie&&!(n.canc&&/cancel/i.test(n.sit_omie))?' <span class="fraco">· '+esc(n.sit_omie)+'</span>':''))+'</td><td class="cl num"><span class="rot-m">Emissão </span>'+ver(n.emis)+'</td><td class="cl r num"><span class="rot-m">Frete </span>'+R(n.frete)+'</td><td class="c2 r num">'+R(n.total)+'</td><td class="cl">'+(arqs.join(' · ')||'—')+'</td></tr>'}).join('')+'</tbody>'+
       (nfsOk.length>1?'<tfoot><tr><td colspan="2" class="c1">Total das notas</td><td class="cl r num"><span class="rot-m">Frete </span>'+R(nfsOk.reduce(function(t,n){return t+(n.frete||0)},0))+'</td><td class="c2 r num">'+R(totNf)+'</td><td></td></tr></tfoot>':'')+'</table></div>';
   } else sNf+='<span class="fraco">Nenhuma nota fiscal ligada a este pedido.</span>';
   var nfSoltas=arqPor(['nota_fiscal','xml_nf']);
   if(nfSoltas.length) sNf+='<span class="nota">Arquivos de nota sem número ligado</span><ul class="arqs">'+nfSoltas.map(arqLi).join('')+'</ul>';
   var linksSoltos=links.filter(function(l){return !linkUsado[l.url]});
   if(linksSoltos.length) sNf+='<span class="nota">Portal Omie</span><ul class="arqs">'+linksSoltos.map(function(l){return '<li><span class="nm">'+esc(l.rotulo)+'</span><a class="link" href="'+esc(l.url)+'" target="_blank" rel="noopener noreferrer">abrir</a></li>'}).join('')+'</ul>';
+  // (0016) quadro de validação: 7 verificações bate / não bate, com os dois valores quando não bate
+  var VAL=(p.validacao||[]).filter(function(x){return x&&x.n>0});
+  if(VAL.length){
+    var nNB=VAL.filter(function(x){return x.ok===false}).length;
+    h+=qd(2,'sec-valid','fdoc',cab2('Validação',nNB?'<span class="vermelho">'+plural(nNB,'verificação não bate','verificações não batem')+'</span>':'tudo bate')+
+      '<div class="tabela cartoes sem-borda"><table class="ft val-t"><thead><tr><th>Verificação</th><th>Resultado</th><th>O que não bate</th></tr></thead><tbody>'+
+      VAL.map(function(x){var t=x.ok===true?['Bate','s']:(x.ok===false?['Não bate','d']:['Não se aplica','n']);
+        return '<tr><td class="c1">'+x.n+'. '+esc(x.nome)+'</td><td class="cl">'+tag(t)+'</td><td class="cl w100">'+((x.det||[]).length?(x.ok===false?'<ul class="difs">'+x.det.map(function(d){return '<li>'+esc(d)+'</li>'}).join('')+'</ul>':'<span class="fraco">'+x.det.map(esc).join(' · ')+'</span>'):'')+'</td></tr>'}).join('')+
+      '</tbody></table></div><span class="nota">Recalculado a cada nota, pagamento ou leitura da Omie e da planilha.</span>');
+  }
   h+=qd(3,'sec-receita','fdoc',
     sDocs+
     '<div class="duo"><div class="col" id="sec-itens"><div class="sh2"><h3>Itens</h3><span class="q">'+plural(p.itens.length,'produto','produtos')+(pacs.length?' · soma de '+plural(pacs.length,'paciente','pacientes'):'')+'</span>'+'</div>'+sItens+sPacs+(ed||(p.receita&&podePacs(p))?'<div class="ac-esq">'+(p.receita&&p.receita.id&&podePacs(p)?'<button type="button" class="btn" data-ed-rec="'+esc(p.receita.id)+'">Editar receita</button>':'')+(ed&&!pacs.length?'<button type="button" class="btn" id="ed-itens">'+(p.itens.length?'Editar itens':'Completar itens')+'</button>':'')+(pacs.length&&podePacs(p)?'<button type="button" class="btn" id="ed-pacs">Editar pacientes</button>':'')+'</div>':'')+'</div>'+
@@ -1828,6 +1839,7 @@ document.addEventListener('click',function(e){
   if(b.dataset.irRec){navega('#rec/'+b.dataset.irRec);rota();return}
   if(b.matches('input[type=checkbox]')){
     if(b.id==='so-acao'){estado.acao=b.checked;cache.pedidos=null;render();carregarPedidos();e.stopPropagation();return}
+    if(b.id==='nao-bate'){estado.naoBate=b.checked;cache.pedidos=null;render();carregarPedidos();e.stopPropagation();return}
     if(b.dataset.selped){estado.selPed=estado.selPed||{};estado.selPed[b.dataset.selped]=b.checked;pintaLote()}
     else if(b.dataset.selp){estado.sel[b.dataset.selp]=b.checked;var y=window.scrollY;render();window.scrollTo(0,y)}
     else if(b.dataset.anx) atualizaValorAnexo();
