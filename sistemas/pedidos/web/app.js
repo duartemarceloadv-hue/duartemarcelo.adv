@@ -313,7 +313,7 @@ function defCartoes(d){
     {acao:'Validar linhas da planilha — sem pedido no sistema',det:'O laboratório lançou na planilha um pedido que não liga a nenhum do sistema. Ligar ao pedido certo ou criar.',c:'--amber',r:c.planVal||{n:0,v:0},ir:['planilha',''],semValor:'linhas da planilha',oculto:!c.planVal||!c.planVal.n}]},
    {g:'Notas e pedido de venda',so:!!c.nfDiv,itens:[
     // (0017, item 11) um cartão só para as diferenças das notas, com os números de cada fila
-    {acao:'Diferenças nas notas',det:juntar([plural((c.nfDiv||{}).n||0,'a decidir (pedido × nota)','a decidir (pedido × nota)'),plural((c.labDiv||{}).n||0,'para cobrar o laboratório','para cobrar o laboratório'),c.precoAcima?plural(c.precoAcima.n||0,'acima da tabela','acima da tabela'):'']),c:'--amber',r:c.nfDiv||{n:0,v:0},ir:['notas','nf']},
+    {acao:'Diferenças nas notas',det:jt([plural((c.nfDiv||{}).n||0,'a decidir (pedido × nota)','a decidir (pedido × nota)'),plural((c.labDiv||{}).n||0,'para cobrar o laboratório','para cobrar o laboratório'),c.precoAcima?plural(c.precoAcima.n||0,'acima da tabela','acima da tabela'):'']),c:'--amber',r:c.nfDiv||{n:0,v:0},ir:['notas','nf']},
     {acao:'Conferir diferenças com o pedido de venda',det:'O pedido de venda do laboratório veio diferente do que o sistema tinha (abertas no sistema antigo).',c:'--amber',r:c.pvDiv||{n:0,v:0},ir:['notas','pv'],semValor:'diferenças de itens, datas e valores',oculto:!c.pvDiv},
     ]},
    {g:'Cadastro',itens:[
@@ -683,7 +683,7 @@ function telaPedidos(d){
   var pp=window.DH.prePedidos&&window.DH.prePedidos.resumo?window.DH.prePedidos.resumo():null;
   // (0017, item 10) as faixas de atenção viram cartões de resumo clicáveis
   var cRes='';
-  if(pp&&pp.n>0) cRes+='<button type="button" class="card-res" data-card="receitas:pre"><span class="cr-n">'+plural(pp.n,'pré-pedido','pré-pedidos')+'</span><span class="cr-v">'+R(pp.v)+'</span><span class="cr-d">'+juntar([pp.conf?plural(pp.conf,'em conferência','em conferência')+' (Compras)':'',pp.ass?plural(pp.ass,'aguardando','aguardando')+' a receita assinada':''])+'</span></button>';
+  if(pp&&pp.n>0) cRes+='<button type="button" class="card-res" data-card="receitas:pre"><span class="cr-n">'+plural(pp.n,'pré-pedido','pré-pedidos')+'</span><span class="cr-v">'+R(pp.v)+'</span><span class="cr-d">'+jt([pp.conf?plural(pp.conf,'em conferência','em conferência')+' (Compras)':'',pp.ass?plural(pp.ass,'aguardando','aguardando')+' a receita assinada':''])+'</span></button>';
   if(avisoRasc&&avisoRasc.n>0) cRes+='<button type="button" class="card-res"'+(estado.sit==='D'?' disabled':' id="faixa-rasc"')+'><span class="cr-n">'+plural(avisoRasc.n,'pedido aguardando','pedidos aguardando')+' envio</span><span class="cr-v">'+(avisoRasc.v?R(avisoRasc.v):'')+'</span><span class="cr-d">ao laboratório'+(escopoTxt()?' · '+escopoTxt():'')+'</span></button>';
   if(cRes) h+='<div class="cards-res">'+cRes+'</div>';
   if(estado.especial) h+='<div class="filtros"><span class="fraco">Vindo do Início:</span><button type="button" class="botao sec mini" data-f="esp" data-v="">'+esc(FILTRO_NOME[estado.especial])+' — tirar filtro</button></div>';
@@ -783,6 +783,7 @@ function origemTit(x){var c=String(x.chave||''),m;
 var COL_EXTRA_TH={'Nº lab.':1,'Parcelas':1,'Valor pago':1,'Próx. venc.':1,'Modalidade':1,'Pedido':1,'Prazo':1,'Nova prev.':1,'Saída':1,'Etapa no lab.':1,'Obs. do lab.':1};
 var COL_EXTRA_TD={'Nº do laboratório':1,'Parcelas pagas':1,'Valor pago':1,'Próximo vencimento':1,'Modalidade':1,'Pedido em':1,'Pedido criado em':1,'Prazo':1,'Nova previsão':1,'Saída':1,'Etapa no laboratório':1,'Observação do laboratório':1};
 try{estado.maisCols=localStorage.getItem('dh-maiscol')==='1'}catch(x){}
+function jt(l){return l.filter(Boolean).join(' · ')}
 var TIT_PED=['Nº lab.','NF','Valor total','Parcelas','Valor pago','Falta pagar','Pagamento','Próx. venc.','Modalidade','Pedido','Prazo','Nova prev.','Saída','Atraso','Situação','Etapa no lab.','Obs. do lab.'];
 // posição da coluna "O que fazer" (Nº DH e Unidade, sempre visíveis, vêm antes): os cartões de diferença do Início filtram por ela em estado.fc
 var COL_ACAO_PED=2+TIT_PED.length;
