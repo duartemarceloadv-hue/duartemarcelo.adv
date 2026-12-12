@@ -251,7 +251,27 @@ async function planilha(c: Ctx) {
         }
         const obs = limpa(g("obs"));
         if (obs && !p.obs) { mud.push(`observação: ${obs}`); if (!c.simular) await tx`update pedidos_novo.pedido set obs = ${obs} where id = ${p.id} and obs is null`; }
-        for (const n of nfs(g("nf"))) {
+        const nfsLinha = nfs(g("nf"));
+        for (let n of nfsLinha) {
+          // (0014, 12/12/2026) uma NF só na linha e o valor da planilha não bate com essa NF da Omie: se houver outra NF da Omie
+          // da mesma unidade, sem pedido, com exatamente o valor da linha, vale essa (o laboratório digitou o número errado), com aviso
+          if (nfsLinha.length === 1 && vPl > 0) {
+            const [om] = await tx`select n.total::float8 total from pedidos_novo.nota_fiscal n where n.laboratorio_id = 'CP' and n.numero = ${n} and n.total is not null`;
+            if (om && Math.abs(om.total - vPl) > 0.5) {
+              const [alt] = await tx`select n2.numero from pedidos_novo.nota_fiscal n2
+                  join pedidos_novo.unidade_cnpj c on c.unidade_id = ${p.unidade_id} and upper(nucleo.chave_nome(c.razao_social)) = upper(nucleo.chave_nome(n2.destinatario))
+                 where n2.laboratorio_id = 'CP' and not n2.cancelada and n2.numero <> ${n} and abs(n2.total - ${vPl}) < 0.5
+                   and not exists (select 1 from pedidos_novo.nota_pedido x where x.nota_id = n2.id)
+                 order by abs(n2.numero::bigint - ${Number(n) || 0}) limit 1`;
+              if (alt) {
+                mud.push(`planilha traz a NF ${n} (${om.total}), mas o valor da linha (${vPl}) é o da NF ${alt.numero}: ligada a NF ${alt.numero}`);
+                if (!c.simular) await tx`insert into pedidos_novo.pedido_aviso (pedido_id, texto, origem)
+                  values (${p.id}, ${`A planilha do laboratório traz a NF ${n}, mas o valor da linha é o da NF ${alt.numero} da Omie (mesma unidade, sem pedido): foi ligada a NF ${alt.numero}. Conferir com o laboratório.`}, 'regra')
+                  on conflict do nothing`;
+                n = alt.numero;
+              }
+            }
+          }
           const [ja] = await tx`select n.id, exists(select 1 from pedidos_novo.nota_pedido np where np.nota_id = n.id and np.pedido_id = ${p.id}) ligada
             from pedidos_novo.nota_fiscal n where n.laboratorio_id = 'CP' and n.numero = ${n}`;
           if (ja?.ligada) continue;
