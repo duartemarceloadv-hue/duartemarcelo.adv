@@ -934,7 +934,7 @@ R127: depois do lote 0018 a retirada usa a data de envio informada pelo laborat�
 - Exemplo: nenhum citado.
 
 ### R126 — Pedido recebido não é rastreado de novo
-- Regra: o rastreio diário e o completo só consultam pedidos sem recebimento; rastrear pedido já recebido é recusado; o rastreio nunca apaga datas já lançadas.
+- Regra: o rastreio diário e o completo só consultam pedidos sem recebimento; rastrear pedido já recebido é recusado; o rastreio nunca apaga datas já lançadas. A data de saída pode ser trocada pela data de entrada na transportadora (R15); a anterior fica em saida_informada_em.
 - Decidido em: 07/12/2026.
 - Onde está no sistema: aceite-troca.md:154; supabase/functions/conectores/index.ts:479.
 - Como verificar: evento do robô de rastreio alterando `recebido_em` ou `expedido_em` já preenchidos.
