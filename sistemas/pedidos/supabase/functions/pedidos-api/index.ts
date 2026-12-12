@@ -197,7 +197,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
     select p.id, p.num_interno num, p.num_lab, p.laboratorio_id lab, p.unidade_id, u.nome un,
       p.enviado_em::text env, p.previsao_envio::text prev, p.confirmado_lab_em::text conf, p.expedido_em::text exp,
       p.rastreio rast, p.recebido_em::text rec, p.recebido_por, p.recebido_obs rec_obs, p.frete::float8 frete,
-      p.subtotal::float8 sub, p.total::float8 total, p.situacao, p.dias_atraso::int atraso, p.cancelado_motivo canc_mot,
+      p.subtotal::float8 sub, p.total::float8 total, p.situacao, p.dias_atraso::int atraso, p.prazo_dias::int prazo_dias, p.cancelado_motivo canc_mot,
       p.obs, p.legado_ref leg, p.tipo, p.origem, e.etapa, e.previsao::text etapa_prev,
       (select x.teste from pedidos_novo.pedido x where x.id = p.id) teste,
       (select x.obs_lab from pedidos_novo.pedido x where x.id = p.id) obs_lab,
@@ -279,7 +279,9 @@ async function carregar(c: Ctx, pedidoId?: string) {
   }
   for (const p of PED) {
     const lab = LABS[p.lab];
-    p.prazo = p.prev || (p.env ? addD(p.env, lab?.prazo ?? 30) : null);
+    // (0101) receita individual: 7 dias; os demais, o prazo do laboratório
+    p.prazoDias = p.prazo_dias ?? lab?.prazo ?? 30;
+    p.prazo = p.prev || (p.env ? addD(p.env, p.prazoDias) : null);
     p.diasCaminho = p.sit === "C" && p.exp ? dias(p.exp, HOJE) : 0;
     p.labDizEnviou = !!(p.sit === "E" && p.etapa && /^(ENVIADO|RETIRA)/i.test(p.etapa));
     // regra do dono (09/12/2026): quitada = Omie, ou comprovante cobrindo o valor (sem Omie: pedir a baixa); só a planilha = confirmar
@@ -478,7 +480,7 @@ const linhaPedido = (p: Ped, nfs: Record<string, string[]>, nfDet: Record<string
   const abertas = ativas.filter((x: Parc) => x.livre > 0 && (x.sit === "V" || x.sit === "A")).sort((a: Parc, b: Parc) => (a.venc < b.venc ? -1 : 1));
   return {
     id: p.id, num: p.num, ant: p.ant, numLab: p.numLab, lab: p.lab, labNome: p.labNome, un: p.un, unidade_id: p.unidade_id,
-    env: p.env, prazo: p.prazo, exp: p.exp, rec: p.rec, parcial: p.parcial, rast: p.rast, etapa: p.etapa, obsLab: p.obsLab, pagEf: p.pagEf, pagQtd: p.pagQtd, pagAntigo: p.pagAntigo, pagSol: p.pagSol, pagPago: p.pagPago, pagForma: p.pagForma, sit: p.sit,
+    env: p.env, prazo: p.prazo, prazoDias: p.prazoDias, exp: p.exp, rec: p.rec, parcial: p.parcial, rast: p.rast, etapa: p.etapa, obsLab: p.obsLab, pagEf: p.pagEf, pagQtd: p.pagQtd, pagAntigo: p.pagAntigo, pagSol: p.pagSol, pagPago: p.pagPago, pagForma: p.pagForma, sit: p.sit,
     sub: p.sub, inf: p.inf, frete: p.frete, total: p.total, atraso: p.atraso, diasCaminho: p.diasCaminho, acoes: p.acoes, teste: p.teste,
     parc: {
       n: ativas.length,

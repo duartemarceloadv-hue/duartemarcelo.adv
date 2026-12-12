@@ -60,7 +60,7 @@ async function painel(c: Ctx, b: any) {
       coalesce(max(p.dias_atraso) filter (where p.situacao not in ('recebido', 'cancelado', 'rascunho')), 0)::int maior_atraso,
       round(avg(p.recebido_em - p.enviado_em) filter (where p.recebido_em is not null and p.enviado_em is not null and p.recebido_em >= pedidos_novo.hoje() - 180))::int prazo_real,
       count(*) filter (where p.recebido_em is not null and p.enviado_em is not null and p.recebido_em >= pedidos_novo.hoje() - 180)::int n_recebidos,
-      count(*) filter (where p.recebido_em is not null and p.enviado_em is not null and p.recebido_em >= pedidos_novo.hoje() - 180 and p.recebido_em - p.enviado_em > l.prazo_envio_dias)::int recebidos_fora_prazo
+      count(*) filter (where p.recebido_em is not null and p.enviado_em is not null and p.recebido_em >= pedidos_novo.hoje() - 180 and p.recebido_em - p.enviado_em > pedidos_novo.prazo_envio_pedido(p.id))::int recebidos_fora_prazo
     from pedidos_novo.v_pedido p join pedidos_novo.laboratorio l on l.id = p.laboratorio_id
     where ${esc("p.unidade_id")} and ${filtroUn("p.unidade_id")} and l.ativo
     group by l.id, l.nome, l.prazo_envio_dias order by (l.id = 'CP') desc, l.nome`;
@@ -68,7 +68,7 @@ async function painel(c: Ctx, b: any) {
   // ---- prazo real por mês (recebidos nos últimos 10 meses) ----
   const prazoMes = await sql`select p.laboratorio_id lab, to_char(date_trunc('month', p.recebido_em), 'YYYY-MM') mes,
       round(avg(p.recebido_em - p.enviado_em))::int dias, count(*)::int n,
-      count(*) filter (where p.recebido_em - p.enviado_em > l.prazo_envio_dias)::int fora
+      count(*) filter (where p.recebido_em - p.enviado_em > pedidos_novo.prazo_envio_pedido(p.id))::int fora
     from pedidos_novo.v_pedido p join pedidos_novo.laboratorio l on l.id = p.laboratorio_id
     where ${esc("p.unidade_id")} and ${filtroUn("p.unidade_id")} and p.recebido_em is not null and p.enviado_em is not null
       and p.recebido_em >= date_trunc('month', pedidos_novo.hoje()) - interval '9 months'
