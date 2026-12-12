@@ -18,6 +18,8 @@ Convenções:
 
 ## 1. Pedido e situação
 
+Aprovado pelo dono em 12/12/2026 (R01 a R26).
+
 ### R01 — Todo pedido começa pela receita
 - Regra: "Novo pedido" (em Pedidos e em Receitas, mesmo caminho) abre a receita; a unidade anexa a assinada, a receita fica em conferência e o Compras aprova (o pedido é liberado) ou devolve. Antes da aprovação existe só o pré-pedido.
 - Decidido em: 10/12/2026.
