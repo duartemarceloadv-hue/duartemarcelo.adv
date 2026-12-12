@@ -446,7 +446,7 @@ Aprovado pelo dono em 12/12/2026 (R52 a R78), inclusive os valores de R$ 5,00 (R
 - Exemplo: DH-2026-0603, 0604, 0619, 0620.
 
 ### R60 — Quantidade: pedido × nota (venda + bonificação)
-- Regra: a quantidade de cada produto no pedido é comparada com a soma vendida + bonificada nas notas; item a mais no pedido se corrige no pedido; item da NF fora da tabela de produtos é diferença.
+- Regra: a quantidade de cada produto no pedido é comparada com a soma vendida + bonificada nas notas; item a mais no pedido se corrige no pedido; item da NF fora da tabela de produtos é diferença. Bonificação a mais com certeza de bonificação (linha com CFOP 5910/6910 e sem cobrança) só gera aviso, sem pendência (decisão do dono, 12/12/2026).
 - Decidido em: 27/11/2026 (regra do antigo); 08/12/2026 (mantida).
 - Onde está no sistema: supabase/migrations/0076_conferencia_nf_tabela_pago.sql:4, supabase/migrations/0076_conferencia_nf_tabela_pago.sql:5; README.md:162.
 - Como verificar: soma de `pedido_item.qtd` por produto ≠ soma de `nota_item.qtd` das notas ativas, sem diferença aberta.
