@@ -1331,7 +1331,7 @@ Convenções:
 18. **Produto sem preço**: Cloreto de sódio 3% continua ativo e sem preço; entra a R$ 0 (PASSAGEM.md:31; decisoes-do-dono.md:60). Qual preço usar na conferência?
 19. **Notas anteriores a 23/07** (537 itens) não têm tabela para comparar (PASSAGEM.md:45). Ficam fora da regra de preço?
 20. **Tolerância de R$ 0,50 e limite "≥ metade da tabela"** para bonificação cobrada (R57, R64): vieram do antigo ou da auditoria, sem decisão do dono registrada.
-21. **Quem decide diferenças** (C25): incluir o Compras? Tirar "central"?
+21. **(Decidido 12/12/2026: Compras e Operações) Quem decide diferenças** (C25): incluir o Compras? Tirar "central"?
 22. **Equivalência de produtos Centro Paulista × Injemed** para comparar preço (PENDENCIAS.md:11).
 23. **Coluna "Preço da tabela"** no quadro de itens e aviso "Solicitar pagamento" também na etapa Rotulagem (PENDENCIAS.md:12).
 24. **"Modelo de receita desconfigurado"**: tela ou arquivo Word? (PENDENCIAS.md:13).
@@ -1380,6 +1380,6 @@ nova pergunta. Só vai para o dono o que não tem decisão, ou tem duas decisõe
 | C22 | Vale a frequência atual dos robôs | Ajustar README |
 | C23 | Vale 08/12 (nada roda no computador do dono) | Avisar o dono que a tarefa semanal do computador ficou de fora da regra |
 | C24 | Até 6 vezes (tela e função) | Alinhar o limite do banco |
-| C25 | Pergunta ao dono | Quem decide as diferenças: incluir o Compras? |
+| C25 | Decidido pelo dono em 12/12/2026: só Compras e Operações decidem as diferenças entre pedido e nota | Lote 0018: NOTAS_DECIDE = operacoes, compras (saem admin, central e financeiro; os demais continuam vendo) |
 
 Faltam decisões 6 a 17 são casos de pedidos, não regras: vão para a fila do perfil Financeiro na Fase 2.
