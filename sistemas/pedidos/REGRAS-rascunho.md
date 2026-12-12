@@ -770,6 +770,8 @@ Aprovado pelo dono em 12/12/2026 (R79 a R104). R83 (crédito do pagamento a mais
 
 ## 5. Planilha do laboratório
 
+Aprovado pelo dono em 12/12/2026 (R105 a R117).
+
 ### R105 — Só ler e arquivar; nunca alterar
 - Regra: o sistema só lê e arquiva a planilha do laboratório; erros de preenchimento ficam anotados no pedido para pedir a correção ao laboratório.
 - Decidido em: 05/12/2026; 09/12/2026.
@@ -864,6 +866,8 @@ Aprovado pelo dono em 12/12/2026 (R79 a R104). R83 (crédito do pagamento a mais
 ---
 
 ## 6. Omie e robôs
+
+Aprovado pelo dono em 12/12/2026 (R118 a R124).
 
 ### R118 — Nada é alterado na Omie
 - Regra: o sistema só lê o Portal Omie; os únicos downloads permitidos são DANFE, XML e boletos.
