@@ -8,8 +8,8 @@
 -- =====================================================================
 
 insert into pedidos_novo.usuario (email, nome, papel, unidades, ativo) values
-  ('operacoesdrhair@gmail.com', 'Operações Dr. Hair', 'admin', '{}', true),
-  ('comprasdrhair@gmail.com',   'Compras Dr. Hair',   'admin', '{}', true)
+  ('e-mail-retirado-do-repositorio', 'Operações Dr. Hair', 'admin', '{}', true),
+  ('e-mail-retirado-do-repositorio',   'Compras Dr. Hair',   'admin', '{}', true)
 on conflict (email) do update set nome = excluded.nome, papel = excluded.papel, ativo = true;
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
