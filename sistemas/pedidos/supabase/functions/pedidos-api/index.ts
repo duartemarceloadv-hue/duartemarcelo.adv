@@ -224,7 +224,8 @@ async function carregar(c: Ctx, pedidoId?: string) {
       v.baixa_planilha_em::text b_plan, v.baixa_omie_em::text b_omie, v.situacao, v.pago_por_nos::float8 pago,
       pg.pago_em, v.origem, v.cancelada_motivo canc_mot, v.baixa_sistema_em::text b_sis, v.baixa_sistema_por b_sis_por, v.baixa_sistema_obs b_sis_obs,
       v.baixa_nossa nossa, v.exige_omie, v.exige_planilha, v.pagador, v.valor_liquido::float8 liq,
-      (select n.numero from pedidos_novo.parcela x join pedidos_novo.nota_fiscal n on n.id = x.nota_id where x.id = v.id) nf_num
+      (select n.numero from pedidos_novo.parcela x join pedidos_novo.nota_fiscal n on n.id = x.nota_id where x.id = v.id) nf_num,
+      (select x.chave_omie from pedidos_novo.parcela x where x.id = v.id) chave
     from pedidos_novo.v_parcela v
     join pedidos_novo.pedido p on p.id = v.pedido_id
     left join lateral (select min(g.pago_em)::text pago_em from pedidos_novo.pagamento_parcela pp
@@ -246,9 +247,14 @@ async function carregar(c: Ctx, pedidoId?: string) {
   // (0013) avisos do pedido (NF de outro pedido, itens preenchidos pela NF ou pela receita, frete pela planilha)
   const avi: Record<string, string[]> = {};
   const temNfP = new Set<string>();
+  const nfEmis: Record<string, string> = {};
+  // (0017, item 3) pedidos só de bonificação: todas as linhas das notas com CFOP 5910/6910
+  const bonifSet = new Set<string>();
   if (idsPed.length) {
     for (const r of await sql`select pedido_id, texto from pedidos_novo.pedido_aviso where resolvido_em is null and pedido_id = any(${idsPed}::uuid[]) order by criado_em`) (avi[r.pedido_id] ||= []).push(r.texto);
-    for (const r of await sql`select distinct np.pedido_id from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id and not n.cancelada where np.pedido_id = any(${idsPed}::uuid[])`) temNfP.add(r.pedido_id);
+    for (const r of await sql`select np.pedido_id, min(n.emissao)::text emis from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id and not n.cancelada where np.pedido_id = any(${idsPed}::uuid[]) group by 1`) { temNfP.add(r.pedido_id); if (r.emis) nfEmis[r.pedido_id] = r.emis; }
+    for (const r of await sql`select np.pedido_id from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id and not n.cancelada
+        join pedidos_novo.nota_item i on i.nota_id = n.id where np.pedido_id = any(${idsPed}::uuid[]) group by 1 having bool_and(coalesce(i.cfop, '') ~ '^[56]910$')`) bonifSet.add(r.pedido_id);
   }
   const porId: Record<string, Ped> = {};
   const PED: Ped[] = peds.map((a) => {
@@ -256,7 +262,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
     const o: Ped = {
       id: a.id, num: a.num || "(rascunho)", numLab: a.num_lab, lab: a.lab, labNome: lab?.nome || a.lab, unidade_id: a.unidade_id, un: a.un,
       env: a.env, prev: a.prev, conf: a.conf, exp: a.exp, rast: a.rast, rec: a.rec, parcial: a.parcial || null, recPor: a.recebido_por, recObs: a.rec_obs,
-      frete: a.frete, sub: a.sub, total: (a.sub === 0 && a.vinf) ? a.vinf : a.total, inf: (a.sub === 0 && a.vinf) ? { valor: a.vinf, qtd: a.qinf || null } : null, sit: SIT_P[a.situacao] || "E", atraso: a.atraso || 0, cancMot: a.canc_mot,
+      frete: a.frete, sub: a.sub, total: (a.sub === 0 && a.vinf) ? a.vinf : a.total, inf: (a.sub === 0 && a.vinf) ? { valor: a.vinf, qtd: a.qinf || null } : null, sit: SIT_P[a.situacao] || "E", atraso: a.atraso || 0, prazo_dias: a.prazo_dias ?? null, cancMot: a.canc_mot, bonif: PREVIEW && bonifSet.has(a.id),
       obs: a.obs, leg: a.leg, tipo: a.tipo === "normal" ? null : a.tipo, origem: a.origem, etapa: a.etapa, etapaPrev: a.etapa_prev, parc: [] as Parc[], teste: !!a.teste, ant: a.ant || null, obsLab: a.obs_lab || null, maeId: a.mae || null, pagSit: a.pag?.sit || null, pagSol: a.pag?.sol || null, pagPago: a.pag?.pago || null, pagForma: a.pag?.forma || null,
     };
     porId[o.id] = o;
@@ -270,8 +276,10 @@ async function carregar(c: Ctx, pedidoId?: string) {
       id: a.id, pedido_id: a.pedido_id, n: a.n, de: a.de, venc: a.venc, valor: a.valor, liq: a.liq ?? a.valor, forma: a.forma, bPlan: a.b_plan, bOmie: a.b_omie,
       sit: sitParcela(a, HOJE), pago: a.pago, pagoEm: a.pago_em, orig: origemParcela(a.origem), cancMot: a.canc_mot,
       bSis: a.b_sis, bSisPor: a.b_sis_por, bSisObs: a.b_sis_obs, nossa: a.nossa, exOmie: a.exige_omie, exPlan: a.exige_planilha, pagador: a.pagador || null,
-      nf: a.nf_num || null,
+      nf: a.nf_num || null, chave: a.chave || null,
     };
+    // (0017, item 3) bonificação sem cobrança: o título da Omie baixado com desconto de 100% não vira parcela do pedido
+    if (PREVIEW && bonifSet.has(a.pedido_id) && a.chave && (a.liq ?? a.valor) <= 0.009) continue;
     o.prox7 = o.sit === "A" && o.venc <= h7;
     // (0008 E4) valor a receber = valor − desconto da Omie
     o.livre = o.sit === "X" || o.sit === "Q" || o.sit === "P" || p.sit === "X" ? 0 : Math.max(0, r2(o.liq - o.pago));
@@ -284,6 +292,14 @@ async function carregar(c: Ctx, pedidoId?: string) {
     // (0101) receita individual: 7 dias; os demais, o prazo do laboratório
     p.prazoDias = p.prazo_dias ?? lab?.prazo ?? 30;
     p.prazo = p.prev || (p.env ? addD(p.env, p.prazoDias) : null);
+    // (0017, item 1) nota emitida = saiu do laboratório: a situação avança para "a caminho" e o atraso para de contar na emissão
+    if (PREVIEW && p.sit === "E" || PREVIEW && p.sit === "L") {
+      const em = nfEmis[p.id];
+      if (em && !p.rec) {
+        p.sit = "C"; p.exp = p.exp || em; p.expPelaNf = true;
+        p.atraso = p.prazo && em > p.prazo ? dias(p.prazo, em) : 0;
+      }
+    }
     p.diasCaminho = p.sit === "C" && p.exp ? dias(p.exp, HOJE) : 0;
     p.labDizEnviou = !!(p.sit === "E" && p.etapa && /^(ENVIADO|RETIRA)/i.test(p.etapa));
     // regra do dono (09/12/2026): quitada = Omie, ou comprovante cobrindo o valor (sem Omie: pedir a baixa); só a planilha = confirmar
@@ -482,7 +498,7 @@ const linhaPedido = (p: Ped, nfs: Record<string, string[]>, nfDet: Record<string
   const abertas = ativas.filter((x: Parc) => x.livre > 0 && (x.sit === "V" || x.sit === "A")).sort((a: Parc, b: Parc) => (a.venc < b.venc ? -1 : 1));
   return {
     id: p.id, num: p.num, ant: p.ant, numLab: p.numLab, lab: p.lab, labNome: p.labNome, un: p.un, unidade_id: p.unidade_id,
-    env: p.env, prazo: p.prazo, prazoDias: p.prazoDias, exp: p.exp, rec: p.rec, parcial: p.parcial, rast: p.rast, etapa: p.etapa, obsLab: p.obsLab, pagEf: p.pagEf, pagSit: p.pagReg?.situacao || null, pagSitEm: p.pagReg?.pago_em || null, pagQtd: p.pagQtd, pagAntigo: p.pagAntigo, pagSol: p.pagSol, pagPago: p.pagPago, pagForma: p.pagForma, sit: p.sit,
+    env: p.env, prazo: p.prazo, prazoDias: p.prazoDias, exp: p.exp, rec: p.rec, parcial: p.parcial, rast: p.rast, etapa: p.etapa, obsLab: p.obsLab, pagEf: p.pagEf, bonif: p.bonif || false, expPelaNf: p.expPelaNf || false, pagSit: p.bonif ? "bonificacao" : (p.pagReg?.situacao || null), pagSitEm: p.pagReg?.pago_em || null, pagQtd: p.pagQtd, pagAntigo: p.pagAntigo, pagSol: p.pagSol, pagPago: p.pagPago, pagForma: p.pagForma, sit: p.sit,
     sub: p.sub, inf: p.inf, frete: p.frete, total: p.total, atraso: p.atraso, diasCaminho: p.diasCaminho, acoes: p.acoes, teste: p.teste,
     parc: {
       n: ativas.length,
@@ -781,11 +797,11 @@ async function aPedido(c: Ctx, b: any) {
   p.confNova = cf || null;
   // versão de teste (lote 0016): conferência calculada na hora com a regra atual, sem gravar
   if (PREVIEW) {
-    const [lv] = await sql`select pedidos_novo.conferir_pedido_nf(${id}) r`;
+    const [lv] = await sql`select pedidos_novo.conferir_pedido_nf_017(${id}) r`;
     if (lv?.r) p.confNova = { ok: lv.r.ok, em: null, nfs: lv.r.nfs, diverg: lv.r.diverg, avisos: lv.r.avisos, grupo: lv.r.grupo, semItens: !!lv.r.semItens, falhou: false };
   }
   // (0016) quadro de validação: 7 verificações bate / não bate, calculadas na hora
-  const [vd] = await sql`select pedidos_novo.validar_pedido(${id}) v`;
+  const [vd] = PREVIEW ? await sql`select pedidos_novo.validar_pedido_017(${id}) v` : await sql`select pedidos_novo.validar_pedido(${id}) v`;
   p.validacao = vd?.v || null;
   p.divergencias = await sql`select id, tipo, status, coalesce(itens, '[]'::jsonb) itens from pedidos_novo.divergencia where pedido_id = ${id} and status in ('aberta', 'cobrar_lab')
     and ${c.receitas ? sql`true` : sql`tipo = 'nf'`} order by tipo`;
