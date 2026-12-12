@@ -1231,3 +1231,5 @@ tr.sub-nf>td.fx1,tr.sub-nf>td.fx2,tr.sub-nf>td.fxd{background:var(--surface-2)!i
 }
 .ft tr.foco td{background:var(--amber-bg,#fff4d6)}
 .difs{margin:4px 0 0;padding-left:18px}.difs li{margin:2px 0}
+/* (12/12/2026) selo na tabela: texto centrado na altura do selo (antes ficava no alto, com sobra embaixo) */
+#tela .tabela td .selo,#tela .tabela td .tag{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;line-height:1.2;padding-top:2px;padding-bottom:2px}
