@@ -637,7 +637,7 @@ function avisoLinksLado(d){
 }
 function telaInicioPrevia(d){
   var pf=perfilAtual(), NOME_PF={admin:'Administração',compras:'Compras',financeiro:'Financeiro',socio:'Sócio',unidade:'Unidade'};
-  var h=titulo('Início','','Versão de teste da Fase 4 · visão '+NOME_PF[pf]+(escopoTxt()?' · '+escopoTxt():''));
+  var h=titulo('Início','<span class="pv-pf">Ver como: '+['admin','compras','financeiro','socio','unidade'].map(function(k){return '<a href="?perfil='+k+'#inicio" class="'+(k===pf?'on':'')+'">'+NOME_PF[k]+'</a>'}).join('')+'</span>','Versão de teste da Fase 4 · visão '+NOME_PF[pf]+(escopoTxt()?' · '+escopoTxt():''));
   if(!d) return h+'<p class="vazio">Carregando os números…</p>';
   var c=d.cartoes||{}, sl=d.solic||{}, o=d.onde||{}, pnl=d.painel?htmlPainel(d.painel):{qk:{},kpisRaw:[]}, qk=pnl.qk||{}, kr=pnl.kpisRaw||[];
   var peds=(d.pedLista||[]).filter(function(p){return !p.teste}), parcs=d.parcLista;

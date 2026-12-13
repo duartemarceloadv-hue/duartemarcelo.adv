@@ -1299,3 +1299,6 @@ tr.sub-nf>td.fx1,tr.sub-nf>td.fx2,tr.sub-nf>td.fxd{background:var(--surface-2)!i
 .fila tbody tr[data-p]:hover td{background:var(--i-bg)}
 /* Início de teste: o aviso de termo vira a linha "Termos a regularizar" da tabela */
 body:has(.ini-2) #aviso-termos{display:none}
+.pv-pf{display:flex;gap:6px;align-items:center;flex-wrap:wrap;color:var(--muted);font-size:var(--f4)}
+.pv-pf a{padding:4px 10px;border:1px solid var(--field);border-radius:6px;color:var(--fg);text-decoration:none;font-size:var(--f4)}
+.pv-pf a.on{background:var(--primary);color:var(--primary-ink);border-color:var(--primary)}
