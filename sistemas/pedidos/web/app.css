@@ -1240,3 +1240,9 @@ tr.sub-nf>td.fx1,tr.sub-nf>td.fx2,tr.sub-nf>td.fxd{background:var(--surface-2)!i
 @media (max-width:860px){
   .tabela.cartoes.lped tbody tr{content-visibility:auto;contain-intrinsic-size:auto 260px}
 }
+/* quadro de validação da ficha fechado até ser aberto (13/12/2026) */
+details.val-det>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}
+details.val-det>summary::-webkit-details-marker{display:none}
+details.val-det>summary::before{content:"▸";color:var(--muted)}
+details.val-det[open]>summary::before{content:"▾"}
+details.val-det>summary .sh2{flex:1;margin:0}

@@ -1135,11 +1135,12 @@ function ficha(d,hist){
   var VAL=(p.validacao||[]).filter(function(x){return x&&x.n>0});
   if(VAL.length){
     var nNB=VAL.filter(function(x){return x.ok===false}).length;
-    h+=qd(2,'sec-valid','fdoc',cab2('Validação',nNB?'<span class="vermelho">'+plural(nNB,'verificação não bate','verificações não batem')+'</span>':'tudo bate')+
+    // fechado até ser aberto (pedido do dono, 13/12/2026); o resumo (quantas não batem) fica visível
+    h+=qd(2,'sec-valid','fdoc','<details class="val-det"><summary>'+cab2('Validação',nNB?'<span class="vermelho">'+plural(nNB,'verificação não bate','verificações não batem')+'</span>':'tudo bate')+'</summary>'+
       '<div class="tabela cartoes sem-borda"><table class="ft val-t"><thead><tr><th>Verificação</th><th>Resultado</th><th>O que não bate</th></tr></thead><tbody>'+
       VAL.map(function(x){var t=x.ok===true?['Bate','s']:(x.ok===false?['Não bate','d']:['Não se aplica','n']);
         return '<tr><td class="c1">'+x.n+'. '+esc(x.nome)+'</td><td class="cl">'+tag(t)+'</td><td class="cl w100">'+((x.det||[]).length?(x.ok===false?'<ul class="difs">'+x.det.map(function(d){return '<li>'+esc(d)+'</li>'}).join('')+'</ul>':'<span class="fraco">'+x.det.map(esc).join(' · ')+'</span>'):'')+'</td></tr>'}).join('')+
-      '</tbody></table></div><span class="nota">Recalculado a cada nota, pagamento ou leitura da Omie e da planilha.</span>');
+      '</tbody></table></div><span class="nota">Recalculado a cada nota, pagamento ou leitura da Omie e da planilha.</span></details>');
   }
   h+=qd(3,'sec-receita','fdoc',
     sDocs+
