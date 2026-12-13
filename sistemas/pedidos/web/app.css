@@ -1298,7 +1298,7 @@ tr.sub-nf>td.fx1,tr.sub-nf>td.fx2,tr.sub-nf>td.fxd{background:var(--surface-2)!i
 .fila tbody tr[data-p]{cursor:pointer}
 .fila tbody tr[data-p]:hover td{background:var(--i-bg)}
 /* Início de teste: o aviso de termo vira a linha "Termos a regularizar" da tabela */
-body:has(.ini-2) #aviso-termos{display:none}
+body:has(.fq) #aviso-termos{display:none}
 .pv-pf{display:flex;gap:6px;align-items:center;flex-wrap:wrap;color:var(--muted);font-size:var(--f4)}
 .pv-pf a{padding:4px 10px;border:1px solid var(--field);border-radius:6px;color:var(--fg);text-decoration:none;font-size:var(--f4)}
 .pv-pf a.on{background:var(--primary);color:var(--primary-ink);border-color:var(--primary)}
@@ -1338,3 +1338,21 @@ button.kc{cursor:pointer}button.kc:hover{border-color:var(--i)}
 .barra-l{display:grid;grid-template-columns:10px 1fr auto;gap:8px;align-items:center;background:none;border:0;padding:3px 0;text-align:left;cursor:pointer;color:var(--fg);font:inherit}
 .barra-l i{width:10px;height:10px;border-radius:2px}
 .ini-2{margin-top:6px}
+/* Fase 4 (previa): fila de trabalho do Início */
+.kc-sub{color:var(--muted);font-size:var(--f4)}
+.kc-sub.ruim{color:var(--d);font-weight:600}.kc-sub.atencao{color:var(--a);font-weight:600}
+.links-topo{margin-top:4px}
+.fq{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow:hidden;min-height:320px}
+@media (max-width:860px){.fq{grid-template-columns:minmax(0,1fr)}}
+.fq-e{display:flex;flex-direction:column;border-right:1px solid var(--line);background:var(--surface-2);padding:6px 0}
+.fq-t{display:flex;justify-content:space-between;gap:8px;align-items:center;width:100%;padding:9px 14px;border:0;border-left:3px solid transparent;background:none;text-align:left;cursor:pointer;color:var(--fg);font:inherit}
+.fq-t:hover{background:var(--surface)}
+.fq-t.on{background:var(--surface);border-left-color:var(--primary);font-weight:600}
+.fq-t b{font-weight:600;min-width:24px;text-align:right}
+.fq-t.urg b{color:var(--d)}
+.fq-sep{padding:12px 14px 4px;font-size:var(--f4);color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.fq-d{padding:12px 16px;min-width:0}
+.fq-cab{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}
+.fq-cab h3{font-size:var(--f2);font-weight:600;margin:0}
+.fq-cab span{color:var(--muted)}
+.fq-l td.bt{text-align:right;width:1%;white-space:nowrap}
