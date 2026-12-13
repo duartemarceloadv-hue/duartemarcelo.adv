@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Modelo B — Painel executivo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#B8975A}a:hover{color:#8E7140}
+td{padding:10px 0;border-bottom:1px solid #ECE8DF}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:100%;background:#F7F5F0;font-family:Roboto,'Segoe UI',Arial,sans-serif;color:#15172B;font-size:13px">
+  <nav aria-label="Menu" style="flex:0 0 220px;background:#040421;color:#C9C9D9;display:flex;flex-direction:column;padding:22px 0">
+    <div style="padding:0 22px 26px"><div style="color:#DEC87D;font-size:18px;font-weight:700;letter-spacing:.02em">Dr. Hair</div><div style="font-size:11px;color:#8E8EA8;margin-top:2px">Sistema de Operações</div></div>
+    <a href="#" style="padding:11px 22px;color:#FFFFFF;text-decoration:none;border-left:3px solid #DEC87D;background:#0E0E33">Início</a>
+    <a href="#" style="padding:11px 22px 11px 25px;color:#C9C9D9;text-decoration:none">Pedidos</a>
+    <a href="#" style="padding:11px 22px 11px 25px;color:#C9C9D9;text-decoration:none">Pagamentos</a>
+    <a href="#" style="padding:11px 22px 11px 25px;color:#C9C9D9;text-decoration:none">Receitas</a>
+    <a href="#" style="padding:11px 22px 11px 25px;color:#C9C9D9;text-decoration:none">Termos</a>
+    <a href="#" style="padding:11px 22px 11px 25px;color:#C9C9D9;text-decoration:none">Cadastros</a>
+  </nav>
+  <main style="flex:999 1 600px;min-width:0;padding:28px 36px 40px;display:flex;flex-direction:column;gap:22px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px">
+      <div><div style="color:#8A7A55;font-size:12px;text-transform:uppercase;letter-spacing:.08em">Laboratórios · dezembro de 2026</div><h1 style="margin:4px 0 0;font-size:26px;font-weight:600">Bom dia. Hoje há 14 parcelas vencidas e 83 pedidos atrasados.</h1></div>
+      <span style="color:#7C7F93;font-size:12px">Atualizado às 13:00</span>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:#FFFFFF;border-radius:10px;border:1px solid #ECE8DF">
+      <div style="padding:18px 22px"><div style="color:#7C7F93;font-size:12px">A pagar</div><div style="font-size:26px;font-weight:600;margin-top:6px">R$ 260 mil</div><div style="font-size:12px;color:#A3261C;margin-top:2px">R$ 88,9 mil vencido</div></div>
+      <div style="padding:18px 22px;border-left:1px solid #ECE8DF"><div style="color:#7C7F93;font-size:12px">Gasto em novembro</div><div style="font-size:26px;font-weight:600;margin-top:6px">R$ 649 mil</div><div style="font-size:12px;color:#7C7F93;margin-top:2px">média do semestre: R$ 637 mil</div></div>
+      <div style="padding:18px 22px;border-left:1px solid #ECE8DF"><div style="color:#7C7F93;font-size:12px">No prazo</div><div style="font-size:26px;font-weight:600;margin-top:6px;color:#A3261C">26%</div><div style="font-size:12px;color:#7C7F93;margin-top:2px">dos pedidos dos últimos 6 meses</div></div>
+      <div style="padding:18px 22px;border-left:1px solid #ECE8DF"><div style="color:#7C7F93;font-size:12px">Prazo real</div><div style="font-size:26px;font-weight:600;margin-top:6px;color:#A3261C">44 dias</div><div style="font-size:12px;color:#7C7F93;margin-top:2px">combinado: 30</div></div>
+    </div>
+    <div style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:22px;align-items:start">
+      <section style="background:#FFFFFF;border-radius:10px;border:1px solid #ECE8DF;padding:20px 24px">
+        <h2 style="margin:0 0 4px;font-size:16px;font-weight:600">O laboratório cumpre o prazo?</h2>
+        <p style="margin:0 0 14px;color:#7C7F93;font-size:12px">Dias do envio à chegada, por mês. Linha: prazo combinado.</p>
+        <div style="position:relative;height:170px;display:flex;align-items:flex-end;gap:14px;border-bottom:1px solid #ECE8DF">
+          <div style="position:absolute;left:0;right:0;bottom:62%;border-top:1px dashed #B8975A"></div>
+          <div style="flex:1;background:#D9D4C7;height:20%"></div><div style="flex:1;background:#D9D4C7;height:46%"></div><div style="flex:1;background:#A3261C;height:100%"></div><div style="flex:1;background:#A3261C;height:100%"></div><div style="flex:1;background:#A3261C;height:94%"></div><div style="flex:1;background:#A3261C;height:96%"></div><div style="flex:1;background:#A3261C;height:83%"></div>
+        </div>
+        <div style="display:flex;gap:14px;font-size:11px;color:#7C7F93;margin-top:6px"><span style="flex:1;text-align:center">mai</span><span style="flex:1;text-align:center">jun</span><span style="flex:1;text-align:center">jul</span><span style="flex:1;text-align:center">ago</span><span style="flex:1;text-align:center">set</span><span style="flex:1;text-align:center">out</span><span style="flex:1;text-align:center">nov</span></div>
+        <p style="margin:12px 0 0;font-size:13px"><b>Para decidir:</b> 26 de 40 pedidos chegaram fora do prazo em novembro. Pedir com antecedência e cobrar desconto.</p>
+      </section>
+      <section style="background:#FFFFFF;border-radius:10px;border:1px solid #ECE8DF;padding:20px 24px">
+        <div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="margin:0;font-size:16px;font-weight:600">Para resolver</h2><a href="#" style="font-size:12px;text-decoration:none">ver tudo</a></div>
+        <table style="width:100%;border-collapse:collapse;margin-top:6px">
+          <tbody>
+            <tr><td><div style="font-weight:600;color:#A3261C">Cobrar atraso do laboratório</div><div style="color:#7C7F93;font-size:12px">Laboratório · 83 pedidos</div></td><td style="text-align:right;white-space:nowrap">R$ 1.227.810,56</td></tr>
+            <tr><td><div style="font-weight:600;color:#A3261C">Pagar parcelas vencidas</div><div style="color:#7C7F93;font-size:12px">Financeiro · 14 parcelas</div></td><td style="text-align:right;white-space:nowrap">R$ 88.948,97</td></tr>
+            <tr><td><div style="font-weight:600">Decidir diferença com a nota</div><div style="color:#7C7F93;font-size:12px">Notas · 13 pedidos</div></td><td style="text-align:right;white-space:nowrap">R$ 41.267,20</td></tr>
+            <tr><td><div style="font-weight:600">Confirmar recebimento</div><div style="color:#7C7F93;font-size:12px">Laboratório · 11 pedidos</div></td><td style="text-align:right;white-space:nowrap">R$ 161.391,97</td></tr>
+            <tr><td><div style="font-weight:600">Cobrar baixa na Omie</div><div style="color:#7C7F93;font-size:12px">Financeiro · 11 parcelas</div></td><td style="text-align:right;white-space:nowrap">R$ 36.508,53</td></tr>
+            <tr><td style="border-bottom:0"><div style="font-weight:600">Anexar receita assinada</div><div style="color:#7C7F93;font-size:12px">Receitas · 6 pré-pedidos</div></td><td style="text-align:right;white-space:nowrap;border-bottom:0">R$ 39.932,22</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+    <p style="margin:0;color:#7C7F93;font-size:11px">Modelo B — painel executivo Dr. Hair: marinho e dourado da marca, frase de resumo no alto, números arredondados para leitura rápida, gráfico em destaque. Números de exemplo.</p>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>
