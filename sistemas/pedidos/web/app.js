@@ -307,7 +307,7 @@ function cartoesPrevia(gs,d){
       var a=c.caminho||{n:0,v:0}, b=c.labEnviou||{n:0,v:0}, r=c.receber||{n:(a.n===null||b.n===null)?null:a.n+b.n,v:(a.v||0)+(b.v||0)};
       return {acao:'Confirmar recebimento',det:'A caminho há mais de 7 dias, ou o laboratório marcou ENVIADO e não há rastreio. Confirmar com a unidade se chegou.',c:'--amber',r:r,ir:['pedidos','receber']};
     });
-    if(g.g==='Cadastro') g.itens=g.itens.filter(function(x){return x.ir[1]!=='labEnviou'});
+    if(g.g==='Cadastro'){g.itens=g.itens.filter(function(x){return x.ir[1]!=='labEnviou'});var lab=gs.filter(function(y){return y.g==='Laboratório'})[0];if(lab){lab.itens=lab.itens.concat(g.itens);g.itens=[]}}
     if(g.g==='Notas e pedido de venda'){
       var pa=null; g.itens=g.itens.filter(function(x){if(/^Cobrado acima da tabela/.test(x.acao)){pa=x.r;return false}return true});
       g.itens.forEach(function(x){if(x.acao==='Cobrar o laboratório — diferenças') x.sub=pa&&pa.n?'dessas, '+pa.n+' por preço acima da tabela: '+R(pa.v):'marcadas para o laboratório corrigir'});
@@ -317,6 +317,8 @@ function cartoesPrevia(gs,d){
   if(ps.some(function(p){return p==='operacoes'||p==='admin'})) return gs;
   var grupos={}, cards={};
   ps.forEach(function(p){(CARTOES_PERFIL[p]||[]).forEach(function(n){grupos[n]=1;cards[n]=1})});
+  gs=gs.filter(function(g){return g.itens.length});
+  if(grupos['Cadastro']) grupos['Laboratório']=1;
   return gs.map(function(g){return grupos[g.g]?g:{g:g.g,so:g.so,itens:g.itens.filter(function(x){return cards[x.acao]})}}).filter(function(g){return g.itens.length});
 }
 function defCartoes(d){var gs=defCartoes0(d);return PREVIA?cartoesPrevia(gs,d):gs}
@@ -464,7 +466,7 @@ function htmlPainel(pn){
     }
   }
   if(q.length) setTimeout(desenhaGraficos,0);
-  return {kpis:kpis.length?'<section class="grupo"><h2>Números-chave</h2><div class="pn-kpis">'+kpis.map(function(k){return '<div class="pn-kpi"><span class="q">'+esc(k[0])+'</span><b class="'+k[3]+'">'+esc(k[1])+'</b><span>'+esc(k[2])+'</span></div>'}).join('')+'</div></section>':'',
+  return {kpisRaw:kpis,kpis:kpis.length?'<section class="grupo"><h2>Números-chave</h2><div class="pn-kpis">'+kpis.map(function(k){return '<div class="pn-kpi"><span class="q">'+esc(k[0])+'</span><b class="'+k[3]+'">'+esc(k[1])+'</b><span>'+esc(k[2])+'</span></div>'}).join('')+'</div></section>':'',
     graficos:q.length?'<section class="grupo"><h2>Para decidir</h2><div class="pn-grade">'+q.join('')+'</div></section>':''};
 }
 function diasAntes(iso,n){var d=new Date(String(iso).slice(0,10)+'T12:00:00');d.setDate(d.getDate()-n);return d.toISOString().slice(0,10)}
@@ -618,41 +620,43 @@ function telaInicio(d){
 }
 
 // versão de teste (Fase 4): números-chave no alto; cartões compactos, um bloco por grupo; panorama e gráficos como hoje
+function avisoLinksLado(d){
+  var l=(d&&d.links)||[]; if(!l.length) return '';
+  var socio=EU&&EU.papel==='socio';
+  return '<div class="lado-b"><h3>'+(socio?'Pagamentos aguardando você':'Links de pagamento aguardando o sócio')+'</h3>'+l.map(function(x){return '<button type="button" class="link-lado" data-p="'+esc(x.pedido_id)+'"><span class="e"><b>'+esc(x.un)+'</b> · '+esc(x.num||'')+' · '+R(x.valor)+'</span><span>'+(x.validade?'válido até '+dt(x.validade):'')+'</span></button>'}).join('')+'</div>';
+}
 function telaInicioPrevia(d){
   var h=titulo('Início','','Versão de teste da Fase 4'+(escopoTxt()?' · '+escopoTxt():'')+'. Clique num cartão para ver a lista já filtrada.');
   if(!d) return h+'<p class="vazio">Carregando os números…</p>';
   if(d.copia&&d.copia.atrasada) h+='<div class="faixa-atencao" role="alert"><span><b>Atenção:</b> a cópia de segurança de '+(d.copia.esperada?dt(d.copia.esperada):'hoje')+' não foi feita.</span></div>';
-  var pnl=d.painel?htmlPainel(d.painel):{kpis:'',graficos:''};
-  h+=pnl.kpis;
-  h+=avisoLinks(d);
-  var blocos='';
+  var pnl=d.painel?htmlPainel(d.painel):{kpis:'',graficos:'',kpisRaw:[]};
+  if((pnl.kpisRaw||[]).length) h+='<div class="kfaixa">'+pnl.kpisRaw.map(function(k){return '<div class="kf"><span class="q">'+esc(k[0])+'</span><b class="'+k[3]+'">'+esc(k[1])+'</b><span class="d">'+esc(k[2])+'</span></div>'}).join('')+'</div>';
+  var linhas='';
   defCartoes(d).forEach(function(g){
     if(g.so===false) return;
     var vis=g.itens.filter(function(c){return !c.oculto&&c.r&&c.r.n!==null});
     if(!vis.length) return;
-    blocos+='<div class="bloco-c"><div class="bloco-t"><b>'+esc(g.g)+'</b></div>';
+    linhas+='<tr class="ga"><th colspan="4">'+esc(g.g)+'</th></tr>';
     vis.forEach(function(c){
-      var val=c.r.v===null?'':(c.semValor?(typeof c.semValor==='string'?c.semValor:''):R(c.r.v));
-      blocos+='<button type="button" class="linha-c'+(c.r.n?'':' zero')+'" style="--c:var('+c.c+')" title="'+esc(c.det)+'" data-card="'+c.ir[0]+':'+c.ir[1]+'">'+
-        '<span class="mc" aria-hidden="true"></span><span class="tx"><span class="ac">'+esc(c.acao)+'</span><span class="sb">'+esc(c.sub||SUB_CARTAO[c.acao]||'')+'</span></span>'+
-        '<span class="nr"><b>'+c.r.n+'</b><span>'+val+'</span></span></button>';
+      var val=c.r.v===null||c.semValor?'—':R(c.r.v);
+      linhas+='<tr class="'+(c.r.n?'':'zero ')+(c.c==='--red'&&c.r.n?'urg':'')+'" data-card="'+c.ir[0]+':'+c.ir[1]+'" title="'+esc(c.det)+'" tabindex="0">'+
+        '<td class="ac">'+esc(c.acao)+'</td><td class="sb">'+esc(c.sub||SUB_CARTAO[c.acao]||'')+'</td><td class="n">'+c.r.n+'</td><td class="v">'+val+'</td></tr>';
     });
-    blocos+='</div>';
   });
-  if(blocos) h+='<section class="grupo"><h2>Para fazer</h2><div class="blocos-c">'+blocos+'</div></section>';
-  var o=d.onde, ordem=['E','L','C'], max=Math.max(1,o.E,o.L,o.C), cor={E:'--blue',L:'--blue',C:'--amber'};
-  h+='<div class="pn-2"><section class="grupo"><h2>Onde estão os pedidos em aberto</h2><div class="painel"><div class="barras">';
-  ordem.forEach(function(s){
-    h+='<button type="button" class="barra" data-sit="'+s+'" style="--c:var('+cor[s]+')"><span>'+esc(SIT_P[s][0])+'</span><span class="trilho"><span class="ench" style="width:'+(o[s]/max*100)+'%"></span></span><span class="n">'+o[s]+'</span></button>';
-  });
-  h+='</div><p class="nota-rodape">'+o.abertos+' pedidos em aberto, dos quais '+o.atrasados+' já passaram do prazo de entrega. Recebidos: '+o.recebidos+' · Cancelados: '+o.cancelados+'.</p></div></section>';
-  var etp=o.etapas||[];
-  if(etp.length){
-    var mx=Math.max.apply(null,etp.map(function(x){return x.n}).concat([1]));
-    h+='<section class="grupo"><h2>Etapa no laboratório</h2><div class="painel"><div class="barras">'+etp.map(function(x){
+  var lado=avisoLinksLado(d);
+  var o=d.onde, ordem=['E','C'], max=Math.max(1,o.E,o.L,o.C);
+  lado+='<div class="lado-b"><h3>Onde estão os pedidos em aberto</h3>';
+  ordem.forEach(function(s){var n=s==='E'?o.E+o.L:o[s];lado+='<button type="button" class="barra" data-sit="'+s+'" style="--c:var(--blue)"><span>'+(s==='E'?'No laboratório':'A caminho da unidade')+'</span><span class="trilho"><span class="ench" style="width:'+(n/Math.max(1,o.E+o.L)*100)+'%"></span></span><span class="n">'+n+'</span></button>'});
+  lado+='<p class="nota-rodape">'+o.abertos+' em aberto · '+o.atrasados+' já passaram do prazo · '+o.recebidos+' recebidos</p></div>';
+  var etp=o.etapas||[], ETAPA_OK=/^(ROTULAGEM|EM PROCESSO R\/R|PROCESSO R\/R|FINALIZA|EXPEDI|ENVIADO|RETIRA|FALTA COMPROV)/i, outros=0, ok=[];
+  etp.forEach(function(x){if(!x.etapa||ETAPA_OK.test(x.etapa)) ok.push(x); else outros+=x.n});
+  if(ok.length){
+    var mx=Math.max.apply(null,ok.map(function(x){return x.n}).concat([outros,1]));
+    lado+='<div class="lado-b"><h3>Etapa no laboratório</h3>'+ok.map(function(x){
       return '<button type="button" class="barra" data-etapa-ir="'+esc(x.etapa||'sem')+'" style="--c:var(--blue)"><span>'+esc(x.etapa?etapaTxt(x.etapa):'Sem etapa informada')+'</span><span class="trilho"><span class="ench" style="width:'+(x.n/mx*100)+'%"></span></span><span class="n">'+x.n+'</span></button>'}).join('')+
-      '</div><p class="nota-rodape">Pedidos que ainda estão no laboratório, pela etapa da planilha.</p></div></section>';
+      (outros?'<div class="barra" style="--c:var(--n)"><span>Outros textos da planilha</span><span class="trilho"><span class="ench" style="width:'+(outros/mx*100)+'%"></span></span><span class="n">'+outros+'</span></div>':'')+'</div>';
   }
+  h+='<div class="ini-2"><section class="grupo"><h2 class="h2n">Para fazer</h2><table class="fila"><thead><tr><th>Ação</th><th>Detalhe</th><th class="n">Qtde.</th><th class="v">Valor</th></tr></thead><tbody>'+linhas+'</tbody></table></section><aside class="lado">'+lado+'</aside></div>';
   h+='</div>'+pnl.graficos;
   return h;
 }
@@ -1916,7 +1920,7 @@ async function baixarResumo(b){
   b.disabled=false; b.textContent=rot;
 }
 document.addEventListener('click',function(e){
-  var b=e.target.closest('button,a[data-ir],[data-p],[data-rec],[data-uni],[data-pes],[data-div],[data-sol],[data-usr],[data-perf],[data-rc],[data-rc-termo],[data-rc-tira],[data-rc-grupo],[data-rc-regular],[data-forn],input[type=checkbox]');
+  var b=e.target.closest('button,tr[data-card],a[data-ir],[data-p],[data-rec],[data-uni],[data-pes],[data-div],[data-sol],[data-usr],[data-perf],[data-rc],[data-rc-termo],[data-rc-tira],[data-rc-grupo],[data-rc-regular],[data-forn],input[type=checkbox]');
   if(!e.target.closest('.uwrap')) fechaPops();
   if(!b) return;
   if(b.dataset.resumoLab){baixarResumo(b);return}
