@@ -12,3 +12,6 @@
 - Juntar: os dois "Confirmar recebimento" (a caminho há mais de 7 dias + laboratório marcou ENVIADO sem rastreio) num só, em Laboratório.
 - Juntar: "Cobrado acima da tabela" dentro de "Cobrar o laboratório — diferenças", com a linha "dessas, N por preço acima da tabela: R$ X".
 - Resultado: 21 → 19 cartões.
+
+## Início — decisão final (13/12/2026)
+- O dono viu as versões de teste (previa.html) e decidiu **manter o Início atual**. O código de teste foi retirado do sistema e a página de teste foi apagada. Os protótipos ficam só como registro em `fase4/prototipo/`.

@@ -289,51 +289,7 @@ async function abrirVC(){
 function entraVC(){var s=$('#vc-sel');if(!s||!s.value)return;VC=s.value;try{sessionStorage.setItem('dh_vc',VC)}catch(e){}location.reload()}
 
 /* ---------- Início ---------- */
-// Fase 4 (12/12/2026): versão de teste do Início, ligada só pela página previa.html (window.PREVIA_INICIO). Sem a marca, nada muda.
-var PREVIA=!!window.PREVIA_INICIO;
-// cartões de cada perfil (decisão do dono, 12/12/2026); Superadministrador e Administrador veem todos
-var CARTOES_PERFIL={compras:['Receitas','Laboratório','Notas e pedido de venda','Cadastro'],financeiro:['Financeiro'],gestora:['Receitas'],unidade:['Receitas'],profissional:['Receitas'],
-  socio:['Pré-pedidos aguardando a receita assinada','Termos a regularizar','Pedir pagamento ao sócio — vencidas no cartão','Cobrar laboratório — prazo de entrega vencido','Confirmar recebimento']};
-var SUB_CARTAO={'Pré-pedidos em conferência — receita assinada para conferir':'Compras aprova ou devolve','Pré-pedidos aguardando a receita assinada':'a unidade anexa ou cancela','Termos a regularizar':'não bloqueia o pedido',
-  'Solicitar pagamento':'laboratório em FINALIZAÇÃO','Aguardando o financeiro pagar':'pagamento já pedido','Pedir pagamento ao financeiro — vencidas':'PIX e boleto sem baixa','Pedir pagamento ao sócio — vencidas no cartão':'o comprovante vai ao laboratório',
-  'Pedir para programar — vencem nos próximos 7 dias':'financeiro ou sócio','Confirmar a forma de pagamento com o laboratório':'cartão com boleto emitido','Confirmar pagamento com quem pagou':'a planilha diz pago, sem comprovante','Cobrar baixa na Omie ao laboratório':'quitadas com comprovante',
-  'Cobrar laboratório — prazo de entrega vencido':'ainda não chegaram à unidade','Confirmar recebimento':'a caminho há mais de 7 dias ou o laboratório marcou ENVIADO','Confirmar o envio — pedidos em rascunho':'ainda não enviados ao laboratório','Validar linhas da planilha — sem pedido no sistema':'sem pedido no sistema',
-  'Conferir diferenças pedido × nota fiscal':'preço, itens, frete ou cobrado','Conferir diferenças com o pedido de venda':'itens, datas e valores','Pedidos sem itens — falta a receita':'o sistema completa quando a nota tiver itens'};
-function cartoesPrevia(gs,d){
-  var c=d.cartoes||{};
-  gs.forEach(function(g){
-    if(g.g==='Laboratório') g.itens=g.itens.map(function(x){
-      if(x.ir[1]!=='caminho') return x;
-      var a=c.caminho||{n:0,v:0}, b=c.labEnviou||{n:0,v:0}, r=c.receber||{n:(a.n===null||b.n===null)?null:a.n+b.n,v:(a.v||0)+(b.v||0)};
-      return {acao:'Confirmar recebimento',det:'A caminho há mais de 7 dias, ou o laboratório marcou ENVIADO e não há rastreio. Confirmar com a unidade se chegou.',c:'--amber',r:r,ir:['pedidos','receber']};
-    });
-    if(g.g==='Cadastro'){g.itens=g.itens.filter(function(x){return x.ir[1]!=='labEnviou'});var lab=gs.filter(function(y){return y.g==='Laboratório'})[0];if(lab){lab.itens=lab.itens.concat(g.itens);g.itens=[]}}
-    if(g.g==='Notas e pedido de venda'){
-      var pa=null; g.itens=g.itens.filter(function(x){if(/^Cobrado acima da tabela/.test(x.acao)){pa=x.r;return false}return true});
-      g.itens.forEach(function(x){if(x.acao==='Cobrar o laboratório — diferenças') x.sub=pa&&pa.n?'dessas, '+pa.n+' por preço acima da tabela: '+R(pa.v):'marcadas para o laboratório corrigir'});
-    }
-  });
-  var pf=perfilAtual();
-  gs=gs.filter(function(g){return g.itens.length});
-  if(pf==='admin') return gs;
-  var lista=CARTOES_PERFIL[pf==='unidade'?'gestora':pf]||[], grupos={}, cards={};
-  lista.forEach(function(n){grupos[n]=1;cards[n]=1});
-  if(grupos['Cadastro']) grupos['Laboratório']=1;
-  return gs.map(function(g){return grupos[g.g]?g:{g:g.g,so:g.so,itens:g.itens.filter(function(x){return cards[x.acao]})}}).filter(function(g){return g.itens.length});
-}
-// perfil do Início (teste): ?perfil= na página de teste, para comparar; senão, pelo papel da pessoa
-function veValor(){return !!(EU&&(EU.permissoes||[]).indexOf('valores')>=0)}
-function perfilAtual(){
-  if(window.PREVIA_PERFIL) return window.PREVIA_PERFIL;
-  var ps=(EU&&(EU.papeis||[EU.papel]))||[];
-  if(ps.some(function(p){return p==='operacoes'||p==='admin'})) return 'admin';
-  if(ps.indexOf('compras')>=0) return 'compras';
-  if(ps.indexOf('financeiro')>=0) return 'financeiro';
-  if(ps.indexOf('socio')>=0) return 'socio';
-  return 'unidade';
-}
-function defCartoes(d){var gs=defCartoes0(d);return PREVIA?cartoesPrevia(gs,d):gs}
-function defCartoes0(d){
+function defCartoes(d){
   var c=d.cartoes;
   var sl=d.solic||{assinar:0,termos:0};
   return [
@@ -364,7 +320,7 @@ function defCartoes0(d){
     {acao:'Pedidos sem itens — falta a receita',det:'Sem produtos cadastrados e sem itens na nota. Lançar os itens pela receita; quando a nota tiver itens, o sistema completa sozinho.',c:'--gray',r:c.semitens,ir:['pedidos','semitens']},
     {acao:'Confirmar recebimento',det:'O laboratório marcou como enviado, mas não temos data de envio nem de entrega.',c:'--amber',r:c.labEnviou,ir:['pedidos','labEnviou']}]}];
 }
-var FILTRO_NOME={receber:'Confirmar recebimento',atraso:'Prazo de entrega vencido',caminho:'A caminho há mais de 7 dias',semitens:'Pedidos sem itens',labEnviou:'Confirmar recebimento',pedirPag:'Solicitar pagamento (laboratório em finalização)',pagEspera:'Aguardando o financeiro pagar'};
+var FILTRO_NOME={atraso:'Prazo de entrega vencido',caminho:'A caminho há mais de 7 dias',semitens:'Pedidos sem itens',labEnviou:'Confirmar recebimento',pedirPag:'Solicitar pagamento (laboratório em finalização)',pagEspera:'Aguardando o financeiro pagar'};
 function titulo(t,ac,linha){return '<div class="tit"><h1>'+esc(t)+'</h1>'+(ac?'<div class="ac">'+ac+'</div>':'')+'</div>'+(linha?'<p class="atual">'+linha+'</p>':'')}
 function escopoTxt(){return estado.unidade?esc(nomeUnidade(estado.unidade)):(UNIDADES.length>1?'todas as unidades':'')}
 /* painéis de decisão (dados do painel-api): números-chave e gráficos em quadros lado a lado, cores do sistema.
@@ -391,7 +347,7 @@ function desenhaGraficos(){
 function txt(x,y,t,cls,anc){return '<text x="'+x+'" y="'+y+'"'+(cls?' class="'+cls+'"':'')+(anc?' text-anchor="'+anc+'"':'')+'>'+esc(t)+'</text>'}
 function htmlPainel(pn){
   GRAF={};
-  var kpis=[], q=[], qk={}, prazo=pn.prazo||[];
+  var kpis=[], q=[], prazo=pn.prazo||[];
   /* números-chave (não repetem os cartões) */
   var deb=pn.debito, totDeb=0, porLab={}; (deb||[]).forEach(function(x){totDeb+=x.v;porLab[x.lab]=(porLab[x.lab]||0)+x.v});
   if(deb) kpis.push(['Quanto devemos aos laboratórios',R(r2(totDeb)),'todas as parcelas sem pagamento','']);
@@ -412,7 +368,7 @@ function htmlPainel(pn){
         labs.forEach(function(l){var v=f.lab[l]||0; if(!v) return; var w=v/mx*(W-L-Rm); s+='<rect x="'+x+'" y="'+y+'" width="'+Math.max(1,w-1)+'" height="'+bh+'" rx="3" fill="'+(i===0?'var(--d)':labCor(l))+'"'+(i===0&&l!=='CP'?' opacity=".6"':'')+'><title>'+esc(labNome(l)+' · '+f.n+': '+R(r2(v)))+'</title></rect>'; x+=w});
         return s+txt(x+8,y+bh/2+4,R(r2(f.v)),'v')}).join('')});
     var sete=fx[0].v+fx[1].v;
-    q.push(qk.pagar=quadro('Quanto pagar e quando','Parcelas sem pagamento, pela data de vencimento. O que já foi pago e só falta a baixa na Omie fica no cartão “Cobrar baixa na Omie”.',legenda(labs)+figD,
+    q.push(quadro('Quanto pagar e quando','Parcelas sem pagamento, pela data de vencimento. O que já foi pago e só falta a baixa na Omie fica no cartão “Cobrar baixa na Omie”.',legenda(labs)+figD,
       fx[0].v?R(r2(fx[0].v))+' já venceu e mais '+R(r2(fx[1].v))+' vence nos próximos 7 dias: '+R(r2(sete))+' para separar no caixa primeiro. O vencido deve ser conferido com o financeiro antes de cobrar o comprovante.':'nada vencido; separar '+R(r2(fx[1].v))+' para os próximos 7 dias.'));
   }
   /* 2. o laboratório cumpre o prazo? */
@@ -434,7 +390,7 @@ function htmlPainel(pn){
       return s});
     var abertoTxt=prazo.map(function(x){return esc(x.nome)+': '+x.abertos+' em aberto'+(x.atrasados?', '+x.atrasados+' já passaram do prazo (maior atraso: '+x.maior_atraso+' dias)':'')}).join(' · ');
     var ultP=pm.filter(function(m){return m.lab===labsP[0].lab&&m.mes<atual}).pop();
-    q.push(qk.prazo=quadro('O laboratório cumpre o prazo?','Dias entre o envio do pedido e a chegada na unidade, média por mês de chegada. Linha tracejada: prazo combinado ('+combinado+' dias).',
+    q.push(quadro('O laboratório cumpre o prazo?','Dias entre o envio do pedido e a chegada na unidade, média por mês de chegada. Linha tracejada: prazo combinado ('+combinado+' dias).',
       legenda(labsP.map(function(x){return x.lab}))+figP+'<p class="pn-sub">'+abertoTxt+'</p>',
       ultP&&ultP.dias>labsP[0].prazo_oficial?'em '+MESES_R[+ultP.mes.slice(5)-1]+' '+ultP.fora+' de '+ultP.n+' pedidos de '+esc(labsP[0].nome)+' foram recebidos fora do prazo. Pedir antes, contando com o prazo real, e levar estes números para cobrar o laboratório (prazo ou desconto).':'o prazo está sendo cumprido; manter o acompanhamento mensal.'));
   }
@@ -453,7 +409,7 @@ function htmlPainel(pn){
       });
       return s});
     var vals=fech.map(function(m){return gm[m].v}), media=vals.length?vals.reduce(function(a,b){return a+b},0)/vals.length:0;
-    q.push(qk.gasto=quadro('Quanto gastamos por mês',labsG.map(function(l){return esc(labNome(l))+': '+(fonte[l]==='nf'?'notas fiscais pela data de emissão':'pedidos enviados no mês (sem nota no sistema)')}).join(' · '),
+    q.push(quadro('Quanto gastamos por mês',labsG.map(function(l){return esc(labNome(l))+': '+(fonte[l]==='nf'?'notas fiscais pela data de emissão':'pedidos enviados no mês (sem nota no sistema)')}).join(' · '),
       legenda(labsG)+figG,
       vals.length>1?'nos meses fechados o gasto foi de '+R(r2(Math.min.apply(null,vals)))+' a '+R(r2(Math.max.apply(null,vals)))+' por mês, média de '+R(r2(media))+'. É a base para o orçamento e para negociar preço com o laboratório.':'',true));
   }
@@ -470,14 +426,14 @@ function htmlPainel(pn){
     var parado=U.filter(function(u){return u.u&&u.u<diasAntes(pn.hoje,30)}).map(function(u){return esc(u.nome)+' (desde '+dt(u.u)+')'});
     var novas=U.filter(function(u){return !u.a&&u.b}).length;
     if(caiu.length||subiu.length||parado.length){
-      q.push(qk.ritmo=quadro('Quais unidades mudaram de ritmo',(comR?'Compra nos laboratórios':'Pedidos enviados')+': '+per(pr.a1,pr.a2)+' (ponto cinza) contra '+per(pr.d1,pr.d2)+' (ponto colorido). Passe o mouse para ver os valores.'+(novas?' '+novas+(novas===1?' unidade começou':' unidades começaram')+' a comprar no período e não entram na comparação.':''),
+      q.push(quadro('Quais unidades mudaram de ritmo',(comR?'Compra nos laboratórios':'Pedidos enviados')+': '+per(pr.a1,pr.a2)+' (ponto cinza) contra '+per(pr.d1,pr.d2)+' (ponto colorido). Passe o mouse para ver os valores.'+(novas?' '+novas+(novas===1?' unidade começou':' unidades começaram')+' a comprar no período e não entram na comparação.':''),
         '<div class="pn-2c"><div><h4 class="ruim">Compraram bem menos</h4>'+(caiu.map(function(u){return linha(u,'var(--d)')}).join('')||'<p class="pn-sub">Nenhuma.</p>')+'</div>'+
         '<div><h4 class="bom">Compraram bem mais</h4>'+(subiu.map(function(u){return linha(u,'var(--s)')}).join('')||'<p class="pn-sub">Nenhuma.</p>')+'</div></div>',
         (caiu.length?'ligar para as unidades que caíram ('+caiu.slice(0,3).map(function(u){return esc(u.nome)}).join(', ')+') e ver se estão sem produto ou comprando fora do sistema.':'')+(parado.length?' Sem pedido há mais de 30 dias: '+parado.join(', ')+'.':''),true));
     }
   }
   if(q.length) setTimeout(desenhaGraficos,0);
-  return {qk:qk,kpisRaw:kpis,kpis:kpis.length?'<section class="grupo"><h2>Números-chave</h2><div class="pn-kpis">'+kpis.map(function(k){return '<div class="pn-kpi"><span class="q">'+esc(k[0])+'</span><b class="'+k[3]+'">'+esc(k[1])+'</b><span>'+esc(k[2])+'</span></div>'}).join('')+'</div></section>':'',
+  return {kpis:kpis.length?'<section class="grupo"><h2>Números-chave</h2><div class="pn-kpis">'+kpis.map(function(k){return '<div class="pn-kpi"><span class="q">'+esc(k[0])+'</span><b class="'+k[3]+'">'+esc(k[1])+'</b><span>'+esc(k[2])+'</span></div>'}).join('')+'</div></section>':'',
     graficos:q.length?'<section class="grupo"><h2>Para decidir</h2><div class="pn-grade">'+q.join('')+'</div></section>':''};
 }
 function diasAntes(iso,n){var d=new Date(String(iso).slice(0,10)+'T12:00:00');d.setDate(d.getDate()-n);return d.toISOString().slice(0,10)}
@@ -591,7 +547,6 @@ function avisoLinks(d){
 }
 
 function telaInicio(d){
-  if(PREVIA) return telaInicioPrevia(d);
   var h=titulo('Laboratórios — o que fazer','','Cada cartão mostra quantos itens pedem ação e quanto dinheiro envolve'+(escopoTxt()?' ('+escopoTxt()+')':'')+'. Clique para ver a lista.');
   if(!d) return h+'<p class="vazio">Carregando os números…</p>';
   if(d.copia&&d.copia.atrasada) h+='<div class="faixa-atencao" role="alert"><span><b>Atenção:</b> A cópia de segurança de '+(d.copia.esperada?dt(d.copia.esperada):'hoje')+' não foi feita. As três tentativas automáticas falharam. A última cópia guardada é de '+(d.copia.ultima?dt(d.copia.ultima):'(nenhuma)')+'. Peça a quem cuida do sistema para conferir.</span></div>';
@@ -627,131 +582,6 @@ function telaInicio(d){
       '</div><p class="nota-rodape">Pedidos que ainda estão no laboratório, pela etapa da planilha. Clique para ver a lista já filtrada.</p></div></section>';
   }
   h+='</div>'+pnl.graficos;
-  return h;
-}
-
-// versão de teste (Fase 4): números-chave no alto; cartões compactos, um bloco por grupo; panorama e gráficos como hoje
-function avisoLinksLado(d){
-  var l=(d&&d.links)||[]; if(!l.length) return '';
-  var socio=EU&&EU.papel==='socio';
-  return '<div class="lado-b"><h3>'+(socio?'Pagamentos aguardando você':'Links de pagamento aguardando o sócio')+'</h3>'+l.map(function(x){return '<button type="button" class="link-lado" data-p="'+esc(x.pedido_id)+'"><span class="e"><b>'+esc(x.un)+'</b> · '+esc(x.num||'')+' · '+R(x.valor)+'</span><span>'+(x.validade?'válido até '+dt(x.validade):'')+'</span></button>'}).join('')+'</div>';
-}
-function telaInicioPrevia(d){
-  var pf=perfilAtual(), NOME_PF={admin:'Administração',compras:'Compras',financeiro:'Financeiro',socio:'Sócio',unidade:'Unidade'};
-  var h='';
-  if(!d) return titulo('Início','','Carregando…')+'<p class="vazio">Carregando os números…</p>';
-  var c=d.cartoes||{}, sl=d.solic||{}, o=d.onde||{}, pn=d.painel||{}, pnl=d.painel?htmlPainel(d.painel):{qk:{},kpisRaw:[]}, qk=pnl.qk||{}, kr=pnl.kpisRaw||[];
-  var peds=(d.pedLista||[]).filter(function(p){return !p.teste}), parcs=d.parcLista;
-  var abertos=peds.filter(function(p){return p.sit!=='R'&&p.sit!=='X'&&p.sit!=='D'});
-  var soma=function(l,f){return l.reduce(function(t,x){return t+(f(x)||0)},0)}, ach=function(re){return kr.filter(function(k){return re.test(k[0])})[0]};
-  // mini-gráficos dos números
-  var IC={pagar:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/>',barras:'<path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/>',relogio:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',caixa:'<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',doc:'<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/>',alerta:'<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/>'};
-  var icone=function(k,ruim){return '<svg class="kc-ic'+(ruim?' ruim':'')+'" viewBox="0 0 24 24" aria-hidden="true">'+IC[k]+'</svg>'};
-  var vSeg=function(p){var t=soma(p,function(x){return x[0]})||1;return '<div class="kc-seg">'+p.map(function(x){return '<span style="width:'+(x[0]/t*100)+'%;background:'+x[1]+'"></span>'}).join('')+'</div><div class="kc-leg">'+p.map(function(x){return '<span>'+x[2]+'</span>'}).join('')+'</div>'};
-  var vBar=function(v){var m=Math.max.apply(null,v.concat([1]));return '<div class="kc-bar">'+v.map(function(x,i){return '<span style="height:'+Math.max(4,x/m*100)+'%;background:'+(i===v.length-1?'var(--i)':'var(--i-bg)')+'"></span>'}).join('')+'</div>'};
-  var vProg=function(p,cor){return '<div class="kc-prog"><span style="width:'+Math.min(100,Math.max(0,p))+'%;background:'+cor+'"></span></div>'};
-  var vLinha=function(v,ref){if(v.length<2)return '';var m=Math.max.apply(null,v.concat([ref,1])),W=200,H=34,x=function(i){return i*W/(v.length-1)},y=function(z){return H-2-(z/m)*(H-6)};return '<svg class="kc-lin" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="200" y1="'+y(ref)+'" y2="'+y(ref)+'" class="ref"/><polyline points="'+v.map(function(z,i){return x(i)+','+y(z)}).join(' ')+'"/></svg>'};
-  var fx=[0,0,0,0,0,0]; (pn.debito||[]).forEach(function(x){fx[x.faixa]+=x.v}); var totDeb=soma(fx,function(x){return x});
-  var gm={}; (pn.gasto||[]).forEach(function(x){gm[x.mes]=(gm[x.mes]||0)+x.v}); var mesH=(d.hoje||'').slice(0,7), mf=Object.keys(gm).sort().filter(function(m){return m<mesH}).slice(-6), gv=mf.map(function(m){return gm[m]});
-  var pcp=(pn.prazo||[]).filter(function(x){return x.prazo_real!=null})[0], pmv=pcp?(pn.prazo_mes||[]).filter(function(m){return m.lab===pcp.lab&&m.mes<mesH}).slice(-7).map(function(m){return m.dias}):[];
-  var recK=ach(/^Recebidos no prazo/), recP=recK?parseInt(recK[1],10):null;
-  var K=[], kc=function(t,v,ic,chip,chipCls,viz,ruim,ir){K.push({t:t,v:v,ic:ic,chip:chip,chipCls:chipCls||'',viz:viz||'',ruim:ruim,ir:ir||''})};
-  var cardPagar=function(){if(pn.debito) kc('A pagar aos laboratórios',R(totDeb),'pagar',fx[0]?R(fx[0])+' vencido':'nada vencido',fx[0]?'ruim':'bom',vSeg([[fx[0],'var(--d)','vencido'],[fx[1],'var(--a)','7 dias'],[totDeb-fx[0]-fx[1],'var(--i-bg)','depois']]),false,'pagamentos:V')};
-  var cardGasto=function(){if(gv.length){var u=gv[gv.length-1],a2=gv[gv.length-2],vr=a2?Math.round((u-a2)/a2*100):null;kc('Gasto em '+MESES_R[+mf[mf.length-1].slice(5)-1],R(u),'barras',vr===null?'':(vr>0?'+':'')+vr+'% em relação ao mês anterior','',vBar(gv))}};
-  var cardRec=function(){if(recK) kc('Recebidos no prazo',recK[1],'relogio',recK[2],recP<70?'ruim':'bom',vProg(recP,recP<70?'var(--d)':'var(--s)'),recP<70)};
-  var cardPrazo=function(){if(pcp) kc('Prazo real do laboratório',pcp.prazo_real+' dias','cal',pcp.prazo_real>pcp.prazo_oficial?(pcp.prazo_real-pcp.prazo_oficial)+' dias acima do combinado ('+pcp.prazo_oficial+')':'dentro do combinado',pcp.prazo_real>pcp.prazo_oficial?'atencao':'bom',vLinha(pmv,pcp.prazo_oficial),pcp.prazo_real>pcp.prazo_oficial)};
-  if(pf==='admin'){cardPagar();cardGasto();cardRec();cardPrazo()}
-  else if(pf==='compras'){var at=c.atraso||{n:0,v:0};kc('Atrasados no laboratório',String(at.n||0),'alerta',R(at.v||0),at.n?'ruim':'bom',vProg((at.n||0)/Math.max(1,o.abertos||1)*100,'var(--d)'),!!at.n,'pedidos:atraso');
-    var ld=c.labDiv||{n:0,v:0};kc('Diferenças a cobrar do laboratório',String(ld.n||0),'doc',R(ld.v||0),'');kc('Receitas para conferir',String(sl.conferir||0),'doc',sl.conferir?R(sl.conferir_v||0):'nenhuma aguardando',sl.conferir?'atencao':'bom','',false,'receitas:conferencia');cardPrazo()}
-  else if(pf==='financeiro'){var V=c.Vfin||{n:0,v:0},Vs=c.Vsoc||{n:0,v:0};kc('Vencido',R((V.v||0)+(Vs.v||0)),'alerta',((V.n||0)+(Vs.n||0))+' parcelas',(V.n||Vs.n)?'ruim':'bom',vSeg([[V.v||0,'var(--g1)','financeiro'],[Vs.v||0,'var(--n)','sócio']]),!!(V.n||Vs.n),'pagamentos:V');
-    kc('Vence nos próximos 7 dias',R((c.A7||{}).v||0),'cal',((c.A7||{}).n||0)+' parcelas','','',false,'pagamentos:A7');if(pn.debito)kc('Vence de 8 a 30 dias',R(fx[2]+fx[3]),'pagar','para programar o caixa','');kc('Aguardando baixa na Omie',R((c.P||{}).v||0),'caixa',((c.P||{}).n||0)+' quitadas com comprovante',(c.P||{}).n?'atencao':'','',false,'pagamentos:P')}
-  else if(pf==='socio'){var abP=parcs?parcs.filter(function(x){return x.livre>0&&(x.sit==='V'||x.sit==='A')}):[],venc=soma(abP.filter(function(x){return x.sit==='V'}),function(x){return x.livre}),dev=soma(abP,function(x){return x.livre});
-    if(parcs) kc('Sua loja deve aos laboratórios',R(dev),'pagar',venc?R(venc)+' vencido':'nada vencido',venc?'ruim':'bom',vSeg([[venc,'var(--d)','vencido'],[dev-venc,'var(--i-bg)','a vencer']]));
-    kc('Vence nos próximos 7 dias',R((c.A7||{}).v||0),'cal',((c.A7||{}).n||0)+' parcelas','');var atr=abertos.filter(function(p){return p.atraso>0}).length;kc('Pedidos em aberto',String(abertos.length),'caixa',atr+' atrasados',atr?'ruim':'bom',vProg(atr/Math.max(1,abertos.length)*100,'var(--d)'),!!atr);cardRec()}
-  else {var prox=abertos.filter(function(p){return p.prazo&&p.prazo>=(d.hoje||'')}).sort(function(a,b){return a.prazo<b.prazo?-1:1})[0],atr2=abertos.filter(function(p){return p.atraso>0}).length;
-    kc('Receitas para assinar',String(sl.assinar||0),'doc',sl.assinar?'anexar a receita assinada':'nenhuma',sl.assinar?'atencao':'bom','',false,'receitas:unidade');kc('Pedidos em aberto',String(abertos.length),'caixa',atr2+' atrasados',atr2?'ruim':'bom');kc('Próximo pedido no prazo',prox?dt(prox.prazo):'—','cal',prox?prox.num:'nenhum dentro do prazo','');kc('Termos a regularizar',String(sl.termos||0),'doc',sl.termos?'unidades':'em dia',sl.termos?'atencao':'bom','',false,'termos:')}
-  h+='<div class="hero"><div class="hero-t"><div><h1>Início</h1><p>'+(escopoTxt()||'')+'</p></div><span class="pv-pf">Ver como: '+['admin','compras','financeiro','socio','unidade'].map(function(k){return '<a href="?perfil='+k+'#inicio" class="'+(k===pf?'on':'')+'">'+NOME_PF[k]+'</a>'}).join('')+'</span></div></div>';
-  h+='<div class="kcards">'+K.map(function(k){return '<'+(k.ir?'button type="button" data-card="'+k.ir+'"':'div')+' class="kc"><div class="kc-h"><span>'+esc(k.t)+'</span>'+icone(k.ic,k.ruim)+'</div><b class="kc-v'+(k.ruim?' ruim':'')+'">'+esc(k.v)+'</b>'+(k.chip?'<span class="kc-sub '+k.chipCls+'">'+esc(k.chip)+'</span>':'')+'</'+(k.ir?'button':'div')+'>'}).join('')+'</div>';
-  // 2. fila de trabalho: os pedidos que pedem ação, agrupados pela ação; cada um abre direto na ficha para resolver
-  var TIPOS=[
-    [/^Cobrar laboratório/,'Cobrar atraso do laboratório','lab',1],[/^Confirmar recebimento/,'Confirmar recebimento','rec',2],
-    [/^Pedir pagamento ao financeiro/,'Pagar parcela vencida (financeiro)','fin',1],[/^Pedir pagamento ao sócio/,'Pagar parcela vencida no cartão (sócio)','soc',1],
-    [/^Pedir ao financeiro para programar/,'Programar pagamento (financeiro)','fin',3],[/^Pedir ao sócio para programar/,'Programar pagamento no cartão (sócio)','soc',3],
-    [/^Solicitar pagamento ao financeiro/,'Solicitar pagamento ao financeiro','fin',2],[/^Solicitar pagamento ao sócio/,'Solicitar pagamento ao sócio','soc',2],
-    [/^Aguardando o (financeiro|pagamento)/,'Aguardando o financeiro pagar','fin',4],[/^Cobrar baixa na Omie/,'Cobrar baixa na Omie','fin',3],
-    [/^Confirmar a forma de pagamento/,'Confirmar a forma de pagamento','fin',3],[/^Confirmar pagamento/,'Confirmar pagamento com quem pagou','fin',3],
-    [/^Lançar nas parcelas o comprovante/,'Lançar comprovante do cartão','fin',2],
-    [/^(Confirmar o envio|Completar o rascunho)/,'Enviar rascunho ao laboratório','lab',3],[/^(Pedido sem itens|Completar itens)/,'Lançar itens do pedido','lab',4],
-    [/^Confirmar com o laboratório/,'Confirmar com o laboratório','lab',3],[/^Conferir/,'Conferir pedido','lab',4]];
-  var VE={admin:{lab:1,rec:1,fin:1,soc:1},compras:{lab:1,rec:1},financeiro:{fin:1,soc:1},socio:{soc:1,rec:1,lab:1},unidade:{rec:1}}[pf];
-  var grupos={}, ordemG=[];
-  abertos.concat(peds.filter(function(p){return p.sit==='R'})).forEach(function(p){(p.acoes||[]).forEach(function(a){
-    var t=null; TIPOS.forEach(function(x){if(!t&&x[0].test(a.txt))t=x}); if(!t||!VE[t[2]]) return;
-    if(pf==='socio'&&t[2]==='lab'&&!/^Cobrar/.test(a.txt)) return;
-    var det=a.txt.indexOf(' — ')>0?a.txt.slice(a.txt.indexOf(' — ')+3):'';
-    if(!grupos[t[1]]){grupos[t[1]]={nome:t[1],pri:t[3],urg:a.cor==='--red',itens:[]};ordemG.push(t[1])}
-    grupos[t[1]].itens.push({p:p,det:det,peso:a.peso||0});
-  })});
-  ordemG.sort(function(x,y){return grupos[x].pri-grupos[y].pri||grupos[y].itens.length-grupos[x].itens.length});
-  var sel=window.FILA_SEL&&grupos[window.FILA_SEL]?window.FILA_SEL:ordemG[0];
-  var outros=[];
-  if(pf==='admin'||pf==='compras'){
-    if(c.nfDiv&&c.nfDiv.n) outros.push(['Decidir diferença com a nota',c.nfDiv.n,'notas:nf']);
-    if(c.pvDiv&&c.pvDiv.n) outros.push(['Decidir diferença com o pedido de venda',c.pvDiv.n,'notas:pv']);
-    if(c.labDiv&&c.labDiv.n) outros.push(['Cobrar o laboratório pelas diferenças',c.labDiv.n,'notas:lab']);
-    if(c.planVal&&c.planVal.n) outros.push(['Validar linhas da planilha',c.planVal.n,'planilha:']);
-  }
-  if(pf!=='financeiro'){
-    if(sl.conferir) outros.push(['Conferir receita assinada',sl.conferir,'receitas:conferencia']);
-    if(sl.assinar) outros.push(['Anexar receita assinada',sl.assinar,'receitas:unidade']);
-    if(sl.termos) outros.push(['Regularizar termo',sl.termos,'termos:']);
-  }
-  var esq=ordemG.map(function(k){var g=grupos[k];return '<button type="button" class="fq-t'+(k===sel?' on':'')+(g.urg?' urg':'')+'" data-fila="'+esc(k)+'"><span>'+esc(k)+'</span><b>'+g.itens.length+'</b></button>'}).join('')+
-    (outros.length?'<div class="fq-sep">Em outras telas</div>'+outros.map(function(x){return '<button type="button" class="fq-t" data-card="'+x[2]+'"><span>'+esc(x[0])+'</span><b>'+x[1]+'</b></button>'}).join(''):'');
-  var dir='';
-  if(sel){var tp=TIPOS.filter(function(x){return x[1]===sel})[0], comV=veValor()&&tp&&tp[2]!=='fin'&&tp[2]!=='soc', g=grupos[sel], it=g.itens.slice().sort(function(a,b){return b.peso-a.peso||(b.p.atraso||0)-(a.p.atraso||0)});
-    dir='<div class="fq-cab"><h3>'+esc(sel)+'</h3><span>'+plural(it.length,'pedido','pedidos')+(comV?' · '+R(soma(it,function(x){return x.p.total})):'')+'</span></div><table class="fila fq-l"><thead><tr><th>Nº DH</th>'+(pf==='socio'||pf==='unidade'?'':'<th>Unidade</th>')+'<th>O que aconteceu</th>'+(comV?'<th class="v">Valor do pedido</th>':'')+'<th></th></tr></thead><tbody>'+
-      it.slice(0,window.FILA_TODOS?400:15).map(function(x){var p=x.p;return '<tr><td class="ac">'+esc(p.num)+'</td>'+(pf==='socio'||pf==='unidade'?'':'<td>'+esc(p.un)+'</td>')+'<td>'+esc(x.det||'—')+'</td>'+(comV?'<td class="v">'+R(p.total)+'</td>':'')+'<td class="bt"><button type="button" class="btn sm" data-p="'+esc(p.id)+'">Resolver</button></td></tr>'}).join('')+
-      '</tbody></table>'+(it.length>15&&!window.FILA_TODOS?'<button type="button" class="btn lnk sm" data-fila-todos="1">Mostrar os '+it.length+'</button>':'');
-  } else dir='<p class="vazio">Nada aguardando você.</p>';
-  h+=avisoLinksLado(d).replace('class="lado-b"','class="lado-b links-topo"');
-  h+='<section class="grupo"><h2 class="h2n">Com você agora</h2><div class="fq"><nav class="fq-e" aria-label="Tipos de ação">'+esq+'</nav><div class="fq-d">'+dir+'</div></div></section>';
-  var areas=[];
-  if(pf==='admin') ['lab','rec','fin','soc'].forEach(function(a){var nm={lab:'Laboratório',rec:'Recebimento',fin:'Financeiro',soc:'Sócios (cartão)'}[a],n=0,u=0;ordemG.forEach(function(k){var t=TIPOS.filter(function(x){return x[1]===k})[0];if(t&&t[2]===a){n+=grupos[k].itens.length;if(grupos[k].urg)u+=grupos[k].itens.length}});if(n)areas.push({g:nm,n:n,urg:u,v:0})});
-  // 3. acompanhamento (gráficos do perfil)
-  var G=[];
-  var tabelaPeds=function(l,comValor){return '<table class="fila mini"><thead><tr><th>Nº DH</th>'+(pf==='socio'||pf==='unidade'?'':'<th>Unidade</th>')+'<th>Situação</th><th>Enviado</th><th>Prazo</th><th class="n">Atraso</th>'+(comValor?'<th class="v">Valor</th>':'')+'</tr></thead><tbody>'+l.map(function(p){return '<tr data-p="'+esc(p.id)+'" class="'+(p.atraso>0?'urg':'')+'"><td class="ac">'+esc(p.num)+'</td>'+(pf==='socio'||pf==='unidade'?'':'<td>'+esc(p.un)+'</td>')+'<td>'+esc((SIT_P[p.sit]||[p.sit])[0])+'</td><td>'+dt(p.env)+'</td><td>'+(p.prazo?dt(p.prazo):'—')+'</td><td class="n">'+(p.atraso>0?p.atraso+' dias':'—')+'</td>'+(comValor?'<td class="v">'+R(p.total)+'</td>':'')+'</tr>'}).join('')+'</tbody></table>'};
-  var faixas=function(l,campo){var F=[['Vencido',-1e9,-1],['Até 7 dias',0,7],['8 a 14 dias',8,14],['15 a 30 dias',15,30],['31 a 60 dias',31,60]],hoje=new Date(d.hoje||Date.now());
-    return F.map(function(f){var it=l.filter(function(x){var dd=Math.round((new Date(x.venc)-hoje)/864e5);return dd>=f[1]&&dd<=f[2]});return {n:f[0],fin:soma(it.filter(function(x){return x.quem!=='sócio'}),function(x){return x.livre}),soc:soma(it.filter(function(x){return x.quem==='sócio'}),function(x){return x.livre})}})};
-  var barras2=function(F,a,b,la,lb){var mx=Math.max.apply(null,F.map(function(f){return f[a]+f[b]}).concat([1]));
-    return (pf==='socio'?'':'<div class="pn-leg"><span><i style="background:var(--g1)"></i>'+la+'</span><span><i style="background:var(--n)"></i>'+lb+'</span></div>')+'<div class="b2">'+F.map(function(f,i){return '<div class="b2l"><span class="'+(i===0&&f[a]+f[b]?'ruim':'')+'">'+f.n+'</span><span class="b2t"><span style="width:'+(f[a]/mx*100)+'%;background:var(--g1)"></span><span style="width:'+(f[b]/mx*100)+'%;background:var(--n)"></span></span><b>'+R(f[a]+f[b])+'</b></div>'}).join('')+'</div>'};
-  if(pf==='admin'){['prazo','gasto','ritmo'].forEach(function(k){if(qk[k])G.push(qk[k])})}
-  if(pf==='compras'){
-    if(qk.prazo) G.push(qk.prazo);
-    var at=abertos.filter(function(p){return p.atraso>0}), porUn={};
-    at.forEach(function(p){(porUn[p.un]=porUn[p.un]||{n:0,max:0,v:0});porUn[p.un].n++;porUn[p.un].max=Math.max(porUn[p.un].max,p.atraso);porUn[p.un].v+=p.total||0});
-    var lu=Object.keys(porUn).sort(function(a,b){return porUn[b].n-porUn[a].n}).slice(0,10), mxU=Math.max.apply(null,lu.map(function(u){return porUn[u].n}).concat([1]));
-    G.push(quadro('Onde cobrar o laboratório primeiro','Pedidos fora do prazo, por unidade (as 10 com mais atrasos).','<div class="b2">'+lu.map(function(u){return '<div class="b2l"><span>'+esc(u)+'</span><span class="b2t"><span style="width:'+(porUn[u].n/mxU*100)+'%;background:var(--d)"></span></span><b>'+porUn[u].n+' · até '+porUn[u].max+' dias</b></div>'}).join('')+'</div>',at.length+' pedidos fora do prazo, '+R(soma(at,function(p){return p.total}))+'. Cobrar pela unidade com mais atrasos e pelos mais antigos.'));
-  }
-  if(pf==='socio'||pf==='unidade'){
-    var lp=abertos.slice().sort(function(a,b){return (b.atraso||0)-(a.atraso||0)||((a.prazo||'')<(b.prazo||'')?-1:1)}).slice(0,12);
-    G.push(quadro(pf==='socio'?'Pedidos da sua loja':'Pedidos da unidade','Em aberto, do mais atrasado para o próximo a chegar. Clique para abrir.',lp.length?tabelaPeds(lp,pf==='socio'):'<p class="vazio">Nenhum pedido em aberto.</p>','',true));
-  }
-  if((pf==='financeiro'||pf==='socio')&&parcs){
-    var ab=parcs.filter(function(x){return x.livre>0&&(x.sit==='V'||x.sit==='A')}), F=faixas(ab);
-    G.push(quadro('Quanto pagar e quando',pf==='financeiro'?'Parcelas sem pagamento, por quem paga: financeiro (PIX e boleto) e sócio (cartão).':'Parcelas sem pagamento da sua loja.',barras2(F,'fin','soc','Financeiro (PIX e boleto)','Sócio (cartão)'),R(F[0].fin+F[0].soc)+' já venceu e '+R(F[1].fin+F[1].soc)+' vence nos próximos 7 dias.'));
-  }
-  if(pf==='socio'&&qk.gasto) G.push(qk.gasto);
-  if(pf==='financeiro'&&parcs){
-    var P=parcs.filter(function(x){return x.sit==='P'}), hj=new Date(d.hoje||Date.now()), FX=[['Até 7 dias',0,7],['8 a 15 dias',8,15],['16 a 30 dias',16,30],['Mais de 30 dias',31,1e9]];
-    var fp=FX.map(function(f){var it=P.filter(function(x){var dd=x.pagoEm?Math.round((hj-new Date(x.pagoEm))/864e5):0;return dd>=f[1]&&dd<=f[2]});return {n:f[0],q:it.length,v:soma(it,function(x){return x.valor})}}), mxp=Math.max.apply(null,fp.map(function(f){return f.v}).concat([1]));
-    G.push(quadro('Comprovantes esperando a baixa na Omie','Parcelas quitadas com comprovante, pelo tempo desde o pagamento.','<div class="b2">'+fp.map(function(f,i){return '<div class="b2l"><span class="'+(i===3&&f.q?'ruim':'')+'">'+f.n+'</span><span class="b2t"><span style="width:'+(f.v/mxp*100)+'%;background:'+(i===3?'var(--d)':'var(--g1)')+'"></span></span><b>'+f.q+' · '+R(f.v)+'</b></div>'}).join('')+'</div>','Pedir ao laboratório a baixa das mais antigas primeiro.'));
-  }
-  if(G.length) h+='<section class="grupo"><h2 class="h2n">Acompanhamento</h2><div class="pn-grade">'+G.join('')+'</div></section>';
-  // 4. com outras áreas (administração)
-  if(pf==='admin'&&areas.length){
-    h+='<section class="grupo"><h2 class="h2n">Com cada área</h2><table class="fila"><thead><tr><th>Área</th><th class="n">Itens</th><th class="n">Urgentes</th></tr></thead><tbody>'+areas.map(function(a){return '<tr><td class="ac">'+esc(a.g)+'</td><td class="n">'+a.n+'</td><td class="n'+(a.urg?' ruim':'')+'">'+(a.urg||'—')+'</td></tr>'}).join('')+'</tbody></table></section>';
-  }
   return h;
 }
 
@@ -1980,7 +1810,6 @@ async function ir(t,recarregar){
       EU&&!EU.ver_como?api('precos_cobrar',u,SUPA_URL+'/functions/v1/precos-api').catch(function(){return undefined}):undefined,extras,
       // situação da cópia de segurança diária (só admin e operações; auditoria de 11/12/2026)
       veAvisoRasc()?sb.rpc('pedidos_copia_situacao').then(function(x){return x&&!x.error?x.data:null},nada):null]);
-    if(PREVIA){var pp=await Promise.all([api('pedidos',{limite:2000,unidade_id:estado.unidade}).catch(nada),(EU.permissoes||[]).indexOf('pagamentos')>=0?api('pagamentos',u).catch(nada):null]);r[0].pedLista=pp[0]&&pp[0].itens||[];r[0].parcLista=pp[1]&&pp[1].parcelas||null}
     var d=r[0]; d.solic=vePed?r[1]:undefined; d.painel=r[2]; d.copia=r[5]||null; if(r[3]!==undefined&&d.cartoes) d.cartoes.precoAcima=r[3];
     cache.inicio=d;if(estado.tela==='inicio')render()}catch(x){if(estado.tela==='inicio'&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}}
 }
@@ -2015,7 +1844,7 @@ async function baixarResumo(b){
   b.disabled=false; b.textContent=rot;
 }
 document.addEventListener('click',function(e){
-  var b=e.target.closest('button,tr[data-card],a[data-ir],[data-p],[data-rec],[data-uni],[data-pes],[data-div],[data-sol],[data-usr],[data-perf],[data-rc],[data-rc-termo],[data-rc-tira],[data-rc-grupo],[data-rc-regular],[data-forn],input[type=checkbox]');
+  var b=e.target.closest('button,a[data-ir],[data-p],[data-rec],[data-uni],[data-pes],[data-div],[data-sol],[data-usr],[data-perf],[data-rc],[data-rc-termo],[data-rc-tira],[data-rc-grupo],[data-rc-regular],[data-forn],input[type=checkbox]');
   if(!e.target.closest('.uwrap')) fechaPops();
   if(!b) return;
   if(b.dataset.resumoLab){baixarResumo(b);return}
@@ -2101,8 +1930,6 @@ document.addEventListener('click',function(e){
   if(b.id==='b-rastrear'){rastrearAgora(b);return}
   if(b.id==='b-rast-links'){abrirLinksQuality(b);return}
   if(b.dataset.rascAb){window.DH.abrirRascunho(b.dataset.rascAb);return}
-  if(b.dataset.fila){window.FILA_SEL=b.dataset.fila;window.FILA_TODOS=false;render();return}
-  if(b.dataset.filaTodos){window.FILA_TODOS=true;render();return}
   if(b.dataset.card){var c=b.dataset.card.split(':');
     if(c[0]==='pedidos'&&c[1]==='D'){limpaFiltrosPed();estado.sit='D';ir('pedidos')}
     else if(c[0]==='pedidos'){limpaFiltrosPed();estado.especial=c[1];ir('pedidos')}

@@ -444,8 +444,6 @@ const FILTRO: Record<string, (p: Ped) => boolean> = {
   caminho: (p) => p.diasCaminho > 7,
   semitens: (p) => p.sub === 0 && p.sit !== "X" && p.sit !== "D",
   labEnviou: (p) => p.labDizEnviou,
-  // (Fase 4, 12/12/2026) "Confirmar recebimento" junta a caminho há mais de 7 dias e laboratório marcou ENVIADO
-  receber: (p) => p.diasCaminho > 7 || p.labDizEnviou,
   pedirPag: (p) => p.pedirPag,
   pagEspera: (p) => p.pagEspera,
   linkAguarda: (p) => p.linkAberto,
@@ -477,7 +475,7 @@ async function aInicio(c: Ctx, b: any) {
       C: pc((x) => x.sit === "C"), F: pc((x) => x.sit === "F"),
       Vfin: pc((x) => x.sit === "V" && x.quem === "financeiro", true), Vsoc: pc((x) => x.sit === "V" && x.quem === "sócio", true),
       A7fin: pc((x) => x.prox7 && x.quem === "financeiro", true), A7soc: pc((x) => x.prox7 && x.quem === "sócio", true),
-      atraso: pd(FILTRO.atraso), caminho: pd(FILTRO.caminho), semitens: pd(FILTRO.semitens), labEnviou: pd(FILTRO.labEnviou), receber: pd(FILTRO.receber), pedirPag: pd(FILTRO.pedirPag), pagEspera: pd(FILTRO.pagEspera),
+      atraso: pd(FILTRO.atraso), caminho: pd(FILTRO.caminho), semitens: pd(FILTRO.semitens), labEnviou: pd(FILTRO.labEnviou), pedirPag: pd(FILTRO.pedirPag), pagEspera: pd(FILTRO.pagEspera),
     },
     onde: {
       E: ab.filter((p) => p.sit === "E").length, L: ab.filter((p) => p.sit === "L").length, C: ab.filter((p) => p.sit === "C").length,
