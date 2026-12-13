@@ -15,3 +15,4 @@
 
 ## Início — decisão final (13/12/2026)
 - O dono viu as versões de teste (previa.html) e decidiu **manter o Início atual**. O código de teste foi retirado do sistema e a página de teste foi apagada. Os protótipos ficam só como registro em `fase4/prototipo/`.
+- Ficha do pedido: quadro de Validação fechado até ser aberto, com o resumo visível (aprovado e publicado em 13/12/2026).
