@@ -289,7 +289,38 @@ async function abrirVC(){
 function entraVC(){var s=$('#vc-sel');if(!s||!s.value)return;VC=s.value;try{sessionStorage.setItem('dh_vc',VC)}catch(e){}location.reload()}
 
 /* ---------- Início ---------- */
-function defCartoes(d){
+// Fase 4 (12/12/2026): versão de teste do Início, ligada só pela página previa.html (window.PREVIA_INICIO). Sem a marca, nada muda.
+var PREVIA=!!window.PREVIA_INICIO;
+// cartões de cada perfil (decisão do dono, 12/12/2026); Superadministrador e Administrador veem todos
+var CARTOES_PERFIL={compras:['Receitas','Laboratório','Notas e pedido de venda','Cadastro'],financeiro:['Financeiro'],gestora:['Receitas'],unidade:['Receitas'],profissional:['Receitas'],
+  socio:['Pré-pedidos aguardando a receita assinada','Termos a regularizar','Pedir pagamento ao sócio — vencidas no cartão','Cobrar laboratório — prazo de entrega vencido','Confirmar recebimento']};
+var SUB_CARTAO={'Pré-pedidos em conferência — receita assinada para conferir':'Compras aprova ou devolve','Pré-pedidos aguardando a receita assinada':'a unidade anexa ou cancela','Termos a regularizar':'não bloqueia o pedido',
+  'Solicitar pagamento':'laboratório em FINALIZAÇÃO','Aguardando o financeiro pagar':'pagamento já pedido','Pedir pagamento ao financeiro — vencidas':'PIX e boleto sem baixa','Pedir pagamento ao sócio — vencidas no cartão':'o comprovante vai ao laboratório',
+  'Pedir para programar — vencem nos próximos 7 dias':'financeiro ou sócio','Confirmar a forma de pagamento com o laboratório':'cartão com boleto emitido','Confirmar pagamento com quem pagou':'a planilha diz pago, sem comprovante','Cobrar baixa na Omie ao laboratório':'quitadas com comprovante',
+  'Cobrar laboratório — prazo de entrega vencido':'ainda não chegaram à unidade','Confirmar recebimento':'a caminho há mais de 7 dias ou o laboratório marcou ENVIADO','Confirmar o envio — pedidos em rascunho':'ainda não enviados ao laboratório','Validar linhas da planilha — sem pedido no sistema':'sem pedido no sistema',
+  'Conferir diferenças pedido × nota fiscal':'preço, itens, frete ou cobrado','Conferir diferenças com o pedido de venda':'itens, datas e valores','Pedidos sem itens — falta a receita':'o sistema completa quando a nota tiver itens'};
+function cartoesPrevia(gs,d){
+  var c=d.cartoes||{};
+  gs.forEach(function(g){
+    if(g.g==='Laboratório') g.itens=g.itens.map(function(x){
+      if(x.ir[1]!=='caminho') return x;
+      var a=c.caminho||{n:0,v:0}, b=c.labEnviou||{n:0,v:0}, r=c.receber||{n:(a.n===null||b.n===null)?null:a.n+b.n,v:(a.v||0)+(b.v||0)};
+      return {acao:'Confirmar recebimento',det:'A caminho há mais de 7 dias, ou o laboratório marcou ENVIADO e não há rastreio. Confirmar com a unidade se chegou.',c:'--amber',r:r,ir:['pedidos','receber']};
+    });
+    if(g.g==='Cadastro') g.itens=g.itens.filter(function(x){return x.ir[1]!=='labEnviou'});
+    if(g.g==='Notas e pedido de venda'){
+      var pa=null; g.itens=g.itens.filter(function(x){if(/^Cobrado acima da tabela/.test(x.acao)){pa=x.r;return false}return true});
+      g.itens.forEach(function(x){if(x.acao==='Cobrar o laboratório — diferenças') x.sub=pa&&pa.n?'dessas, '+pa.n+' por preço acima da tabela: '+R(pa.v):'marcadas para o laboratório corrigir'});
+    }
+  });
+  var ps=(EU&&(EU.papeis||[EU.papel]))||[];
+  if(ps.some(function(p){return p==='operacoes'||p==='admin'})) return gs;
+  var grupos={}, cards={};
+  ps.forEach(function(p){(CARTOES_PERFIL[p]||[]).forEach(function(n){grupos[n]=1;cards[n]=1})});
+  return gs.map(function(g){return grupos[g.g]?g:{g:g.g,so:g.so,itens:g.itens.filter(function(x){return cards[x.acao]})}}).filter(function(g){return g.itens.length});
+}
+function defCartoes(d){var gs=defCartoes0(d);return PREVIA?cartoesPrevia(gs,d):gs}
+function defCartoes0(d){
   var c=d.cartoes;
   var sl=d.solic||{assinar:0,termos:0};
   return [
@@ -320,7 +351,7 @@ function defCartoes(d){
     {acao:'Pedidos sem itens — falta a receita',det:'Sem produtos cadastrados e sem itens na nota. Lançar os itens pela receita; quando a nota tiver itens, o sistema completa sozinho.',c:'--gray',r:c.semitens,ir:['pedidos','semitens']},
     {acao:'Confirmar recebimento',det:'O laboratório marcou como enviado, mas não temos data de envio nem de entrega.',c:'--amber',r:c.labEnviou,ir:['pedidos','labEnviou']}]}];
 }
-var FILTRO_NOME={atraso:'Prazo de entrega vencido',caminho:'A caminho há mais de 7 dias',semitens:'Pedidos sem itens',labEnviou:'Confirmar recebimento',pedirPag:'Solicitar pagamento (laboratório em finalização)',pagEspera:'Aguardando o financeiro pagar'};
+var FILTRO_NOME={receber:'Confirmar recebimento',atraso:'Prazo de entrega vencido',caminho:'A caminho há mais de 7 dias',semitens:'Pedidos sem itens',labEnviou:'Confirmar recebimento',pedirPag:'Solicitar pagamento (laboratório em finalização)',pagEspera:'Aguardando o financeiro pagar'};
 function titulo(t,ac,linha){return '<div class="tit"><h1>'+esc(t)+'</h1>'+(ac?'<div class="ac">'+ac+'</div>':'')+'</div>'+(linha?'<p class="atual">'+linha+'</p>':'')}
 function escopoTxt(){return estado.unidade?esc(nomeUnidade(estado.unidade)):(UNIDADES.length>1?'todas as unidades':'')}
 /* painéis de decisão (dados do painel-api): números-chave e gráficos em quadros lado a lado, cores do sistema.
@@ -547,6 +578,7 @@ function avisoLinks(d){
 }
 
 function telaInicio(d){
+  if(PREVIA) return telaInicioPrevia(d);
   var h=titulo('Laboratórios — o que fazer','','Cada cartão mostra quantos itens pedem ação e quanto dinheiro envolve'+(escopoTxt()?' ('+escopoTxt()+')':'')+'. Clique para ver a lista.');
   if(!d) return h+'<p class="vazio">Carregando os números…</p>';
   if(d.copia&&d.copia.atrasada) h+='<div class="faixa-atencao" role="alert"><span><b>Atenção:</b> A cópia de segurança de '+(d.copia.esperada?dt(d.copia.esperada):'hoje')+' não foi feita. As três tentativas automáticas falharam. A última cópia guardada é de '+(d.copia.ultima?dt(d.copia.ultima):'(nenhuma)')+'. Peça a quem cuida do sistema para conferir.</span></div>';
@@ -580,6 +612,46 @@ function telaInicio(d){
     h+='<section class="grupo"><h2>Etapa no laboratório</h2><div class="painel"><div class="barras">'+etp.map(function(x){
       return '<button type="button" class="barra" data-etapa-ir="'+esc(x.etapa||'sem')+'" style="--c:var(--blue)"><span>'+esc(x.etapa?etapaTxt(x.etapa):'Sem etapa informada')+'</span><span class="trilho"><span class="ench" style="width:'+(x.n/mx*100)+'%"></span></span><span class="n">'+x.n+'</span></button>'}).join('')+
       '</div><p class="nota-rodape">Pedidos que ainda estão no laboratório, pela etapa da planilha. Clique para ver a lista já filtrada.</p></div></section>';
+  }
+  h+='</div>'+pnl.graficos;
+  return h;
+}
+
+// versão de teste (Fase 4): números-chave no alto; cartões compactos, um bloco por grupo; panorama e gráficos como hoje
+function telaInicioPrevia(d){
+  var h=titulo('Início','','Versão de teste da Fase 4'+(escopoTxt()?' · '+escopoTxt():'')+'. Clique num cartão para ver a lista já filtrada.');
+  if(!d) return h+'<p class="vazio">Carregando os números…</p>';
+  if(d.copia&&d.copia.atrasada) h+='<div class="faixa-atencao" role="alert"><span><b>Atenção:</b> a cópia de segurança de '+(d.copia.esperada?dt(d.copia.esperada):'hoje')+' não foi feita.</span></div>';
+  var pnl=d.painel?htmlPainel(d.painel):{kpis:'',graficos:''};
+  h+=pnl.kpis;
+  h+=avisoLinks(d);
+  var blocos='';
+  defCartoes(d).forEach(function(g){
+    if(g.so===false) return;
+    var vis=g.itens.filter(function(c){return !c.oculto&&c.r&&c.r.n!==null});
+    if(!vis.length) return;
+    blocos+='<div class="bloco-c"><div class="bloco-t"><b>'+esc(g.g)+'</b></div>';
+    vis.forEach(function(c){
+      var val=c.r.v===null?'':(c.semValor?(typeof c.semValor==='string'?c.semValor:''):R(c.r.v));
+      blocos+='<button type="button" class="linha-c'+(c.r.n?'':' zero')+'" style="--c:var('+c.c+')" title="'+esc(c.det)+'" data-card="'+c.ir[0]+':'+c.ir[1]+'">'+
+        '<span class="mc" aria-hidden="true"></span><span class="tx"><span class="ac">'+esc(c.acao)+'</span><span class="sb">'+esc(c.sub||SUB_CARTAO[c.acao]||'')+'</span></span>'+
+        '<span class="nr"><b>'+c.r.n+'</b><span>'+val+'</span></span></button>';
+    });
+    blocos+='</div>';
+  });
+  if(blocos) h+='<section class="grupo"><h2>Para fazer</h2><div class="blocos-c">'+blocos+'</div></section>';
+  var o=d.onde, ordem=['E','L','C'], max=Math.max(1,o.E,o.L,o.C), cor={E:'--blue',L:'--blue',C:'--amber'};
+  h+='<div class="pn-2"><section class="grupo"><h2>Onde estão os pedidos em aberto</h2><div class="painel"><div class="barras">';
+  ordem.forEach(function(s){
+    h+='<button type="button" class="barra" data-sit="'+s+'" style="--c:var('+cor[s]+')"><span>'+esc(SIT_P[s][0])+'</span><span class="trilho"><span class="ench" style="width:'+(o[s]/max*100)+'%"></span></span><span class="n">'+o[s]+'</span></button>';
+  });
+  h+='</div><p class="nota-rodape">'+o.abertos+' pedidos em aberto, dos quais '+o.atrasados+' já passaram do prazo de entrega. Recebidos: '+o.recebidos+' · Cancelados: '+o.cancelados+'.</p></div></section>';
+  var etp=o.etapas||[];
+  if(etp.length){
+    var mx=Math.max.apply(null,etp.map(function(x){return x.n}).concat([1]));
+    h+='<section class="grupo"><h2>Etapa no laboratório</h2><div class="painel"><div class="barras">'+etp.map(function(x){
+      return '<button type="button" class="barra" data-etapa-ir="'+esc(x.etapa||'sem')+'" style="--c:var(--blue)"><span>'+esc(x.etapa?etapaTxt(x.etapa):'Sem etapa informada')+'</span><span class="trilho"><span class="ench" style="width:'+(x.n/mx*100)+'%"></span></span><span class="n">'+x.n+'</span></button>'}).join('')+
+      '</div><p class="nota-rodape">Pedidos que ainda estão no laboratório, pela etapa da planilha.</p></div></section>';
   }
   h+='</div>'+pnl.graficos;
   return h;

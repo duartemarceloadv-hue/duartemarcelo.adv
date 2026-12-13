@@ -1240,3 +1240,19 @@ tr.sub-nf>td.fx1,tr.sub-nf>td.fx2,tr.sub-nf>td.fxd{background:var(--surface-2)!i
 @media (max-width:860px){
   .tabela.cartoes.lped tbody tr{content-visibility:auto;contain-intrinsic-size:auto 260px}
 }
+
+/* Fase 4 (12/12/2026): Início de teste (previa.html). Cartões compactos, um bloco por grupo. Sem efeito na página normal. */
+.blocos-c{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;align-items:start}
+.bloco-c{background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);overflow:hidden}
+.bloco-t{padding:9px 14px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+.linha-c{display:grid;grid-template-columns:5px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;padding:8px 14px 8px 10px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;cursor:pointer;color:var(--fg);font:inherit}
+.linha-c:last-child{border-bottom:0}
+.linha-c:hover{background:var(--surface-2)}
+.linha-c .mc{width:5px;height:28px;border-radius:3px;background:var(--c,var(--primary))}
+.linha-c .tx{display:flex;flex-direction:column;min-width:0}
+.linha-c .ac{font-weight:600}
+.linha-c .sb{color:var(--muted);font-size:var(--f4)}
+.linha-c .nr{display:flex;flex-direction:column;align-items:flex-end;white-space:nowrap}
+.linha-c .nr b{font-size:var(--f2)}
+.linha-c .nr span{color:var(--muted);font-size:var(--f4)}
+.linha-c.zero{opacity:.55}
