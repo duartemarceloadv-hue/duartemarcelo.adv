@@ -1287,3 +1287,15 @@ tr.sub-nf>td.fx1,tr.sub-nf>td.fx2,tr.sub-nf>td.fxd{background:var(--surface-2)!i
 .link-lado:first-of-type{border-top:0}
 .link-lado span{color:var(--muted);font-size:var(--f4)}
 .link-lado span.e{color:var(--fg);font-size:var(--f3)}
+.b2{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.b2l{display:grid;grid-template-columns:minmax(90px,150px) minmax(0,1fr) auto;gap:10px;align-items:center}
+.b2l .ruim{color:var(--d);font-weight:600}
+.b2t{display:flex;height:16px;background:var(--surface-2);border-radius:3px;overflow:hidden}
+.b2t span{display:block;height:100%}
+.b2l b{white-space:nowrap;font-weight:600}
+.fila.mini th,.fila.mini td{padding:5px 10px}
+.fila td.ruim{color:var(--d);font-weight:600}
+.fila tbody tr[data-p]{cursor:pointer}
+.fila tbody tr[data-p]:hover td{background:var(--i-bg)}
+/* Início de teste: o aviso de termo vira a linha "Termos a regularizar" da tabela */
+body:has(.ini-2) #aviso-termos{display:none}
