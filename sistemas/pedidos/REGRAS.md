@@ -613,9 +613,9 @@ Aprovado pelo dono em 12/12/2026 (R79 a R104). R83 (crédito do pagamento a mais
 - Exemplo: DH-2026-0317 parcela 2/7 (comprovante deixa R$ 30 em aberto).
 
 ### R83 — Pagou a mais vira crédito
-- Regra: comprovante maior que a parcela deixa a parcela quitada e a diferença fica como crédito para descontar na próxima parcela do laboratório.
-- Decidido em: 09/12/2026.
-- Onde está no sistema: decisoes-do-dono.md:71. (Não implementado; ver Contradição C16.)
+- Regra: comprovante maior que a parcela deixa a parcela quitada e a diferença fica registrada como crédito da unidade com o laboratório. O crédito NÃO é descontado sozinho em nenhuma parcela: Operações decide onde usar.
+- Decidido em: 09/12/2026; 14/12/2026 (sem desconto automático, pedido do dono).
+- Onde está no sistema: decisoes-do-dono.md:71; supabase/migrations/0107_credito_pagamento_a_mais.sql (v_credito); supabase/migrations/0116_credito_sem_desconto_automatico.sql (aplicar_credito não abate).
 - Como verificar: soma de comprovantes de uma parcela > valor, sem registro de crédito.
 - Exemplo: nenhum citado.
 
