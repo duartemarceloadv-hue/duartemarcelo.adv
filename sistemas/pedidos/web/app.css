@@ -1281,3 +1281,9 @@ details.val-det>summary .sh2{flex:1;margin:0}
   .lk-tab td{padding:2px 0;border:0;text-align:left!important}
   .lk-tab td .btn{margin-top:6px}
 }
+/* (14/12/2026, teste) títulos centralizados na coluna, com filtro e ordem centralizados embaixo */
+@media (min-width:861px){
+  #tela .tabela.lped.larga.cabe table thead tr th{text-align:center!important;padding-left:3px!important}
+  #tela .tabela.lped.larga.cabe table thead tr th .funil,#tela .tabela.lped.larga.cabe table thead tr th:first-child .funil{left:calc(50% - 16px)!important}
+  #tela .tabela.lped.larga.cabe table thead tr th.ord::after,#tela .tabela.lped.larga.cabe table thead tr th.ord:first-child::after{left:calc(50% + 2px)!important}
+}
