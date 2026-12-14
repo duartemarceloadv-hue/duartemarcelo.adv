@@ -538,12 +538,17 @@ async function enviarLinkComp(e){
     else erroDlg(x);
   }
 }
+// (14/12/2026, pedido do dono) links de pagamento em destaque (faixa âmbar), em colunas alinhadas; link vencido em vermelho
 function avisoLinks(d){
   var l=(d&&d.links)||[]; if(!l.length) return '';
-  var socio=EU&&EU.papel==='socio';
-  return '<section class="grupo"><h2>'+(socio?'Pagamentos aguardando você':'Links de pagamento aguardando o sócio')+'</h2><div class="painel">'+
-    l.map(function(x){return '<div class="ac-esq" style="margin:0 0 8px"><button type="button" class="btn'+(socio?' pri':'')+'" data-p="'+esc(x.pedido_id)+'">'+(socio?'Ver e pagar':'Abrir')+'</button><span><b>'+esc(x.un)+'</b> · '+esc(x.num)+' · '+R(x.valor)+' · '+vezesTxt(x.vezes)+(x.validade?' · válido até '+dt(x.validade):'')+'</span></div>'}).join('')+
-    '</div></section>';
+  var socio=EU&&EU.papel==='socio', hj=hojeLocal();
+  return '<section class="grupo lk-aguarda"><h2>'+(socio?'Pagamentos aguardando você':'Links de pagamento aguardando o sócio')+' <span class="lk-n">'+l.length+'</span></h2>'+
+    '<div class="lk-painel"><table class="lk-tab"><thead><tr><th>Unidade</th><th>Pedido</th><th class="r">Valor</th><th>Parcelas</th><th>Validade</th><th></th></tr></thead><tbody>'+
+    l.map(function(x){var venc=x.validade&&String(x.validade).slice(0,10)<hj;
+      return '<tr><td><b>'+esc(x.un)+'</b></td><td>'+esc(x.num)+'</td><td class="r"><b>'+R(x.valor)+'</b></td><td>'+esc(vezesTxt(x.vezes))+'</td>'+
+        '<td>'+(x.validade?(venc?'<b class="vermelho">vencido em '+dt(x.validade)+'</b>':'até '+dt(x.validade)):'<span class="fraco">—</span>')+'</td>'+
+        '<td class="r"><button type="button" class="btn'+(socio?' pri':'')+'" data-p="'+esc(x.pedido_id)+'">'+(socio?'Ver e pagar':'Abrir')+'</button></td></tr>'}).join('')+
+    '</tbody></table></div></section>';
 }
 
 function telaInicio(d){

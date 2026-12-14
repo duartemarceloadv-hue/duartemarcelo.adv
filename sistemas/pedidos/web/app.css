@@ -1246,3 +1246,30 @@ details.val-det>summary::-webkit-details-marker{display:none}
 details.val-det>summary::before{content:"▸";color:var(--muted)}
 details.val-det[open]>summary::before{content:"▾"}
 details.val-det>summary .sh2{flex:1;margin:0}
+/* (14/12/2026, pedido do dono) lista de Pedidos: títulos alinhados embaixo, todos do mesmo jeito (funil no canto);
+   "O que fazer" mostra as ações inteiras (a sobra de largura vai para ela: ver datas.js, cabeTudo) */
+@media (min-width:861px){
+  #tela .tabela.lped.larga.cabe table thead tr th{white-space:normal!important;vertical-align:bottom!important;height:auto!important;padding:4px 3px 5px!important;line-height:11px!important;overflow:visible}
+  #tela .tabela.lped.larga.cabe table thead tr th{padding-right:15px!important}
+  #tela .tabela.lped.larga.cabe table thead tr th .funil{position:absolute!important;right:2px;bottom:5px;margin:0!important}
+  #tela .tabela.lped.larga.cabe table tbody td.acao .acoes3{max-height:none!important;overflow:visible!important}
+  #tela .tabela.lped.larga.cabe table tbody td .c2l,#tela .tabela.lped.larga.cabe table tbody td .corta{max-height:none!important;-webkit-line-clamp:unset!important;line-clamp:unset!important;overflow:visible!important;display:block!important}
+}
+/* (14/12/2026, pedido do dono) links de pagamento aguardando o sócio: faixa em destaque, colunas alinhadas */
+.lk-aguarda h2{display:flex;align-items:center;gap:8px}
+.lk-aguarda .lk-n{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--a);color:var(--surface);font-size:var(--f4);font-weight:700;letter-spacing:0}
+.lk-painel{background:var(--a-bg);border:1px solid var(--a);border-left-width:6px;border-radius:8px;padding:6px 14px}
+.lk-tab{width:100%;border-collapse:collapse;font-size:var(--f3);color:var(--fg)}
+.lk-tab th,.lk-tab thead,.lk-tab thead tr,.lk-tab td{background:transparent!important}
+.lk-tab th{text-align:left;font-size:var(--f4);font-weight:600;color:var(--a);padding:6px 10px 4px;border-bottom:1px solid var(--a)}
+.lk-tab td{padding:7px 10px;vertical-align:middle;border-bottom:1px solid rgba(133,84,0,.18)}
+.lk-tab tr:last-child td{border-bottom:0}
+.lk-tab .r{text-align:right;white-space:nowrap}
+.lk-tab td:first-child,.lk-tab th:first-child{padding-left:0}.lk-tab td:last-child,.lk-tab th:last-child{padding-right:0}
+@media (max-width:860px){
+  .lk-tab thead{display:none}
+  .lk-tab,.lk-tab tbody,.lk-tab tr,.lk-tab td{display:block;width:auto}
+  .lk-tab tr{padding:8px 0;border-bottom:1px solid rgba(133,84,0,.18)}.lk-tab tr:last-child{border-bottom:0}
+  .lk-tab td{padding:2px 0;border:0;text-align:left!important}
+  .lk-tab td .btn{margin-top:6px}
+}

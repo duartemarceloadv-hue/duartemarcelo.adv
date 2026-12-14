@@ -357,7 +357,9 @@ var PESO={'Nº DH':84,'Unidade':72,'Nº lab.':64,'NF':44,'Valor total':80,'Parce
   'Pedido':62,'Prazo':60,'Nova prev.':78,'Saída':58,'Entrega':64,'Atraso':60,'Situação':72,'Etapa no lab.':92,'Obs. do lab.':88,'O que fazer':160};
 // largura = o que o conteúdo da coluna precisa + a MESMA sobra para todas, para o espaço entre elas ficar igual.
 // Colunas de texto longo têm teto (quebram em até três linhas).
-var TETO={'Unidade':92,'NF':48,'Modalidade':82,'Situação':86,'Etapa no lab.':92,'Obs. do lab.':110,'O que fazer':220};
+// (14/12/2026) Pagamento (selo + data), Pedido ("criado" + data) e Nº lab. ("4 entregas") quebram em duas linhas em vez de
+// alargar a coluna; "O que fazer" pode crescer mais (as ações aparecem inteiras)
+var TETO={'Unidade':92,'NF':48,'Modalidade':82,'Situação':86,'Etapa no lab.':92,'Obs. do lab.':110,'O que fazer':300,'Pagamento':84,'Pedido':66,'Nº lab.':56};
 var regua=document.createElement('canvas').getContext('2d');
 // (12/12/2026) a mesma palavra na mesma letra tem sempre a mesma largura: mede uma vez só (datas e valores se repetem muito)
 var medidas=new Map();
@@ -415,8 +417,11 @@ function cabeTudo(t){
   // faltando espaço, só as colunas de texto longo cedem, cada uma no que tem de folga, sem ficar menor que o título
   var folga=cels.map(function(th,k){var n=th.textContent.trim();return TETO[n]?Math.max(0,precisa[k]-Math.max(TETO[n]*0.6,minimo[k])):0});
   var total=folga.reduce(function(a,b){return a+b},0), corte=sobra<0&&total?Math.min(1,(soma-larg)/total):0;
+  // (14/12/2026, pedido do dono) a sobra não é mais dividida igual entre todas as colunas (deixava buracos nas curtas):
+  // vai para as colunas de texto, metade para "O que fazer"; número e data ficam do tamanho do conteúdo
+  var peso=cels.map(function(th){var n=th.textContent.trim();return n==='O que fazer'?(cels.length>2?6:1):(TETO[n]?1:0)}), pesoT=peso.reduce(function(a,b){return a+b},0)||1;
   cels.forEach(function(th,k){
-    var w=sobra>=0?precisa[k]+sobra:precisa[k]-folga[k]*corte;
+    var w=sobra>=0?precisa[k]+sobra*cels.length*peso[k]/pesoT:precisa[k]-folga[k]*corte;
     th.style.width=(w/larg*100).toFixed(3)+'%';
   });
   t.style.setProperty('width','100%','important');
