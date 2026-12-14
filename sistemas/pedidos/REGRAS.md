@@ -1217,6 +1217,13 @@ Aprovado pelo dono em 12/12/2026 (R155 a R163). Lista em partes (desempenho no c
 - Como verificar: ação em "O que fazer" sem fonte do dado ou sem responsável.
 - Exemplo: nenhum citado.
 
+### R164 — Receita: data de corte na entrada do sistema
+- Regra: pedido com data anterior a 06/12/2026 (virada para o sistema novo) e sem receita não acusa a falta da receita no quadro de validação: verificação 1 fica "não se aplica" e a verificação 7 não lista a receita. Pedido antigo com receita continua sendo conferido; a partir de 06/12/2026 a falta da receita é "não bate".
+- Decidido em: 14/12/2026.
+- Onde está no sistema: supabase/migrations/0112_receita_data_de_corte.sql.
+- Como verificar: pedido com data a partir de 06/12/2026, sem receita, que não acusa "Sem receita anexada"; ou pedido anterior, sem receita, que acusa.
+- Exemplo: DH-2026-0620 (pedido de 2026 criado da Omie em 12/12, sem receita: "não se aplica").
+
 ---
 
 ## Contradições — regras que se contradizem entre si ou entre código e documento
