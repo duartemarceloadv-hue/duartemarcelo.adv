@@ -1224,6 +1224,13 @@ Aprovado pelo dono em 12/12/2026 (R155 a R163). Lista em partes (desempenho no c
 - Como verificar: pedido com data a partir de 06/12/2026, sem receita, que não acusa "Sem receita anexada"; ou pedido anterior, sem receita, que acusa.
 - Exemplo: DH-2026-0620 (pedido de 2026 criado da Omie em 12/12, sem receita: "não se aplica").
 
+### R165 — Forma "PIX Sinal + 30/60/90" aceita parcelas em PIX ou boleto
+- Regra: na conferência planilha × sistema (verificação 5), a modalidade "PIX Sinal + 30/60/90" é de acordo com parcelas em PIX ou boleto (sinal em PIX, o resto em boleto 30/60/90). Cartão na planilha com parcelas em boleto continua sendo diferença; modalidades puras exigem a forma exata.
+- Decidido em: 14/12/2026.
+- Onde está no sistema: supabase/migrations/0113_forma_pix_sinal_boleto.sql.
+- Como verificar: pedido com planilha "PIX Sinal + 30/60/90" que acusa "parcelas Boleto" ou "parcelas PIX".
+- Exemplo: DH-2026-0144 (sinal R$ 4.920,00 em PIX e três boletos de 30/60/90).
+
 ---
 
 ## Contradições — regras que se contradizem entre si ou entre código e documento
