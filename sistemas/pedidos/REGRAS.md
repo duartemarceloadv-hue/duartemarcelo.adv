@@ -459,12 +459,12 @@ Aprovado pelo dono em 12/12/2026 (R52 a R78), inclusive os valores de R$ 5,00 (R
 - Como verificar: pedido com mais de uma nota ativa com `frete` > 0 sem diferença aberta, ou `|pedido.frete − frete da NF| > 0,50`.
 - Exemplo: DH-2026-0065 (frete R$ 200 entre Omie e NF).
 
-### R62 — Frete pela planilha
-- Regra: quando o pedido não tem frete e a planilha traz o valor, frete = valor da planilha − itens.
-- Decidido em: 11/12/2026 (correção 0013).
-- Onde está no sistema: supabase/migrations/0098_itens_nf_receita_planilha.sql:13.
-- Como verificar: pedido com `frete = 0` e valor da planilha − subtotal dos itens igual a um frete (R$ 160/R$ 200).
-- Exemplo: DH-2026-0468, 0469, 0470, 0472, 0476 (R$ 200); 0471, 0473, 0474 (R$ 160).
+### R62 — Frete automático: padrão da unidade e pela planilha
+- Regra: pedido novo do Centro Paulista nasce com o último frete cobrado em nota daquela unidade (sem histórico: 0). Enquanto o pedido não tem nota, a cada leitura da planilha, se valor da planilha − itens for um frete do laboratório (R$ 125, 130, 150, 160, 165, 170, 180, 190, 200 ou 280), o frete do pedido passa a ser esse valor. A nota tem a palavra final: frete da nota diferente vira diferença (R61).
+- Decidido em: 11/12/2026 (correção 0013); 14/12/2026 (automático, pedido do dono).
+- Onde está no sistema: supabase/migrations/0098_itens_nf_receita_planilha.sql:13; supabase/migrations/0115_frete_automatico.sql.
+- Como verificar: pedido sem nota com valor da planilha − subtotal dos itens igual a um frete da lista e frete do pedido diferente.
+- Exemplo: DH-2026-0468, 0469, 0470, 0472, 0476 (R$ 200); 0471, 0473, 0474 (R$ 160); em 14/12/2026, 18 pedidos de dezembro (ex.: DH-2026-0567, R$ 165).
 
 ### R63 — Cobrado × soma das notas
 - Regra: o cobrado é a soma das parcelas da Omie não canceladas (origem `omie` ou `chave_omie`), líquidas do desconto da Omie, e é comparado com a soma das notas (venda + bonificação); a parcela `NF<n>` não soma quando há a renegociação `M<n>` ativa.
