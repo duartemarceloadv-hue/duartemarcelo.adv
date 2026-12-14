@@ -1231,6 +1231,13 @@ Aprovado pelo dono em 12/12/2026 (R155 a R163). Lista em partes (desempenho no c
 - Como verificar: pedido com planilha "PIX Sinal + 30/60/90" que acusa "parcelas Boleto" ou "parcelas PIX".
 - Exemplo: DH-2026-0144 (sinal R$ 4.920,00 em PIX e três boletos de 30/60/90).
 
+### R166 — Pedido antigo pago pela planilha não exige título da Omie
+- Regra: pedido com data anterior a 06/12/2026, pago pela planilha do laboratório e sem nenhuma parcela fica "não se aplica" nas verificações 3 (nota × Omie) e 4 (Omie × sistema): é a venda antecipada, quase sempre no cartão, que o laboratório não lança como conta a receber na Omie. A entrega continua sendo verificada à parte. A partir de 06/12/2026 a falta de título na Omie continua acusando.
+- Decidido em: 14/12/2026 (38 pedidos, 34 entregues e 4 sem entrega registrada).
+- Onde está no sistema: supabase/migrations/0114_omie_pago_planilha_antigo.sql.
+- Como verificar: pedido antigo, `pag_situacao = pago_planilha`, sem parcela, que acusa "Nenhum título da Omie" ou "NF não está na Omie".
+- Exemplo: DH-2026-0115 (NF 73115, cartão, pago em 18/08/2026).
+
 ---
 
 ## Contradições — regras que se contradizem entre si ou entre código e documento
