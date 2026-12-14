@@ -359,7 +359,7 @@ var PESO={'Nº DH':84,'Unidade':72,'Nº lab.':64,'NF':44,'Valor total':80,'Parce
 // Colunas de texto longo têm teto (quebram em até três linhas).
 // (14/12/2026) Pagamento (selo + data), Pedido ("criado" + data) e Nº lab. ("4 entregas") quebram em duas linhas em vez de
 // alargar a coluna; "O que fazer" pode crescer mais (as ações aparecem inteiras)
-var TETO={'Unidade':92,'NF':48,'Modalidade':82,'Situação':86,'Etapa no lab.':92,'Obs. do lab.':110,'O que fazer':300,'Pagamento':84,'Pedido':66,'Nº lab.':56};
+var TETO={'Unidade':92,'NF':48,'Modalidade':64,'Situação':86,'Etapa no lab.':92,'Obs. do lab.':110,'O que fazer':300,'Pagamento':84,'Pedido':66,'Nº lab.':56};
 var regua=document.createElement('canvas').getContext('2d');
 // (12/12/2026) a mesma palavra na mesma letra tem sempre a mesma largura: mede uma vez só (datas e valores se repetem muito)
 var medidas=new Map();
@@ -397,14 +397,14 @@ function cabeTudo(t){
     var cels=[].slice.call(t.tHead.rows[0].cells), linhas=[].filter.call(t.tBodies[0].rows,function(tr){return tr.cells.length===cels.length});
     var minimo=[];
     var precisa=cels.map(function(th,k){
-      var nome=th.textContent.trim(), palavra=0, ft=fonte(th), titulo=Math.max.apply(null,nome.split(/\s+/).map(function(p){return mede(p,ft)}))+18, maior=0; // título pode quebrar: basta caber a maior palavra e o funil
+      var nome=th.textContent.trim(), palavra=0, ft=fonte(th), titulo=Math.max.apply(null,nome.split(/\s+/).map(function(p){return mede(p,ft)}))+17, maior=0; // título pode quebrar: basta caber a maior palavra e o funil
       // mede com a letra que a coluna usa de verdade
       var am=linhas.length?linhas[0].cells[k]:null, alvo=am&&(am.querySelector('.dh,.c2l>span:not(.rot-m),.c2l')||am), F=alvo?fonte(alvo):'10px '+fam;
-      TX[k].forEach(function(e){var x=e[0],sel=e[1],ac=e[2];var w=mede(x,F)*1.06+sel+ac;if(w>maior)maior=w;
-        x.split(/\s+/).forEach(function(pl){var wp=mede(pl,F)*1.06+sel;if(wp>palavra)palavra=wp})});
+      TX[k].forEach(function(e){var x=e[0],sel=e[1],ac=e[2];var w=mede(x,F)*1.02+sel+ac;if(w>maior)maior=w;
+        x.split(/\s+/).forEach(function(pl){var wp=mede(pl,F)*1.02+sel;if(wp>palavra)palavra=wp})});
       th.classList.toggle('inteiro',!TETO[nome]);
       minimo[k]=Math.max(titulo,palavra+8);
-      return Math.max(titulo,TETO[nome]?Math.min(maior,TETO[nome]):maior*1.04+4)+8+(k===0?6:0); // 1ª coluna tem recuo maior
+      return Math.max(titulo,TETO[nome]?Math.min(maior,TETO[nome]):maior)+8+(k===0?6:0); // 1ª coluna tem recuo maior
     });
     var fixo=precisa.reduce(function(a,b,k){var n=cels[k].textContent.trim();return a+(TETO[n]?Math.max(TETO[n]*0.6,minimo[k]):b)},0);
     if(fixo<=larg||lf<=7) break;

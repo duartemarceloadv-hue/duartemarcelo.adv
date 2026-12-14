@@ -1250,7 +1250,7 @@ details.val-det>summary .sh2{flex:1;margin:0}
    "O que fazer" mostra as ações inteiras (a sobra de largura vai para ela: ver datas.js, cabeTudo) */
 @media (min-width:861px){
   #tela .tabela.lped.larga.cabe table thead tr th{white-space:normal!important;vertical-align:bottom!important;height:auto!important;padding:4px 3px 5px!important;line-height:11px!important;overflow:visible}
-  #tela .tabela.lped.larga.cabe table thead tr th{padding-right:15px!important}
+  #tela .tabela.lped.larga.cabe table thead tr th{padding-right:14px!important}
   #tela .tabela.lped.larga.cabe table thead tr th .funil{position:absolute!important;right:2px;bottom:5px;margin:0!important}
   #tela .tabela.lped.larga.cabe table tbody td.acao .acoes3{max-height:none!important;overflow:visible!important}
   #tela .tabela.lped.larga.cabe table tbody td .c2l,#tela .tabela.lped.larga.cabe table tbody td .corta{max-height:none!important;-webkit-line-clamp:unset!important;line-clamp:unset!important;overflow:visible!important;display:block!important}
