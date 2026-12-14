@@ -1246,12 +1246,20 @@ details.val-det>summary::-webkit-details-marker{display:none}
 details.val-det>summary::before{content:"▸";color:var(--muted)}
 details.val-det[open]>summary::before{content:"▾"}
 details.val-det>summary .sh2{flex:1;margin:0}
-/* (14/12/2026, pedido do dono) lista de Pedidos: títulos alinhados embaixo, todos do mesmo jeito (seta do filtro embaixo do nome, em todas);
+/* (14/12/2026, pedido do dono) lista de Pedidos: títulos alinhados embaixo, todos do mesmo jeito (filtro e ordem embaixo do nome, lado a lado);
    "O que fazer" mostra as ações inteiras (a sobra de largura vai para ela: ver datas.js, cabeTudo) */
 @media (min-width:861px){
   #tela .tabela.lped.larga.cabe table thead tr th{white-space:normal!important;vertical-align:bottom!important;height:auto!important;padding:4px 3px 5px!important;line-height:11px!important;overflow:visible}
-  #tela .tabela.lped.larga.cabe table thead tr th{padding-right:3px!important}
-  #tela .tabela.lped.larga.cabe table thead tr th .funil{position:static!important;display:block!important;margin:2px 0 0!important}
+  #tela .tabela.lped.larga.cabe table thead tr th{padding-right:3px!important;padding-bottom:20px!important}
+  /* filtro e ordem lado a lado, embaixo do nome, sempre visíveis (14/12/2026): funil = filtrar; setas = ordenar */
+  #tela .tabela.lped.larga.cabe table thead tr th .funil{position:absolute!important;left:3px;bottom:4px;margin:0!important;width:14px!important;height:14px!important;opacity:.7;display:inline-flex!important;align-items:center;justify-content:center}
+  #tela .tabela.lped.larga.cabe table thead tr th:first-child .funil{left:8px}
+  #tela .tabela.lped.larga.cabe table thead tr th .funil::before{content:"";width:9px;height:9px;background:currentColor;clip-path:polygon(0 0,100% 0,62% 48%,62% 100%,38% 82%,38% 48%)}
+  #tela .tabela.lped.larga.cabe table thead tr th .funil.on{opacity:1}
+  #tela .tabela.lped.larga.cabe table thead tr th.ord::after{content:"\2195"!important;position:absolute!important;left:20px;bottom:4px;margin:0!important;width:14px;height:14px;line-height:14px;text-align:center;font-size:11px!important;opacity:.55!important;border-radius:4px}
+  #tela .tabela.lped.larga.cabe table thead tr th.ord:first-child::after{left:25px}
+  #tela .tabela.lped.larga.cabe table thead tr th.ord[aria-sort="ascending"]::after{content:"\2191"!important;opacity:1!important;background:var(--primary);color:var(--primary-ink)}
+  #tela .tabela.lped.larga.cabe table thead tr th.ord[aria-sort="descending"]::after{content:"\2193"!important;opacity:1!important;background:var(--primary);color:var(--primary-ink)}
   #tela .tabela.lped.larga.cabe table tbody td.acao .acoes3{max-height:none!important;overflow:visible!important}
   #tela .tabela.lped.larga.cabe table tbody td .c2l,#tela .tabela.lped.larga.cabe table tbody td .corta{max-height:none!important;-webkit-line-clamp:unset!important;line-clamp:unset!important;overflow:visible!important;display:block!important}
 }

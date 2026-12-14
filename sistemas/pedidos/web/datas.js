@@ -397,7 +397,7 @@ function cabeTudo(t){
     var cels=[].slice.call(t.tHead.rows[0].cells), linhas=[].filter.call(t.tBodies[0].rows,function(tr){return tr.cells.length===cels.length});
     var minimo=[];
     var precisa=cels.map(function(th,k){
-      var nome=th.textContent.trim(), palavra=0, ft=fonte(th), titulo=Math.max.apply(null,nome.split(/\s+/).map(function(p){return mede(p,ft)}))+8, maior=0; // título pode quebrar: basta caber a maior palavra (a seta do filtro fica embaixo do nome, 14/12/2026)
+      var nome=th.textContent.trim(), palavra=0, ft=fonte(th), titulo=Math.max(34,Math.max.apply(null,nome.split(/\s+/).map(function(p){return mede(p,ft)})))+8, maior=0; // título pode quebrar: basta caber a maior palavra; embaixo do nome ficam o filtro e a ordem, lado a lado (34 px, 14/12/2026)
       // mede com a letra que a coluna usa de verdade
       var am=linhas.length?linhas[0].cells[k]:null, alvo=am&&(am.querySelector('.dh,.c2l>span:not(.rot-m),.c2l')||am), F=alvo?fonte(alvo):'10px '+fam;
       TX[k].forEach(function(e){var x=e[0],sel=e[1],ac=e[2];var w=mede(x,F)*1.02+sel+ac;if(w>maior)maior=w;
