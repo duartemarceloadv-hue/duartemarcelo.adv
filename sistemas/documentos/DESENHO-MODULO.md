@@ -1,0 +1,66 @@
+# Documentos regulatórios — novo desenho do módulo (proposta de 15/12/2026, para aprovação)
+
+O dono pediu em 15/12/2026: **as funções do sistema atual ficam todas; o desenho pode ser diferente e melhor.**
+Conselho (skill `conselho-sistema-unico-drhair`): Operações (usuário principal), designer de UX/UI e advogado do diabo, cada um separado,
+a partir de `INVENTARIO-TELAS.md`. Protótipo navegável com dados fictícios: Artifact privado "Protótipo Documentos regulatórios".
+
+## O que o desenho atual atrapalha (evidência do inventário e dos prints)
+- Ficha da unidade = 31 cartões empilhados (o print da ficha da Serra tem 38 telas de altura); para decidir um item é preciso rolar até ele.
+- Não há fila do que decidir: o alerta "N p/ você decidir" fica na linha da unidade, e o arquivo abre longe dos botões de decisão.
+- Painel com 29 quadrinhos sem rótulo e dezenas de etiquetas por linha; 8 botões soltos no topo, metade de cadastro.
+- Vencimento é só etiqueta; a cobrança é um texto copiado, sem registro de quando nem por qual canal.
+- A unidade também rola 29 cartões antes de chegar ao que precisa fazer.
+
+## O desenho em que o conselho convergiu
+1. **Os 31 documentos em 6 categorias** (iguais em todas as telas): Imóvel; Licenças e alvarás; Responsabilidade técnica; Saúde, segurança e resíduos; Manutenção e serviços; Empresa.
+2. **Painel**: cartões que filtram (Para conferir, Obrigatórios pendentes, Vencidos, Vencem em 60 dias, Não acessaram); uma linha por unidade com **um dado por coluna** (progresso, para conferir, pendentes, vencidos, última cobrança, último acesso, Cobrar), no lugar dos quadrinhos e etiquetas. Ações gerais (mensagem geral, cobrança geral, prazo geral, ZIP, exportar) no topo / "Mais ações".
+3. **Conferência = fila com o arquivo ao lado**: visualizador à esquerda; à direita datas (lidas do PDF, editáveis), avisos anteriores, observação interna (ATENÇÃO em vermelho), mensagem à unidade; botões Aprovar e próximo / Incompleto / Não aceitar / Pular; Renomear e Mover arquivo no visualizador. O motivo de Incompleto / Não aceitar vira o aviso do documento.
+4. **Vencimentos**: lista por data com faixas (vencidos, até 30, 31–60, 61–90 dias), "Cobrar renovação" por documento, várias linhas da mesma unidade numa mensagem só.
+5. **Ficha da unidade**: cabeçalho compacto (dados, prazo, progresso, último acesso, Convite, Cobrar, ZIP); faixa **"Precisa de ação"** aberta; as 6 categorias recolhidas com resumo no título; cada documento é uma linha que abre a mesma tela de decisão da Conferência; dados cadastrais em Cadastros; histórico completo (não só 200).
+6. **Visão do sócio/gestor**: abre em **"O que falta fazer"** (não aceitos com o motivo, obrigatórios pendentes, vencidos e a vencer), cada um com botão Enviar (Anexar / Tenho apenas o protocolo / Não possuo, datas lidas do PDF, até 25 MB); depois "Todos os documentos"; botão Enviar para análise / Enviar atualização fixo no fim; telefone de contato no topo.
+7. **Consulta** (consultor): igual em conteúdo ao painel do consultor (5 documentos, filtros, exportar), sem observações internas.
+8. **Acessos** saem do módulo e ficam em Cadastros › Pessoas / Perfis e cargos.
+
+### Novidades (não existem hoje; precisam do "sim" do dono)
+- Registro de cobrança (data, canal, quem) e coluna "Última cobrança".
+- "Aprovar e próximo" na fila de conferência.
+- "Cobrar renovação" em Vencimentos.
+
+## Funções que o advogado do diabo apontou como fáceis de perder (entram na conferência de aceite)
+- Gerar novo link por CNPJ e limpar unidade de teste (só no servidor): Cadastros › Unidades, só superadministrador, com justificativa.
+- "Último acesso": o login novo precisa continuar gravando o mesmo campo, senão o cartão "não acessaram" congela.
+- Textos prontos (convite, cobrança, mensagem geral, cobrança geral, mensagem de acesso) com o endereço novo, comparados lado a lado com os antigos.
+- Leitura das datas do PDF no envio da unidade; telefone de contato salvo pela unidade; "Esqueceu a senha" com o contato de Operações.
+- Avisos e observação por documento (não por unidade); destaque ATENÇÃO; histórico de observações (`obs_historico`).
+- Nenhum botão de excluir arquivo (bloqueio também no servidor).
+- ZIP por filtro (os 560 MB não cabem num ZIP único); CSV com as mesmas colunas e acentos corretos no Excel.
+
+## Riscos e proteções
+- **Regras de situação em dois códigos** (aprovado continua aprovado quando a unidade mexe; anexar muda para enviado e limpa a recusa; protocolo exige número e data; não possuo exige justificativa): tabela de testes de transição rodada nos dois sistemas; de preferência a regra num lugar só, no banco.
+- **Dois sistemas gravando nos mesmos dados** durante a transição: gravar só o campo alterado, mesmo padrão de caminho no armazenamento `documentos` (o site antigo, o POPs e o `exportar-docs` continuam achando os arquivos), data de corte por grupo de usuários.
+- **20 usuários externos** (sócio leigo, celular): mesmo e-mail de login, piloto com 2 ou 3 sócios, teste em Android e iPhone (foto, PDF de 20 MB, recusa acima de 25 MB), site antigo indicando o novo.
+- **Permissões**: o servidor barra o acesso a unidade de outro sócio (inclusive por endereço direto, arquivo e ZIP); o consultor não vê observação interna nem outros documentos.
+- **Termo de mesclas** (item 9) e termos do Laboratórios, contrato social e cartão CNPJ em dois lugares: mostrar de onde veio cada arquivo; nada sincronizado sem decisão.
+- **Justificativa** só nas correções manuais (renomear, mover, datas de outra pessoa, prazo, excluir unidade, limpar teste), não em aprovar.
+
+## Lista de verificação de aceite (o dono vê antes de aprovar a troca)
+1. Contagens iguais antes e depois: 58 unidades, 971 itens, 1.175 arquivos, 1.177 objetos, 7.889 registros de histórico, 279 avisos, 20 logins, 40 vencidos, 99 a vencer (números de 15/12/2026; atualizar no dia).
+2. Cartões do Painel e da Consulta iguais ao site antigo, em prints lado a lado.
+3. Cada linha do INVENTARIO marcada "funciona no novo", com print (inclui renomear, mover, link por CNPJ, limpar teste).
+4. Testes de transição: aprovado + nova anexação continua aprovado; não aceito + anexo vira enviado e limpa o motivo.
+5. Envio pelo celular (Android e iPhone): foto, PDF de 20 MB, PDF acima de 25 MB recusado, datas lidas do PDF.
+6. Excluir arquivo: impossível na tela e no servidor.
+7. Sócio A não abre nada da unidade B; consultor vê só os 5 documentos, sem observações.
+8. Observação ATENÇÃO em vermelho; avisos por documento aparecem para a unidade.
+9. ZIP de uma unidade e ZIP filtrado completos; CSV abre no Excel com acentos.
+10. Textos de convite, cobrança e mensagem geral com o endereço novo.
+11. Arquivo enviado pelo novo aparece no site antigo, no POPs e no `exportar-docs`, e vice-versa.
+12. Ação simultânea nos dois sistemas sem gravação perdida.
+13. Último acesso atualizado pelo login novo.
+14. As 4 unidades novas e a pessoa sem cadastro aparecem.
+15. Histórico com o nome real de quem fez e justificativa nas correções manuais.
+16. Piloto com 2 ou 3 sócios concluído sem envio por e-mail.
+
+## Efeito no que já foi feito
+- `MAPA-TRANSFERENCIA.md` (aprovado em 15/12/2026) colocava a conferência em blocos dentro da ficha; com este desenho, a conferência passa para a fila e a ficha vira categorias. Os lugares de cada função mudam como descrito acima; nenhuma sai.
+- A versão de teste já montada (Painel, Conferência, Vencimentos, Consulta, ficha) é refeita neste desenho depois do "sim". A função `documentos-api` (leitura) continua servindo.
