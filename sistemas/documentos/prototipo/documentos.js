@@ -19,7 +19,7 @@ var CAT=[['Imóvel',['contrato','seguro_imovel','iptu','habite_se','viabilidade'
 var CAT_DE={};CAT.forEach(function(c){c[1].forEach(function(k){CAT_DE[k]=c[0]})});
 var CONSULTA=[['contrato_social','Contrato social e alterações'],['alvara_func','Alvará de funcionamento'],['inscricao_municipal','Inscrição municipal'],['licenca_sanitaria','Alvará / licença sanitária'],['contrato','Contrato de locação']];
 var est={p:null,cons:null,f:null,fid:null,item:'',busca:'',uf:'',sit:'',cat:'',vFaixa:'60',ci:0,cf:'',carregando:false,arqSel:{}};
-var TESTE_MSG='Versão de teste: ainda não grava. As gravações entram depois da aprovação.';
+var TESTE_MSG='Protótipo: nada é gravado.';
 
 // ---------- permissões (as do catálogo do sistema; na versão de teste, sem doc_*, quem gere os acessos vê tudo) ----------
 function perm(){

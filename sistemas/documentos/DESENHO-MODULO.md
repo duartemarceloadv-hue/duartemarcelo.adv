@@ -80,3 +80,10 @@ a partir de `INVENTARIO-TELAS.md`. Protótipo navegável com dados fictícios: A
 - **"Ver como"** é o do sistema; as telas do módulo seguem o perfil e as unidades da pessoa.
 - Montado no código real (`web/documentos.js`, `index.html`, `app.js`, `usuarios.js`, `app.css`); prints tirados do próprio sistema com os dados reais em leitura (18 telas).
 - Ajustes de servidor que ficam para a etapa das gravações: quem tem só permissões de Documentos (consultor externo) precisa conseguir entrar no sistema sem ter Laboratórios; "Ver como" também precisa aceitar essas pessoas.
+
+## 15/12/2026: protótipo separado, nada dos Laboratórios alterado
+- A pedido do dono, o módulo é construído como **protótipo** em `sistemas/documentos/prototipo/` (cópia do código do sistema + `prototipo.js`, que simula o servidor). Só depois de aprovado ele é ligado ao sistema.
+- **Os arquivos dos Laboratórios (`sistemas/pedidos/web`) voltaram exatamente ao que eram** antes do trabalho de Documentos (mesmo conteúdo do commit bf833ee). Nada foi publicado.
+- O protótipo usa uma **fotografia dos dados reais de 15/12/2026** (só leitura), em `dados.js`, que **não vai para o repositório** (público). Sem essa fotografia, o protótipo usa dados fictícios.
+- Publicado como página privada (Artifact "Protótipo · Documentos regulatórios").
+- Para ligar no futuro (uma alteração pequena nos arquivos comuns, com aprovação): menu, `GRUPO_TELA`, grupo de permissões em `usuarios.js`, o endereço da `documentos-api` no `x-ver-como` do `api()`, e a entrada de quem só tem permissões de Documentos.
