@@ -87,3 +87,8 @@ a partir de `INVENTARIO-TELAS.md`. Protótipo navegável com dados fictícios: A
 - O protótipo usa uma **fotografia dos dados reais de 15/12/2026** (só leitura), em `dados.js`, que **não vai para o repositório** (público). Sem essa fotografia, o protótipo usa dados fictícios.
 - Publicado como página privada (Artifact "Protótipo · Documentos regulatórios").
 - Para ligar no futuro (uma alteração pequena nos arquivos comuns, com aprovação): menu, `GRUPO_TELA`, grupo de permissões em `usuarios.js`, o endereço da `documentos-api` no `x-ver-como` do `api()`, e a entrada de quem só tem permissões de Documentos.
+
+## 15/12/2026: prévia no site de verdade (endereço de teste)
+- A pedido do dono ("dentro do site de verdade"), a prévia do sistema de operações com o módulo Documentos foi publicada em **https://documentos.operacoes-drhair.pages.dev** (Cloudflare Pages, projeto `operacoes-drhair` criado na conta de Operações com autorização do dono; só o endereço de teste "documentos", nenhum endereço principal publicado).
+- É o mesmo código do sistema (cópia de `sistemas/documentos/prototipo` sem a camada de simulação), com login real e dados reais. O módulo Documentos só lê (função `documentos-api`). **Os Laboratórios nessa prévia gravam de verdade**, como no endereço oficial: na prévia, usar só o módulo Documentos.
+- O endereço oficial (`pedidos-novo-drhair.netlify.app`) e os arquivos `sistemas/pedidos/web` não foram alterados.
