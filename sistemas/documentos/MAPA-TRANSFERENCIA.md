@@ -103,3 +103,12 @@ Perfis que já existem: Superadministrador e Administrador com todas; Sócio e G
 3. As 4 unidades novas (Monlevade, Linhares, Divinópolis, Vila Gomes Cardim) entram no núcleo.
 4. Consultor externo: login nominal (proposto acima) ou manter a chave própria.
 5. A 1 pessoa do Documentos que ainda não tem cadastro no sistema: cadastrar.
+
+## Andamento do passo 3 (versão de teste) — 15/12/2026
+
+- Mapa aprovado pelo dono em 15/12/2026.
+- Função nova `documentos-api` (v1) publicada no Supabase, **só leitura** (painel, ficha, arquivo, consulta). Fonte: `sistemas/documentos/supabase/functions/documentos-api/`.
+- Telas no código do sistema (`sistemas/pedidos/web/documentos.js`, `documentos-itens.js`, menu em `index.html`, ligações em `app.js`, estilos no fim de `app.css`): Painel, Conferência, Vencimentos, Consulta e ficha da unidade (`#doc/<id>`).
+- Enquanto as permissões `doc_*` não existem, o módulo só aparece para quem gere os acessos (usr_gerir) e nada grava.
+- Conferido com os dados reais (respostas simuladas a partir da leitura do site atual): Consulta 53 / 27 / 7 / 17 / 22 regulares, igual ao painel do consultor; Painel 57 unidades, 57 com pendência obrigatória, 26 enviaram, 12 não acessaram, igual ao painel de Operações.
+- **Site ainda não publicado** (nem como prévia). Migração `0001_permissoes_documentos.sql` preparada, **não aplicada**.
