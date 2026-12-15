@@ -37,3 +37,15 @@ Juntada em 08/12/2026 a partir da leitura completa das conversas de 05/12 a 07/1
 27. Segurança, pontos fracos: proteção contra senha vazada desligada; chave da copia-api; funções do Nutra/Premiação chamáveis sem login.
 28. Cópia fora do projeto (Drive de Operações) e teste de restauração.
 29. Passos do REFAZER.md (módulo comum de sessão, tela de Pedidos numa chamada só, central de robôs, Início e ficha, demais telas, código morto). Atenção: leitor.js é usado pelas receitas (leitor de PDF); conferir antes de apagar.
+
+## Abertas em 14/12/2026
+
+30. Dono: aprovar na conferência o lote de receitas nº 28 de Osasco (libera o DH-2026-0622).
+31. Dono: enviar ao laboratório o e-mail das baixas (comprovantes no Drive) e o e-mail de correções (Sete Lagoas 70101 e 70961; crédito do DH-2026-0363; diferença de centavos do lote de 11/12; BH Savassi 68537/68687; frete em dobro em Juiz de Fora DH-2026-0388 e 0396; cobranças das filiais de 11/08). Pedir também que todas as notas passem a ser lançadas na Omie daqui em diante.
+32. Termo de Osasco com o Centro Paulista: não cadastrado.
+33. Crédito de Moinhos de 11/12: manter ou desfazer (dono).
+34. Viamão (DH-2026-0377) e Canoas (DH-2026-0376): saber se houve outro lote de cartão.
+35. Mensagens de pedido de pagamento: BH Savassi (DH-2026-0081), Canoas, Viamão e sinais da Injemed (DH-2026-0521 e 0522).
+36. Investigar as notas 77549 (Blumenau) e 70116 (Moinhos).
+37. E-mail separado ao laboratório sobre as cobranças acima da tabela (item 17).
+38. Pasta Downloads do computador do dono: liberar para sessões na nuvem (Remote Control) para salvar arquivos lá.

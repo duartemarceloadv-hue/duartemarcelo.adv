@@ -141,3 +141,10 @@ Leia isto primeiro ao abrir uma conversa nova (no computador ou na nuvem). Detal
 - Esquema `auditoria` (migração 0091): só a auditoria grava nele; o sistema (pedidos_novo) não é alterado. Tabelas: dossie_doc (um documento por linha, com texto lido ou motivo em `erro`), omie_inverso, planilha_inverso, execucao (fotos antes/depois, andamento, arquivos fora da base).
 - Função `auditoria` (verify_jwt true, só quem vê todas as unidades): pedidos, docs (links assinados de 10 min), gravar, planilha_arquivo/planilha_gravar (planilha lida fora da função: o arquivo inteiro estoura a memória), omie, foto, marca. A leitura da Omie para a auditoria é a ação `auditoria_omie` da função omie.
 - A extração (pdftotext, OCR em português, XML em JSON) roda fora, em lotes de 20, fora dos minutos 0–10 e 35–50 e das 10h e 16h. Renovar os links quando a pausa passar de 8 min.
+
+## 14 e 15/12/2026 — fechamento desta conversa (Pedidos pausado; próximo sistema em outro chat)
+- No ar: migrações 0112 (data de corte da receita, R164), 0113 (PIX sinal + boleto, R165), 0114 (pago pela planilha antes do corte, R166), 0115 (frete automático, R62), 0116 (crédito sem desconto automático, R83: `aplicar_credito` não abate nada; crédito vira aviso no pedido). Cópias: `pedidos_novo_copia_0023` a `0027`.
+- Lista de Pedidos: larguras calculadas em `datas.js` (`cabeTudo`, TETO e peso por coluna), cabeçalhos centralizados com funil e setas de ordenação fixas, sem barra de rolagem lateral; bloco de links de pagamento em destaque.
+- Receitas assinadas anexadas: Betim (DH-2026-0574 e 0575) e Osasco (lote nº 28, 37 pacientes, 26/11 a 11/12, pré-pedido DH-2026-0622, em conferência do Compras). Osasco não tem termo com o Centro Paulista cadastrado e o lançamento não abriu a pendência de termo.
+- Comprovantes: Caxias (DH-2026-0318, parcelas 2/7 e 3/7); lotes de cartão de 16/11, 28/11 e 11/12 separados por pedido (ligação confirmada pelo dono). Comprovantes para o laboratório dar baixa salvos no Drive de Operações; e-mails ao laboratório redigidos e entregues ao dono (não enviados por Claude).
+- O que ficou em aberto está em `PENDENCIAS.md`, seção "Abertas em 14/12/2026".
