@@ -73,3 +73,10 @@ a partir de `INVENTARIO-TELAS.md`. Protótipo navegável com dados fictícios: A
 - **Vencimentos (mesma tela):** Operações "Cobrar renovação"; sócio/gestor "Enviar renovação".
 - **Cadastros › Perfis e cargos:** grupo novo de permissões (Ver, Enviar, Conferir, Gerir, Consulta) e o perfil "Consultor externo".
 - Telas e janelas planejadas (28 prints do protótipo): Início, Ver como, Painel, Cobrar, Cobrança geral, Mensagem geral, Mais ações, Prazo geral, Conferência, Incompleto, Não aceitar, Renomear, Mover, Vencimentos, Consulta, Ficha, Convite, Histórico, Perfis e cargos; e, em "Ver como": Início, Minhas unidades, Unidade, Enviar documento, Enviar para análise e Vencimentos do sócio; Minha unidade do gestor; Unidade do RT; Consulta do consultor.
+
+## Correção do dono (15/12/2026): aproveitar o que já existe
+- **Sem "Início" separado.** Como no Laboratórios, clicar em "Documentos regulatórios" abre a página do próprio módulo ("Documentos regulatórios — o que fazer", cartões e situação por categoria). Submenu: Unidades, Conferência, Vencimentos, Consulta.
+- **Sem tela nova de perfis.** As permissões do módulo entram como mais um grupo ("Documentos regulatórios") na tela Cadastros › Perfis e cargos que já existe (mesmo catálogo `nucleo.permissao`, mesma regra de dependência: Enviar, Conferir e Gerir dependem de Ver). Tudo configurado num lugar só.
+- **"Ver como"** é o do sistema; as telas do módulo seguem o perfil e as unidades da pessoa.
+- Montado no código real (`web/documentos.js`, `index.html`, `app.js`, `usuarios.js`, `app.css`); prints tirados do próprio sistema com os dados reais em leitura (18 telas).
+- Ajustes de servidor que ficam para a etapa das gravações: quem tem só permissões de Documentos (consultor externo) precisa conseguir entrar no sistema sem ter Laboratórios; "Ver como" também precisa aceitar essas pessoas.
