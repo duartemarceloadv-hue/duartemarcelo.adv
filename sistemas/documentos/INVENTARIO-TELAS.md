@@ -116,7 +116,7 @@ Situação de cada item na unidade: pendente, enviado, protocolo, não possui (c
 
 ## Decisões que vão para o dono (uma por vez, no passo 2)
 
-1. Entrada de Operações: chave compartilhada × login individual (como no Pedidos).
+1. ~~Entrada de Operações~~ — **decidido em 15/12/2026: login individual** (registro em decisoes-do-dono.md).
 2. Contrato social e cartão CNPJ em dois lugares (Documentos e `pedidos_novo.unidade_documento`): qual vale.
 3. 57 unidades no Documentos × 53 no núcleo: as 4 novas (Monlevade, Linhares e Divinópolis, criadas em 08/12/2026; Vila Gomes Cardim, em 14/12/2026) ainda não estão no núcleo.
 4. Consultor externo: manter a chave própria ou dar login nominal.
