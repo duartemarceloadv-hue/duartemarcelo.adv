@@ -64,3 +64,12 @@ a partir de `INVENTARIO-TELAS.md`. Protótipo navegável com dados fictícios: A
 ## Efeito no que já foi feito
 - `MAPA-TRANSFERENCIA.md` (aprovado em 15/12/2026) colocava a conferência em blocos dentro da ficha; com este desenho, a conferência passa para a fila e a ficha vira categorias. Os lugares de cada função mudam como descrito acima; nenhuma sai.
 - A versão de teste já montada (Painel, Conferência, Vencimentos, Consulta, ficha) é refeita neste desenho depois do "sim". A função `documentos-api` (leitura) continua servindo.
+
+## Revisão de 15/12/2026 (pedido do dono): o mesmo funcionamento do resto do sistema
+- **Não existe tela "visão do sócio".** As telas são as mesmas para todos e mudam pelo perfil e pelas unidades da pessoa, como no Laboratórios. O "Ver como outra pessoa" (menu do usuário) mostra exatamente o que a pessoa vê, só para consulta, com a faixa "Você está vendo o sistema como…".
+- **Início do sistema** ganha o grupo "Documentos regulatórios" com cartões por perfil: Operações (para conferir, vencidos, vencem em 30 dias, unidades sem resposta há 7 dias); sócio/gestor (não aceitos para reenviar, obrigatórios que faltam, vencem em 30 dias); RT (só leitura).
+- **Menu do módulo por perfil:** Operações: Painel, Conferência, Vencimentos, Consulta. Sócio com várias unidades: Painel (vira "Minhas unidades"), Vencimentos. Gestor/sócio com 1 unidade: "Minha unidade" abre direto a ficha. Consultor: só Consulta. A ficha da unidade não é item de menu: abre pela linha do Painel.
+- **Ficha da unidade (mesma tela):** Operações vê "Precisa de ação", Convite, Cobrar, Histórico; o documento abre a tela de decisão. Sócio/gestor vê "O que falta fazer" com o motivo e o botão Enviar; o documento abre a tela de envio; "Enviar atualização" no fim. RT vê sem botões.
+- **Vencimentos (mesma tela):** Operações "Cobrar renovação"; sócio/gestor "Enviar renovação".
+- **Cadastros › Perfis e cargos:** grupo novo de permissões (Ver, Enviar, Conferir, Gerir, Consulta) e o perfil "Consultor externo".
+- Telas e janelas planejadas (28 prints do protótipo): Início, Ver como, Painel, Cobrar, Cobrança geral, Mensagem geral, Mais ações, Prazo geral, Conferência, Incompleto, Não aceitar, Renomear, Mover, Vencimentos, Consulta, Ficha, Convite, Histórico, Perfis e cargos; e, em "Ver como": Início, Minhas unidades, Unidade, Enviar documento, Enviar para análise e Vencimentos do sócio; Minha unidade do gestor; Unidade do RT; Consulta do consultor.
