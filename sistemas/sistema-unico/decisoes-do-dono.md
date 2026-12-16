@@ -85,3 +85,4 @@
 | 10/12/2026 | Entrega parcial e rastreio por pedido | **Cada pedido tem as suas notas e o seu rastreio.** Quando uma nota do pedido foi entregue e outra do **mesmo pedido** não, o pedido fica como **recebimento parcial** (mostra a nota entregue com a data e a que falta); só vira "recebido" com todas entregues. Nota de outro pedido nunca conta como "seguiu junto". |
 | 10/12/2026 | Registros de teste | **Tudo o que for teste pode ser apagado** (receitas, pedidos, parcelas e arquivos marcados como teste), com registro no histórico. |
 | 10/12/2026 | Recebido, não "entregue" | Um termo só: **Recebido** (nota recebida, pedido recebido na unidade) e **Recebimento parcial**; o "entregue" da Quality aparece como "recebido" na tela. |
+| 15/12/2026 | Documentos: login de Operações | **Login individual** (e-mail e senha de cada pessoa, como no Pedidos) no lugar da chave compartilhada do painel de Operações do Documentos. Cada ação passa a registrar quem fez. |
