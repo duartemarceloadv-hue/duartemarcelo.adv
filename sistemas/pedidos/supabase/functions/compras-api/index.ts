@@ -350,7 +350,7 @@ async function orcamento(c: Ctx, b: any) {
   return await comAuditoria(c, async (tx) => {
     const p = await travaPedido(tx, c, id);
     if (!["aguardando_compras", "aguardando_aprovacao", "recusado"].includes(p.etapa)) throw new Erro(409, "O pedido já foi aprovado; não aceita orçamento.");
-    const arq = b?.arquivo ? (await subir(tx, c, b.arquivo, "orcamento")).id : null;
+    const arq = b?.arquivo ? (await subir(tx, c, b.arquivo, "outro")).id : null;
     await tx`insert into compras.orcamento (pedido_id, fornecedor_id, fornecedor_nome, valor, prazo_dias, arquivo_id, criado_por)
       values (${id}, ${forn}, ${forn ? null : nome}, ${valor}, ${b?.prazo_dias ? Math.round(num(b.prazo_dias)) : null}, ${arq}, ${c.email})`;
     return { ok: true, mensagem: "Orçamento registrado." };
@@ -532,7 +532,7 @@ async function receber(c: Ctx, b: any) {
       if (!(q >= 0)) throw new Erro(400, "Quantidade recebida inválida.");
       if (prob) comProblema = true;
       if (!prob && Math.abs(q - it.q) > 0.0001) throw new Erro(400, "Quantidade diferente do pedido: marque o problema (faltou ou veio a mais).");
-      const foto = e.foto ? (await subir(tx, c, e.foto, "foto_recebimento")).id : null;
+      const foto = e.foto ? (await subir(tx, c, e.foto, "outro")).id : null;
       if ((prob === "avariado" || prob === "errado") && !foto) throw new Erro(400, "Avaria e produto errado precisam de foto.");
       if (e.validade && !dataOk(e.validade)) throw new Erro(400, "Validade inválida.");
       await tx`insert into compras.recebimento_item (recebimento_id, pedido_item_id, qtd, problema, obs, foto_arquivo_id, lote, validade, lote_nao_veio)
