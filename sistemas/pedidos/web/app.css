@@ -1319,3 +1319,5 @@ details.val-det>summary .sh2{flex:1;margin:0}
 .cn-f.on{border:2px solid var(--i);padding:9px 11px;box-shadow:0 0 0 2px color-mix(in srgb,var(--i) 15%,transparent)}
 .cn-q{max-width:90px;text-align:right}
 tr.cn-bloq td{color:var(--muted)}
+tr.cn-grupo td{background:var(--surface-2,var(--bg));font-weight:600;padding-top:10px}
+ul.cn-res{margin:4px 0 10px 18px;padding:0}
