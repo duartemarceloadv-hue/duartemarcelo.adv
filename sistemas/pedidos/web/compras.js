@@ -413,6 +413,10 @@ document.addEventListener('click',function(e){var tm=e.target.closest&&e.target.
   var tr=e.target.closest&&e.target.closest('tr.lp[data-cp-ped]');if(tr&&!e.target.closest('button,a,input')){abrirFicha(tr.dataset.cpPed)}});
 document.addEventListener('keydown',function(e){if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('tr.lp[data-cp-ped]')){e.preventDefault();abrirFicha(e.target.dataset.cpPed)}});
 
+/* liberação em etapas: enquanto LIBERADO=false, só Operações, Admin e Compras (comp_cadastrar) usam o módulo */
+var LIBERADO=false;
+function g(fn){return function(){if(!LIBERADO&&!pode('comp_cadastrar')){$('#tela').innerHTML=tit('Compras e estoque')+'<p class="vazio">Módulo em teste. Em breve disponível.</p>';return}return fn.apply(this,arguments)}}
+abrirInicio=g(abrirInicio);abrirNovo=g(abrirNovo);abrirLista=g(abrirLista);abrirAprov=g(abrirAprov);abrirPag=g(abrirPag);abrirMeses=g(abrirMeses);abrirCad=g(abrirCad);abrirFicha=g(abrirFicha);abrirMes=g(abrirMes);
 M.telas.compras={render:function(){},abrir:abrirInicio};
 M.telas['compras-novo']={render:function(){if(est.novo&&est.op)pintaNovo()},abrir:abrirNovo};
 M.telas['compras-pedidos']={render:function(){$('#tela').innerHTML=pintaLista()},abrir:abrirLista};
