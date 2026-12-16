@@ -12,6 +12,7 @@ function vigente(p){var h=est.d.hoje;return p.precos.filter(function(v){return v
 function futuro(p){var h=est.d.hoje,f=p.precos.filter(function(v){return v.de>h});return f[f.length-1]||null}
 function prod(id){return est.d.produtos.filter(function(p){return p.id===id})[0]}
 function forn(id){return est.d.labs.filter(function(l){return l.id===id})[0]}
+function labsVis(){return est.d.labs.filter(function(l){return l.id!=='DIV'})}
 function btn(txt,attr,sec){return '<button type="button" class="botao mini'+(sec?' sec':'')+'" '+attr+'>'+txt+'</button>'}
 
 function tela(){
@@ -22,7 +23,7 @@ function tela(){
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando…</div></div>';
   var f=forn(est.lab)||d.labs[0]; est.lab=f.id;
   if(naFicha) h+='<div id="forn-extra"></div><h2>Produtos e preços</h2>';
-  else h+='<div class="filtros">'+D.campo('Fornecedor','<select class="sel" id="pr-lab">'+D.opt('','Todos os fornecedores',est.filtro)+d.labs.map(function(l){return D.opt(l.id,l.nome+(l.ativo?'':' (inativo)'),est.filtro)}).join('')+'</select>')+'</div>';
+  else h+='<div class="filtros">'+D.campo('Fornecedor','<select class="sel" id="pr-lab">'+D.opt('','Todos os fornecedores',est.filtro)+labsVis().map(function(l){return D.opt(l.id,l.nome+(l.ativo?'':' (inativo)'),est.filtro)}).join('')+'</select>')+'</div>';
   var qual=naFicha?est.lab:est.filtro, comForn=!naFicha&&!qual, nc=comForn?7:6;
   var l=d.produtos.filter(function(p){return !qual||p.lab===qual});
   if(comForn) l=l.slice().sort(function(a,b){return a.descricao.localeCompare(b.descricao,'pt-BR')});
@@ -91,7 +92,7 @@ M.cliques.push(function(b){
   if(ds.prDel!==undefined){dialogo('Retirar preço da tabela','<p class="fraco">Use para corrigir um lançamento errado. Ele continua no histórico.</p>','Retirar',
       function(){return api('preco_excluir',{id:ds.prDel,justificativa:$('#pr-just').value})});return true}
   if(ds.prProd!==undefined){var q=ds.prProd?prod(ds.prProd):null;
-    dialogo(q?'Editar produto':'Novo produto',(q?'':D.campoD('Fornecedor','<select class="sel" id="pr-flab">'+est.d.labs.map(function(l){return D.opt(l.id,l.nome,est.lab)}).join('')+'</select>'))+
+    dialogo(q?'Editar produto':'Novo produto',(q?'':D.campoD('Fornecedor','<select class="sel" id="pr-flab">'+labsVis().map(function(l){return D.opt(l.id,l.nome,est.lab)}).join('')+'</select>'))+
       D.campoD('Nome do produto',inp('pr-desc',q?q.descricao:'','maxlength="300"'))+ativoSel(q?q.ativo:true),'Gravar',
       function(){return api('produto_salvar',{id:q?q.id:null,laboratorio_id:q?q.lab:$('#pr-flab').value,descricao:$('#pr-desc').value,ativo:$('#pr-ativo').value==='1',justificativa:$('#pr-just').value})});return true}
   if(ds.prForn!==undefined){var f=ds.prForn?forn(ds.prForn):null;

@@ -10,12 +10,13 @@ function cnpj(v){var d=String(v||'').replace(/\D/g,'');return d.length===14?d.re
 function caixa(t,ac,corpo){return '<section class="sec"><div class="sh"><h2>'+esc(t)+'</h2></div><div class="cp rc-cp">'+corpo+(ac?'<div class="acoes-f">'+ac+'</div>':'')+'</div></section>'}
 
 function lista(d){
-  var novo=d&&d.pode_editar?'<button type="button" class="botao" data-pr-forn="">Novo fornecedor</button>':'';
+  var eu=D.eu()||{}, comp=(eu.permissoes||[]).indexOf('comp_cadastrar')>=0;
+  var novo=comp?'<button type="button" class="botao" data-cad="forn-novo">Novo fornecedor</button>':(d&&d.pode_editar?'<button type="button" class="botao" data-pr-forn="">Novo fornecedor</button>':'');
   var h=D.titulo('Fornecedores',novo,'Abra o fornecedor para ver e alterar dados, documentos, produtos e preços.');
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando…</div></div>';
   if(!est.resumo) api('resumo').then(function(r){est.resumo={};r.itens.forEach(function(x){est.resumo[x.id]=x});if(D.estado.tela==='fornecedores')$('#tela').innerHTML=lista(d)}).catch(function(x){D.avisar(x.message)});
   h+='<div class="tabela cartoes"><table><thead><tr><th>Fornecedor</th><th>CNPJ</th><th class="r">Prazo de envio</th><th>Condição de pagamento</th><th class="r">Produtos ativos</th><th class="r">Documentos</th><th>Validade</th><th>Situação</th></tr></thead><tbody>';
-  d.labs.forEach(function(l){
+  d.labs.filter(function(l){return l.id!=='DIV'}).forEach(function(l){
     var r=(est.resumo||{})[l.id]||{};
     var val=!est.resumo?'…':(r.vencidos?D.tag([D.plural(r.vencidos,'vencido','vencidos'),'d']):(r.vencendo?D.tag([D.plural(r.vencendo,'vence','vencem')+' em 30 dias','a']):(r.docs?D.tag(['Em dia','s']):D.tag(['Sem documentos','n']))));
     h+='<tr class="lp" data-forn="'+esc(l.id)+'" tabindex="0"><td class="c1"><b>'+esc(l.nome)+'</b></td><td class="cl num">'+esc(cnpj(l.cnpj))+'</td><td class="cl r num">'+(l.prazo!=null?l.prazo+' dias':'—')+'</td><td class="cl">'+esc(r.condicao_pagamento||'—')+'</td><td class="cl r num">'+d.produtos.filter(function(p){return p.lab===l.id&&p.ativo}).length+'</td><td class="cl r num">'+(r.docs||0)+'</td><td class="cl">'+val+'</td><td class="cl">'+(l.ativo?'Ativo':'Inativo')+'</td></tr>';
@@ -29,7 +30,8 @@ function pintaFicha(){
   var docs=f.docs.length?'<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Documento</th><th>Arquivo</th><th>Emissão</th><th>Validade</th><th></th></tr></thead><tbody>'+f.docs.map(function(x){
     var venc=x.validade&&x.validade<f.hoje, perto=x.validade&&!venc&&(new Date(x.validade)-new Date(f.hoje))<=30*864e5;
     return '<tr><td>'+esc(x.tipo)+'</td><td><button type="button" class="btn sm" data-fo-arq="'+esc(x.arquivo_id)+'">Ver arquivo</button> <span class="fraco">'+esc(x.arquivo)+'</span></td><td class="num">'+(x.emissao?D.dt(x.emissao):'—')+'</td><td class="num">'+(x.validade?D.dt(x.validade):'—')+(venc?' '+D.tag(['Vencido','d']):(perto?' '+D.tag(['Vence em breve','a']):''))+'</td><td class="r">'+(ed?'<button type="button" class="btn sm" data-fo-ret="'+esc(x.id)+'">Retirar</button>':'')+'</td></tr>'}).join('')+'</tbody></table></div>':'<p class="fraco">Nenhum documento anexado.</p>';
-  alvo.innerHTML=caixa('Dados',ed?'<button type="button" class="btn" id="fo-dados">Editar dados</button>':'',dados)+caixa('Documentos',ed?'<button type="button" class="btn pri" id="fo-doc">Anexar documento</button>':'',docs);
+  alvo.innerHTML=caixa('Dados',ed?'<button type="button" class="btn" id="fo-dados">Editar dados</button>':'',dados)+caixa('Documentos',ed?'<button type="button" class="btn pri" id="fo-doc">Anexar documento</button>':'',docs)+'<div id="forn-compras"></div>';
+  if(D.comprasForn) D.comprasForn(l);
 }
 async function carregaFicha(lab){
   var novo=!est.lab||est.lab.id!==lab.id; est.lab=lab; if(novo) est.f=null; else pintaFicha();
