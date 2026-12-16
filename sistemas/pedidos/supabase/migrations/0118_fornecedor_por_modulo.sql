@@ -1,4 +1,4 @@
--- 0118 — Fornecedor por módulo (16/12/2026, fase 0 do módulo Compras e estoque; decisões do dono de 16/12/2026).
+-- 0118 — Fornecedor por módulo (16/12/2026, fase 0 do módulo Compras e estoque; decisões do dono de 16/12/2026). APLICADA em 16/12/2026; cópia pedidos_novo_copia_0028.laboratorio; retrato antes-0118 × depois-0118 = 0 diferenças em 587 pedidos.
 -- Laboratórios (Centro Paulista, Injemed) e Compras e estoque (Essenza, Health e próximos) usam o mesmo cadastro.
 -- "ativo" continua significando "ativo nos Laboratórios" (todas as telas e funções dos Laboratórios já filtram por ele,
 -- sem mudança de código). O módulo Compras usa "compras_ativo".
