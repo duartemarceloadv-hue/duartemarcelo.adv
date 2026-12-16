@@ -1,5 +1,7 @@
 # Módulo Compras e estoque — plano (16/12/2026, para aprovação do dono)
 
+> Substituído pelo documento-mestre do conselho de 16/12/2026 (Claude Docs, "Compras e estoque — documento-mestre") e pela ata em `conselho-2026-12-16/ata.md`. Mantido como histórico.
+
 Nada foi criado nem alterado. Este plano foi feito só com leitura do código e do banco.
 
 ## Decisão de partida (dono, 16/12/2026)
