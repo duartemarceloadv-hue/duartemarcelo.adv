@@ -617,9 +617,240 @@ async function cancelar(c: Ctx, b: any) {
   }, motivo);
 }
 
-const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { opcoes, inicio, pedidos, pedido, aprovacoes, pagamentos, arquivo };
+// ---------- cadastros do módulo (CE: só o dono e o Compras cadastram itens e fornecedores) ----------
+async function cadastro(c: Ctx, _b: any) {
+  exige(c, "comp_cadastrar", "Só o dono e o Compras veem o cadastro de itens e fornecedores.");
+  const fornecedores = await sql`select id, nome, cnpj, compras_ativo ativo, coalesce(ficha->>'contato', '') contato, coalesce(ficha->>'obs_compras', '') obs,
+      coalesce(ficha->'favorecidos', '[]'::jsonb) favorecidos, ficha->>'liberado_ate' liberado_ate,
+      (select count(*)::int from pedidos_novo.produto p where p.laboratorio_id = l.id) itens
+    from pedidos_novo.laboratorio l where modulo = 'compras' order by nome`;
+  const produtos = await sql`select p.id, p.laboratorio_id forn, p.codigo, p.descricao, p.apresentacao, p.categoria, p.fica_estoque, p.multiplo, p.minimo,
+      p.regularizado, p.regularizacao_obs, p.ativo,
+      (select json_build_object('valor', x.valor::float8, 'de', x.de::text) from pedidos_novo.preco x where x.produto_id = p.id and x.de <= compras.hoje() order by x.de desc limit 1) preco,
+      (select json_build_object('valor', x.valor::float8, 'de', x.de::text) from pedidos_novo.preco x where x.produto_id = p.id and x.de > compras.hoje() order by x.de limit 1) preco_futuro
+    from pedidos_novo.produto p join pedidos_novo.laboratorio l on l.id = p.laboratorio_id where l.modulo = 'compras' order by l.nome, p.descricao`;
+  const categorias = (await sql`select distinct categoria from pedidos_novo.produto p join pedidos_novo.laboratorio l on l.id = p.laboratorio_id where l.modulo = 'compras' and categoria is not null order by 1`).map((r: any) => r.categoria);
+  return { fornecedores, produtos, categorias };
+}
+
+async function fornecedorSalvar(c: Ctx, b: any) {
+  exige(c, "comp_cadastrar", "Só o dono e o Compras cadastram fornecedores.");
+  const novo = b?.novo === true;
+  const id = String(b?.id || "").trim().toUpperCase();
+  if (!/^[A-Z0-9]{2,10}$/.test(id)) throw new Erro(400, "O código do fornecedor tem de 2 a 10 letras ou números, sem espaço.");
+  const nome = txt(b?.nome, 200);
+  if (!nome || nome.length < 3) throw new Erro(400, "Informe o nome do fornecedor.");
+  const cnpj = b?.cnpj ? String(b.cnpj).replace(/\D/g, "") : null;
+  if (cnpj && cnpj.length !== 14) throw new Erro(400, "O CNPJ tem 14 números.");
+  if (b?.liberado_ate && !dataOk(b.liberado_ate)) throw new Erro(400, "Data de liberação inválida.");
+  const fav = (Array.isArray(b?.favorecidos) ? b.favorecidos : []).map((f: any) => ({ nome: txt(f?.nome, 200), cnpj: f?.cnpj ? String(f.cnpj).replace(/\D/g, "") : null }))
+    .filter((f: any) => f.nome);
+  if (fav.some((f: any) => f.cnpj && f.cnpj.length !== 14)) throw new Erro(400, "CNPJ do favorecido com tamanho errado (14 números).");
+  const just = txt(b?.justificativa, 500);
+  return await comAuditoria(c, async (tx) => {
+    const [l] = await tx`select * from pedidos_novo.laboratorio where id = ${id} for update`;
+    if (novo && l) throw new Erro(409, "Já existe fornecedor com esse código.");
+    if (!novo && !l) throw new Erro(404, "Fornecedor não encontrado.");
+    if (l && l.modulo !== "compras") throw new Erro(403, "Esse fornecedor é dos Laboratórios e não se altera por aqui.");
+    if (fav.length && (!just || just.length < 5)) {
+      const antes = JSON.stringify(l?.ficha?.favorecidos || []);
+      if (antes !== JSON.stringify(fav)) throw new Erro(400, "Favorecido diferente do emitente da nota é exceção: escreva a justificativa.");
+    }
+    const ficha = { ...(l?.ficha || { exige_receita: false, baixas: [], serie: "PC" }), contato: txt(b?.contato, 300), obs_compras: txt(b?.obs, 1000),
+      favorecidos: fav, liberado_ate: b?.liberado_ate || null };
+    if (novo) await tx`insert into pedidos_novo.laboratorio (id, nome, cnpj, ativo, modulo, compras_ativo, ficha) values (${id}, ${nome}, ${cnpj}, false, 'compras', ${b?.ativo !== false}, ${tx.json(ficha)})`;
+    else await tx`update pedidos_novo.laboratorio set nome = ${nome}, cnpj = ${cnpj}, compras_ativo = ${b?.ativo !== false}, ficha = ${tx.json(ficha)}, atualizado_em = now() where id = ${id}`;
+    return { ok: true, id, mensagem: novo ? `Fornecedor ${nome} cadastrado.` : `Fornecedor ${nome} atualizado.` };
+  }, just || undefined);
+}
+
+async function produtoSalvar(c: Ctx, b: any) {
+  exige(c, "comp_cadastrar", "Só o dono e o Compras cadastram itens.");
+  const id = b?.id ? uuid(b.id, "item") : null;
+  const forn = txt(b?.fornecedor_id, 10), descricao = txt(b?.descricao, 300);
+  if (!descricao || descricao.length < 3) throw new Erro(400, "Descreva o item.");
+  const multiplo = Math.round(num(b?.multiplo || 1)), minimo = Math.round(num(b?.minimo || 0));
+  if (!(multiplo >= 1)) throw new Erro(400, "O múltiplo de compra é 1 ou mais.");
+  if (!(minimo >= 0)) throw new Erro(400, "O mínimo não pode ser negativo.");
+  const regularizado = b?.regularizado !== false, regObs = txt(b?.regularizacao_obs, 500);
+  if (!regularizado && (!regObs || regObs.length < 5)) throw new Erro(400, "Item sem regularização: escreva o motivo (ele fica bloqueado para novas compras).");
+  const just = txt(b?.justificativa, 500);
+  return await comAuditoria(c, async (tx) => {
+    if (id) {
+      const [p] = await tx`select p.*, l.modulo from pedidos_novo.produto p join pedidos_novo.laboratorio l on l.id = p.laboratorio_id where p.id = ${id} for update`;
+      if (!p) throw new Erro(404, "Item não encontrado.");
+      if (p.modulo !== "compras") throw new Erro(403, "Esse item é dos Laboratórios e não se altera por aqui.");
+      await tx`update pedidos_novo.produto set descricao = ${descricao}, apresentacao = ${txt(b?.apresentacao, 200)}, categoria = ${txt(b?.categoria, 80)},
+        fica_estoque = ${b?.fica_estoque === true}, multiplo = ${multiplo}, minimo = ${minimo}, regularizado = ${regularizado}, regularizacao_obs = ${regObs},
+        ativo = ${b?.ativo !== false} where id = ${id}`;
+      return { ok: true, id, mensagem: `Item ${descricao} atualizado.` };
+    }
+    const [l] = await tx`select id from pedidos_novo.laboratorio where id = ${forn} and modulo = 'compras'`;
+    if (!l) throw new Erro(400, "Escolha o fornecedor do item.");
+    const [n] = await tx`select count(*)::int + 1 n from pedidos_novo.produto where laboratorio_id = ${forn}`;
+    let codigo = txt(b?.codigo, 30) || `${forn}-${String(n.n).padStart(3, "0")}`;
+    const [ja] = await tx`select 1 from pedidos_novo.produto where laboratorio_id = ${forn} and codigo = ${codigo}`;
+    if (ja) throw new Erro(409, "Já existe item com esse código neste fornecedor.");
+    const [r] = await tx`insert into pedidos_novo.produto (laboratorio_id, codigo, descricao, apresentacao, categoria, fica_estoque, multiplo, minimo, regularizado, regularizacao_obs, ativo)
+      values (${forn}, ${codigo}, ${descricao}, ${txt(b?.apresentacao, 200)}, ${txt(b?.categoria, 80)}, ${b?.fica_estoque === true}, ${multiplo}, ${minimo}, ${regularizado}, ${regObs}, true) returning id`;
+    if (b?.preco != null && b?.preco !== "") {
+      const v = num(b.preco);
+      if (!(v >= 0)) throw new Erro(400, "Preço inválido.");
+      await tx`insert into pedidos_novo.preco (produto_id, de, valor, obs, criado_por) values (${r.id}, compras.hoje(), ${v}, 'cadastro do item', ${c.email})`;
+    }
+    return { ok: true, id: r.id, mensagem: `Item ${descricao} cadastrado.` };
+  }, just || undefined);
+}
+
+async function precoNovo(c: Ctx, b: any) {
+  exige(c, "comp_cadastrar", "Só o dono e o Compras alteram preços.");
+  const id = uuid(b?.produto_id, "item"), v = num(b?.valor), de = String(b?.de || "");
+  if (!(v >= 0)) throw new Erro(400, "Informe o preço.");
+  if (!dataOk(de)) throw new Erro(400, "Informe a partir de quando vale o preço.");
+  const just = txt(b?.justificativa, 500);
+  if (!just || just.length < 5) throw new Erro(400, "Escreva o motivo da mudança de preço.");
+  return await comAuditoria(c, async (tx) => {
+    const [p] = await tx`select p.descricao, l.modulo from pedidos_novo.produto p join pedidos_novo.laboratorio l on l.id = p.laboratorio_id where p.id = ${id}`;
+    if (!p) throw new Erro(404, "Item não encontrado.");
+    if (p.modulo !== "compras") throw new Erro(403, "Preço dos Laboratórios não se altera por aqui.");
+    const [h] = await tx`select compras.hoje()::text h`;
+    if (de < h.h) throw new Erro(400, "O preço novo vale de hoje em diante; pedidos já feitos guardam o preço deles.");
+    await tx`insert into pedidos_novo.preco (produto_id, de, valor, obs, criado_por) values (${id}, ${de}, ${v}, ${just}, ${c.email})
+      on conflict (produto_id, de) do update set valor = excluded.valor, obs = excluded.obs, criado_por = excluded.criado_por, criado_em = now()`;
+    return { ok: true, mensagem: `Preço de ${p.descricao} registrado.` };
+  }, just);
+}
+
+// ---------- compra do mês (pedido mensal por fornecedor; um pedido por unidade) ----------
+async function meses(c: Ctx, _b: any) {
+  const l = await sql`select m.id, m.fornecedor_id, l.nome fornecedor, m.mes::text, m.prazo_unidade::text, m.envio_previsto::text, m.fechada_em, m.teste, m.obs,
+      (select count(*)::int from compras.pedido p where p.compra_mes_id = m.id and p.cancelado_em is null and ${escopoSql(c, "p.unidade_id")}) pedidos,
+      (select count(*)::int from compras.pedido p where p.compra_mes_id = m.id and p.cancelado_em is null and p.confirmado_unidade_em is not null and ${escopoSql(c, "p.unidade_id")}) confirmados,
+      (select coalesce(sum(v.valor), 0)::float8 from compras.v_pedido v where v.compra_mes_id = m.id and v.cancelado_em is null and ${escopoSql(c, "v.unidade_id")}) valor
+    from compras.compra_mes m join pedidos_novo.laboratorio l on l.id = m.fornecedor_id order by m.mes desc, l.nome limit 200`;
+  const fornecedores = await sql`select id, nome from pedidos_novo.laboratorio where modulo = 'compras' and compras_ativo order by nome`;
+  return { itens: l, fornecedores, pode_abrir: tem(c, "comp_conferir") };
+}
+
+async function mes(c: Ctx, b: any) {
+  const id = uuid(b?.id, "compra do mês");
+  const [m] = await sql`select m.*, m.mes::text mes_t, m.prazo_unidade::text prazo_t, m.envio_previsto::text envio_t, l.nome fornecedor from compras.compra_mes m join pedidos_novo.laboratorio l on l.id = m.fornecedor_id where m.id = ${id}`;
+  if (!m) throw new Erro(404, "Compra do mês não encontrada.", "nao_encontrado");
+  const produtos = await sql`select p.id, p.descricao, p.apresentacao, p.categoria, p.multiplo, p.minimo, p.fica_estoque, p.regularizado, p.regularizacao_obs,
+      (select valor::float8 from pedidos_novo.preco x where x.produto_id = p.id and x.de <= compras.hoje() order by x.de desc limit 1) preco
+    from pedidos_novo.produto p where p.laboratorio_id = ${m.fornecedor_id} and p.ativo order by p.categoria nulls last, p.descricao`;
+  const unidades = await sql`select id, nome from nucleo.unidade where ativo and ${c.todas ? sql`true` : sql`id = any(${arr(c.unidades)}::uuid[])`} order by nome`;
+  const peds = await sql`select v.id, v.num, v.unidade_id, v.etapa, v.valor::float8, v.confirmado_unidade_em, v.confirmado_unidade_por, v.obs,
+      (select json_object_agg(i.produto_id, coalesce(i.qtd_conferida, i.qtd)::float8) from compras.pedido_item i where i.pedido_id = v.id and i.produto_id is not null) qtd
+    from compras.v_pedido v where v.compra_mes_id = ${id} and v.cancelado_em is null and ${escopoSql(c, "v.unidade_id")}`;
+  // sugestão: o que a unidade pediu na compra do mês anterior do mesmo fornecedor
+  const ant = await sql`select p.unidade_id, json_object_agg(i.produto_id, coalesce(i.qtd_conferida, i.qtd)::float8) qtd
+    from compras.pedido p join compras.pedido_item i on i.pedido_id = p.id
+    where p.compra_mes_id = (select m2.id from compras.compra_mes m2 where m2.fornecedor_id = ${m.fornecedor_id} and m2.teste = ${m.teste} and m2.mes < ${m.mes_t} order by m2.mes desc limit 1)
+      and p.cancelado_em is null and i.produto_id is not null group by p.unidade_id`;
+  return {
+    mes: { id: m.id, fornecedor_id: m.fornecedor_id, fornecedor: m.fornecedor, mes: m.mes_t, prazo_unidade: m.prazo_t, envio_previsto: m.envio_t, fechada_em: m.fechada_em, teste: m.teste, obs: m.obs },
+    produtos, unidades,
+    pedidos: peds.map((p: any) => ({ ...p, etapa_nome: ETAPA[p.etapa] || p.etapa })),
+    anterior: Object.fromEntries(ant.map((a: any) => [a.unidade_id, a.qtd])),
+    pode: { editar: !m.fechada_em && (tem(c, "comp_pedir") || tem(c, "comp_conferir")), fechar: !m.fechada_em && tem(c, "comp_conferir") },
+  };
+}
+
+async function mesAbrir(c: Ctx, b: any) {
+  exige(c, "comp_conferir", "Só o Compras abre a compra do mês.");
+  const forn = txt(b?.fornecedor_id, 10), mesRef = String(b?.mes || "");
+  if (!/^\d{4}-\d{2}$/.test(mesRef)) throw new Erro(400, "Informe o mês (mês e ano).");
+  for (const [k, n] of [["prazo_unidade", "Prazo das unidades"], ["envio_previsto", "Envio previsto"]]) if (b?.[k] && !dataOk(b[k])) throw new Erro(400, `${n}: data inválida.`);
+  return await comAuditoria(c, async (tx) => {
+    const [l] = await tx`select nome from pedidos_novo.laboratorio where id = ${forn} and modulo = 'compras' and compras_ativo`;
+    if (!l) throw new Erro(400, "Escolha o fornecedor.");
+    const [it] = await tx`select count(*)::int n from pedidos_novo.produto where laboratorio_id = ${forn} and ativo`;
+    if (!it.n) throw new Erro(400, "Esse fornecedor não tem itens cadastrados. Cadastre em Itens e fornecedores.");
+    const teste = b?.teste === true;
+    const [ja] = await tx`select 1 from compras.compra_mes where fornecedor_id = ${forn} and mes = ${mesRef + "-01"} and teste = ${teste}`;
+    if (ja) throw new Erro(409, "Já existe compra do mês deste fornecedor neste mês.");
+    const [r] = await tx`insert into compras.compra_mes (fornecedor_id, mes, prazo_unidade, envio_previsto, obs, teste, criado_por)
+      values (${forn}, ${mesRef + "-01"}, ${b?.prazo_unidade || null}, ${b?.envio_previsto || null}, ${txt(b?.obs, 1000)}, ${teste}, ${c.email}) returning id`;
+    return { ok: true, id: r.id, mensagem: `Compra do mês de ${l.nome} aberta.` };
+  });
+}
+
+// a unidade (ou o Compras por ela) grava as quantidades; confirmar=true manda ao Compras
+async function mesSalvar(c: Ctx, b: any) {
+  if (!tem(c, "comp_pedir") && !tem(c, "comp_conferir")) throw new Erro(403, "Seu acesso não permite fazer pedido de compra.", "sem_permissao");
+  const id = uuid(b?.id, "compra do mês"), un = uuid(b?.unidade_id, "unidade");
+  noEscopo(c, un);
+  const brutos = Array.isArray(b?.itens) ? b.itens : [];
+  const itens = brutos.map((i: any) => ({ produto_id: uuid(i?.produto_id, "item"), qtd: i?.qtd === "" || i?.qtd == null ? 0 : num(i.qtd) }));
+  if (itens.some((i: any) => !(i.qtd >= 0) || i.qtd > 1e6)) throw new Erro(400, "Há quantidade inválida.");
+  const confirmar = b?.confirmar === true;
+  return await comAuditoria(c, async (tx) => {
+    const [m] = await tx`select * from compras.compra_mes where id = ${id} for update`;
+    if (!m) throw new Erro(404, "Compra do mês não encontrada.");
+    if (m.fechada_em) throw new Erro(409, "Esta compra do mês já foi fechada pelo Compras.");
+    const prods = await tx`select id, descricao, multiplo, minimo, regularizado, regularizacao_obs,
+        (select valor from pedidos_novo.preco x where x.produto_id = p.id and x.de <= compras.hoje() order by x.de desc limit 1) preco
+      from pedidos_novo.produto p where laboratorio_id = ${m.fornecedor_id} and ativo`;
+    const validos: any[] = [];
+    for (const i of itens.filter((x: any) => x.qtd > 0)) {
+      const pr = prods.find((x: any) => x.id === i.produto_id);
+      if (!pr) throw new Erro(400, "Há item que não é deste fornecedor ou está inativo.");
+      if (!pr.regularizado) throw new Erro(409, `${pr.descricao}: compra bloqueada (${pr.regularizacao_obs || "sem regularização"}).`);
+      if (i.qtd % pr.multiplo) throw new Erro(400, `${pr.descricao}: a quantidade tem de ser múltiplo de ${pr.multiplo} (caixa).`);
+      if (pr.minimo && i.qtd < pr.minimo) throw new Erro(400, `${pr.descricao}: o mínimo é ${pr.minimo}.`);
+      validos.push({ produto_id: i.produto_id, descricao: null, qtd: i.qtd, preco_unit: pr.preco === null ? null : Number(pr.preco) });
+    }
+    let [p] = await tx`select * from compras.pedido where compra_mes_id = ${id} and unidade_id = ${un} and cancelado_em is null for update`;
+    if (p) {
+      const [v] = await tx`select etapa from compras.v_pedido where id = ${p.id}`;
+      if (!["rascunho", "aguardando_unidade", "aguardando_compras"].includes(v.etapa)) throw new Erro(409, "O pedido desta unidade já passou da conferência; peça ao Compras.");
+      if (v.etapa === "aguardando_compras" && !tem(c, "comp_conferir")) throw new Erro(409, "O pedido já foi confirmado e está com o Compras. Peça a alteração ao Compras.");
+    }
+    if (!validos.length) {
+      if (p) await tx`update compras.pedido set cancelado_em = now(), cancelado_por = ${c.email}, cancelado_motivo = 'Unidade sem necessidade neste mês' where id = ${p.id}`;
+      return { ok: true, mensagem: "Sem itens: a unidade fica sem pedido nesta compra do mês." };
+    }
+    if (!p) {
+      const [n] = await tx`select compras.proximo_num(${m.teste}) n`;
+      [p] = await tx`insert into compras.pedido (num, unidade_id, fornecedor_id, compra_mes_id, origem, pedido_por, rascunho, teste, obs)
+        values (${n.n}, ${un}, ${m.fornecedor_id}, ${id}, 'compra_mes', ${c.email}, false, ${m.teste}, ${txt(b?.obs, 1000)}) returning *`;
+    } else await tx`update compras.pedido set obs = ${txt(b?.obs, 1000)}, atualizado_em = now() where id = ${p.id}`;
+    await gravaItens(tx, p.id, m.fornecedor_id, validos);
+    if (confirmar && !p.confirmado_unidade_em) await tx`update compras.pedido set confirmado_unidade_em = now(), confirmado_unidade_por = ${c.email} where id = ${p.id}`;
+    return { ok: true, id: p.id, num: p.num, mensagem: confirmar ? `Pedido ${p.num} confirmado e enviado ao Compras.` : `Quantidades do pedido ${p.num} salvas (falta confirmar).` };
+  });
+}
+
+// fechamento: pendentes confirmados pelo Compras ou cancelados; conferência em lote dos pedidos com preço
+async function mesFechar(c: Ctx, b: any) {
+  exige(c, "comp_conferir", "Só o Compras fecha a compra do mês.");
+  const id = uuid(b?.id, "compra do mês"), pend = String(b?.pendentes || "");
+  if (!["confirmar", "cancelar"].includes(pend)) throw new Erro(400, "Escolha o que fazer com os pedidos não confirmados.");
+  return await comAuditoria(c, async (tx) => {
+    const [m] = await tx`select * from compras.compra_mes where id = ${id} for update`;
+    if (!m) throw new Erro(404, "Compra do mês não encontrada.");
+    if (m.fechada_em) throw new Erro(409, "Já está fechada.");
+    const pendentes = await tx`select id from compras.pedido where compra_mes_id = ${id} and cancelado_em is null and confirmado_unidade_em is null`;
+    for (const x of pendentes) {
+      if (pend === "confirmar") await tx`update compras.pedido set confirmado_unidade_em = now(), confirmado_unidade_por = ${c.email}, atualizado_em = now() where id = ${x.id}`;
+      else await tx`update compras.pedido set cancelado_em = now(), cancelado_por = ${c.email}, cancelado_motivo = 'Não confirmado até o fechamento da compra do mês' where id = ${x.id}`;
+    }
+    let conferidos = 0;
+    if (b?.conferir === true) {
+      const l = await tx`select v.id from compras.v_pedido v where v.compra_mes_id = ${id} and v.etapa = 'aguardando_compras' and v.itens_sem_preco = 0 and v.itens > 0`;
+      for (const x of l) { await tx`update compras.pedido set conferido_em = now(), conferido_por = ${c.email}, atualizado_em = now() where id = ${x.id}`; conferidos++; }
+    }
+    await tx`update compras.compra_mes set fechada_em = now(), fechada_por = ${c.email}, atualizado_em = now() where id = ${id}`;
+    return { ok: true, mensagem: `Compra do mês fechada. ${pendentes.length} pendente(s) ${pend === "confirmar" ? "confirmado(s) pelo Compras" : "cancelado(s)"}${b?.conferir === true ? `; ${conferidos} pedido(s) conferido(s) e enviados para aprovação` : ""}.` };
+  }, txt(b?.justificativa, 500) || undefined);
+}
+
+const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { opcoes, inicio, pedidos, pedido, aprovacoes, pagamentos, arquivo, cadastro, meses, mes };
 const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { salvar, conferir, orcamento, orcamento_escolher: orcamentoEscolher, decidir, reabrir, condicao,
-  enviar, nota, receber, liberar_saldo: liberarSaldo, solicitar_pagamento: solicitarPagamento, pagar, cancelar };
+  enviar, nota, receber, liberar_saldo: liberarSaldo, solicitar_pagamento: solicitarPagamento, pagar, cancelar,
+  fornecedor_salvar: fornecedorSalvar, produto_salvar: produtoSalvar, preco_novo: precoNovo,
+  mes_abrir: mesAbrir, mes_salvar: mesSalvar, mes_fechar: mesFechar };
 
 Deno.serve(async (req) => {
   const origem = req.headers.get("Origin") || "";

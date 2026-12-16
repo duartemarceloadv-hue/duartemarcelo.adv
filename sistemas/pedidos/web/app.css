@@ -1309,3 +1309,5 @@ details.val-det>summary .sh2{flex:1;margin:0}
 .cp-tl small{color:var(--muted)}
 .cp-fs{border:1px solid var(--line);border-radius:6px;padding:6px 10px 10px;margin:8px 0}
 .cp-fs legend{font-weight:600;padding:0 4px}
+.cp-bl{display:block}
+.cp-nw{white-space:nowrap!important}
