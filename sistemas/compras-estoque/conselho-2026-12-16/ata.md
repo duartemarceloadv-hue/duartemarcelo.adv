@@ -46,3 +46,22 @@ D1 parecer sobre comprar manipulado em lote sem receita; D2 pagamento agrupado d
 - Na contagem Nutra atual, o acesso sem login tem permissão total nas tabelas (inclusive apagar).
 - Um fornecedor de Compras já aparece no "Novo pedido" dos Laboratórios por estar ativo.
 - A ficha da Health não tem a chave de baixas (assumiria Omie e planilha).
+
+## Decisões do dono depois do conselho (16/12/2026)
+Substituem as posições do conselho onde diferem.
+- Nomes: "rodada" vira **Compra do mês**; "contagem" vira **Inventário mensal** (conta o estoque, só itens que ficam em estoque).
+- **Pedido avulso** de qualquer item, a qualquer hora, pela unidade ou pelo Compras, do cadastro ou descrito à mão, com ou sem estoque; sem fornecedor ou preço, o Compras faz orçamento.
+- Só o dono e o Compras cadastram itens e fornecedores.
+- **Toda compra**, de qualquer valor, é aprovada pelo sócio da unidade (pelo Diretor nas unidades próprias, novo cargo); o Compras pode autorizar no lugar, com justificativa.
+- Compra de manipulado em lote sem receita: já validada pelo dono.
+- Cada unidade paga o seu; não há pagamento agrupado. A condição de pagamento é preenchida em cada pedido e começa em branco.
+- Quem paga: PIX e boleto pelo financeiro; cartão pelo sócio (R85).
+- Numeração própria **PC** para os pedidos de Compras.
+- Estoque existente de produto sem notificação: entregar até acabar; novas compras bloqueadas.
+- Boleto com divergência: o Compras decide caso a caso.
+- Sem e-mail por enquanto: PDF enviado por fora.
+- Paga-se só à empresa que emite a nota; uma única exceção registrada para um fornecedor de pedido mensal.
+- Apresentação dos produtos: vale como cadastrada.
+- Contagem atual (sistema antigo): retirada a permissão do acesso sem login, com cópia de segurança.
+- Inventário por **formulário externo, sem login, com um link único** para todas as unidades; resposta "a conferir" até o Compras conferir.
+- Os dois fornecedores de nutracêuticos e de linha própria ficam ativos.
