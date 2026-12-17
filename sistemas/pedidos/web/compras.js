@@ -72,7 +72,6 @@ function pintaNovo(){
   h+='<section class="sec"><div class="sh"><h2>Dados do pedido</h2></div><div class="cp">'+
     '<div class="duas">'+D.campoD('Unidade','<select class="ent" id="cn-un"'+(n.id?' disabled':'')+'>'+D.opt('','— escolha —',n.unidade_id)+op.unidades.map(function(u){return D.opt(u.id,u.nome,n.unidade_id)}).join('')+'</select>')+
     D.campoD('Fornecedor','<select class="ent" id="cn-forn">'+D.opt('','A definir (o Compras orça)',n.forn)+op.fornecedores.map(function(f){return D.opt(f.id,f.nome,n.forn)}).join('')+'</select>','opcional')+'</div>'+
-    (n.forn?'':'<div class="duas">'+D.campoD('Fornecedor sugerido','<input class="ent" id="cn-livre" maxlength="200" value="'+esc(n.fornecedor_livre||'')+'">','opcional')+'<span></span></div>')+
     D.campoD('Observação','<textarea class="ent" id="cn-obs" maxlength="1000">'+esc(n.obs||'')+'</textarea>','opcional')+
     (admin&&!n.id?'<label class="campo chk"><input type="checkbox" id="cn-teste"'+(n.teste?' checked':'')+'> Pedido de teste (número PCT, não vale como compra)</label>':'')+'</div></section>';
   var nprod=n.linhas.filter(function(l){return l.produto_id}).length;
