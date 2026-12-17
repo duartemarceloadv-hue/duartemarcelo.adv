@@ -57,7 +57,8 @@ function opsProduto(n,sel){
   return o+'<option value="'+LIVRE+'"'+(sel===LIVRE?' selected':'')+'>Outro item (descrever)</option>'}
 function linhaCn(n,l,i){
   var p=l.produto_id&&l.produto_id!==LIVRE?prodId(l.produto_id):null, q=Number(nBR(l.qtd)), tot=p&&p.preco!=null&&q>0?p.preco*q:null;
-  return '<tr data-cn-l="'+i+'"><td class="c1"><select class="ent cn-prod" aria-label="Produto da linha '+(i+1)+'">'+opsProduto(n,l.produto_id)+'</select>'+
+  return '<tr data-cn-l="'+i+'"><td class="c1">'+(p?'<span class="cn-nome">'+esc(p.descricao)+'</span>'+(p.apresentacao||p.multiplo>1?' <small class="fraco">'+esc([p.apresentacao,p.multiplo>1?'caixa de '+p.multiplo:''].filter(Boolean).join(' · '))+'</small>':'')+'<input type="hidden" class="cn-prod" value="'+esc(p.id)+'">'
+      :'<select class="ent cn-prod" aria-label="Produto da linha '+(i+1)+'">'+opsProduto(n,l.produto_id)+'</select>')+
     (l.produto_id===LIVRE?'<input class="ent cn-desc" maxlength="300" placeholder="Descreva o item (ex.: computador, capacete de LED)" value="'+esc(l.descricao||'')+'" aria-label="Descrição da linha '+(i+1)+'">':'')+'</td>'+
     '<td class="cl nq"><span class="rot-m">Quantidade </span><input class="ent num cn-qtd" inputmode="decimal" value="'+esc(l.qtd===''?'':String(l.qtd).replace('.',','))+'" aria-label="Quantidade da linha '+(i+1)+'"></td>'+
     '<td class="cl r num"><span class="rot-m">Preço </span>'+(l.produto_id===LIVRE?'<span class="nao">a orçar</span>':p?(p.preco==null?'<span class="nao">a orçar</span>':R(p.preco)):'—')+'</td>'+
@@ -74,8 +75,8 @@ function pintaNovo(){
     D.campoD('Fornecedor','<select class="ent" id="cn-forn">'+D.opt('','A definir (o Compras orça)',n.forn)+op.fornecedores.map(function(f){return D.opt(f.id,f.nome,n.forn)}).join('')+'</select>','opcional')+'</div>'+
     D.campoD('Observação','<textarea class="ent" id="cn-obs" maxlength="1000">'+esc(n.obs||'')+'</textarea>','opcional')+
     (admin&&!n.id?'<label class="campo chk"><input type="checkbox" id="cn-teste"'+(n.teste?' checked':'')+'> Pedido de teste (número PCT, não vale como compra)</label>':'')+'</div></section>';
-  var nprod=n.linhas.filter(function(l){return l.produto_id}).length;
-  h+='<section class="sec"><div class="sh"><h2>Itens</h2><span class="q">'+D.plural(nprod,'produto','produtos')+'</span><button type="button" class="botao mini sec" id="cn-mais">Incluir produto</button></div>'+
+  var nprod=n.linhas.filter(function(l){return l.produto_id&&Number(nBR(l.qtd))>0}).length;
+  h+='<section class="sec"><div class="sh"><h2>Itens</h2><span class="q" id="cn-n">'+D.plural(nprod,'produto com quantidade','produtos com quantidade')+'</span><button type="button" class="botao mini sec" id="cn-mais">Incluir produto</button></div>'+
     '<div class="tabela cartoes"><table class="np-t"><thead><tr><th class="w-pr">Produto</th><th class="r w-q">Quantidade</th><th class="r w-v">Preço (tabela de hoje)</th><th class="r w-v">Total</th><th class="w-x"></th></tr></thead><tbody>'+
     (n.linhas.length?n.linhas.map(function(l,i){return linhaCn(n,l,i)}).join(''):'<tr><td colspan="5" class="vazio">Nenhum produto. Use “Incluir produto”.</td></tr>')+'</tbody>'+
     '<tfoot><tr><td class="c1" colspan="3">Produtos</td><td class="c2 r num" id="cn-total">'+R(totalCn())+'</td><td></td></tr></tfoot></table></div>'+
@@ -94,7 +95,7 @@ function colheNovo(){
   if(g('#cn-un'))n.unidade_id=g('#cn-un').value; if(g('#cn-livre'))n.fornecedor_livre=g('#cn-livre').value; if(g('#cn-obs'))n.obs=g('#cn-obs').value; n.teste=!!(g('#cn-teste')&&g('#cn-teste').checked);
   document.querySelectorAll('tr[data-cn-l]').forEach(function(tr){var l=n.linhas[+tr.dataset.cnL];l.produto_id=tr.querySelector('.cn-prod').value;var d=tr.querySelector('.cn-desc');l.descricao=d?d.value:'';l.qtd=tr.querySelector('.cn-qtd').value});
 }
-function recalcNovo(tr){colheNovo();var n=est.novo,l=n.linhas[+tr.dataset.cnL],p=l.produto_id&&l.produto_id!==LIVRE?prodId(l.produto_id):null,q=Number(nBR(l.qtd));tr.querySelector('.cn-tot').textContent=p&&p.preco!=null&&q>0?R(p.preco*q):'—';var t=$('#cn-total');if(t)t.textContent=R(totalCn())}
+function recalcNovo(tr){colheNovo();var n=est.novo,l=n.linhas[+tr.dataset.cnL],p=l.produto_id&&l.produto_id!==LIVRE?prodId(l.produto_id):null,q=Number(nBR(l.qtd));tr.querySelector('.cn-tot').textContent=p&&p.preco!=null&&q>0?R(p.preco*q):'—';var t=$('#cn-total');if(t)t.textContent=R(totalCn());var c=$('#cn-n');if(c)c.textContent=D.plural(n.linhas.filter(function(x){return x.produto_id&&Number(nBR(x.qtd))>0}).length,'produto com quantidade','produtos com quantidade')}
 async function abrirNovo(){
   $('#tela').innerHTML=tit('Novo pedido')+'<p class="vazio">Carregando…</p>';
   try{await opcoes();if(D.estado.tela!=='compras-novo')return;est.novo=novoVazio();est.novo.unidade_id=D.estado.unidade||'';if(est.op.unidades.length===1)est.novo.unidade_id=est.op.unidades[0].id;pintaNovo()}catch(x){erroTela(x)}
@@ -464,7 +465,11 @@ M.cliques.push(function(b,e){
 document.addEventListener('change',function(e){
   var t=e.target; if(!t||!t.id&&!t.dataset) return;
   if(t.classList&&t.classList.contains('cn-prod')){colheNovo();pintaNovo();var tr=document.querySelector('tr[data-cn-l="'+t.closest('tr').dataset.cnL+'"]');var f=tr&&(tr.querySelector('.cn-desc')||tr.querySelector('.cn-qtd'));if(f)f.focus();return}
-  if(t.id==='cn-forn'){colheNovo();est.novo.forn=t.value;est.novo.linhas=est.novo.linhas.filter(function(l){var p=prodId(l.produto_id);return l.produto_id===LIVRE||!p||!t.value||p.forn===t.value});if(!est.novo.linhas.length)est.novo.linhas.push({produto_id:'',descricao:'',qtd:''});pintaNovo();return}
+  if(t.id==='cn-forn'){colheNovo();var nn=est.novo;nn.forn=t.value;
+    /* mantém o que já tem quantidade; fornecedor com produtos cadastrados: a lista dele vem pronta, só falta a quantidade */
+    nn.linhas=nn.linhas.filter(function(l){var p=prodId(l.produto_id);return String(l.qtd||'').trim()&&(l.produto_id===LIVRE||!p||!t.value||p.forn===t.value)});
+    if(t.value){var ja={};nn.linhas.forEach(function(l){ja[l.produto_id]=1});prodsDe(t.value).filter(function(p){return p.regularizado&&!ja[p.id]}).forEach(function(p){nn.linhas.push({produto_id:p.id,descricao:'',qtd:''})})}
+    if(!nn.linhas.length)nn.linhas.push({produto_id:'',descricao:'',qtd:''});pintaNovo();return}
   if(t.id==='cpl-etapa'||t.id==='cpl-un'){est.filtro.etapa=$('#cpl-etapa').value;est.filtro.unidade_id=$('#cpl-un').value;est.lista=null;abrirLista();return}
   if(t.id==='pg-sit'){est.pagSit=t.value;abrirPag();return}
   if(t.id==='cm-un'){est.mesUn=t.value;pintaMes();return}
