@@ -748,13 +748,90 @@ async function mes(c: Ctx, b: any) {
     from compras.pedido p join compras.pedido_item i on i.pedido_id = p.id
     where p.compra_mes_id = (select m2.id from compras.compra_mes m2 where m2.fornecedor_id = ${m.fornecedor_id} and m2.teste = ${m.teste} and m2.mes < ${m.mes_t} order by m2.mes desc limit 1)
       and p.cancelado_em is null and i.produto_id is not null group by p.unidade_id`;
+  const sugestao = await sugestaoMes(m, produtos, unidades.map((u: any) => u.id));
   return {
     mes: { id: m.id, fornecedor_id: m.fornecedor_id, fornecedor: m.fornecedor, mes: m.mes_t, prazo_unidade: m.prazo_t, envio_previsto: m.envio_t, fechada_em: m.fechada_em, teste: m.teste, obs: m.obs },
-    produtos, unidades,
+    produtos, unidades, sugestao,
     pedidos: peds.map((p: any) => ({ ...p, etapa_nome: ETAPA[p.etapa] || p.etapa })),
     anterior: Object.fromEntries(ant.map((a: any) => [a.unidade_id, a.qtd])),
     pode: { editar: !m.fechada_em && (tem(c, "comp_pedir") || tem(c, "comp_conferir")), fechar: !m.fechada_em && tem(c, "comp_conferir") },
   };
+}
+
+// sugestão da compra do mês (regras do conselho de 16/12/2026):
+// consumo do período = contagem anterior + entradas − perdas/avarias − contagem atual, levado a 30 dias;
+// não conta o período que começa numa contagem trazida do sistema antigo (as entregas daquela época não estão no sistema),
+// nem o período com pedido enviado e ainda não recebido na data da contagem; consumo negativo = contagem inconsistente.
+// sugestão = consumo médio (até 3 períodos) − estoque atual − pedidos aprovados ainda não recebidos, arredondada à caixa e ao mínimo.
+// é só informativa: nada é preenchido nem descontado sozinho.
+async function sugestaoMes(m: any, produtos: any[], unidadesIds: string[]) {
+  const prods = produtos.filter((p: any) => p.fica_estoque);
+  const pids = prods.map((p: any) => p.id);
+  const out: Record<string, Record<string, any>> = {};
+  if (!pids.length || !unidadesIds.length) return out;
+  const invs = await sql`select id, unidade_id, mes::text mes, criado_em, origem from compras.inventario
+    where situacao = 'conferido' and unidade_id = any(${arr(unidadesIds)}::uuid[]) order by unidade_id, mes, criado_em`;
+  const ultimo: Record<string, any> = {};
+  for (const i of invs) ultimo[i.unidade_id + "|" + i.mes] = i; // a última conferida de cada mês vale para o mês
+  const porUn: Record<string, any[]> = {};
+  for (const i of Object.values(ultimo)) (porUn[i.unidade_id] ||= []).push(i);
+  for (const l of Object.values(porUn)) l.sort((a, b) => a.mes < b.mes ? -1 : 1);
+  const ids = Object.values(ultimo).map((i: any) => i.id);
+  const its = ids.length ? await sql`select inventario_id, produto_id, qtd::float8 qtd from compras.inventario_item where inventario_id = any(${arr(ids)}::uuid[]) and produto_id = any(${arr(pids)}::uuid[])` : [];
+  const cont: Record<string, number> = {};
+  for (const x of its) cont[x.inventario_id + "|" + x.produto_id] = x.qtd;
+  const movs = await sql`select unidade_id, produto_id, tipo, qtd::float8 qtd, em from compras.estoque_mov
+    where produto_id = any(${arr(pids)}::uuid[]) and unidade_id = any(${arr(unidadesIds)}::uuid[]) and tipo in ('entrada', 'perda', 'avaria')`;
+  const saldos = await sql`select unidade_id, produto_id, saldo::float8 saldo, ultimo_inventario from compras.v_estoque
+    where produto_id = any(${arr(pids)}::uuid[]) and unidade_id = any(${arr(unidadesIds)}::uuid[])`;
+  const peds = await sql`select p.id, p.unidade_id, p.enviado_em::text enviado, p.aprovado_em, p.compra_mes_id, p.recusado_em,
+      (select min(r.em)::text from compras.recebimento r where r.pedido_id = p.id) recebido,
+      (select json_agg(json_build_object('p', i.produto_id, 'q', coalesce(i.qtd_conferida, i.qtd)::float8)) from compras.pedido_item i where i.pedido_id = p.id and i.produto_id is not null) itens
+    from compras.pedido p where p.fornecedor_id = ${m.fornecedor_id} and p.cancelado_em is null and p.teste = ${m.teste} and p.unidade_id = any(${arr(unidadesIds)}::uuid[])`;
+  const dia = (t: any) => new Date(t).toISOString().slice(0, 10);
+  for (const un of unidadesIds) {
+    const lista = (porUn[un] || []).slice(-4);
+    for (const p of prods) {
+      const s = saldos.find((x: any) => x.unidade_id === un && x.produto_id === p.id);
+      const periodos: any[] = [];
+      for (let k = 1; k < lista.length; k++) {
+        const a = lista[k - 1], b = lista[k];
+        const qa = cont[a.id + "|" + p.id], qb = cont[b.id + "|" + p.id];
+        if (qa == null || qb == null) continue;
+        const per: any = { de: a.mes, ate: b.mes };
+        const ta = new Date(a.criado_em).getTime(), tb = new Date(b.criado_em).getTime(), db = dia(b.criado_em);
+        const pend = peds.some((x: any) => x.unidade_id === un && x.enviado && x.enviado <= db && (!x.recebido || x.recebido > db) && (x.itens || []).some((i: any) => i.p === p.id));
+        if (a.origem === "sistema_antigo") per.motivo = "começa em contagem do sistema antigo";
+        else if (pend) per.motivo = "havia pedido enviado e não recebido na contagem";
+        else {
+          let ent = 0, perd = 0;
+          for (const mv of movs) {
+            if (mv.unidade_id !== un || mv.produto_id !== p.id) continue;
+            const t = new Date(mv.em).getTime();
+            if (t <= ta || t > tb) continue;
+            if (mv.tipo === "entrada") ent += mv.qtd; else perd += Math.abs(mv.qtd);
+          }
+          const c = qa + ent - perd - qb, dias = Math.max(1, (tb - ta) / 86400000);
+          if (c < 0) per.motivo = "contagem maior do que o esperado";
+          else if (dias < 15) per.motivo = "contagens com menos de 15 dias";
+          else per.consumo = Math.round(c * 30 / dias);
+        }
+        periodos.push(per);
+      }
+      const ok = periodos.filter((x) => x.consumo != null).slice(-3);
+      const consumo = ok.length ? Math.round(ok.reduce((t, x) => t + x.consumo, 0) / ok.length) : null;
+      let transito = 0;
+      for (const x of peds) if (x.unidade_id === un && x.aprovado_em && !x.recusado_em && !x.recebido && x.compra_mes_id !== m.id)
+        for (const i of x.itens || []) if (i.p === p.id) transito += i.q;
+      let sug: number | null = null;
+      if (consumo != null && s) {
+        sug = Math.max(0, consumo - s.saldo - transito);
+        if (sug > 0) { const mult = Number(p.multiplo) || 1; sug = Math.ceil(sug / mult) * mult; if (p.minimo && sug < p.minimo) sug = Number(p.minimo); }
+      }
+      (out[un] ||= {})[p.id] = { estoque: s ? s.saldo : null, contado_em: s?.ultimo_inventario || null, consumo, medicoes: ok.length, transito, sugestao: sug, periodos };
+    }
+  }
+  return out;
 }
 
 async function mesAbrir(c: Ctx, b: any) {
