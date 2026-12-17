@@ -95,7 +95,8 @@ function montaUnidades(){
 var GRUPO_TELA={inicio:'lab',planilha:'lab',pedidos:'lab',pagamentos:'lab',notas:'lab',solicitacoes:'lab',solicitacao:'lab',rec:'lab','termo-ped':'lab',receitas:'lab',termos:'lab',unidades:'cad',pessoas:'cad',pendencias:'cad',usuarios:'cad',usuario:'cad',precos:'cad',fornecedores:'cad',fornecedor:'cad',perfis:'cad',pessoa_nova:'cad',compras:'comp','compras-novo':'comp','compras-pedidos':'comp','compras-aprov':'comp','compras-pag':'comp','compras-cad':'cad',compra:'comp','compras-mes':'comp','compra-mes':'comp','compras-inv':'comp','compras-estoque':'comp',inventario:'comp'};
 function marcaMenu(){
   var t=estado.menu||(estado.tela==='pedido'?estado.voltar:estado.tela), g=GRUPO_TELA[t]||'lab';
-  document.querySelectorAll('.sub a[data-ir],.barinf a[data-ir]').forEach(function(a){var on=a.dataset.ir===t||!!(a.dataset.grupo&&a.dataset.grupo===g&&!document.querySelector('.barinf a[data-ir="'+t+'"]'));a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  var vis=[].some.call(document.querySelectorAll('.barinf a[data-ir="'+t+'"]'),function(x){return !!x.offsetParent});
+  document.querySelectorAll('.sub a[data-ir],.barinf a[data-ir]').forEach(function(a){var on=(a.dataset.ir===t&&!(a.closest('.barinf')&&!a.offsetParent&&vis))||!!(a.dataset.grupo&&a.dataset.grupo===g&&!vis);a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
   document.querySelectorAll('.mi[data-grupo]').forEach(function(mi){var on=mi.dataset.grupo===g;mi.classList.toggle('on',on);if(on&&(t==='inicio'||t==='unidades'))mi.setAttribute('aria-current','page');else mi.removeAttribute('aria-current')});
 }
 // mostra no menu só o que o acesso permite (o servidor continua barrando)
@@ -108,6 +109,8 @@ function menuPorAcesso(){
   var usr=!!(EU&&(EU.permissoes||[]).indexOf('usr_ver')>=0);
   document.querySelectorAll('[data-acesso=usuarios]').forEach(function(e){e.hidden=!usr});
   // valores, notas fiscais e pagamentos: cada um liga ou desliga o seu pedaço do menu (o servidor também barra)
+  // celular: com mais de um módulo, a barra de baixo mostra um botão por módulo (as telas viram atalhos no início de cada um)
+  var bi=$('#barinf'); if(bi) bi.classList.toggle('modulos',!!(EU&&(EU.cadastros||(EU.permissoes||[]).indexOf('comp_cadastrar')>=0)));
   ['pagamentos','valores','notas','comp_ver','comp_cadastrar'].forEach(function(p){var ok=!!(EU&&(EU.permissoes||[]).indexOf(p)>=0);document.querySelectorAll('[data-acesso='+p+']').forEach(function(e){e.hidden=!ok})});
 }
 // nesta fase quem cria pedido é a central (Operações); o servidor continua decidindo
@@ -321,6 +324,10 @@ function defCartoes(d){
     {acao:'Confirmar recebimento',det:'O laboratório marcou como enviado, mas não temos data de envio nem de entrega.',c:'--amber',r:c.labEnviou,ir:['pedidos','labEnviou']}]}];
 }
 var FILTRO_NOME={atraso:'Prazo de entrega vencido',caminho:'A caminho há mais de 7 dias',semitens:'Pedidos sem itens',labEnviou:'Confirmar recebimento',pedirPag:'Solicitar pagamento (laboratório em finalização)',pagEspera:'Aguardando o financeiro pagar'};
+// atalhos das telas de um módulo (só no celular, onde o menu lateral não aparece): os mesmos links do menu, respeitando o acesso
+function atalhos(grupo){var mi=document.querySelector('.mi[data-grupo="'+grupo+'"]'),mod=mi&&mi.closest('.mod');if(!mod)return '';
+  var l=[].filter.call(mod.querySelectorAll('.sub a[data-ir]'),function(a){return !a.hidden&&a.dataset.ir!==mi.dataset.ir});
+  return l.length?'<nav class="atalhos" aria-label="Telas de '+esc(mi.getAttribute('aria-label')||'')+'">'+l.map(function(a){return '<a href="#'+esc(a.dataset.ir)+'" data-ir="'+esc(a.dataset.ir)+'">'+a.innerHTML+'</a>'}).join('')+'</nav>':''}
 function titulo(t,ac,linha){return '<div class="tit"><h1>'+esc(t)+'</h1>'+(ac?'<div class="ac">'+ac+'</div>':'')+'</div>'+(linha?'<p class="atual">'+linha+'</p>':'')}
 function escopoTxt(){return estado.unidade?esc(nomeUnidade(estado.unidade)):(UNIDADES.length>1?'todas as unidades':'')}
 /* painéis de decisão (dados do painel-api): números-chave e gráficos em quadros lado a lado, cores do sistema.
@@ -552,7 +559,7 @@ function avisoLinks(d){
 }
 
 function telaInicio(d){
-  var h=titulo('Laboratórios — o que fazer','','Cada cartão mostra quantos itens pedem ação e quanto dinheiro envolve'+(escopoTxt()?' ('+escopoTxt()+')':'')+'. Clique para ver a lista.');
+  var h=titulo('Laboratórios — o que fazer','','Cada cartão mostra quantos itens pedem ação e quanto dinheiro envolve'+(escopoTxt()?' ('+escopoTxt()+')':'')+'. Clique para ver a lista.')+atalhos('lab');
   if(!d) return h+'<p class="vazio">Carregando os números…</p>';
   if(d.copia&&d.copia.atrasada) h+='<div class="faixa-atencao" role="alert"><span><b>Atenção:</b> A cópia de segurança de '+(d.copia.esperada?dt(d.copia.esperada):'hoje')+' não foi feita. As três tentativas automáticas falharam. A última cópia guardada é de '+(d.copia.ultima?dt(d.copia.ultima):'(nenhuma)')+'. Peça a quem cuida do sistema para conferir.</span></div>';
   h+=avisoLinks(d);
@@ -2046,7 +2053,7 @@ function linhas2(raiz){var tds=(raiz||document).querySelectorAll('.tabela table 
   addEventListener('resize',function(){if(!pend)pend=requestAnimationFrame(vai)})})();
 // célula de tabela cortada com "…": o texto inteiro aparece ao passar o mouse
 document.addEventListener('mouseover',function(e){var td=e.target&&e.target.closest&&e.target.closest('.tabela td');if(!td||td.title)return;var c=td.querySelector('.c2l')||td.querySelector('.corta')||td;if(c.scrollWidth>c.clientWidth+1||c.scrollHeight>c.clientHeight+1||td.scrollWidth>td.clientWidth+1)td.title=td.innerText.replace(/\s+/g,' ').trim()});
-window.DH={botoesResumo:botoesResumo,SUPA_FILTROS:SUPA_URL+'/functions/v1/filtros-api',SUPA_BUSCA:SUPA_URL+'/functions/v1/busca-api',MOD:MOD,api:api,textoHist:textoHist,porHist:porHist,usuariosApi:SUPA_URL+'/functions/v1/usuarios-api',solApi:SOL_API,recApi:REC_API,fornApi:FORN_API,abrirArquivo:abrirArquivo,ir:ir,nomeUnidade:nomeUnidade,precosApi:SUPA_URL+'/functions/v1/precos-api',datasApi:SUPA_URL+'/functions/v1/datas-api',esc:esc,R:R,dt:dt,dtHora:dtHora,plural:plural,numBR:numBR,titulo:titulo,campo:campo,campoD:campoD,opt:opt,secao:secao,kvi:kvi,tag:tag,
+window.DH={atalhos:atalhos,botoesResumo:botoesResumo,SUPA_FILTROS:SUPA_URL+'/functions/v1/filtros-api',SUPA_BUSCA:SUPA_URL+'/functions/v1/busca-api',MOD:MOD,api:api,textoHist:textoHist,porHist:porHist,usuariosApi:SUPA_URL+'/functions/v1/usuarios-api',solApi:SOL_API,recApi:REC_API,fornApi:FORN_API,abrirArquivo:abrirArquivo,ir:ir,nomeUnidade:nomeUnidade,precosApi:SUPA_URL+'/functions/v1/precos-api',datasApi:SUPA_URL+'/functions/v1/datas-api',esc:esc,R:R,dt:dt,dtHora:dtHora,plural:plural,numBR:numBR,titulo:titulo,campo:campo,campoD:campoD,opt:opt,secao:secao,kvi:kvi,tag:tag,
   abrirDlg:abrirDlg,fecharDlg:fecharDlg,erroDlg:erroDlg,avisar:avisar,navega:navega,rodapeDlg:rodapeDlg,inData:inData,marcaMenu:marcaMenu,ir:ir,
   abrirFicha:function(id){abrirFicha(id)},podeCriar:podeCriar,
   estado:estado,eu:function(){return EU},unidades:function(){return UNIDADES},nomeUnidade:nomeUnidade,escopoTxt:escopoTxt,hoje:function(){return HOJE}};

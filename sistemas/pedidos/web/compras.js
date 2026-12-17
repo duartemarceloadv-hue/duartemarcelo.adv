@@ -26,8 +26,6 @@ async function opcoes(){if(!est.op){est.op=await api('opcoes');est.op.fornecedor
 function erroTela(x){$('#tela').innerHTML='<p class="vazio">'+esc(x.message||x)+'</p>'}
 
 /* ---------- Início ---------- */
-// no celular o menu lateral some: as telas do módulo ficam como atalhos no início de Compras
-function atalhosCel(){return '<nav class="cp-atalhos" aria-label="Telas de Compras e estoque">'+[].map.call(document.querySelectorAll('.mod[data-acesso="comp_cadastrar"] .sub a[data-ir]'),function(a){return '<a href="#'+esc(a.dataset.ir)+'" data-ir="'+esc(a.dataset.ir)+'">'+a.innerHTML+'</a>'}).join('')+'</nav>'}
 async function abrirInicio(){
   $('#tela').innerHTML=tit('Compras e estoque',pode('comp_pedir')||pode('comp_conferir')?'<button type="button" class="botao" data-cp-ir="compras-novo">Novo pedido</button>':'')+'<p class="vazio">Carregando…</p>';
   try{var r=await api('inicio');if(D.estado.tela!=='compras')return;
@@ -35,7 +33,7 @@ async function abrirInicio(){
       ['Chegou? Falta conferir na unidade',r.receber,'--i','compras-pedidos','enviado'],['Recebidos com diferença',r.diferenca,'--d','compras-pedidos','recebido_diferenca'],
       ['Risco de protesto'+(r.protesto_em?' · cartório em '+dt(r.protesto_em):''),r.protesto,'--d','compras-pag','risco_protesto'],['Parcelas vencidas',r.vencidas,'--d','compras-pag','vencida'],
       ['Programar pagamento (7 dias)',r.programar,'--a','compras-pag','programar'],['Rascunhos e aguardando a unidade',r.unidade,'--n','compras-pedidos','rascunho']];
-    var h=tit('Compras e estoque',pode('comp_pedir')||pode('comp_conferir')?'<button type="button" class="botao" data-cp-ir="compras-novo">Novo pedido</button>':'','O que precisa de você no módulo Compras e estoque.')+atalhosCel()+'<section class="grupo"><div class="cards">'+cards.map(function(c){
+    var h=tit('Compras e estoque',pode('comp_pedir')||pode('comp_conferir')?'<button type="button" class="botao" data-cp-ir="compras-novo">Novo pedido</button>':'','O que precisa de você no módulo Compras e estoque.')+D.atalhos('comp')+'<section class="grupo"><div class="cards">'+cards.map(function(c){
       return '<button type="button" class="card'+(c[1]?'':' zero')+'" style="--c:var('+c[2]+')" data-cp-card="'+c[3]+'|'+c[4]+'"><span class="ac">'+esc(c[0])+'</span><span class="nums"><span class="v">'+c[1]+'</span></span></button>'}).join('')+'</div></section>';
     $('#tela').innerHTML=h;
   }catch(x){erroTela(x)}

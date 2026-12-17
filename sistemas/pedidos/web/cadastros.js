@@ -17,7 +17,7 @@ var JUST='<label class="campo"><span>Justificativa <small>(obrigatória; fica no
 
 /* ---------- Unidades ---------- */
 function telaUnidades(){
-  var d=est.uni, h=D.titulo('Unidades','',d?D.plural(d.unidades.length,'unidade','unidades')+' · cadastro comum a todos os módulos':'');
+  var d=est.uni, h=D.titulo('Unidades','',d?D.plural(d.unidades.length,'unidade','unidades')+' · cadastro comum a todos os módulos':'')+D.atalhos('cad');
   var ufs=d?[...new Set(d.unidades.map(function(u){return u.uf}).filter(Boolean))].sort():[];
   h+='<div class="filtros">'+D.campo('Buscar','<input class="busca" id="u-busca" type="search" placeholder="Nome, cidade, CNPJ, sócio, responsável…" value="'+esc(est.ubusca)+'">','c-busca')+
     D.campo('Situação','<select class="sel" id="u-sit">'+D.opt('','Todas',est.uSit)+D.opt('ativa','Ativas',est.uSit)+D.opt('inativa','Inativas',est.uSit)+'</select>')+

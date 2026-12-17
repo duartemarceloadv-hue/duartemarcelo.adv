@@ -1323,11 +1323,14 @@ body.inv-pub{background:var(--bg)}
 .inv-t tr.inv-g td{background:var(--surface-2,var(--bg));font-weight:600}
 .es-t th{white-space:normal;font-size:12px;line-height:1.2;vertical-align:bottom}
 
-/* atalhos das telas de Compras no celular (o menu lateral não aparece) */
-.cp-atalhos{display:none}
+/* celular: um botão por módulo na barra de baixo e atalhos das telas no início de cada módulo */
+.atalhos{display:none}
+.barinf a.bm{display:none}
 @media (max-width:860px){
-  .cp-atalhos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 16px}
-  .cp-atalhos a{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--fg);text-decoration:none;font-size:var(--f3)}
-  .cp-atalhos svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .barinf.modulos a.bl{display:none}
+  .barinf.modulos a.bm{display:flex}
+  .atalhos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 16px}
+  .atalhos a{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--fg);text-decoration:none;font-size:var(--f3)}
+  .atalhos svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
   .barinf a{font-size:11px}
 }
