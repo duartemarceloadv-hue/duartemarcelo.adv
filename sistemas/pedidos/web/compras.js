@@ -75,8 +75,9 @@ function pintaNovo(){
     D.campoD('Fornecedor','<select class="ent" id="cn-forn">'+D.opt('','A definir (o Compras orça)',n.forn)+op.fornecedores.map(function(f){return D.opt(f.id,f.nome,n.forn)}).join('')+'</select>','opcional')+'</div>'+
     D.campoD('Observação','<textarea class="ent" id="cn-obs" maxlength="1000">'+esc(n.obs||'')+'</textarea>','opcional')+
     (admin&&!n.id?'<label class="campo chk"><input type="checkbox" id="cn-teste"'+(n.teste?' checked':'')+'> Pedido de teste (número PCT, não vale como compra)</label>':'')+'</div></section>';
+  var fixa=!!(n.forn&&prodsDe(n.forn).length); if(fixa) n.linhas=n.linhas.filter(function(l){return l.produto_id&&l.produto_id!==LIVRE});
   var nprod=n.linhas.filter(function(l){return l.produto_id&&Number(nBR(l.qtd))>0}).length;
-  h+='<section class="sec"><div class="sh"><h2>Itens</h2><span class="q" id="cn-n">'+D.plural(nprod,'produto com quantidade','produtos com quantidade')+'</span><button type="button" class="botao mini sec" id="cn-mais">Incluir produto</button></div>'+
+  h+='<section class="sec"><div class="sh"><h2>Itens</h2><span class="q" id="cn-n">'+D.plural(nprod,'produto com quantidade','produtos com quantidade')+'</span>'+(fixa?'':'<button type="button" class="botao mini sec" id="cn-mais">Incluir produto</button>')+'</div>'+
     '<div class="tabela cartoes"><table class="np-t"><thead><tr><th class="w-pr">Produto</th><th class="r w-q">Quantidade</th><th class="r w-v">Preço (tabela de hoje)</th><th class="r w-v">Total</th><th class="w-x"></th></tr></thead><tbody>'+
     (n.linhas.length?n.linhas.map(function(l,i){return linhaCn(n,l,i)}).join(''):'<tr><td colspan="5" class="vazio">Nenhum produto. Use “Incluir produto”.</td></tr>')+'</tbody>'+
     '<tfoot><tr><td class="c1" colspan="3">Produtos</td><td class="c2 r num" id="cn-total">'+R(totalCn())+'</td><td></td></tr></tfoot></table></div>'+
