@@ -122,7 +122,9 @@ function iniciais(n){var p=String(n||'?').replace(/[^A-Za-zÀ-ÿ\s]/g,' ').trim(
 /* ---------- acesso: login, troca de senha, autenticador ---------- */
 function telaAcesso(h){
   casca(false); fecharDlg();
-  $('#tela').innerHTML='<section class="acesso">'+h+'</section>';
+  // tela de entrada em duas metades: marca à esquerda, formulário à direita (no celular, marca em cima)
+  $('#tela').innerHTML='<div class="acesso-split"><aside class="acesso-marca"><img src="img/drhair-logo-horizontal-clara.svg" alt="Dr. Hair"><h2>Sistema de Operações</h2><p>Cada pessoa entra com a própria conta. Seus dados ficam protegidos.</p></aside>'+
+    '<div class="acesso-form"><section class="acesso">'+h+'<p class="acesso-seg"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Conexão segura · acesso individual</p></section></div></div>';
   var f=$('#tela input'); if(f) f.focus();
 }
 var PAPEL={operacoes:'Superadministrador',admin:'Administrador',compras:'Compras',financeiro:'Financeiro',socio:'Sócio',gestora:'Gestor',unidade:'RT (Responsável técnico)',profissional:'Profissional técnico',colaborador:'Profissional técnico',central:'Central',leitura:'Somente leitura'};

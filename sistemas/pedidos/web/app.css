@@ -1352,3 +1352,24 @@ body.inv-pub{background:var(--bg)}
   #tela section.gp .tabela.cartoes table tbody tr{background:var(--surface);border:1px solid var(--line)!important;border-radius:10px;padding:12px 14px;gap:6px 12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
   #tela section.gp .tabela.cartoes table tbody td{border:0!important;background:none!important;box-shadow:none!important}
 }
+
+/* tela de entrada em duas metades (17/12/2026) */
+.acesso-split{position:fixed;inset:0;z-index:30;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);background:var(--bg);overflow-y:auto}
+.acesso-marca{background:linear-gradient(160deg,#040421 0%,#0D0D33 55%,#1C1C4A 100%);color:#fff;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:48px 9%}
+.acesso-marca img{width:280px;max-width:85%;height:auto;display:block;margin-bottom:12px}
+.acesso-marca h2{margin:0;font-size:28px;line-height:1.2;color:#fff;font-weight:700}
+.acesso-marca p{margin:0;color:var(--menu-fg);font-size:15px;max-width:360px}
+.acesso-form{display:flex;align-items:center;justify-content:center;padding:32px 24px}
+.acesso-split .acesso{border:0;box-shadow:none;background:none;margin:0;max-width:400px;padding:0}
+.acesso-split .ac-logo{display:none}
+.acesso-split .acesso h1{font-size:24px}
+.acesso-seg{display:flex;align-items:center;gap:6px;margin:14px 0 0!important;font-size:var(--f4);color:var(--muted)}
+.acesso-seg svg{width:14px;height:14px;fill:none;stroke:var(--gold);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:860px){
+  .acesso-split{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .acesso-marca{padding:28px 20px;gap:8px}
+  .acesso-marca img{width:200px;margin-bottom:4px}
+  .acesso-marca h2{font-size:20px}
+  .acesso-marca p{font-size:13px}
+  .acesso-form{align-items:flex-start;padding:24px 20px 32px}
+}
