@@ -1354,22 +1354,39 @@ body.inv-pub{background:var(--bg)}
 }
 
 /* tela de entrada em duas metades (17/12/2026) */
-.acesso-split{position:fixed;inset:0;z-index:30;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);background:var(--bg);overflow-y:auto}
-.acesso-marca{background:linear-gradient(160deg,#040421 0%,#0D0D33 55%,#1C1C4A 100%);color:#fff;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:48px 9%}
-.acesso-marca img{width:280px;max-width:85%;height:auto;display:block;margin-bottom:12px}
-.acesso-marca h2{margin:0;font-size:28px;line-height:1.2;color:#fff;font-weight:700}
-.acesso-marca p{margin:0;color:var(--menu-fg);font-size:15px;max-width:360px}
-.acesso-form{display:flex;align-items:center;justify-content:center;padding:32px 24px}
-.acesso-split .acesso{border:0;box-shadow:none;background:none;margin:0;max-width:400px;padding:0}
+html:has(.acesso-split){overflow:hidden;scrollbar-gutter:auto}body:has(.acesso-split){overflow:hidden}
+.acesso-split .acesso .ent:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(4,4,33,.12)}
+.acesso-split{position:fixed;inset:0;z-index:30;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);background:var(--surface);overflow-y:auto}
+.acesso-marca{position:relative;overflow:hidden;background:radial-gradient(120% 80% at 0% 100%,#24245A 0%,rgba(36,36,90,0) 60%),linear-gradient(165deg,#03031A 0%,#080829 50%,#12123D 100%);color:#fff;display:flex;flex-direction:column;justify-content:center;padding:56px 10%}
+.acesso-marca::after{content:"";position:absolute;right:-120px;bottom:-120px;width:360px;height:360px;border-radius:50%;border:1px solid rgba(222,200,125,.18);box-shadow:0 0 0 40px rgba(222,200,125,.04),0 0 0 90px rgba(222,200,125,.025)}
+.am-in{position:relative;z-index:1;display:flex;flex-direction:column;gap:16px;max-width:420px}
+.acesso-marca img{width:300px;max-width:90%;height:auto;display:block}
+.am-fio{display:block;width:56px;height:3px;border-radius:2px;background:var(--gold);margin:8px 0 4px}
+.acesso-marca h2{margin:0;font-size:32px;line-height:1.15;color:#fff;font-weight:700;letter-spacing:-.01em}
+.acesso-marca p{margin:0;color:#C9C9DC;font-size:16px;line-height:1.5}
+.am-rod{position:absolute;left:10%;bottom:28px;z-index:1;color:#8E8EAE;font-size:12px;letter-spacing:.04em}
+.acesso-form{display:flex;align-items:center;justify-content:center;padding:40px 32px}
+.acesso-split .acesso{border:0;box-shadow:none;background:none;margin:0;width:100%;max-width:380px;padding:0}
 .acesso-split .ac-logo{display:none}
-.acesso-split .acesso h1{font-size:24px}
-.acesso-seg{display:flex;align-items:center;gap:6px;margin:14px 0 0!important;font-size:var(--f4);color:var(--muted)}
+.acesso-split .acesso h1{font-size:28px;margin-bottom:6px;letter-spacing:-.01em}
+.acesso-split .acesso>p{font-size:14px;margin-bottom:24px}
+.acesso-split .acesso .campo{margin-bottom:16px}
+.acesso-split .acesso .campo>span{font-size:13px;margin-bottom:6px}
+.acesso-split .acesso .ent{height:46px!important;font-size:15px!important;padding:0 14px;border-radius:8px}
+#tela .acesso-split .acesso .botao.grande{height:48px!important;min-height:48px!important;font-size:15px!important;border-radius:8px;margin-top:8px;width:100%}
+.acesso-split .acesso .nota{font-size:13px}
+.acesso-seg{display:flex;align-items:center;gap:6px;margin:20px 0 0!important;padding-top:16px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
 .acesso-seg svg{width:14px;height:14px;fill:none;stroke:var(--gold);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @media (max-width:860px){
   .acesso-split{grid-template-columns:1fr;grid-template-rows:auto 1fr}
-  .acesso-marca{padding:28px 20px;gap:8px}
-  .acesso-marca img{width:200px;margin-bottom:4px}
-  .acesso-marca h2{font-size:20px}
-  .acesso-marca p{font-size:13px}
-  .acesso-form{align-items:flex-start;padding:24px 20px 32px}
+  .acesso-marca{padding:40px 24px 32px}
+  .acesso-marca::after{display:none}
+  .am-in{gap:10px}
+  .acesso-marca img{width:210px}
+  .am-fio{width:40px;margin:4px 0 0}
+  .acesso-marca h2{font-size:22px}
+  .acesso-marca p{font-size:14px}
+  .am-rod{display:none}
+  .acesso-form{align-items:flex-start;padding:28px 24px 40px}
+  .acesso-split .acesso h1{font-size:24px}
 }
