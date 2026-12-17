@@ -1334,3 +1334,13 @@ body.inv-pub{background:var(--bg)}
   .atalhos svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
   .barinf a{font-size:11px}
 }
+/* celular (17/12/2026): lista de pedidos em cartões separados, sem linha entre os campos; cada aviso do "o que fazer" em sua linha */
+@media (max-width:860px){
+  #tela .tabela.cartoes.lped{border:0;background:none;box-shadow:none;overflow:visible}
+  #tela .tabela.cartoes.lped table{background:none}
+  #tela .tabela.cartoes.lped table tbody{display:flex;flex-direction:column;gap:12px}
+  #tela .tabela.cartoes.lped table tbody tr{background:var(--surface);border:1px solid var(--line)!important;border-radius:10px;padding:12px 14px;gap:6px 12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+  #tela .tabela.cartoes.lped table tbody td{border:0!important;background:none!important;box-shadow:none!important}
+  #tela .tabela.cartoes.lped table tbody td.c1{font-size:var(--f2)}
+  #tela .tabela.cartoes.lped td.acao .acoes3>span{display:block!important;margin-top:4px}
+}
