@@ -468,6 +468,7 @@ function blocoLink(p,pode,canc){
     h+='<p style="margin:0"><b>Não pague '+(ehLink?'pelo link':'de novo')+': as parcelas deste pedido já estão pagas.</b></p>'+(gere?'<div class="ac-esq"><button type="button" class="btn perigo" data-link="cancelar">Cancelar '+nomeL+'</button></div>':'');
   }else if(!L.pagoEm){
     h+='<p style="margin:0 0 8px"><b>'+(M==='pix'?'Pagamento por PIX aguardando o sócio':M==='maquina'?'Pagamento na máquina do laboratório aguardando o sócio':'Pagamento no cartão aguardando o sócio')+'</b></p><dl class="kvf">'+kv('Valor',R(L.valor))+kv('Parcelas',esc(parcTxt(L)))+(L.condicoes?kv('Condições',esc(L.condicoes)):'')+
+      (!p.parc.some(function(x){return x.sit!=='X'})&&(p.total||0)-L.valor>0.5?kv('Restante do pedido',R((p.total||0)-L.valor)+' sem parcela definida — aguarda a emissão da nota ou do boleto'):'')+
       (L.validade?kv(ehLink?'Link válido até':'Pagar até',dt(L.validade)):'')+(ehLink?kv('Site do pagamento',esc(L.dominio)):kv('Como pagar',M==='pix'?'PIX para o laboratório, sem link':'na máquina do laboratório, sem link'))+'</dl><div class="ac-esq">'+
       (paga?(ehLink?'<a class="btn pri" href="'+esc(L.url)+'" target="_blank" rel="noopener noreferrer">Pagar no cartão</a><button type="button" class="btn" data-link="comprovante">Já paguei: anexar comprovante</button>':'<button type="button" class="btn pri" data-link="comprovante">Já paguei: anexar comprovante</button>'):'')+
       (gere?'<button type="button" class="btn" data-link="mensagem">Mensagem para o WhatsApp</button><button type="button" class="btn" data-link="novo">Trocar '+nomeL+'</button><button type="button" class="btn perigo" data-link="cancelar">Cancelar '+nomeL+'</button>':'')+'</div>';
@@ -564,7 +565,7 @@ function avisoLinks(d){
   return '<section class="grupo lk-aguarda"><h2>'+(socio?'Pagamentos aguardando você':'Pagamentos aguardando o sócio')+' <span class="lk-n">'+l.length+'</span></h2>'+
     '<div class="lk-painel"><table class="lk-tab"><thead><tr><th>Unidade</th><th>Pedido</th><th class="r">Valor</th><th>Parcelas</th><th>Validade</th><th></th></tr></thead><tbody>'+
     l.map(function(x){var venc=x.validade&&String(x.validade).slice(0,10)<hj;
-      return '<tr><td><b>'+esc(x.un)+'</b></td><td>'+esc(x.num)+'</td><td class="r"><b>'+R(x.valor)+'</b></td><td>'+esc(parcTxt(x))+'</td>'+
+      return '<tr><td><b>'+esc(x.un)+'</b></td><td>'+esc(x.num)+'</td><td class="r"><b>'+R(x.valor)+'</b></td><td>'+esc(parcTxt(x))+(x.restante?'<br><span class="fraco">restante '+R(x.restante)+' sem parcela definida — aguarda a emissão da nota ou do boleto</span>':'')+'</td>'+
         '<td>'+(x.validade?(venc?'<b class="vermelho">vencido em '+dt(x.validade)+'</b>':'até '+dt(x.validade)):'<span class="fraco">—</span>')+'</td>'+
         '<td class="r"><button type="button" class="btn'+(socio?' pri':'')+'" data-p="'+esc(x.pedido_id)+'">'+(socio?'Ver e pagar':'Abrir')+'</button></td></tr>'}).join('')+
     '</tbody></table></div></section>';

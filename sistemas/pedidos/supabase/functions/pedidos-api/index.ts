@@ -466,7 +466,9 @@ async function aInicio(c: Ctx, b: any) {
   return {
     hoje: HOJE, h7,
     // links de pagamento no cartão aguardando o sócio (aviso no Início)
-    links: c.perm.includes("pagamentos") ? PED.filter(FILTRO.linkAguarda).map((p) => ({ pedido_id: p.id, num: p.num, un: p.un, valor: p.linkPag.valor, vezes: p.linkPag.vezes, validade: p.linkPag.validade, meio: p.linkPag.meio }))
+    links: c.perm.includes("pagamentos") ? PED.filter(FILTRO.linkAguarda).map((p) => ({ pedido_id: p.id, num: p.num, un: p.un, valor: p.linkPag.valor, vezes: p.linkPag.vezes, validade: p.linkPag.validade, meio: p.linkPag.meio,
+      // (18/12) pedido de pagamento só da entrada: o restante ainda não tem parcela (aguarda a nota ou o boleto)
+      restante: !(p.parc || []).some((x: Parc) => x.sit !== "X") && p.total - p.linkPag.valor > 0.5 ? r2(p.total - p.linkPag.valor) : 0 }))
       .sort((x, y) => String(x.validade || "9999").localeCompare(String(y.validade || "9999"))) : [],
     cartoes: {
       nfDiv: nt.nfDiv, pvDiv: nt.pvDiv, labDiv: nt.labDiv, rasc: pd((p) => p.sit === "D"),
