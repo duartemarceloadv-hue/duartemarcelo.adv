@@ -530,11 +530,11 @@ const ORDEM: Record<string, (x: Ped, y: Ped) => number> = {
 async function aRastreioRelatorio(c: Ctx) {
   exigeEscrita(c);
   const l = await sql`select distinct on (conector) conector, inicio::text inicio, fim::text fim, status, lidos, aplicados, erros, resumo
-      from pedidos_novo.execucao_conector where conector in ('rastreio', 'rastreio_completo', 'planilha') order by conector, inicio desc`;
+      from pedidos_novo.execucao_conector where conector in ('rastreio', 'rastreio_completo', 'planilha', 'pedidos_venda') order by conector, inicio desc`;
   const o: Record<string, any> = {};
   for (const x of l) o[x.conector] = { inicio: x.inicio, fim: x.fim, status: x.status, lidos: x.lidos, aplicados: x.aplicados,
     erros: (x.erros || []).slice(0, 30), mudancas: (x.resumo?.mudancas || []).slice(0, 200), alertas: (x.resumo?.alertas || []).slice(0, 60) };
-  return { diario: o.rastreio || null, completo: o.rastreio_completo || null, planilha: o.planilha || null };
+  return { diario: o.rastreio || null, completo: o.rastreio_completo || null, planilha: o.planilha || null, pv: o.pedidos_venda || null };
 }
 // planilha do Centro Paulista: o robô lê todo dia às 07:00; aqui o botão dispara a leitura na hora (mesma rotina, roda no servidor)
 async function aPlanilhaRodar(c: Ctx) {
@@ -542,7 +542,9 @@ async function aPlanilhaRodar(c: Ctx) {
   const [r] = await sql`select count(*)::int n from pedidos_novo.execucao_conector where conector = 'planilha' and fim is null and inicio > now() - interval '3 minutes'`;
   if (r.n) throw new Erro(409, "A planilha já está sendo lida. Aguarde alguns segundos e veja o resultado.");
   await sql`select pedidos_novo.chamar_conector('planilha')`;
-  return { mensagem: "Leitura da planilha iniciada. Leva alguns segundos." };
+  // (0123) junto com a planilha, a pasta dos pedidos de venda do laboratório
+  await sql`select pedidos_novo.chamar_conector('pedidos_venda')`;
+  return { mensagem: "Leitura da planilha e da pasta dos pedidos de venda iniciada. Leva alguns segundos." };
 }
 // ---------- planilha do laboratório: linhas sem pedido no sistema (decisão do dono, 09/12/2026) ----------
 // O robô nunca cria pedido: a linha que não liga a nenhum pedido fica "validar". Operações liga a um pedido existente
@@ -795,8 +797,10 @@ async function aPedido(c: Ctx, b: any) {
     if (lv?.r) p.confNova = { ok: lv.r.ok, em: null, nfs: lv.r.nfs, diverg: lv.r.diverg, avisos: lv.r.avisos, grupo: lv.r.grupo, semItens: !!lv.r.semItens, falhou: false };
   }
   // (0016) quadro de validação: 7 verificações bate / não bate, calculadas na hora
-  const [vd] = await sql`select pedidos_novo.validar_pedido(${id}) v`;
+  const [vd] = await sql`select pedidos_novo.validar_pedido(${id}) v, pedidos_novo.conferir_pv(${id}) pv`;
   p.validacao = vd?.v || null;
+  // (0123, 18/12/2026) 8ª verificação: pedido de venda lido da pasta do laboratório × pedido (fora de pedido cancelado ou rascunho)
+  if (Array.isArray(p.validacao) && p.validacao[0]?.n > 0 && vd?.pv) p.validacao.push(vd.pv);
   p.divergencias = await sql`select id, tipo, status, coalesce(itens, '[]'::jsonb) itens from pedidos_novo.divergencia where pedido_id = ${id} and status in ('aberta', 'cobrar_lab')
     and ${c.receitas ? sql`true` : sql`tipo = 'nf'`} order by tipo`;
   const [pvf] = await sql`select exists (select 1 from pedidos_novo.divergencia where pedido_id = ${id} and tipo = 'pv') x`;

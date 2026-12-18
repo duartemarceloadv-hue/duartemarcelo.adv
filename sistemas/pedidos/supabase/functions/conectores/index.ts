@@ -2,10 +2,11 @@
 // conectores — robôs do Sistema de Pedidos Dr. Hair (novo)
 // Chamado 1x/dia pelo pg_cron (pedidos_novo.chamar_conector) com o cabeçalho x-cron.
 // A chave fica no Vault; aqui só existe o SHA-256 dela.
-// acao: "planilha" (planilha do Centro Paulista) | "rastreio" (Quality, diário) | "rastreio_completo" (manual). simular: true = não grava.
+// acao: "planilha" (planilha do Centro Paulista) | "rastreio" (Quality, diário) | "rastreio_completo" (manual) | "pedidos_venda" (pasta do Drive do laboratório). simular: true = não grava.
 // Regras iguais às do sistema atual (automacoes), com registro de execução e de alterações.
 // =====================================================================
 import postgres from "npm:postgres@3.4.4";
+import { pedidosVenda } from "./pedidosvenda.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3, idle_timeout: 20 });
 const KEY_SHA = "b79b93b08c8e00aab9a63a64cbda336c1073a9021a20ef2c9cb59327ad132d71";
@@ -642,7 +643,8 @@ Deno.serve(async (req) => {
     }
   }
   if (!(await autorizado(req))) return resp(401, { erro: "Não autorizado." });
-  const robos: Record<string, (c: Ctx) => Promise<{ lidos: number; aplicados: number }>> = { planilha, rastreio: (c) => rastreio(c), rastreio_completo: (c) => rastreio(c, true) };
+  const robos: Record<string, (c: Ctx) => Promise<{ lidos: number; aplicados: number }>> = { planilha, rastreio: (c) => rastreio(c), rastreio_completo: (c) => rastreio(c, true),
+    pedidos_venda: (c) => pedidosVenda(c, { sql, comAuditoria, BUCKET, hexHash }) };
   const f = robos[acao];
   if (!f) return resp(400, { erro: "Ação desconhecida." });
   const c: Ctx = { simular: b.simular === true, mudancas: [], erros: [], alertas: [] };

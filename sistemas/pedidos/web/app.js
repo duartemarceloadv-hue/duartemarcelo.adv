@@ -1455,7 +1455,9 @@ async function abrirPlanilha(esperaDesde){
   try{
     var d=await api('rastreio_relatorio');
     abrirDlg('Planilha do laboratório','<div class="dlg-corpo"><p class="nota">O sistema lê sozinho a planilha do Centro Paulista (“Dr Hair - controle Edu”) todo dia às 07:00: etapa e previsão do laboratório, saída, notas fiscais e a baixa de pagamento da 1ª parcela. Nenhuma data é inventada. Use o botão para ler agora.</p>'+
-      '<h3>Última leitura</h3>'+blocoPlanilha(d.planilha)+'<div id="dlg-erro"></div></div>'+
+      '<h3>Última leitura</h3>'+blocoPlanilha(d.planilha)+
+      '<p class="nota" style="margin-top:16px">(18/12/2026) Junto com a planilha, o sistema lê a pasta “Dr. Hair - Lançamentos” do laboratório no Drive: anexa o pedido de venda de cada pedido e compara itens, quantidades, preços, frete e total com o pedido (verificação 8 da Validação, na ficha). Nada é alterado no Drive nem no pedido.</p>'+
+      blocoRastreio('Pedidos de venda (pasta do Drive)',d.pv).replace(/pedidos? consultados?/,function(t){return /s$/.test(t)?'arquivos na pasta':'arquivo na pasta'})+'<div id="dlg-erro"></div></div>'+
       '<div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Fechar</button><button type="button" class="botao" id="planilha-rodar">Atualizar planilha agora</button></div>');
   }catch(x){abrirDlg('Planilha do laboratório','<div class="dlg-corpo"><div class="erro">'+esc(x.message)+'</div></div>')}
 }
