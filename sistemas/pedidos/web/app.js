@@ -451,32 +451,39 @@ function diasAntes(iso,n){var d=new Date(String(iso).slice(0,10)+'T12:00:00');d.
 function temPerm(x){return !!(EU&&(EU.permissoes||[]).indexOf(x)>=0)}
 var MAX_VEZES=6;
 // quem escolhe as parcelas é o sócio; número menor que o máximo é só a sugestão do Compras
+// como o sócio paga (18/12/2026): link do cartão, máquina do laboratório (cartão, sem link) ou PIX (sem link)
+var MEIO_NOME={link:'link do cartão',maquina:'máquina do laboratório',pix:'PIX'};
+function meioDe(L){return (L&&L.meio)||'link'}
+function parcTxt(L){return meioDe(L)==='pix'?'à vista (PIX)':vezesTxt(L.vezes)+(meioDe(L)==='maquina'?' · na máquina do laboratório':'')}
 function vezesTxt(n){return (n&&n<MAX_VEZES?'sugestão '+(n===1?'à vista':n+'x')+' · ':'')+'o sócio escolhe, até '+MAX_VEZES+'x'}
 function blocoLink(p,pode,canc){
   var L=p.linkPag, mexe=pode&&!canc&&temPerm('pagamentos'), gere=mexe&&temPerm('ped_editar'), paga=mexe&&temPerm('anexar');
   if(!temPerm('pagamentos')) return '';
-  if(!L) return gere?'<div class="ac-esq" style="margin-bottom:12px"><button type="button" class="btn" data-link="novo">Colocar link de pagamento (cartão)</button></div>':'';
+  if(!L) return gere?'<div class="ac-esq" style="margin-bottom:12px"><button type="button" class="btn" data-link="novo">Pedir pagamento ao sócio (link, máquina ou PIX)</button></div>':'';
+  var M=meioDe(L), ehLink=M==='link', nomeL=ehLink?'link':'pedido de pagamento';
   var kv=function(r,v){return '<div><dt>'+r+'</dt><dd>'+v+'</dd></div>'};
   var h='<div class="painel" style="margin-bottom:12px">';
   var ativas=p.parc.filter(function(x){return x.sit!=='X'}), quitado=ativas.length>0&&ativas.every(function(x){return x.sit==='Q'||x.sit==='P'});
   if(!L.pagoEm&&quitado){
-    h+='<p style="margin:0"><b>Não pague pelo link: as parcelas deste pedido já estão pagas.</b></p>'+(gere?'<div class="ac-esq"><button type="button" class="btn perigo" data-link="cancelar">Cancelar link</button></div>':'');
+    h+='<p style="margin:0"><b>Não pague '+(ehLink?'pelo link':'de novo')+': as parcelas deste pedido já estão pagas.</b></p>'+(gere?'<div class="ac-esq"><button type="button" class="btn perigo" data-link="cancelar">Cancelar '+nomeL+'</button></div>':'');
   }else if(!L.pagoEm){
-    h+='<p style="margin:0 0 8px"><b>Pagamento no cartão aguardando o sócio</b></p><dl class="kvf">'+kv('Valor',R(L.valor))+kv('Parcelas',esc(vezesTxt(L.vezes)))+(L.condicoes?kv('Condições',esc(L.condicoes)):'')+
-      (L.validade?kv('Link válido até',dt(L.validade)):'')+kv('Site do pagamento',esc(L.dominio))+'</dl><div class="ac-esq">'+
-      (paga?'<a class="btn pri" href="'+esc(L.url)+'" target="_blank" rel="noopener noreferrer">Pagar no cartão</a><button type="button" class="btn" data-link="comprovante">Já paguei: anexar comprovante</button>':'')+
-      (gere?'<button type="button" class="btn" data-link="mensagem">Mensagem para o WhatsApp</button><button type="button" class="btn" data-link="novo">Trocar link</button><button type="button" class="btn perigo" data-link="cancelar">Cancelar link</button>':'')+'</div>';
+    h+='<p style="margin:0 0 8px"><b>'+(M==='pix'?'Pagamento por PIX aguardando o sócio':M==='maquina'?'Pagamento na máquina do laboratório aguardando o sócio':'Pagamento no cartão aguardando o sócio')+'</b></p><dl class="kvf">'+kv('Valor',R(L.valor))+kv('Parcelas',esc(parcTxt(L)))+(L.condicoes?kv('Condições',esc(L.condicoes)):'')+
+      (L.validade?kv(ehLink?'Link válido até':'Pagar até',dt(L.validade)):'')+(ehLink?kv('Site do pagamento',esc(L.dominio)):kv('Como pagar',M==='pix'?'PIX para o laboratório, sem link':'na máquina do laboratório, sem link'))+'</dl><div class="ac-esq">'+
+      (paga?(ehLink?'<a class="btn pri" href="'+esc(L.url)+'" target="_blank" rel="noopener noreferrer">Pagar no cartão</a><button type="button" class="btn" data-link="comprovante">Já paguei: anexar comprovante</button>':'<button type="button" class="btn pri" data-link="comprovante">Já paguei: anexar comprovante</button>'):'')+
+      (gere?'<button type="button" class="btn" data-link="mensagem">Mensagem para o WhatsApp</button><button type="button" class="btn" data-link="novo">Trocar '+nomeL+'</button><button type="button" class="btn perigo" data-link="cancelar">Cancelar '+nomeL+'</button>':'')+'</div>';
   }else{
     var solto=!L.lancado, temAberta=p.parc.some(function(x){return x.livre>0});
-    h+='<p style="margin:0 0 8px"><b>Pago no cartão pelo link</b></p><dl class="kvf">'+kv('Valor',R(L.valor))+kv('Pago em',dt(L.pagoEm)+' · '+(L.pagoVezes>1?L.pagoVezes+'x':'à vista'))+kv('Comprovante enviado por',esc(L.pagoPor||'—'))+
+    h+='<p style="margin:0 0 8px"><b>'+(M==='pix'?'Pago por PIX':M==='maquina'?'Pago na máquina do laboratório':'Pago no cartão pelo link')+'</b></p><dl class="kvf">'+kv('Valor',R(L.valor))+kv('Pago em',dt(L.pagoEm)+(M==='pix'?'':' · '+(L.pagoVezes>1?L.pagoVezes+'x':'à vista')))+kv('Comprovante enviado por',esc(L.pagoPor||'—'))+
       (L.arquivo_id?kv('Comprovante','<button type="button" class="link" data-abrir="'+esc(L.arquivo_id)+'">ver</button>'):'')+'</dl>'+
       (solto&&!temAberta?'<span class="nota">Ainda não há parcela para receber este comprovante. Quando a nota chegar, o Compras lança.</span>':'')+
-      (gere?'<div class="ac-esq">'+(solto&&temAberta?'<button type="button" class="btn pri" data-link="lancar">Lançar nas parcelas</button>':'')+'<button type="button" class="btn" data-link="novo">Novo link</button></div>':'');
+      (gere?'<div class="ac-esq">'+(solto&&temAberta?'<button type="button" class="btn pri" data-link="lancar">Lançar nas parcelas</button>':'')+'<button type="button" class="btn" data-link="novo">Novo '+nomeL+'</button></div>':'');
   }
   return h+'</div>';
 }
 function textoLink(p){
-  var L=p.linkPag;
+  var L=p.linkPag, M=meioDe(L);
+  if(M!=='link') return 'Olá! O pedido '+p.num+' ('+p.un+') está aguardando o pagamento para o laboratório liberar.\n\nValor: '+R(L.valor)+'\nComo pagar: '+(M==='pix'?'PIX para o laboratório':'na máquina do laboratório, no cartão, em até '+MAX_VEZES+'x')+(L.condicoes?'\nCondições: '+L.condicoes:'')+
+    (L.validade?'\nPagar até: '+dt(L.validade):'')+'\n\nDepois de pagar, anexe o comprovante no sistema: '+location.origin;
   return 'Olá! Segue o link para pagamento no cartão do pedido '+p.num+' ('+p.un+').\n\nValor: '+R(L.valor)+'\nParcelas: você escolhe, até '+MAX_VEZES+'x'+(L.vezes<MAX_VEZES?' (sugestão: '+(L.vezes===1?'à vista':L.vezes+'x')+')':'')+(L.condicoes?'\nCondições: '+L.condicoes:'')+
     (L.validade?'\nVálido até: '+dt(L.validade):'')+'\nLink: '+L.url+'\n\nDepois de pagar, anexe o comprovante no sistema: '+location.origin;
 }
@@ -486,11 +493,13 @@ function acaoLink(qual,bt){
   var vezes=function(vazio,sel){var o=opt('',vazio,sel);for(var i=1;i<=MAX_VEZES;i++)o+=opt(i,i===1?'à vista (1x)':i+'x',sel);return '<select class="ent" id="lk-vezes">'+o+'</select>'};
   if(qual==='novo'){
     var aberto=L&&!L.pagoEm?L:null, falta=p.parc.reduce(function(t,x){return t+(x.livre||0)},0), v=aberto?aberto.valor:(falta||p.total||0);
-    abrirDlg((aberto?'Trocar':'Colocar')+' link de pagamento — '+p.num,'<form id="f-link" novalidate><div class="dlg-corpo">'+
-      campoD('Link de pagamento','<input class="ent" id="lk-url" type="url" maxlength="2000" placeholder="https://…" value="'+esc(aberto?aberto.url:'')+'">')+
+    var m0=aberto?meioDe(aberto):'link';
+    abrirDlg((aberto?'Trocar':'Fazer')+' pedido de pagamento ao sócio — '+p.num,'<form id="f-link" novalidate><div class="dlg-corpo">'+
+      campoD('Como o sócio paga','<select class="ent" id="lk-meio">'+opt('link','Link de pagamento (cartão)',m0)+opt('maquina','Máquina do laboratório (cartão, sem link)',m0)+opt('pix','PIX (sem link)',m0)+'</select>')+
+      '<div id="lk-url-cx"'+(m0==='link'?'':' hidden')+'>'+campoD('Link de pagamento','<input class="ent" id="lk-url" type="url" maxlength="2000" placeholder="https://…" value="'+esc(aberto&&aberto.url||'')+'">')+'</div>'+
       '<div class="duas">'+campoD('Valor (R$)','<input class="ent num" id="lk-valor" inputmode="decimal" value="'+esc(v?valBR(v):'')+'">')+campoD('Sugerir parcelas',vezes('o sócio escolhe',aberto&&aberto.vezes<MAX_VEZES?aberto.vezes:''),'opcional')+'</div>'+
-      campoD('Link válido até','<input class="ent" type="date" id="lk-validade" min="'+hoje+'" value="'+esc(aberto&&aberto.validade||'')+'">','opcional')+
-      campoD('Condições','<textarea class="ent" id="lk-cond" maxlength="500" placeholder="Ex.: sem juros">'+esc(aberto&&aberto.condicoes||'')+'</textarea>','opcional')+rodapeDlg('Salvar link'));
+      campoD('Válido até (ou pagar até)','<input class="ent" type="date" id="lk-validade" min="'+hoje+'" value="'+esc(aberto&&aberto.validade||'')+'">','opcional')+
+      campoD('Condições','<textarea class="ent" id="lk-cond" maxlength="500" placeholder="Ex.: sem juros">'+esc(aberto&&aberto.condicoes||'')+'</textarea>','opcional')+rodapeDlg('Salvar'));
     return;
   }
   if(!L) return;
@@ -499,13 +508,14 @@ function acaoLink(qual,bt){
     return;
   }
   if(qual==='cancelar'){
-    abrirDlg('Cancelar link de pagamento — '+p.num,'<form id="f-link-canc" novalidate><div class="dlg-corpo">'+campoD('Motivo','<textarea class="ent" id="lk-motivo" maxlength="500"></textarea>')+rodapeDlg('Cancelar o link'));
+    abrirDlg('Cancelar '+(meioDe(L)==='link'?'link de pagamento':'pedido de pagamento')+' — '+p.num,'<form id="f-link-canc" novalidate><div class="dlg-corpo">'+campoD('Motivo','<textarea class="ent" id="lk-motivo" maxlength="500"></textarea>')+rodapeDlg('Cancelar'));
     return;
   }
   if(qual==='comprovante'){
     linkRepetidoOk=false;
-    abrirDlg('Comprovante do cartão — '+p.num,'<form id="f-link-comp" novalidate><div class="dlg-corpo"><p style="margin:0 0 10px;color:var(--muted)">Pagamento de <b>'+R(L.valor)+'</b> pelo link.</p>'+
-      '<div class="duas">'+campoD('Data do pagamento',inData('lk-data',hoje,hoje))+campoD('Em quantas vezes você pagou',vezes('— escolha —',''))+'</div>'+
+    var Mc=meioDe(L);
+    abrirDlg('Comprovante '+(Mc==='pix'?'do PIX':'do cartão')+' — '+p.num,'<form id="f-link-comp" novalidate><div class="dlg-corpo"><p style="margin:0 0 10px;color:var(--muted)">Pagamento de <b>'+R(L.valor)+'</b> '+(Mc==='pix'?'por PIX':Mc==='maquina'?'na máquina do laboratório':'pelo link')+'.</p>'+
+      '<div class="duas">'+campoD('Data do pagamento',inData('lk-data',hoje,hoje))+(Mc==='pix'?'<input type="hidden" id="lk-vezes" value="1">':campoD('Em quantas vezes você pagou',vezes('— escolha —','')))+'</div>'+
       campoD('Arquivo do comprovante','<input class="ent" type="file" id="lk-arq" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">','PDF, JPG ou PNG, até 10 MB')+rodapeDlg('Enviar comprovante'));
     return;
   }
@@ -516,15 +526,15 @@ function acaoLink(qual,bt){
 }
 function enviarLink(e){
   e.preventDefault();
-  var url=$('#lk-url').value.trim(), v=r2(numBR($('#lk-valor').value));
-  if(!/^https:\/\/\S+\.\S+/i.test(url)){erroDlg('Cole o link completo, começando por https://');return}
+  var meio=$('#lk-meio').value, url=meio==='link'?$('#lk-url').value.trim():'', v=r2(numBR($('#lk-valor').value));
+  if(meio==='link'&&!/^https:\/\/\S+\.\S+/i.test(url)){erroDlg('Cole o link completo, começando por https://');return}
   if(!(v>0)){erroDlg('Informe o valor do pagamento.');return}
-  gravarDlg('f-link','link_salvar',{pedido_id:fichaAtual.pedido.id,url:url,valor:v,vezes:+$('#lk-vezes').value,validade:$('#lk-validade').value,condicoes:$('#lk-cond').value},'Link gravado.');
+  gravarDlg('f-link','link_salvar',{pedido_id:fichaAtual.pedido.id,meio:meio,url:url,valor:v,vezes:+$('#lk-vezes').value,validade:$('#lk-validade').value,condicoes:$('#lk-cond').value},meio==='link'?'Link gravado.':'Pedido de pagamento gravado.');
 }
 function enviarLinkCancelar(e){
   e.preventDefault();var m=$('#lk-motivo').value.trim();
   if(m.length<5){erroDlg('Escreva o motivo (pelo menos 5 letras).');return}
-  gravarDlg('f-link-canc','link_cancelar',{link_id:fichaAtual.pedido.linkPag.id,motivo:m},'Link cancelado.');
+  gravarDlg('f-link-canc','link_cancelar',{link_id:fichaAtual.pedido.linkPag.id,motivo:m},meioDe(fichaAtual.pedido.linkPag)==='link'?'Link cancelado.':'Pedido de pagamento cancelado.');
 }
 async function enviarLinkComp(e){
   if(e) e.preventDefault();
@@ -551,10 +561,10 @@ async function enviarLinkComp(e){
 function avisoLinks(d){
   var l=(d&&d.links)||[]; if(!l.length) return '';
   var socio=EU&&EU.papel==='socio', hj=hojeLocal();
-  return '<section class="grupo lk-aguarda"><h2>'+(socio?'Pagamentos aguardando você':'Links de pagamento aguardando o sócio')+' <span class="lk-n">'+l.length+'</span></h2>'+
+  return '<section class="grupo lk-aguarda"><h2>'+(socio?'Pagamentos aguardando você':'Pagamentos aguardando o sócio')+' <span class="lk-n">'+l.length+'</span></h2>'+
     '<div class="lk-painel"><table class="lk-tab"><thead><tr><th>Unidade</th><th>Pedido</th><th class="r">Valor</th><th>Parcelas</th><th>Validade</th><th></th></tr></thead><tbody>'+
     l.map(function(x){var venc=x.validade&&String(x.validade).slice(0,10)<hj;
-      return '<tr><td><b>'+esc(x.un)+'</b></td><td>'+esc(x.num)+'</td><td class="r"><b>'+R(x.valor)+'</b></td><td>'+esc(vezesTxt(x.vezes))+'</td>'+
+      return '<tr><td><b>'+esc(x.un)+'</b></td><td>'+esc(x.num)+'</td><td class="r"><b>'+R(x.valor)+'</b></td><td>'+esc(parcTxt(x))+'</td>'+
         '<td>'+(x.validade?(venc?'<b class="vermelho">vencido em '+dt(x.validade)+'</b>':'até '+dt(x.validade)):'<span class="fraco">—</span>')+'</td>'+
         '<td class="r"><button type="button" class="btn'+(socio?' pri':'')+'" data-p="'+esc(x.pedido_id)+'">'+(socio?'Ver e pagar':'Abrir')+'</button></td></tr>'}).join('')+
     '</tbody></table></div></section>';
@@ -630,7 +640,7 @@ function limpaTxt(t){
 
 // situação do pagamento (REGRAS.md R79 a R90): pago = baixa na Omie ou comprovante cobrindo o valor; só a planilha = confirmar;
 // a marcação "pago" do sistema antigo aparece só como informação na ficha
-var PAG_NOME={parcial:'Parcial',cobrar_omie:'Pago — cobrar baixa na Omie',confirmar:'Confirmar pagamento',forma_confirmar:'Forma a confirmar',aguardando_omie:'Aguardando título na Omie',sem_parcela:'Sem parcela a pagar',pendente:'Pendente',solicitado:'Solicitado',link_enviado:'Link enviado',comprovante_cartao:'Cartão pago — aguardando a nota',pago_planilha:'Pago pela planilha, sem comprovante',pago:'Pago',cancelado:'Cancelado'};
+var PAG_NOME={parcial:'Parcial',cobrar_omie:'Pago — cobrar baixa na Omie',confirmar:'Confirmar pagamento',forma_confirmar:'Forma a confirmar',aguardando_omie:'Aguardando título na Omie',sem_parcela:'Sem parcela a pagar',pendente:'Pendente',solicitado:'Solicitado',link_enviado:'Pedido ao sócio',comprovante_cartao:'Cartão pago — aguardando a nota',pago_planilha:'Pago pela planilha, sem comprovante',pago:'Pago',cancelado:'Cancelado'};
 function pagTxt(p){var s=p.pagEf||'pendente',t=PAG_NOME[s]||s,q=p.pagQtd||{};
   if(s==='parcial'){t='Parcial: '+q.pagas+' de '+q.total+' parcelas pagas';return '<span class="ambar">'+esc(t)+'</span>'}
   if(s==='cobrar_omie'){t='Pago — cobrar baixa na Omie de '+plural(q.cobrar,'parcela','parcelas');return '<span class="ambar">'+esc(t)+'</span>'}
@@ -702,7 +712,7 @@ function telaPedidos(d){
    campo('Buscar','<input class="busca" id="busca" type="search" placeholder="Buscar (use ; para vários: 76908; 75250)" title="Procura em todas as colunas; várias palavras juntas restringem" value="'+esc(estado.busca)+'">','c-busca')+
    (estado.sit?campo('Situação','<select class="sel" data-pf="sit">'+opt('','Todas',estado.sit)+opt('E','No laboratório',estado.sit)+opt('L','Confirmado pelo lab.',estado.sit)+opt('C','A caminho',estado.sit)+opt('R','Recebidos',estado.sit)+opt('X','Cancelados',estado.sit)+opt('D','Rascunhos',estado.sit)+'</select>'):'')+
    (estado.pEtapa?campo('Etapa','<select class="sel" data-pf="pEtapa">'+opt('','Todas',estado.pEtapa)+opt('sem','Sem etapa informada',estado.pEtapa)+((d&&d.etapas)||(estado.pEtapa&&estado.pEtapa!=='sem'?[estado.pEtapa]:[])).map(function(e){return opt(e,etapaTxt(e),estado.pEtapa)}).join('')+'</select>'):'')+
-   (estado.pSitPag?campo('Pagamento','<select class="sel" data-pf="pSitPag">'+opt('','Todas',estado.pSitPag)+opt('pendente','Pendente',estado.pSitPag)+opt('solicitado','Solicitado',estado.pSitPag)+opt('link_enviado','Link enviado',estado.pSitPag)+opt('aguardando_omie','Aguardando título na Omie',estado.pSitPag)+opt('parcial','Parcial',estado.pSitPag)+opt('cobrar_omie','Pago — cobrar baixa na Omie',estado.pSitPag)+opt('confirmar','Confirmar pagamento',estado.pSitPag)+opt('forma_confirmar','Forma a confirmar',estado.pSitPag)+opt('pago','Pago',estado.pSitPag)+opt('pago_planilha','Pago pela planilha, sem comprovante',estado.pSitPag)+opt('sem_parcela','Sem parcela a pagar',estado.pSitPag)+'</select>'):'')+
+   (estado.pSitPag?campo('Pagamento','<select class="sel" data-pf="pSitPag">'+opt('','Todas',estado.pSitPag)+opt('pendente','Pendente',estado.pSitPag)+opt('solicitado','Solicitado',estado.pSitPag)+opt('link_enviado','Pedido ao sócio',estado.pSitPag)+opt('aguardando_omie','Aguardando título na Omie',estado.pSitPag)+opt('parcial','Parcial',estado.pSitPag)+opt('cobrar_omie','Pago — cobrar baixa na Omie',estado.pSitPag)+opt('confirmar','Confirmar pagamento',estado.pSitPag)+opt('forma_confirmar','Forma a confirmar',estado.pSitPag)+opt('pago','Pago',estado.pSitPag)+opt('pago_planilha','Pago pela planilha, sem comprovante',estado.pSitPag)+opt('sem_parcela','Sem parcela a pagar',estado.pSitPag)+'</select>'):'')+
    (estado.pPag?campo('Parcelas','<select class="sel" data-pf="pPag">'+opt('','Todos',estado.pPag)+opt('V','Com parcela vencida',estado.pPag)+opt('aberto','Com parcela a pagar',estado.pPag)+opt('P','Cobrar baixa na Omie',estado.pPag)+opt('C','Confirmar pagamento',estado.pPag)+opt('F','Forma a confirmar',estado.pPag)+opt('sem','Sem parcelas',estado.pPag)+'</select>'):'')+
    campo('Lab.','<select class="sel" data-pf="lab">'+opt('','Lab.: todos',estado.lab)+opt('CP','Centro Paulista',estado.lab)+opt('INJ','Injemed',estado.lab)+'</select>')+
    (estado.pNf?campo('NF','<select class="sel" data-pf="pNf">'+opt('','Todos',estado.pNf)+opt('com','Com NF',estado.pNf)+opt('sem','Sem NF',estado.pNf)+'</select>'):'')+
@@ -1994,6 +2004,7 @@ document.addEventListener('input',function(e){
 });
 document.addEventListener('change',function(e){
   var t=e.target;
+  if(t.id==='lk-meio'){var cx=$('#lk-url-cx');if(cx)cx.hidden=t.value!=='link';return}
   if(t.id==='pc-prod'&&t.value){lePacs();edPac.cols.push(t.value);pintaPacs();return}
   if(t.id==='unid-sel'){
     estado.unidade=t.value; guardaUnidade(); montaUnidades(); estado.sel={}; cache.inicio=null; cache.pedidos=null;

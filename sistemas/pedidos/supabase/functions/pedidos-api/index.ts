@@ -424,15 +424,15 @@ function acoesDo(p: Ped) {
   if (p.pagEf === "confirmar" && !p.parc.some((x: Parc) => x.sit !== "X"))
     a.push({ peso: 46, cor: "--amber", txt: "Confirmar pagamento — " + (p.pagAntigo?.aviso || "sem comprovante e sem data de pagamento na planilha") });
   for (const t of p.avisosAvulsa || []) a.push({ peso: 44, cor: "--amber", txt: "Confirmar com o laboratório — " + t });
-  if (p.pagEspera) a.push({ peso: 22, cor: "--gray", txt: (p.pagEf === "solicitado" ? "Aguardando o financeiro pagar — solicitado" + (p.pagSol ? " em " + dt(p.pagSol) : "") : "Aguardando o pagamento pelo link enviado") });
+  if (p.pagEspera) a.push({ peso: 22, cor: "--gray", txt: (p.pagEf === "solicitado" ? "Aguardando o financeiro pagar — solicitado" + (p.pagSol ? " em " + dt(p.pagSol) : "") : (p.linkPag && p.linkPag.meio !== "link" ? "Aguardando o sócio pagar (" + (p.linkPag.meio === "pix" ? "PIX" : "máquina do laboratório") + ")" : "Aguardando o pagamento pelo link enviado")) });
   if (p.pedirPag) a.push({ peso: 56, cor: "--blue", txt: "Solicitar pagamento ao " + p.pagador + " — laboratório em " + p.etapa.toLowerCase() });
   if (p.diasCaminho > 7) a.push({ peso: 50, cor: "--amber", txt: "Confirmar recebimento — a caminho há " + p.diasCaminho + " dias" });
   if (p.labDizEnviou) a.push({ peso: 45, cor: "--amber", txt: "Confirmar recebimento — o laboratório marcou “" + p.etapa.toLowerCase() + "”, mas não temos a data de envio" });
   const pb = p.parc.filter((x: Parc) => x.sit === "P");
   if (pb.length) a.push({ peso: 40, cor: "--amber", txt: "Cobrar baixa na Omie ao laboratório — " + plural(pb.length, "parcela quitada", "parcelas quitadas") + " com comprovante, " + R(r2(pb.reduce((t: number, x: Parc) => t + x.valor, 0))) });
   if (p.linkPag?.pagoEm && !p.linkPag.lancado) {
-    if (p.parc.some((x: Parc) => x.livre > 0)) a.push({ peso: 70, cor: "--amber", txt: "Lançar nas parcelas o comprovante do cartão enviado pelo sócio" });
-    else a.push({ peso: 24, cor: "--gray", txt: "Cartão pago, com comprovante — aguardando a nota para lançar" });
+    if (p.parc.some((x: Parc) => x.livre > 0)) a.push({ peso: 70, cor: "--amber", txt: "Lançar nas parcelas o comprovante " + (p.linkPag.meio === "pix" ? "do PIX" : "do cartão") + " enviado pelo sócio" });
+    else a.push({ peso: 24, cor: "--gray", txt: (p.linkPag.meio === "pix" ? "PIX pago" : "Cartão pago") + ", com comprovante — aguardando a nota para lançar" });
   }
   if (p.sub === 0) a.push({ peso: 25, cor: "--gray", txt: p.temNf ? "Completar itens — completar pelos itens da nota" : "Pedido sem itens — falta a receita" });
   for (const t of p.avisos || []) a.push({ peso: 30, cor: "--amber", txt: "Conferir — " + t });
@@ -466,7 +466,7 @@ async function aInicio(c: Ctx, b: any) {
   return {
     hoje: HOJE, h7,
     // links de pagamento no cartão aguardando o sócio (aviso no Início)
-    links: c.perm.includes("pagamentos") ? PED.filter(FILTRO.linkAguarda).map((p) => ({ pedido_id: p.id, num: p.num, un: p.un, valor: p.linkPag.valor, vezes: p.linkPag.vezes, validade: p.linkPag.validade }))
+    links: c.perm.includes("pagamentos") ? PED.filter(FILTRO.linkAguarda).map((p) => ({ pedido_id: p.id, num: p.num, un: p.un, valor: p.linkPag.valor, vezes: p.linkPag.vezes, validade: p.linkPag.validade, meio: p.linkPag.meio }))
       .sort((x, y) => String(x.validade || "9999").localeCompare(String(y.validade || "9999"))) : [],
     cartoes: {
       nfDiv: nt.nfDiv, pvDiv: nt.pvDiv, labDiv: nt.labDiv, rasc: pd((p) => p.sit === "D"),

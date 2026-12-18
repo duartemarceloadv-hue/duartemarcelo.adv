@@ -9,6 +9,8 @@ import type { Ctx } from "./index.ts";
 
 // endereço do link: só https, com domínio de verdade e sem usuário/senha embutidos (engana quem lê)
 export const MAX_VEZES = 6;
+// como o sócio paga (18/12/2026): link do cartão, máquina do laboratório (cartão, sem link) ou PIX (sem link)
+export const MEIOS: Record<string, string> = { link: "link do cartão", maquina: "máquina do laboratório", pix: "PIX" };
 
 export function linkValido(v: unknown): { url: string; dominio: string } | null {
   const t = String(v ?? "").trim();
@@ -36,7 +38,7 @@ export function distribui(parcelas: { id: string; valor: number; pago: number }[
 // um link por pedido para a tela: o que aguarda pagamento; sem ele, o último pago
 export async function linksDosPedidos(sql: any, filtro: any) {
   const l = await sql`select distinct on (k.pedido_id) k.id, k.pedido_id, k.url, k.valor::float8 valor, k.vezes, k.condicoes, k.validade::text validade,
-      k.criado_por, k.criado_em::text criado_em, k.pago_em::text pago_em, k.pago_vezes, k.pago_por, k.comprovante_id, a.nome arquivo, k.pagamento_id
+      k.meio, k.criado_por, k.criado_em::text criado_em, k.pago_em::text pago_em, k.pago_vezes, k.pago_por, k.comprovante_id, a.nome arquivo, k.pagamento_id
     from pedidos_novo.link_pagamento k join pedidos_novo.pedido p on p.id = k.pedido_id
     left join pedidos_novo.arquivo a on a.id = k.comprovante_id
     where k.cancelado_em is null and ${filtro}
@@ -44,7 +46,7 @@ export async function linksDosPedidos(sql: any, filtro: any) {
   const m: Record<string, any> = {};
   for (const k of l) {
     m[k.pedido_id] = {
-      id: k.id, url: k.url, dominio: linkValido(k.url)?.dominio || "", valor: k.valor, vezes: k.vezes, condicoes: k.condicoes, validade: k.validade,
+      id: k.id, meio: k.meio || "link", url: k.url, dominio: k.url ? linkValido(k.url)?.dominio || "" : "", valor: k.valor, vezes: k.vezes, condicoes: k.condicoes, validade: k.validade,
       criadoPor: k.criado_por, criadoEm: k.criado_em, pagoEm: k.pago_em, pagoVezes: k.pago_vezes, pagoPor: k.pago_por,
       arquivo_id: k.comprovante_id, arquivo: k.arquivo, lancado: !!k.pagamento_id,
     };
@@ -83,7 +85,8 @@ export function acoesLinkPag(d: any) {
     const { dist, total } = distribui(abertas, k.t_valor);
     if (!dist.length) return null;
     const [pag] = await tx`insert into pedidos_novo.pagamento (unidade_id, pago_em, valor, forma, comprovante_id, obs, registrado_por)
-      values (${k.unidade_id}, ${pagoEm}, ${total}, 'cartao', ${arquivoId}, ${`Pago pelo link de pagamento, em ${vezes}x no cartão`}, ${c.email}) returning id`;
+      values (${k.unidade_id}, ${pagoEm}, ${total}, ${k.meio === "pix" ? "pix" : "cartao"}, ${arquivoId},
+        ${k.meio === "pix" ? "Pago por PIX (pedido de pagamento sem link)" : k.meio === "maquina" ? `Pago na máquina do laboratório, em ${vezes}x no cartão` : `Pago pelo link de pagamento, em ${vezes}x no cartão`}, ${c.email}) returning id`;
     for (const x of dist) await tx`insert into pedidos_novo.pagamento_parcela (pagamento_id, parcela_id, valor) values (${pag.id}, ${x.id}, ${x.valor})`;
     await tx`update pedidos_novo.link_pagamento set pagamento_id = ${pag.id} where id = ${k.id}`;
     return { parcelas: dist.length, total };
@@ -92,8 +95,10 @@ export function acoesLinkPag(d: any) {
   async function salvar(c: Ctx, b: any) {
     exigeEscrita(c);
     const pid = uuid(b.pedido_id);
-    const link = linkValido(b.url);
-    if (!link) throw new Erro(400, "Cole o link completo, começando por https://");
+    const meio = String(b.meio || "link");
+    if (!MEIOS[meio]) throw new Erro(400, "Forma de pagamento inválida.");
+    const link = meio === "link" ? linkValido(b.url) : null;
+    if (meio === "link" && !link) throw new Erro(400, "Cole o link completo, começando por https://");
     const valor = r2(numero(b.valor));
     if (!isFinite(valor) || valor <= 0) throw new Erro(400, "Informe o valor do pagamento (maior que zero).");
     const vezes = b.vezes ? vezesDe(b.vezes) : MAX_VEZES; // opcional: o sócio é quem escolhe
@@ -106,10 +111,10 @@ export function acoesLinkPag(d: any) {
       if (p.cancelado_em) throw new Erro(409, "Pedido cancelado não recebe link de pagamento.");
       const antigos = await tx`update pedidos_novo.link_pagamento set cancelado_em = now(), cancelado_por = ${c.email}, cancelado_motivo = 'Substituído por um link novo'
         where pedido_id = ${pid} and cancelado_em is null and comprovante_id is null returning id`;
-      await tx`insert into pedidos_novo.link_pagamento (pedido_id, url, valor, vezes, condicoes, validade, criado_por)
-        values (${pid}, ${link.url}, ${valor}, ${vezes}, ${condicoes}, ${validade}, ${c.email})`;
+      await tx`insert into pedidos_novo.link_pagamento (pedido_id, meio, url, valor, vezes, condicoes, validade, criado_por)
+        values (${pid}, ${meio}, ${link ? link.url : null}, ${valor}, ${meio === "pix" ? 1 : vezes}, ${condicoes}, ${validade}, ${c.email})`;
       await tx`update pedidos_novo.pedido set pag_situacao = 'link_enviado' where id = ${pid}`;
-      return { ok: true, mensagem: `${p.num_interno || "Pedido"}: link de pagamento ${antigos.length ? "trocado" : "gravado"}. Avise o sócio pelo WhatsApp.` };
+      return { ok: true, mensagem: `${p.num_interno || "Pedido"}: ${meio === "link" ? "link de pagamento" : "pedido de pagamento (" + MEIOS[meio] + ")"} ${antigos.length ? "trocado" : "gravado"}. Avise o sócio pelo WhatsApp.` };
     });
   }
 
