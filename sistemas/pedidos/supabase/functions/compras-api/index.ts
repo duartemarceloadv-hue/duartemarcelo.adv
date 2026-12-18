@@ -121,8 +121,10 @@ async function pedidoVisivel(c: Ctx, id: string) {
   noEscopo(c, p.unidade_id);
   return p;
 }
+// compra sem fornecedor fixo (marketplace, loja avulsa): mostra onde foi comprada
+const nomeForn = (p: any) => (!p.fornecedor_id || p.fornecedor_id === "DIV") && p.fornecedor_livre ? p.fornecedor_livre : p.fornecedor_nome;
 function resumo(p: any) {
-  return { id: p.id, num: p.num, unidade_id: p.unidade_id, unidade: p.unidade_nome, fornecedor_id: p.fornecedor_id, fornecedor: p.fornecedor_nome,
+  return { id: p.id, num: p.num, unidade_id: p.unidade_id, unidade: p.unidade_nome, fornecedor_id: p.fornecedor_id, fornecedor: nomeForn(p),
     origem: p.origem, etapa: p.etapa, etapa_nome: ETAPA[p.etapa] || p.etapa, valor: Number(p.valor), itens: Number(p.itens),
     pedido_em: p.pedido_em, enviado_em: p.enviado_em, previsao: p.previsao, recebido_em: p.recebido_em, teste: p.teste, aprovador: p.aprovador,
     parcelas_abertas: Number(p.parcelas_abertas) };
@@ -222,7 +224,7 @@ async function aprovacoes(c: Ctx, _b: any) {
 async function pagamentos(c: Ctx, b: any) {
   const sit = txt(b?.situacao, 30);
   const l = await sql`select vp.id, vp.n, vp.de, vp.tipo, vp.vencimento::text, vp.valor::float8, vp.forma, vp.favorecido, vp.pagador, vp.situacao, vp.pago::float8, vp.protesto_em::text,
-      p.id pedido_id, p.num, u.nome unidade, coalesce(l.nome, p.fornecedor_livre) fornecedor
+      p.id pedido_id, p.num, u.nome unidade, case when (p.fornecedor_id is null or p.fornecedor_id = 'DIV') and p.fornecedor_livre is not null then p.fornecedor_livre else l.nome end fornecedor
     from compras.v_parcela vp join compras.pedido p on p.id = vp.pedido_id join nucleo.unidade u on u.id = p.unidade_id left join pedidos_novo.laboratorio l on l.id = p.fornecedor_id
     where ${escopoSql(c, "p.unidade_id")}
     ${sit ? (sit === "abertas" ? sql`and vp.situacao not in ('quitada','cancelada')` : sql`and vp.situacao = ${sit}`) : sql``}
@@ -295,13 +297,13 @@ async function salvar(c: Ctx, b: any) {
     if (b?.id) {
       p = await travaPedido(tx, c, uuid(b.id, "pedido"));
       if (!["rascunho", "aguardando_unidade"].includes(p.etapa)) throw new Erro(409, "Este pedido não pode mais ser alterado pela unidade.");
-      await tx`update compras.pedido set fornecedor_id = ${forn ?? p.fornecedor_id}, fornecedor_livre = ${forn ? null : livre}, obs = ${obs}, atualizado_em = now() where id = ${p.id}`;
+      await tx`update compras.pedido set fornecedor_id = ${forn ?? p.fornecedor_id}, fornecedor_livre = ${forn && forn !== "DIV" ? null : livre}, obs = ${obs}, atualizado_em = now() where id = ${p.id}`;
     } else {
       const un = uuid(b?.unidade_id, "unidade"); noEscopo(c, un);
       const teste = b?.teste === true;
       const [n] = await tx`select compras.proximo_num(${teste}) n`;
       [p] = await tx`insert into compras.pedido (num, unidade_id, fornecedor_id, fornecedor_livre, origem, pedido_por, obs, teste)
-        values (${n.n}, ${un}, ${forn}, ${forn ? null : livre}, 'avulso', ${c.email}, ${obs}, ${teste}) returning *`;
+        values (${n.n}, ${un}, ${forn}, ${forn && forn !== "DIV" ? null : livre}, 'avulso', ${c.email}, ${obs}, ${teste}) returning *`;
     }
     await gravaItens(tx, p.id, forn ?? p.fornecedor_id, itens);
     if (b?.enviar === true) await tx`update compras.pedido set rascunho = false, confirmado_unidade_em = now(), confirmado_unidade_por = ${c.email} where id = ${p.id}`;
@@ -310,6 +312,7 @@ async function salvar(c: Ctx, b: any) {
 }
 
 // Compras confere: quantidades conferidas (com motivo), preços e fornecedor
+const final0 = (b: any) => b?.concluir === true;
 async function conferir(c: Ctx, b: any) {
   exige(c, "comp_conferir", "Só o Compras confere pedidos.");
   const id = uuid(b?.id, "pedido");
@@ -319,6 +322,8 @@ async function conferir(c: Ctx, b: any) {
     const forn = txt(b?.fornecedor_id, 10);
     if (forn) { const [l] = await tx`select 1 from pedidos_novo.laboratorio where id = ${forn} and modulo = 'compras' and compras_ativo`; if (!l) throw new Erro(400, "Fornecedor inválido para Compras."); }
     const fornFinal = forn || p.fornecedor_id;
+    const livreFinal = fornFinal && fornFinal !== "DIV" ? null : (b?.fornecedor_livre !== undefined ? txt(b.fornecedor_livre, 200) : p.fornecedor_livre);
+    if (final0(b) && fornFinal === "DIV" && !livreFinal) throw new Erro(400, "Compra sem fornecedor fixo: informe onde vai comprar (ex.: Mercado Livre, loja do bairro).");
     for (const a of (Array.isArray(b?.ajustes) ? b.ajustes : [])) {
       const iid = uuid(a?.item_id, "item"), q = a?.qtd_conferida == null || a?.qtd_conferida === "" ? null : num(a.qtd_conferida);
       const preco = a?.preco_unit == null || a?.preco_unit === "" ? undefined : num(a.preco_unit);
@@ -335,7 +340,7 @@ async function conferir(c: Ctx, b: any) {
       const [s] = await tx`select count(*)::int n from compras.pedido_item where pedido_id = ${id} and preco_unit is null`;
       if (s.n) throw new Erro(400, "Há item sem preço. Informe o preço ou escolha um orçamento.");
     }
-    await tx`update compras.pedido set fornecedor_id = ${fornFinal}, fornecedor_livre = ${fornFinal ? null : p.fornecedor_livre},
+    await tx`update compras.pedido set fornecedor_id = ${fornFinal}, fornecedor_livre = ${livreFinal},
       conferido_em = ${final ? tx`now()` : tx`conferido_em`}, conferido_por = ${final ? c.email : p.conferido_por}, atualizado_em = now() where id = ${id}`;
     return { ok: true, mensagem: final ? `Pedido ${p.num} conferido. Agora vai para aprovação.` : "Conferência salva." };
   }, txt(b?.justificativa, 500) || undefined);
@@ -364,13 +369,12 @@ async function orcamentoEscolher(c: Ctx, b: any) {
     if (!o) throw new Erro(404, "Orçamento não encontrado.");
     const p = await travaPedido(tx, c, o.pedido_id);
     if (!["aguardando_compras", "aguardando_aprovacao", "recusado"].includes(p.etapa)) throw new Erro(409, "O pedido já foi aprovado.");
-    if (!o.fornecedor_id) throw new Erro(400, "Cadastre o fornecedor deste orçamento antes de escolhê-lo (Cadastros › Fornecedores).");
     const [menor] = await tx`select min(valor) v from compras.orcamento where pedido_id = ${o.pedido_id}`;
     const just = txt(b?.justificativa, 500);
     if (Number(o.valor) > Number(menor.v) + 0.005 && (!just || just.length < 5)) throw new Erro(400, "Este não é o orçamento mais barato. Escreva a justificativa.");
     await tx`update compras.orcamento set escolhido = false where pedido_id = ${o.pedido_id}`;
     await tx`update compras.orcamento set escolhido = true, justificativa = ${just} where id = ${oid}`;
-    await tx`update compras.pedido set fornecedor_id = ${o.fornecedor_id}, fornecedor_livre = null, atualizado_em = now() where id = ${o.pedido_id}`;
+    await tx`update compras.pedido set fornecedor_id = ${o.fornecedor_id || "DIV"}, fornecedor_livre = ${o.fornecedor_id ? null : o.fornecedor_nome}, atualizado_em = now() where id = ${o.pedido_id}`;
     // preço do item a partir do orçamento quando o pedido tem um só item
     const its = await tx`select id, coalesce(qtd_conferida, qtd) q from compras.pedido_item where pedido_id = ${o.pedido_id}`;
     if (its.length === 1 && Number(its[0].q) > 0) await tx`update compras.pedido_item set preco_unit = ${Number(o.valor) / Number(its[0].q)} where id = ${its[0].id}`;
