@@ -1,7 +1,7 @@
 // =====================================================================
 // Robô "pedidos_venda" (18/12/2026, pedido do dono): pasta "Dr. Hair - Lançamentos" do Centro Paulista no Drive.
 // A pasta é compartilhada por link (só leitura): lê as subpastas de mês, baixa cada PDF de pedido de venda,
-// anexa no pedido (pelo número no início do nome do arquivo) e guarda o que leu para a Validação comparar
+// anexa no pedido (pelo número no início do nome do arquivo; também em pedido cancelado, sem reabrir nem mexer nele) e guarda o que leu para a Validação comparar
 // (pedidos_novo.conferir_pv). Nada é alterado no Drive nem nos itens/valores do pedido.
 // Leitura do PDF sem IA (texto do próprio PDF, biblioteca unpdf/pdf.js). Arquivo já visto não é baixado de novo.
 // =====================================================================
@@ -128,7 +128,8 @@ export async function pedidosVenda(c: any, u: { sql: any; comAuditoria: any; BUC
     try { for (const e of await listaPasta(p.id)) if (!e.pasta && /\.pdf$/i.test(e.nome)) arquivos.push({ ...e, pastaNome: p.nome }); }
     catch (e) { c.erros.push(`Pasta ${p.nome}: ${(e as Error).message}`); }
   }
-  const vistos = new Set((await sql`select drive_id from pedidos_novo.pv_drive where situacao <> 'erro'`).map((x: any) => x.drive_id));
+  // (18/12) arquivo sem pedido é tentado de novo a cada rodada: entra assim que o pedido for cadastrado
+  const vistos = new Set((await sql`select drive_id from pedidos_novo.pv_drive where situacao not in ('erro', 'sem_pedido')`).map((x: any) => x.drive_id));
   const novos = arquivos.filter((a) => !vistos.has(a.id));
   const codigos = Object.fromEntries((await sql`select k.codigo_lab, p.codigo from pedidos_novo.produto_codigo_lab k join pedidos_novo.produto p on p.id = k.produto_id where k.laboratorio_id = 'CP'`).map((x: any) => [x.codigo_lab, x.codigo]));
   let aplicados = 0;
@@ -152,8 +153,8 @@ export async function pedidosVenda(c: any, u: { sql: any; comAuditoria: any; BUC
         for (const it of leitura.itens) if (!it.frete) it.prod = (it.fc && codigos[it.fc]) || produtoPorTexto(it.desc);
       } catch (e) { erroLeitura = (e as Error).message; }
       const n = numLab || leitura?.numero;
-      const [p] = n ? await sql`select id, num_interno, (select nome from nucleo.unidade where id = unidade_id) un from pedidos_novo.pedido
-          where laboratorio_id = 'CP' and num_lab = ${n} and cancelado_em is null order by criado_em limit 1` : [];
+      const [p] = n ? await sql`select id, num_interno, (select nome from nucleo.unidade where id = unidade_id) un, cancelado_em from pedidos_novo.pedido
+          where laboratorio_id = 'CP' and num_lab = ${n} order by (cancelado_em is null) desc, criado_em limit 1` : [];
       if (!p) {
         await reg("sem_pedido", { sha, leitura, erro: erroLeitura });
         c.alertas.push(`${a.nome} (${a.pastaNome}): pedido ${n || "sem número"} não está no sistema`);
@@ -189,7 +190,7 @@ export async function pedidosVenda(c: any, u: { sql: any; comAuditoria: any; BUC
         throw e;
       }
       aplicados++;
-      c.mudancas.push(`${p.num_interno} (${p.un}): pedido de venda anexado — ${a.nome}` + (erroLeitura ? ` (não consegui ler: ${erroLeitura})` : ""));
+      c.mudancas.push(`${p.num_interno} (${p.un})${p.cancelado_em ? " [pedido cancelado]" : ""}: pedido de venda anexado — ${a.nome}` + (erroLeitura ? ` (não consegui ler: ${erroLeitura})` : ""));
     } catch (e) {
       c.erros.push(`${a.nome}: ${(e as Error).message}`);
       await reg("erro", { erro: (e as Error).message }).catch(() => {});
