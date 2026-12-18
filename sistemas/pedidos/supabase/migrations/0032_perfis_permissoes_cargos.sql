@@ -1,0 +1,7 @@
+-- 0032: perfis, permissões, cargos e ajustes por pessoa (liberar/bloquear). JÁ APLICADA.
+-- Acesso final = perfil + liberações - bloqueios, dentro das unidades da pessoa (nucleo.acesso devolve também `permissoes`).
+-- Tabelas: nucleo.permissao (22), nucleo.perfil (7 do sistema), nucleo.perfil_permissao, nucleo.cargo (7), nucleo.usuario_permissao;
+-- colunas: nucleo.usuario_papel.perfil_id e nucleo.usuario.cargo_id. Os 4 usuários que já existiam mantêm o acesso (conferido).
+-- Perfis do sistema (chave = papel antigo): Acesso total (operacoes), Administrador (admin), Central, Financeiro (sem receitas nem cadastros),
+-- Sócio, Unidade e Somente leitura. Central: não exclui pedido nem dá baixa. Sócio e Unidade só consultam.
+-- O texto completo da migração está no histórico do banco (apply_migration "perfis_permissoes_cargos").

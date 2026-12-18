@@ -1,0 +1,3 @@
+-- R149: sócio vê só as unidades dele; papel socio sem unidade (veria tudo), ou unidade do papel sem vínculo ativo em socio_unidade (devolve contagem).
+select 'papel socio sem unidade' as problema, count(*)::text as qtd from nucleo.usuario_papel where papel = 'socio' and unidade_id is null having count(*) > 0
+union all select 'papel socio com unidade sem vínculo ativo em socio_unidade', count(*)::text from nucleo.usuario_papel up join nucleo.usuario u on lower(u.email) = lower(up.email) where up.papel = 'socio' and up.unidade_id is not null and not exists (select 1 from nucleo.socio_unidade su where su.pessoa_id = u.pessoa_id and su.unidade_id = up.unidade_id and (su.ate is null or su.ate >= current_date)) having count(*) > 0;

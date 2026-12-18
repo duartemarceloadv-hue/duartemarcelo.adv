@@ -1,0 +1,2 @@
+-- R142: cópia diária dos dois esquemas (pedidos_novo e nucleo); dia sem cópia entre 04/12/2026 e hoje (hoje só conta depois das 09:00 Brasília).
+select d::date as dia, s.esquema from generate_series(date '2026-12-04', (now() at time zone 'America/Sao_Paulo')::date - case when extract(hour from now() at time zone 'America/Sao_Paulo') < 9 then 1 else 0 end, interval '1 day') d cross join (values ('pedidos_novo'), ('nucleo')) s(esquema) where not exists (select 1 from pedidos_copia.copia c where c.dia = d::date and c.esquema = s.esquema);
