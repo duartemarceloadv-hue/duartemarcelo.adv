@@ -528,7 +528,10 @@ function buscaAlertas(){
   return alertas.p;
 }
 D.alertasTermo={prepara:buscaAlertas};
+var SEM_FAIXA_TERMO=true;
 function marcaAlertas(){
+  // (18/12/2026, pedido do dono) a faixa de aviso de termo saiu do Início e de Receitas: o aviso fica só nos cartões
+  if(SEM_FAIXA_TERMO) return;
   var t=D.estado.tela; if((t!=='inicio'&&t!=='receitas')||!podeVerAlerta()) return;
   var alvo=$('#tela'), chave=D.estado.unidade||'';
   if(!alvo||!alvo.querySelector('h1')) return;
