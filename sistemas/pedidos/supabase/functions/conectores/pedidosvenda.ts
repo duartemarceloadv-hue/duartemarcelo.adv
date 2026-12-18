@@ -195,5 +195,11 @@ export async function pedidosVenda(c: any, u: { sql: any; comAuditoria: any; BUC
       await reg("erro", { erro: (e as Error).message }).catch(() => {});
     }
   }
+  // (0124) atualiza o resumo da validação dos pedidos lidos nesta rodada (coluna "Validação" e filtro "Só o que não bate")
+  if (!c.simular) {
+    await sql`select pedidos_novo.recalcular_validacao(array(select distinct pedido_id from pedidos_novo.pv_drive
+        where pedido_id is not null and lido_em > now() - interval '15 minutes'))
+      where exists (select 1 from pedidos_novo.pv_drive where pedido_id is not null and lido_em > now() - interval '15 minutes')`;
+  }
   return { lidos: arquivos.length, aplicados };
 }
