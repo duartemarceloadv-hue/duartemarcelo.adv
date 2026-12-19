@@ -1,6 +1,8 @@
 // acesso-solicitar — "Primeiro acesso": a pessoa escolhe a senha, mas a conta fica BLOQUEADA até a Operações liberar.
 // verify_jwt = false (ainda não há login). Só atua em conta cadastrada, ativa, ainda com senha temporária (nunca escolheu a sua) e que ainda não pediu.
 // Resposta é sempre a mesma (não revela se o e-mail existe). Limite: 8 falhas por e-mail ou IP em 10 minutos.
+// Prova de posse: o pedido só vale se vier junto a senha temporária atual (campo senha_atual), conferida no login do
+// Supabase antes de trocar. Sem ela, ou com ela errada, a resposta é a mesma genérica e nada muda na conta.
 import postgres from "npm:postgres@3.4.4";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
@@ -11,6 +13,7 @@ const ORIGENS = [
   /^https:\/\/[a-z0-9-]+--pedidos-novo-drhair\.netlify\.app$/,
   /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
 ];
+const ANON = Deno.env.get("SUPABASE_ANON_KEY") || "";
 const MSG = "Pedido registrado. Para entrar, fale com a Operações e peça a liberação do seu acesso. Se o seu e-mail não estiver cadastrado, a Operações também precisa cadastrá-lo.";
 const dorme = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -30,6 +33,7 @@ Deno.serve(async (req) => {
   try { b = await req.json(); } catch { return resp(400, { erro: "Pedido inválido." }); }
   const email = String(b?.email || "").trim().toLowerCase();
   const senha = String(b?.senha || "");
+  const senhaAtual = String(b?.senha_atual || "");
   const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim().slice(0, 60) || null;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 150) return resp(400, { erro: "Digite o seu e-mail." });
   if (senha.length < 10 || senha.length > 72) return resp(400, { erro: "A senha precisa ter de 10 a 72 caracteres." });
@@ -44,6 +48,12 @@ Deno.serve(async (req) => {
         where lower(u.email) = ${email} and exists (select 1 from nucleo.usuario n where lower(n.email) = ${email} and nucleo.usuario_ativo(n.email))`;
       // vale para quem nunca entrou e para quem só entrou com a senha temporária e ainda não escolheu a sua (trocar_senha = true)
       if (!u || u.tr !== "true" || u.pend === "true") return false;
+      // prova de que quem pede tem a senha temporária atual: entra com ela num cliente separado e encerra a sessão em seguida
+      if (!ANON || !senhaAtual || senhaAtual.length > 72) return false;
+      const pub = createClient(Deno.env.get("SUPABASE_URL")!, ANON, { auth: { persistSession: false, autoRefreshToken: false } });
+      const { data: ent, error: eEnt } = await pub.auth.signInWithPassword({ email, password: senhaAtual });
+      if (eEnt || !ent?.session || ent.user?.id !== u.id) return false;
+      await pub.auth.signOut({ scope: "local" }).catch(() => {});
       const { error } = await admin.auth.admin.updateUserById(u.id, { password: senha, ban_duration: "876000h", app_metadata: { trocar_senha: false, acesso_pendente: true } });
       if (error) throw new Error("update: " + error.message);
       await tx`insert into pedidos_novo.primeiro_acesso_log (email, ip, ok, acao) values (${email}, ${ip}, true, 'pediu')`;

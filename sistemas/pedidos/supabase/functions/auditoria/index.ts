@@ -16,9 +16,38 @@ class Recusa extends Error { constructor(public status: number, m: string) { sup
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const leve = <T>(fn: (t: postgres.TransactionSql) => Promise<T>) => sql.begin(async (t) => { await t`set local statement_timeout = '30s'`; return await fn(t); }) as Promise<T>;
 
-// mesmo controle da função omie: ped_ver, todas as unidades, MFA quando exigido, sem senha temporária
+// mesmo controle da função omie: ped_ver, todas as unidades, MFA quando exigido, sem senha temporária.
+// (lote 3, 19/12/2026) e mais: a permissão de gestão "usr_gerir" (Gerenciar usuários e perfis) para qualquer ação;
+// notas, pagamentos e valores para os arquivos (docs); rec_ver para as receitas; e as ações que gravam ou apagam
+// ficam só para o dono (admin) e Operações, com justificativa registrada em auditoria.execucao (quem, ação, justificativa).
 const payloadJwt = (t: string) => { try { const p = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(atob(p + "===".slice((p.length + 3) % 4))); } catch { return {}; } };
-async function chefe(req: Request) {
+type Chefe = { uid: string; email: string; perm: string[]; papeis: string[]; admin: boolean; gravar: boolean };
+const ESCRITA = new Set(["gravar", "planilha_gravar", "omie", "omie_nota_gravar", "receita_gravar", "foto", "marca"]);
+const PERM_ACAO: Record<string, string[]> = { docs: ["notas", "pagamentos", "valores"], receitas: ["rec_ver"], omie_notas: ["notas"], planilha_arquivo: ["notas", "valores"] };
+function exigeAcao(c: Chefe, acao: string) {
+  const falta = (PERM_ACAO[acao] || []).filter((p) => !c.perm.includes(p));
+  if (falta.length) throw new Recusa(403, "Seu perfil não tem permissão para ver estes dados (" + falta.join(", ") + ").");
+  if (ESCRITA.has(acao) && !(c.gravar && c.admin && c.papeis.some((p) => p === "admin" || p === "operacoes")))
+    throw new Recusa(403, "Só o dono ou Operações podem gravar na auditoria.");
+}
+function exigeJust(v: unknown): string {
+  const j = String(v ?? "").trim().slice(0, 500);
+  if (j.length < 5) throw new Recusa(400, "Escreva a justificativa da gravação (pelo menos 5 letras).");
+  return j;
+}
+// a linha "gravacao:<acao>" é gravada ANTES da ação, numa transação própria: ela registra uma tentativa autorizada
+// (quem, ação, justificativa), não o resultado. Se a ação falhar depois, a linha fica e a gravação não acontece.
+// As etapas que começam com "gravacao:" são reservadas para esta trilha (foto e marca recusam esse prefixo).
+const etapaLivre = (v: unknown, padrao: string) => {
+  const e = String(v || padrao);
+  if (/^\s*gravacao:/i.test(e)) throw new Recusa(400, "Etapa reservada para a trilha de gravação.");
+  return e;
+};
+async function registra(c: Chefe, acao: string, just: string, b: any) {
+  const alvo = { pedido_id: b.pedido_id ?? null, numero: b.numero ?? null, inicio: b.inicio === true || undefined, linhas: Array.isArray(b.linhas) ? b.linhas.length : undefined, rows: Array.isArray(b.rows) ? b.rows.length : undefined, etapa: b.etapa ?? undefined };
+  await leve((t) => t`insert into auditoria.execucao (etapa, dados) values (${"gravacao:" + acao}, ${t.json({ uid: c.uid, email: c.email, acao, justificativa: just, alvo })})`);
+}
+async function chefe(req: Request): Promise<Chefe> {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token) throw new Recusa(401, "Entre com seu e-mail e senha.");
   const { data } = await admin.auth.getUser(token);
@@ -30,6 +59,8 @@ async function chefe(req: Request) {
   if (u.app_metadata?.trocar_senha === true) throw new Recusa(403, "Antes de continuar, troque a senha temporária.");
   if (a.mfa && payloadJwt(token).aal !== "aal2") throw new Recusa(403, "Confirme o código do aplicativo autenticador para continuar.");
   if (!(a.permissoes || []).includes("ped_ver") || a.unidades !== null) throw new Recusa(403, "Só quem vê todas as unidades.");
+  if (!(a.permissoes || []).includes("usr_gerir")) throw new Recusa(403, "Só a gestão (permissão Gerenciar usuários e perfis) usa a auditoria.");
+  return { uid: u.id, email: u.email.toLowerCase(), perm: a.permissoes || [], papeis: a.papeis || [], admin: a.admin === true, gravar: a.gravar === true };
 }
 
 // pedidos do dossiê: fora de teste e de rascunho (cancelados entram); primeiro os da fila, depois pelo número
@@ -249,23 +280,27 @@ async function receita_gravar(b: any) {
 }
 
 async function foto(b: any) {
-  const etapa = String(b.etapa || "foto");
+  const etapa = etapaLivre(b.etapa, "foto");
   return await leve(async (t) => { const [r] = await t`insert into auditoria.execucao (etapa, dados) values (${etapa}, auditoria.foto_pedidos_novo()) returning dados`; return r.dados; });
 }
 async function marca(b: any) {
-  await leve((t) => t`insert into auditoria.execucao (etapa, dados) values (${String(b.etapa || "andamento")}, ${t.json(b.dados || {})})`);
+  await leve((t) => t`insert into auditoria.execucao (etapa, dados) values (${etapaLivre(b.etapa, "andamento")}, ${t.json(b.dados || {})})`);
   return { ok: true };
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
-    await chefe(req);
+    const c = await chefe(req);
     const b = await req.json().catch(() => ({}));
-    if (b.acao === "planilha_arquivo") return await planilha_arquivo();
+    const acao = String(b.acao || "");
+    if (acao === "planilha_arquivo") { exigeAcao(c, acao); return await planilha_arquivo(); }
     const f: Record<string, (b: any) => Promise<unknown>> = { pedidos, docs, gravar, planilha_gravar, omie, omie_notas, omie_nota_gravar, receitas, receita_gravar, foto, marca };
-    const fn = f[String(b.acao || "")];
+    const fn = Object.hasOwn(f, acao) ? f[acao] : undefined;
     if (!fn) return J({ erro: "ação desconhecida" }, 400);
+    exigeAcao(c, acao);
+    if (acao === "foto" || acao === "marca") etapaLivre(b.etapa, acao); // recusa antes de registrar a tentativa
+    if (ESCRITA.has(acao)) await registra(c, acao, exigeJust(b.justificativa), b);
     return J(await fn(b));
   } catch (e) {
     if (e instanceof Recusa) return J({ erro: e.message }, e.status);

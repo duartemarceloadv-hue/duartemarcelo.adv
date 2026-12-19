@@ -81,7 +81,8 @@ function analisar(t){
     r.campos=[['Valor do boleto',brl(r.valor)],['Vencimento',r.data?D.dt(r.data):'não achei'],['Linha digitável',bol[1]+' '+bol[2]+' '+bol[3]+' '+bol[4]+' '+bol[5]+bol[6]]];
     return r;
   }
-  if(/COMPROVANTE|COMPROVANTE DE (?:PAGAMENTO|TRANSFER[ÊE]NCIA)|PIX|TRANSFER[ÊE]NCIA|PAGAMENTO EFETUADO|AUTENTICA[ÇC][ÃA]O/i.test(plano)){
+  // PIX, transferência ou autenticação soltos não bastam quando o texto é um pedido de venda (forma de pagamento citada no pedido)
+  if(/COMPROVANTE|PAGAMENTO EFETUADO/i.test(plano)||(!/PEDIDO DE VENDA/i.test(plano)&&/PIX|TRANSFER[ÊE]NCIA|AUTENTICA[ÇC][ÃA]O/i.test(plano))){
     r.tipo='comprovante'; r.rotulo='Comprovante de pagamento';
     var v=primeiro(/VALOR(?: (?:TOTAL|PAGO|DA TRANSFER[ÊE]NCIA|DO PAGAMENTO|DO PIX|DEBITADO))?[^\d]{0,25}(\d{1,3}(?:\.\d{3})*,\d{2})/i,plano)||primeiro(/R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2})/,plano);
     var dt=primeiro(/(?:DATA|REALIZAD[OA]|EFETIVAD[OA]|PAGO|PAGAMENTO)[^\d]{0,25}(\d{2}\/\d{2}\/\d{4})/i,plano)||primeiro(/(\d{2}\/\d{2}\/\d{4})/,plano);

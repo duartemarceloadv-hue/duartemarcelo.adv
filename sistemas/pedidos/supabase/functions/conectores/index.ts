@@ -62,7 +62,8 @@ function numBR(s: unknown): number {
   const n = parseFloat(v); return Number.isFinite(n) && n > 0 ? n : 0;
 }
 function nfs(s: unknown): string[] {
-  const t = String(s ?? "").replace(/(\d)\.(\d{3})(?!\d)/g, "$1$2");
+  // datas na célula ("NF 123456 de 10/12/2026") saem antes: o ano não vira número de NF
+  const t = String(s ?? "").replace(/\b(0?[1-9]|[12]\d|3[01])[\/.-](0?[1-9]|1[0-2])[\/.-](\d{4}|\d{2})\b/g, " ").replace(/(\d)\.(?=\d{3}(?!\d))/g, "$1");
   const out: string[] = [];
   for (let c of t.split(/\D+/)) {
     c = c.replace(/^0+/, "");
@@ -570,6 +571,7 @@ async function pessoa(req: Request) {
   const a = usu?.a;
   if (!a?.ver) throw new Recusa(403, "Este e-mail não tem acesso ao Sistema de Pedidos. Peça liberação ao administrador.", "sem_acesso");
   if (u.app_metadata?.trocar_senha === true) throw new Recusa(403, "Antes de continuar, troque a senha temporária.", "trocar_senha");
+  if (a.mfa && payloadJwt(token).aal !== "aal2") throw new Recusa(403, "Confirme o código do aplicativo autenticador para continuar.", "mfa");
   if (!(a.permissoes || []).includes("ped_ver")) throw new Recusa(403, "Você não tem permissão para ver pedidos.", "sem_permissao");
   if (!(a.permissoes || []).includes("rastreio")) throw new Recusa(403, "Você não tem permissão para o rastreio na Quality.", "sem_permissao");
   if ((req.headers.get("x-ver-como") || "").trim()) throw new Recusa(403, "No modo \"ver como\" não é possível rastrear.", "so_leitura");

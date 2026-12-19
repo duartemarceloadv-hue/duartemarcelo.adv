@@ -1435,7 +1435,7 @@ async function abrirOmie(){
     var d=await api('omie_status',{},API_OMIE); omieSt={t:Date.now(),d:d}; marcaOmie();
     abrirDlg('Portal Omie','<div class="dlg-corpo"><p class="nota">O servidor sincroniza sozinho o Portal Omie do Centro Paulista, '+esc(d.agenda)+': renova o acesso, lê as notas, grava parcelas, baixas e as cobranças manuais (renegociações) e anexa ao pedido o XML, a DANFE e os boletos em aberto. Nada é apagado.</p>'+
       (d.contas.length?d.contas.map(blocoOmie).join(''):'<p class="fraco">Nenhuma conta conectada.</p>')+'<div id="dlg-erro"></div></div>'+
-      '<div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Fechar</button>'+(temPerm('robos')?'<button type="button" class="botao" id="omie-rodar">Sincronizar agora</button>':'')+'</div>');
+      '<div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Fechar</button>'+(temPerm('robos')&&!VC?'<button type="button" class="botao" id="omie-rodar">Sincronizar agora</button>':'')+'</div>');
   }catch(x){abrirDlg('Portal Omie','<div class="dlg-corpo"><div class="erro">'+esc(x.message)+'</div></div>')}
 }
 async function rodarOmie(b){
@@ -1961,7 +1961,7 @@ document.addEventListener('click',function(e){
   if(b.id==='faixa-rasc'){limpaFiltrosPed();estado.sit='D';cache.pedidos=null;ir('pedidos');return}
   if(b.id==='planilha-rel'){abrirPlanilha();return}
   if(b.id==='omie-rel'){abrirOmie();return}
-  if(b.id==='omie-rodar'){rodarOmie(b);return}
+  if(b.id==='omie-rodar'){if(!VC)rodarOmie(b);return}
   if(b.id==='planilha-rodar'){rodarPlanilha(b);return}
   if(b.id==='nf-ligar'){abrirNfPedido('ligar','');return}
   if(b.dataset.sitpag){abrirSitPag(b.dataset.sitpag);return}

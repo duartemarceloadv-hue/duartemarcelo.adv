@@ -69,7 +69,8 @@ async function sessao(req: Request): Promise<Ctx> {
   }
   const a = acc as { unidades: string[] | null; mfa: boolean; permissoes: string[]; gravar: boolean };
   return { uid: u.id, email: quem, gravar: a.gravar === true, perm: a.permissoes || [], unidades: a.unidades || [], todas: a.unidades === null, receitas: (a.permissoes || []).includes("rec_ver"),
-    precisaMfa: a.mfa, aal: String(jwt.aal || "aal1"), trocar: (u.app_metadata as Record<string, unknown>)?.trocar_senha === true, vc };
+    // autenticador: vale a exigência de quem entrou (usu.a), mesmo no modo "ver como"
+    precisaMfa: usu.a.mfa === true, aal: String(jwt.aal || "aal1"), trocar: (u.app_metadata as Record<string, unknown>)?.trocar_senha === true, vc };
 }
 const escopo = (c: Ctx): string[] | null => (c.todas ? null : c.unidades);
 async function comAuditoria<T>(c: Ctx, fn: (tx: postgres.TransactionSql) => Promise<T>, justificativa?: string): Promise<T> {
@@ -632,7 +633,10 @@ async function recSubstituir(c: Ctx, b: any) {
 async function recDocumento(c: Ctx, b: any) {
   const s = await achar(sql, c, uuid(b.id, "receita"));
   if (!s.receita_id || s.estado === "rascunho" || s.estado === "cancelada") throw new Erro(409, "Gere a receita antes de baixar o documento.");
-  const numP = await numeroDoPedido(sql, s.id, false) || await comAuditoria(c, (tx) => numeroDoPedido(tx, s.id, true));
+  let numP = await numeroDoPedido(sql, s.id, false);
+  // no modo "ver como" nada é gravado: sem número já reservado, não reserva um em nome da pessoa vista
+  if (!numP && c.vc) throw new Erro(403, "Modo “Ver como outra pessoa”: só consulta, nada é gravado. Esta receita ainda não tem número de pedido reservado; o documento sai quando a própria pessoa o baixar.", "so_vercomo");
+  if (!numP) numP = await comAuditoria(c, (tx) => numeroDoPedido(tx, s.id, true));
   const [r] = await sql`select prescritor_id, coalesce(emitida_em, pedidos_novo.hoje())::text data from pedidos_novo.receita where id = ${s.receita_id}`;
   const itens = await itensDe(sql, s.receita_id, r.data);
   const u = await empresa(sql, s.unidade_id, r.data);
