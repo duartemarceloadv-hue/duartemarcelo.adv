@@ -55,6 +55,8 @@ function data(s: unknown): string | null {
   return null;
 }
 // número no formato da planilha: "11.131,00", "R$ 9.231,50", "500"
+// valor em R$ com centavos para os textos do histórico (ex.: R$ 1.234,50)
+const brlTxt = (v: unknown) => v == null || v === "" || !isFinite(Number(v)) ? "—" : Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 function numBR(s: unknown): number {
   const t = String(s ?? "").replace(/R\$|\s/g, "").trim();
   if (!t || !/\d/.test(t)) return 0;
@@ -237,7 +239,7 @@ async function planilha(c: Ctx) {
         // valor e quantidade do pedido (colunas "Valor" e "Qtde"): valem só enquanto o pedido NÃO tem itens; com itens ou NF o total calculado prevalece
         const vPl = numBR(g("valor")), qPl = numBR(g("qtde"));
         if (vPl > 0 && Number(p.itens_qtd) === 0 && (vPl !== Number(p.vinf || 0) || (qPl || 0) !== Number(p.qinf || 0))) {
-          mud.push(`valor informado: ${p.vinf ?? "—"} → ${vPl}${qPl ? ` (qtde ${qPl})` : ""}`);
+          mud.push(`valor informado: ${brlTxt(p.vinf)} → ${brlTxt(vPl)}${qPl ? ` (qtde ${qPl})` : ""}`);
           if (!c.simular) await tx`update pedidos_novo.pedido set valor_informado = ${vPl}, qtd_informada = ${qPl || null}, informado_fonte = 'planilha do laboratório' where id = ${p.id}`;
         }
         const prev = data(g("previsao"));
@@ -266,7 +268,7 @@ async function planilha(c: Ctx) {
                    and not exists (select 1 from pedidos_novo.nota_pedido x where x.nota_id = n2.id)
                  order by abs(n2.numero::bigint - ${Number(n) || 0}) limit 1`;
               if (alt) {
-                mud.push(`planilha traz a NF ${n} (${om.total}), mas o valor da linha (${vPl}) é o da NF ${alt.numero}: ligada a NF ${alt.numero}`);
+                mud.push(`planilha traz a NF ${n} (${brlTxt(om.total)}), mas o valor da linha (${brlTxt(vPl)}) é o da NF ${alt.numero}: ligada a NF ${alt.numero}`);
                 if (!c.simular) await tx`insert into pedidos_novo.pedido_aviso (pedido_id, texto, origem)
                   values (${p.id}, ${`A planilha do laboratório traz a NF ${n}, mas o valor da linha é o da NF ${alt.numero} da Omie (mesma unidade, sem pedido): foi ligada a NF ${alt.numero}. Conferir com o laboratório.`}, 'regra')
                   on conflict do nothing`;
@@ -660,7 +662,16 @@ Deno.serve(async (req) => {
   const f = robos[acao];
   if (!f) return resp(400, { erro: "Ação desconhecida." });
   const c: Ctx = { simular: b.simular === true, mudancas: [], erros: [], alertas: [] };
-  const [ex] = c.simular ? [{ id: null }] : await sql`insert into pedidos_novo.execucao_conector (conector, laboratorio_id) values (${acao}, 'CP') returning id`;
+  // pedidos de venda: uma rodada por vez (botão + horário juntos anexariam o mesmo PDF duas vezes). A trava cobre a checagem e o registro da rodada.
+  const [ex] = c.simular ? [{ id: null }] : await sql.begin(async (tx) => {
+    if (acao === "pedidos_venda") {
+      await tx`select pg_advisory_xact_lock(hashtext('conector:pedidos_venda'))`;
+      const [ab] = await tx`select 1 from pedidos_novo.execucao_conector where conector = 'pedidos_venda' and fim is null and inicio > now() - interval '5 minutes'`;
+      if (ab) return [{ id: null, ocupado: true }];
+    }
+    return await tx`insert into pedidos_novo.execucao_conector (conector, laboratorio_id) values (${acao}, 'CP') returning id`;
+  }) as any[];
+  if ((ex as any).ocupado) return resp(409, { erro: "Os pedidos de venda já estão sendo lidos. Aguarde o fim da rodada." });
   let res = { lidos: 0, aplicados: 0 }; let status = "ok"; let fatal: string | null = null;
   try { res = await f(c); if (c.erros.length) status = "parcial"; }
   catch (e) { status = "erro"; fatal = (e as Error).message; c.erros.unshift(fatal); }

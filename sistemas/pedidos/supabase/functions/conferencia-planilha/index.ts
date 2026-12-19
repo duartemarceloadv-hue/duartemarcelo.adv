@@ -97,6 +97,8 @@ Deno.serve(async (req) => {
     const n = String(linhas[i][col.num] ?? "").replace(/\D/g, "").slice(0, 9);
     if (n.length >= 5 && !porNum.has(n)) porNum.set(n, linhas[i]);
   }
+  // planilha veio só com o cabeçalho (aba errada, filtro, cota do Google): não sobrescreve a conferência anterior
+  if (!porNum.size) return J(502, { erro: "A planilha veio sem nenhuma linha de pedido; a conferência anterior foi mantida." });
   const peds = await sql`select p.id, regexp_replace(coalesce(p.num_lab,''), '[^0-9]', '', 'g') num, p.enviado_em::text pedido, p.previsao_envio::text prazo,
       coalesce(p.saida_informada_em, p.expedido_em)::text saida, p.expedido_em::text expedido,
       (select sum(i.qtd * i.preco_unit) from pedidos_novo.pedido_item i where i.pedido_id = p.id)::float8 itens, coalesce(p.frete, 0)::float8 frete, p.valor_informado::float8 vinf,
@@ -123,8 +125,13 @@ Deno.serve(async (req) => {
     poe("valor", p.nf_total ?? (p.itens == null ? p.vinf : p.itens + p.frete), v || null, nossos.some((x) => Math.abs(x - v) < 1));
     saida.push({ pedido_id: p.id, na_planilha: true, campos });
   }
-  await sql`insert into pedidos_novo.conferencia_origem (pedido_id, em, na_planilha, campos)
-    select x.pedido_id, now(), x.na_planilha, x.campos from jsonb_to_recordset(${sql.json(saida)}) x(pedido_id uuid, na_planilha boolean, campos jsonb)
-    on conflict (pedido_id) do update set em = now(), na_planilha = excluded.na_planilha, campos = excluded.campos`;
+  await sql.begin(async (tx) => {
+    await tx`insert into pedidos_novo.conferencia_origem (pedido_id, em, na_planilha, campos)
+      select x.pedido_id, now(), x.na_planilha, x.campos from jsonb_to_recordset(${sql.json(saida)}) x(pedido_id uuid, na_planilha boolean, campos jsonb)
+      on conflict (pedido_id) do update set em = now(), na_planilha = excluded.na_planilha, campos = excluded.campos`;
+    // pedido que saiu da conferência (cancelado, voltou a rascunho, virou teste): o resultado antigo deixa de valer
+    // sem nenhum pedido elegível o array seria vazio e "<> all('{}')" apagaria a tabela inteira: não apaga nada
+    if (saida.length > 0) await tx`delete from pedidos_novo.conferencia_origem o where o.pedido_id <> all(${"{" + saida.map((x) => x.pedido_id).join(",") + "}"}::uuid[])`;
+  });
   return J(200, { pedidos: saida.length, na_planilha: saida.filter((x) => x.na_planilha).length, colunas: col });
 });

@@ -597,6 +597,7 @@ async function aPlanilhaLigar(c: Ctx, b: any) {
   const num = String(b.num_lab || "").replace(/\D/g, "").slice(0, 9);
   const id = uuid(b.pedido_id);
   const just = exigeJust(b.justificativa);
+  const HOJE = await hojeBanco();
   const r = await comAuditoria(c, async (tx) => {
     const l = await linhaValidar(tx, num);
     const [p] = await tx`select id, num_interno, num_lab, cancelado_em, laboratorio_id, enviado_em::text env from pedidos_novo.pedido where id = ${id} for update`;
@@ -604,6 +605,7 @@ async function aPlanilhaLigar(c: Ctx, b: any) {
     if (p.cancelado_em) throw new Erro(409, `O pedido ${p.num_interno} está cancelado.`);
     if (p.num_lab) throw new Erro(409, `O pedido ${p.num_interno} já tem o nº ${p.num_lab} do laboratório.`);
     const dPed = dataPl(colDe(l.dados, "data pedido"));
+    if (dPed && dPed > HOJE) throw new Erro(400, "A data do pedido na planilha está no futuro; pedir a correção ao laboratório.");
     await tx`update pedidos_novo.pedido set num_lab = ${num}, rascunho = false, enviado_em = coalesce(enviado_em, ${dPed}) where id = ${id}`;
     await tx`update pedidos_novo.planilha_linha set pedido_id = ${id}, situacao = 'ligada', motivo = null, sugestoes = null,
       decidido_por = ${c.email}, decidido_em = now(), justificativa = ${just} where laboratorio_id = 'CP' and num_lab = ${num}`;
@@ -1245,7 +1247,7 @@ async function aExcluirPedido(c: Ctx, b: any) {
   const id = uuid(b.pedido_id);
   const motivo = txt(b.motivo, 500);
   if (!motivo || motivo.length < 5) throw new Erro(400, "Escreva a justificativa da exclusão (pelo menos 5 letras).");
-  return await comAuditoria(c, async (tx) => {
+  try { return await comAuditoria(c, async (tx) => {
     const p = await travaPedido(tx, c, id);
     if (!p.cancelado_em) throw new Erro(409, "Só dá para excluir um pedido que já foi cancelado. Cancele primeiro, com o motivo.");
     if (p.enviado_em) throw new Erro(409, "Este pedido já foi enviado ao laboratório: ele não é excluído. Edite o pedido (o número continua o mesmo) ou deixe cancelado.");
@@ -1260,7 +1262,21 @@ async function aExcluirPedido(c: Ctx, b: any) {
     await tx`delete from pedidos_novo.pedido_receita where pedido_id = ${id}`;
     await tx`delete from pedidos_novo.pedido where id = ${id}`;
     return { ok: true, mensagem: `Pedido ${p.num_interno || ""} excluído. O número não é reaproveitado.` };
-  }, motivo);
+  }, motivo); } catch (e: any) {
+    // outra tabela ainda aponta para o pedido (linha da planilha, solicitação, aviso...): nada foi apagado
+    if (e?.code === "23503") {
+      // parcelas, notas e arquivos já foram conferidos antes; aqui é outra tabela que ainda aponta para o pedido
+      const onde: Record<string, string> = {
+        planilha_linha: "uma linha da planilha do laboratório", solicitacao: "uma solicitação",
+        cobranca_manual: "uma cobrança manual", planilha_mudanca: "uma mudança registrada da planilha",
+        pedido_aviso: "um aviso do pedido", pv_drive: "um arquivo do Drive (PV)",
+      };
+      const t = String(e?.table_name ?? "");
+      const qual = onde[t] ?? (t ? `a tabela ${t}` : "outro registro (linha da planilha, solicitação, aviso...)");
+      throw new Erro(409, `Este pedido ainda está ligado a ${qual}: não dá para excluir. Deixe cancelado.`);
+    }
+    throw e;
+  }
 }
 async function aReabrirPedido(c: Ctx, b: any) {
   exigeEscrita(c);
