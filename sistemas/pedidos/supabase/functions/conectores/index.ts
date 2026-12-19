@@ -573,17 +573,9 @@ async function pessoa(req: Request) {
   if (!(a.permissoes || []).includes("ped_ver")) throw new Recusa(403, "Você não tem permissão para ver pedidos.", "sem_permissao");
   if (!(a.permissoes || []).includes("rastreio")) throw new Recusa(403, "Você não tem permissão para o rastreio na Quality.", "sem_permissao");
   if ((req.headers.get("x-ver-como") || "").trim()) throw new Recusa(403, "No modo \"ver como\" não é possível rastrear.", "so_leitura");
-  return { email, unidades: a.unidades as string[] | null, notas: (a.permissoes || []).includes("notas") };
+  return { email, unidades: a.unidades as string[] | null };
 }
-// sem a permissão "notas": troca o número de cada NF por "Nota 1", "Nota 2"... e não entrega o link da Quality,
-// porque o endereço da Quality leva o número da NF (rastreamento_nf) em texto claro
-const reEsc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-function semNumeroNF(nfs: string[], t: string) {
-  let r = String(t ?? "").replace(/com a NF [^\s;,.)]+/g, "com outra nota");
-  nfs.map((n, k) => [n, k] as const).sort((x, y) => y[0].length - x[0].length)
-    .forEach(([n, k]) => { r = r.replace(new RegExp(`NF ${reEsc(n)}(?![0-9A-Za-z])`, "g"), `Nota ${k + 1}`); });
-  return r;
-}
+// (decisão do dono, 19/12/2026) quem tem a permissão "rastreio" vê o número da NF e o link da Quality, mesmo sem a permissão "notas"
 async function rastreioPedido(req: Request, b: any) {
   const quem = await pessoa(req);
   const id = String(b.pedido_id || "");
@@ -613,10 +605,7 @@ async function rastreioPedido(req: Request, b: any) {
     nfs: r.res.map((q) => ({ nf: q.nf, situacao: textoNF(q, HOJE), entrada: q.entrada || null, rota: q.rota || null, entrega: q.entrega || null, junto: q.junto || null, link: linkQuality(q.nf, p.cnpj) })),
     mensagem: r.mud.length ? `Rastreio atualizado: ${r.mud.join("; ")}.` : "Rastreio consultado: nada mudou desde a última consulta.",
   };
-  if (quem.notas) return ret;
-  const nums = r.res.map((q) => String(q.nf)), o = (t: string) => semNumeroNF(nums, t);
-  return { ...ret, situacao: o(ret.situacao), mudancas: ret.mudancas.map(o), mensagem: o(ret.mensagem),
-    nfs: ret.nfs.map((x, k) => ({ ...x, nf: `Nota ${k + 1}`, situacao: o(x.situacao), junto: x.junto ? "outra nota" : null, link: null })) };
+  return ret;
 }
 // links da Quality por NF (sem consultar), para abrir o rastreio na página da transportadora
 async function rastreioLinks(req: Request, b: any) {
@@ -626,7 +615,6 @@ async function rastreioLinks(req: Request, b: any) {
   const [p] = await pedidosRastreio(hojeBR(), sql`p.id = ${id.toLowerCase()}`);
   if (!p) throw new Recusa(404, "Pedido não encontrado.", "nao_encontrado");
   if (quem.unidades !== null && !quem.unidades.includes(p.unidade_id)) throw new Recusa(403, "Este pedido é de uma unidade fora do seu acesso.", "fora_escopo");
-  if (!quem.notas) throw new Recusa(403, "A página da Quality mostra o número da nota fiscal, e o seu acesso não inclui as notas fiscais.", "sem_permissao");
   if (p.lab !== "CP" || !p.cnpj) return { links: [] };
   return { links: (p.nfs || []).map((x: any) => ({ nf: x.nf, link: linkQuality(x.nf, p.cnpj) })) };
 }

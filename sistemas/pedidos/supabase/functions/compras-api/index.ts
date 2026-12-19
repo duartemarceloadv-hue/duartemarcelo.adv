@@ -32,6 +32,10 @@ const txt = (v: unknown, max = 500) => (v == null ? null : String(v).trim().slic
 const num = (v: unknown) => { const n = typeof v === "number" ? v : Number(String(v ?? "").replace(/\./g, "").replace(",", ".")); return isFinite(n) ? n : NaN; };
 const dataOk = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v + "T12:00:00Z")) && new Date(v + "T12:00:00Z").toISOString().slice(0, 10) === v;
 const arr = (l: string[]) => "{" + l.join(",") + "}";
+const justOk = (j: unknown) => typeof j === "string" && j.trim().length >= 5;
+// R$ com centavos (1.234,56)
+const brl = (v: unknown) => { const n = Math.round(Number(v || 0) * 100) / 100, [i, d] = Math.abs(n).toFixed(2).split(".");
+  return (n < 0 ? "-" : "") + "R$ " + i.replace(/\B(?=(\d{3})+(?!\d))/g, ".") + "," + d; };
 const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b)).map((x) => x.toString(16).padStart(2, "0")).join("");
 function detectaTipo(bytes: Uint8Array, nome: string): { mime: string; ext: string } | null {
   const ext = (nome.split(".").pop() || "").toLowerCase();
@@ -194,7 +198,8 @@ async function pedido(c: Ctx, b: any) {
       pedido_por: p.pedido_por, confirmado_unidade_em: p.confirmado_unidade_em, confirmado_unidade_por: p.confirmado_unidade_por,
       conferido_em: p.conferido_em, conferido_por: p.conferido_por, aprovado_em: p.aprovado_em, aprovado_por: p.aprovado_por, aprovado_como: p.aprovado_como,
       aprovacao_justificativa: p.aprovacao_justificativa, recusado_em: p.recusado_em, recusado_por: p.recusado_por, recusado_motivo: p.recusado_motivo,
-      enviado_por: p.enviado_por, cancelado_em: p.cancelado_em, cancelado_motivo: p.cancelado_motivo, rascunho: p.rascunho, compra_mes_id: p.compra_mes_id },
+      enviado_por: p.enviado_por, cancelado_em: p.cancelado_em, cancelado_motivo: p.cancelado_motivo, rascunho: p.rascunho, compra_mes_id: p.compra_mes_id,
+      ...(await orcEscolhido(sql, id, Number(p.valor), Number(p.itens))) },
     itens, orcamentos, notas, parcelas, recebimentos, hist,
     pode: {
       editar: (p.etapa === "rascunho" || p.etapa === "aguardando_unidade") && (tem(c, "comp_pedir") || tem(c, "comp_conferir")),
@@ -212,12 +217,24 @@ async function pedido(c: Ctx, b: any) {
   };
 }
 
+// (C2, 19/12/2026) orçamento escolhido: a aprovação mostra o valor dele; em pedido com mais de um item, avisa (sem bloquear)
+// quando a soma dos preços dos itens não bate com o orçamento (tolerância de R$ 0,01)
+async function orcEscolhido(db: any, pedidoId: string, soma: number, nItens: number) {
+  const [o] = await db`select o.valor::float8 valor, coalesce(l.nome, o.fornecedor_nome) fornecedor from compras.orcamento o
+    left join pedidos_novo.laboratorio l on l.id = o.fornecedor_id where o.pedido_id = ${pedidoId} and o.escolhido limit 1`;
+  if (!o) return { orcamento_valor: null, orcamento_fornecedor: null, orcamento_difere: false, aviso_orcamento: null };
+  const difere = Number(nItens) > 1 && Math.abs(Math.round((Number(soma) - Number(o.valor)) * 100) / 100) > 0.01;
+  return { orcamento_valor: Number(o.valor), orcamento_fornecedor: o.fornecedor, orcamento_difere: difere,
+    aviso_orcamento: difere ? `A soma dos preços dos itens (${brl(soma)}) não bate com o orçamento escolhido (${brl(o.valor)}): diferença de ${brl(Math.abs(Number(soma) - Number(o.valor)))}. Confira os preços dos itens.` : null };
+}
+
 async function aprovacoes(c: Ctx, _b: any) {
   if (!tem(c, "comp_aprovar") && !tem(c, "comp_conferir")) return { itens: [] };
   const l = await sql`select * from compras.v_pedido where etapa = 'aguardando_aprovacao' and ${escopoSql(c)} order by conferido_em`;
   const itens = await Promise.all(l.map(async (p: any) => {
     const its = await sql`select coalesce(pr.descricao, i.descricao) d, coalesce(i.qtd_conferida, i.qtd)::float8 q from compras.pedido_item i left join pedidos_novo.produto pr on pr.id = i.produto_id where i.pedido_id = ${p.id} order by i.ordem`;
-    return { ...resumo(p), resumo_itens: its.map((x: any) => `${x.d} (${x.q})`).join(", "), sou_criador: p.pedido_por === c.email };
+    return { ...resumo(p), resumo_itens: its.map((x: any) => `${x.d} (${x.q})`).join(", "), sou_criador: p.pedido_por === c.email,
+      ...(await orcEscolhido(sql, p.id, Number(p.valor), Number(p.itens))) };
   }));
   return { itens, pode_aprovar: tem(c, "comp_aprovar"), pode_autorizar: tem(c, "comp_conferir") };
 }
@@ -261,10 +278,20 @@ function itensValidos(brutos: unknown) {
   }
   return l;
 }
-async function gravaItens(tx: any, pedidoId: string, forn: string | null, itens: any[], manterConferencia = false) {
+// (C4, 19/12/2026) item exclusivo prende o fornecedor; comprado em loja ou marketplace sem cadastro ('DIV') só com justificativa.
+// Mesma regra em gravaItens, exclusivoOk (conferência e orçamento escolhido) e dividir.
+function regraExclusivo(desc: string, lab: string | null, labNome: string | null, forn: string | null, just?: string | null) {
+  if (!forn || lab === forn) return;
+  if (forn === "DIV") {
+    if (justOk(just)) return;
+    throw new Erro(400, `${desc} é exclusivo de ${labNome || lab || "outro fornecedor"}. Comprar em loja ou marketplace sem cadastro só com justificativa: escreva o motivo.`, "exclusivo_div");
+  }
+  throw new Erro(400, `${desc} é exclusivo de outro fornecedor.`);
+}
+async function gravaItens(tx: any, pedidoId: string, forn: string | null, itens: any[], manterConferencia = false, just?: string | null) {
   const ids = itens.filter((i) => i.produto_id).map((i) => i.produto_id);
   if (ids.length) {
-    const prods = await tx`select p.id, p.laboratorio_id, p.compra_tipo, p.regularizado, p.descricao, p.multiplo,
+    const prods = await tx`select p.id, p.laboratorio_id, p.compra_tipo, p.regularizado, p.descricao, p.multiplo, (select l.nome from pedidos_novo.laboratorio l where l.id = p.laboratorio_id) lab_nome,
         (select valor from pedidos_novo.preco x where x.produto_id = p.id and x.de <= compras.hoje() order by x.de desc limit 1) preco
       from pedidos_novo.produto p where p.id = any(${arr(ids)}::uuid[]) and p.ativo`;
     for (const i of itens.filter((x) => x.produto_id)) {
@@ -272,7 +299,7 @@ async function gravaItens(tx: any, pedidoId: string, forn: string | null, itens:
       if (!pr) throw new Erro(400, "Há item do cadastro inativo ou inexistente.");
       if (!pr.regularizado) throw new Erro(409, `${pr.descricao}: produto sem regularização válida; não pode ser pedido.`);
       // (0125) só o item exclusivo prende o fornecedor; o de costume e o sem fornecedor podem ir para qualquer um
-      if (forn && pr.compra_tipo === "exclusivo" && pr.laboratorio_id !== forn) throw new Erro(400, `${pr.descricao} é exclusivo de outro fornecedor.`);
+      if (pr.compra_tipo === "exclusivo") regraExclusivo(pr.descricao, pr.laboratorio_id, pr.lab_nome, forn, just);
       if (i.preco_unit === null && pr.preco !== null) i.preco_unit = Number(pr.preco);
     }
   }
@@ -287,11 +314,12 @@ async function gravaItens(tx: any, pedidoId: string, forn: string | null, itens:
   }
 }
 // item exclusivo prende o fornecedor (mesma regra de gravaItens e dividir), também ao trocar o fornecedor na conferência ou pelo orçamento
-async function exclusivoOk(tx: any, pedidoId: string, forn: string | null) {
-  if (!forn || forn === "DIV") return;
-  const [e] = await tx`select pr.descricao from compras.pedido_item i join pedidos_novo.produto pr on pr.id = i.produto_id
-    where i.pedido_id = ${pedidoId} and pr.compra_tipo = 'exclusivo' and pr.laboratorio_id <> ${forn} and coalesce(i.qtd_conferida, i.qtd) > 0 limit 1`;
-  if (e) throw new Erro(400, `${e.descricao} é exclusivo de outro fornecedor.`);
+async function exclusivoOk(tx: any, pedidoId: string, forn: string | null, just?: string | null) {
+  if (!forn) return;
+  const l = await tx`select pr.descricao, pr.laboratorio_id, l.nome lab_nome from compras.pedido_item i join pedidos_novo.produto pr on pr.id = i.produto_id
+    left join pedidos_novo.laboratorio l on l.id = pr.laboratorio_id
+    where i.pedido_id = ${pedidoId} and pr.compra_tipo = 'exclusivo' and pr.laboratorio_id is distinct from ${forn} and coalesce(i.qtd_conferida, i.qtd) > 0 order by i.ordem`;
+  for (const e of l) regraExclusivo(e.descricao, e.laboratorio_id, e.lab_nome, forn, just);
 }
 async function travaPedido(tx: any, c: Ctx, id: string) {
   const [p] = await tx`select * from compras.pedido where id = ${id} for update`;
@@ -320,10 +348,10 @@ async function salvar(c: Ctx, b: any) {
       [p] = await tx`insert into compras.pedido (num, unidade_id, fornecedor_id, fornecedor_livre, origem, pedido_por, obs, teste)
         values (${n.n}, ${un}, ${forn}, ${forn && forn !== "DIV" ? null : livre}, 'avulso', ${c.email}, ${obs}, ${teste}) returning *`;
     }
-    await gravaItens(tx, p.id, forn ?? p.fornecedor_id, itens);
+    await gravaItens(tx, p.id, forn ?? p.fornecedor_id, itens, false, txt(b?.justificativa, 500));
     if (b?.enviar === true) await tx`update compras.pedido set rascunho = false, confirmado_unidade_em = now(), confirmado_unidade_por = ${c.email} where id = ${p.id}`;
     return { ok: true, id: p.id, num: p.num, mensagem: b?.enviar ? `Pedido ${p.num} enviado ao Compras.` : `Pedido ${p.num} salvo como rascunho.` };
-  });
+  }, txt(b?.justificativa, 500) || undefined);
 }
 
 // Compras confere: quantidades conferidas (com motivo), preços e fornecedor
@@ -350,7 +378,7 @@ async function conferir(c: Ctx, b: any) {
         ${preco !== undefined ? tx`, preco_unit = ${preco}` : tx``} where id = ${iid}`;
     }
     // (lote 2) depois dos ajustes: o item exclusivo zerado nesta mesma conferência não prende mais o fornecedor
-    if (forn && forn !== p.fornecedor_id) await exclusivoOk(tx, id, forn);
+    if (forn && forn !== p.fornecedor_id) await exclusivoOk(tx, id, forn, txt(b?.justificativa, 500));
     const final = b?.concluir === true;
     if (final) {
       if (!fornFinal) throw new Erro(400, "Defina o fornecedor (ou registre e escolha um orçamento) antes de concluir a conferência.");
@@ -389,14 +417,17 @@ async function orcamentoEscolher(c: Ctx, b: any) {
     const [menor] = await tx`select min(valor) v from compras.orcamento where pedido_id = ${o.pedido_id}`;
     const just = txt(b?.justificativa, 500);
     if (Number(o.valor) > Number(menor.v) + 0.005 && (!just || just.length < 5)) throw new Erro(400, "Este não é o orçamento mais barato. Escreva a justificativa.");
-    await exclusivoOk(tx, o.pedido_id, o.fornecedor_id || "DIV");
+    await exclusivoOk(tx, o.pedido_id, o.fornecedor_id || "DIV", just);
     await tx`update compras.orcamento set escolhido = false where pedido_id = ${o.pedido_id}`;
     await tx`update compras.orcamento set escolhido = true, justificativa = ${just} where id = ${oid}`;
     await tx`update compras.pedido set fornecedor_id = ${o.fornecedor_id || "DIV"}, fornecedor_livre = ${o.fornecedor_id ? null : o.fornecedor_nome}, atualizado_em = now() where id = ${o.pedido_id}`;
     // preço do item a partir do orçamento quando o pedido tem um só item
     const its = await tx`select id, coalesce(qtd_conferida, qtd) q from compras.pedido_item where pedido_id = ${o.pedido_id}`;
     if (its.length === 1 && Number(its[0].q) > 0) await tx`update compras.pedido_item set preco_unit = ${Number(o.valor) / Number(its[0].q)} where id = ${its[0].id}`;
-    return { ok: true, mensagem: "Orçamento escolhido; o fornecedor do pedido foi atualizado." };
+    // (C2) mais de um item: avisa, sem bloquear, quando a soma dos preços não bate com o orçamento
+    const [v] = await tx`select valor::float8 valor, itens from compras.v_pedido where id = ${o.pedido_id}`;
+    const oe = await orcEscolhido(tx, o.pedido_id, Number(v.valor), Number(v.itens));
+    return { ok: true, aviso_orcamento: oe.aviso_orcamento, mensagem: "Orçamento escolhido; o fornecedor do pedido foi atualizado." + (oe.aviso_orcamento ? " Atenção: " + oe.aviso_orcamento : "") };
   }, txt(b?.justificativa, 500) || undefined);
 }
 
@@ -410,16 +441,16 @@ async function dividir(c: Ctx, b: any) {
   const forn = txt(b?.fornecedor_id, 10), livre = txt(b?.fornecedor_livre, 200);
   if (forn && forn !== "DIV") { const [l] = await sql`select 1 from pedidos_novo.laboratorio where id = ${forn} and modulo = 'compras' and compras_ativo`; if (!l) throw new Erro(400, "Fornecedor inválido para Compras."); }
   if (forn === "DIV" && !livre) throw new Erro(400, "Informe o nome da loja ou do marketplace.");
+  const just = txt(b?.justificativa, 500);
   return await comAuditoria(c, async (tx) => {
     const p = await travaPedido(tx, c, id);
     if (p.etapa !== "aguardando_compras") throw new Erro(409, "Só dá para separar itens enquanto o pedido aguarda o Compras.");
-    const its = await tx`select i.id, i.produto_id, pr.compra_tipo, pr.laboratorio_id, coalesce(pr.descricao, i.descricao) d from compras.pedido_item i
-        left join pedidos_novo.produto pr on pr.id = i.produto_id where i.pedido_id = ${id}`;
+    const its = await tx`select i.id, i.produto_id, pr.compra_tipo, pr.laboratorio_id, l.nome lab_nome, coalesce(pr.descricao, i.descricao) d from compras.pedido_item i
+        left join pedidos_novo.produto pr on pr.id = i.produto_id left join pedidos_novo.laboratorio l on l.id = pr.laboratorio_id where i.pedido_id = ${id} order by i.ordem`;
     const sel = its.filter((i: any) => ids.includes(i.id));
     if (sel.length !== ids.length) throw new Erro(400, "Há item que não é deste pedido.");
     if (sel.length === its.length) throw new Erro(400, "Fica pelo menos um item no pedido. Para mudar o fornecedor de todos, use a conferência.");
-    const excl = sel.find((i: any) => i.compra_tipo === "exclusivo" && forn && forn !== "DIV" && i.laboratorio_id !== forn);
-    if (excl) throw new Erro(400, `${excl.d} é exclusivo de outro fornecedor.`);
+    for (const i of sel) if (i.compra_tipo === "exclusivo") regraExclusivo(i.d, i.laboratorio_id, i.lab_nome, forn || null, just);
     const [n] = await tx`select compras.proximo_num(${p.teste}) n`;
     const [novo] = await tx`insert into compras.pedido (num, unidade_id, fornecedor_id, fornecedor_livre, origem, pedido_por, pedido_em, rascunho,
         confirmado_unidade_em, confirmado_unidade_por, obs, teste)
@@ -428,7 +459,7 @@ async function dividir(c: Ctx, b: any) {
     await tx`update compras.pedido_item set pedido_id = ${novo.id} where id = any(${arr(ids)}::uuid[]) and pedido_id = ${id}`;
     await tx`update compras.pedido set obs = ${(p.obs ? p.obs + " · " : "") + `Itens separados para o pedido ${novo.num}`}, atualizado_em = now() where id = ${id}`;
     return { ok: true, id: novo.id, num: novo.num, mensagem: `${sel.length} ${sel.length === 1 ? "item separado" : "itens separados"} no pedido ${novo.num}.` };
-  }, "Itens separados para outra compra (a observação dos dois pedidos diz de onde para onde)");
+  }, "Itens separados para outra compra (a observação dos dois pedidos diz de onde para onde)" + (just ? ` — Justificativa: ${just}` : ""));
 }
 
 // sócio (ou Diretor) aprova/recusa; Compras autoriza no lugar com justificativa
@@ -448,8 +479,10 @@ async function decidir(c: Ctx, b: any) {
       return { ok: true, mensagem: `Pedido ${p.num} recusado.` };
     }
     const como = acao === "autorizar" ? "compras" : p.aprovador;
+    const [v] = await tx`select valor::float8 valor, itens from compras.v_pedido where id = ${id}`;
+    const oe = await orcEscolhido(tx, id, Number(v.valor), Number(v.itens));
     await tx`update compras.pedido set aprovado_em = now(), aprovado_por = ${c.email}, aprovado_como = ${como}, aprovacao_justificativa = ${acao === "autorizar" ? just : null}, atualizado_em = now() where id = ${id}`;
-    return { ok: true, mensagem: acao === "autorizar" ? `Pedido ${p.num} autorizado pelo Compras.` : `Pedido ${p.num} aprovado.` };
+    return { ok: true, aviso_orcamento: oe.aviso_orcamento, mensagem: (acao === "autorizar" ? `Pedido ${p.num} autorizado pelo Compras.` : `Pedido ${p.num} aprovado.`) + (oe.aviso_orcamento ? " Atenção: " + oe.aviso_orcamento : "") };
   }, just || undefined);
 }
 
@@ -635,6 +668,7 @@ async function pagar(c: Ctx, b: any) {
   if (!(valor > 0)) throw new Erro(400, "Informe o valor pago.");
   if (!dataOk(em)) throw new Erro(400, "Informe a data do pagamento.");
   if (!b?.comprovante) throw new Erro(400, "Anexe o comprovante.");
+  const just = txt(b?.justificativa, 500);
   return await comAuditoria(c, async (tx) => {
     const [x] = await tx`select vp.*, p.unidade_id, p.num from compras.v_parcela vp join compras.pedido p on p.id = vp.pedido_id where vp.id = ${pid}`;
     if (!x) throw new Erro(404, "Parcela não encontrada.");
@@ -644,13 +678,19 @@ async function pagar(c: Ctx, b: any) {
     if (x.situacao === "prevista") throw new Erro(409, "O saldo só é pago depois do recebimento conferido pela unidade.");
     const [h] = await tx`select compras.hoje()::text h`;
     if (em > h.h) throw new Erro(400, "A data do pagamento não pode ser futura.");
+    // (C3, 19/12/2026) valor acima do saldo da parcela só com justificativa (gravada no pagamento e na auditoria)
+    const saldo = Math.round((Number(x.valor) - Number(x.pago || 0)) * 100) / 100;
+    const acima = valor > saldo + 0.005;
+    if (acima && !justOk(just)) throw new Erro(400, `O valor pago (${brl(valor)}) passa do saldo da parcela (${brl(saldo)}). Para registrar acima do saldo, escreva a justificativa.`, "acima_saldo", { saldo });
+    if (acima) await tx`select set_config('nucleo.justificativa', ${just}, true)`;
     const arq = await subir(tx, c, b.comprovante, "comprovante");
     if (arq.repetido) {
       const [usado] = await tx`select 1 from compras.pagamento where arquivo_id = ${arq.id}`;
       if (usado && b?.confirmar_repetido !== true) throw new Erro(409, "Este comprovante já foi usado em outro pagamento. Confira antes de continuar.", "comprovante_repetido");
     }
-    await tx`insert into compras.pagamento (parcela_id, valor, pago_em, forma, arquivo_id, informado_por, obs) values (${pid}, ${valor}, ${em}, ${x.forma}, ${arq.id}, ${c.email}, ${txt(b?.obs, 300)})`;
-    return { ok: true, mensagem: `Pagamento da parcela ${x.n}/${x.de} do pedido ${x.num} registrado.` };
+    const obs = [txt(b?.obs, 300), acima ? `Acima do saldo da parcela (saldo ${brl(saldo)}): ${just}` : null].filter(Boolean).join(" | ") || null;
+    await tx`insert into compras.pagamento (parcela_id, valor, pago_em, forma, arquivo_id, informado_por, obs) values (${pid}, ${valor}, ${em}, ${x.forma}, ${arq.id}, ${c.email}, ${obs})`;
+    return { ok: true, mensagem: `Pagamento da parcela ${x.n}/${x.de} do pedido ${x.num} registrado.` + (acima ? " Valor acima do saldo registrado com a justificativa." : "") };
   });
 }
 

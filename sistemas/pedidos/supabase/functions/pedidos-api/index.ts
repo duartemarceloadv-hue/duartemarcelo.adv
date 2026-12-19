@@ -820,6 +820,25 @@ async function aPedido(c: Ctx, b: any) {
             from jsonb_array_elements(q.itens) i join pedidos_novo.produto pr on pr.id = (i->>'id')::uuid), '[]') itens
         from pedidos_novo.receita_paciente q where q.receita_id = ${rc.id} order by q.ordem`;
     }
+    // regra do dono (19/12/2026, D1): receita do mês ajustada DEPOIS que o pedido foi criado (ou ligado a ela) não muda o
+    // pedido; a ficha só avisa. O ajuste vem da auditoria de receita_item (evento): mudança de quantidade, produto que
+    // entrou ou saiu; a regravação com as mesmas quantidades (apaga e insere igual) e a importação do sistema antigo não contam.
+    if (rc && rc.tipo === "mensal") {
+      const [aj] = await sql`with ref as (
+          select greatest(pe.criado_em, r.criado_em, coalesce((select max(l.em) from pedidos_novo.evento l where l.tabela = 'pedido_receita' and l.acao = 'insert'
+            and l.registro_id = ${id}::text and l.depois->>'receita_id' = ${rc.id}::text), pe.criado_em)) em
+          from pedidos_novo.pedido pe join pedidos_novo.receita r on r.id = ${rc.id} where pe.id = ${id})
+        select to_char(max(e.em) at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') em
+        from pedidos_novo.evento e, ref
+        where e.tabela = 'receita_item' and coalesce(e.depois, e.antes)->>'receita_id' = ${rc.id}::text and e.em > ref.em
+          and e.por <> 'importacao-sistema-antigo'
+          and not (e.acao = 'update' and (e.antes->>'qtd')::numeric is not distinct from (e.depois->>'qtd')::numeric)
+          and not (e.acao in ('insert', 'delete') and exists (select 1 from pedidos_novo.evento f where f.tabela = 'receita_item' and f.em = e.em
+            and f.acao in ('insert', 'delete') and f.acao <> e.acao and coalesce(f.depois, f.antes)->>'receita_id' = ${rc.id}::text
+            and coalesce(f.depois, f.antes)->>'produto_id' = coalesce(e.depois, e.antes)->>'produto_id'
+            and (coalesce(f.depois, f.antes)->>'qtd')::numeric = (coalesce(e.depois, e.antes)->>'qtd')::numeric))`;
+      rc.ajustada_em = aj?.em || null;
+    }
     p.receita = rc || null;
   }
   // conferência pedido × NF do sistema novo e itens abertos na fila Notas e PV

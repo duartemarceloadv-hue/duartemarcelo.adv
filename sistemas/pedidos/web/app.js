@@ -1004,7 +1004,7 @@ function ficha(d,hist){
   var podeReceber=pode&&['E','L','C'].indexOf(p.sit)>=0;
   // rastreio da Quality por nota (Centro Paulista com NF): consultar agora e abrir a página da transportadora
   var temNfRast=p.lab==='CP'&&!canc&&!rasc&&temPerm('rastreio')&&(p.nfAtiva||(p.nf||[]).some(function(n){return !n.canc}));
-  var btRast=temNfRast?'<span class="bts">'+(VC?'':'<button type="button" class="btn" id="b-rastrear">Rastrear agora</button>')+(temPerm('notas')?'<button type="button" class="btn" id="b-rast-links">Abrir na Quality</button>':'')+'</span>':'';
+  var btRast=temNfRast?'<span class="bts">'+(VC?'':'<button type="button" class="btn" id="b-rastrear">Rastrear agora</button>')+'<button type="button" class="btn" id="b-rast-links">Abrir na Quality</button>'+'</span>':'';
   var btn=function(txt,attrs,pri){return '<button type="button" class="btn'+(pri?' pri':'')+'" '+attrs+'>'+esc(txt)+'</button>'};
   var juntar=function(l){return l.filter(function(x){return x}).join(' · ')};
   var qd=function(n,id,cls,corpo){return '<section class="fq '+cls+'" id="'+id+'" data-q="'+n+'">'+corpo+'</section>'};
@@ -1121,7 +1121,9 @@ function ficha(d,hist){
     return '<div class="dc"><div class="dc-cab"><h3>'+tit+'</h3>'+tag(l.length?['Anexado','s']:['Falta anexar','d'])+'</div><div class="dc-campos">'+campo('Arquivo',arqs(l))+campos+'</div>'+(bt?'<div class="dc-acao">'+bt+'</div>':'')+'</div>';
   };
   var recCampos=campo('Prescritor',presc?esc(presc):'<span class="fraco">não informado</span>')+campo('Registro',crbm?esc(crbm):'<span class="fraco">—</span>')+campo('Data da receita',dRec?ver(dRec):'<span class="fraco">—</span>')+
-    (p.receita?campo(p.receita.tipo==='paciente'?'Tipo de receita':'Receita do mês',recLigada(p.receita)):'');
+    (p.receita?campo(p.receita.tipo==='paciente'?'Tipo de receita':'Receita do mês',recLigada(p.receita)+
+      // (19/12/2026, D1) receita do mês ajustada depois do pedido: o pedido não muda, só avisa (vem só para quem tem rec_ver)
+      (p.receita.ajustada_em?'<div class="ambar">A receita foi ajustada depois do pedido (em '+dt(p.receita.ajustada_em)+'): confira as quantidades.</div>':'')):'');
   // (12/12/2026) a ficha mostra quais são as diferenças, não só que existem
   var pvDifs=divPv&&Array.isArray(divPv.itens)?divPv.itens:[];
   var pvCampos=(divPv?campo('Conferência com o pedido','<span class="vermelho">com diferenças a decidir'+(pvDifs.length?':':'')+'</span>'+(pvDifs.length?'<ul class="difs">'+pvDifs.map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+'</ul>':'')):(p.pvNaFila?campo('Conferência com o pedido','sem diferenças pendentes'):''))+

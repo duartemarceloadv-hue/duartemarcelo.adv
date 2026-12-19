@@ -64,6 +64,11 @@ async function inventarios(c: Ctx, b: any) {
   return { itens: l, meses: meses.map((m: any) => m.mes), mes_atual: h.m, faltam, pode_conferir: tem(c, "comp_conferir") };
 }
 
+// (C5, 19/12/2026) contagem mais nova (criada depois) da mesma unidade já conferida: a mais antiga, ao ser conferida, é descartada sozinha
+const maisNovaConferida = (db: any, id: string) => db`select o.id, o.mes::text mes, o.responsavel, to_char(o.criado_em at time zone 'America/Sao_Paulo', 'DD/MM/YYYY') contada_em
+  from compras.inventario o join compras.inventario me on me.id = ${id}
+  where o.unidade_id = me.unidade_id and o.situacao = 'conferido' and (o.criado_em, o.id) > (me.criado_em, me.id) order by o.criado_em desc, o.id desc limit 1`;
+
 async function inventario(c: Ctx, b: any) {
   const id = uuid(b?.id, "inventário");
   const [i] = await sql`select i.*, i.mes::text mes_t, u.nome unidade from compras.inventario i join nucleo.unidade u on u.id = i.unidade_id where i.id = ${id}`;
@@ -74,10 +79,12 @@ async function inventario(c: Ctx, b: any) {
       exists (select 1 from compras.inventario o join compras.inventario_item y on y.inventario_id = o.id and y.produto_id = p.id where o.unidade_id = me.unidade_id and o.situacao = 'conferido' and (o.criado_em, o.id) > (me.criado_em, me.id)) superado
     from compras.inventario_item x join compras.inventario me on me.id = x.inventario_id join pedidos_novo.produto p on p.id = x.produto_id where x.inventario_id = ${id} order by p.categoria nulls last, p.descricao`;
   const outros = await sql`select id, responsavel, situacao, criado_em from compras.inventario where unidade_id = ${i.unidade_id} and mes = ${i.mes} and id <> ${id} order by criado_em`;
+  const [maisNova] = await maisNovaConferida(sql, id);
   return {
     inventario: { id: i.id, mes: i.mes_t, unidade_id: i.unidade_id, unidade: i.unidade, responsavel: i.responsavel, obs: i.obs, origem: i.origem, repetido: i.repetido,
       situacao: i.situacao, conferido_por: i.conferido_por, conferido_em: i.conferido_em, conferencia_obs: i.conferencia_obs, criado_em: i.criado_em },
     itens, outros, pode_conferir: tem(c, "comp_conferir") && i.situacao === "a_conferir",
+    mais_nova: i.situacao === "a_conferir" && maisNova ? maisNova : null,
   };
 }
 
@@ -97,6 +104,15 @@ async function conferir(c: Ctx, b: any) {
     if (!i) throw new Erro(404, "Inventário não encontrado.");
     noEscopo(c, i.unidade_id);
     if (i.situacao !== "a_conferir") throw new Erro(409, "Este inventário já foi conferido.");
+    if (dec === "aceitar") {
+      const [nova] = await maisNovaConferida(tx, id);
+      if (nova) {
+        const motivo = `Descartada automaticamente: a contagem de ${nova.contada_em} desta unidade, mais nova, já foi conferida. O estoque não foi ajustado.` + (obs ? ` Observação: ${obs}` : "");
+        await tx`select set_config('nucleo.justificativa', ${motivo}, true)`;
+        await tx`update compras.inventario set situacao = 'descartado', conferido_por = ${c.email}, conferido_em = now(), conferencia_obs = ${motivo.slice(0, 1000)} where id = ${id}`;
+        return { ok: true, descartado_auto: true, mensagem: `Esta contagem é mais antiga que a de ${nova.contada_em} desta unidade, já conferida. Ela foi descartada automaticamente e o estoque não foi ajustado.` };
+      }
+    }
     let ajustes = 0;
     if (dec === "aceitar") {
       const its = await tx`select x.produto_id, x.qtd::float8 contado,
