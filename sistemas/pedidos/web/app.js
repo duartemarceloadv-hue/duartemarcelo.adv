@@ -321,7 +321,7 @@ function defCartoes(d){
    {g:'Notas e pedido de venda',so:!!c.nfDiv,itens:[
     {acao:'Conferir diferenças pedido × nota fiscal',det:'A nota do laboratório não bate com a tabela de preço, com o pedido (itens, frete) ou com o valor cobrado. Decidir: cobrar o laboratório ou corrigir.',c:'--amber',r:c.nfDiv||{n:0,v:0},ir:['notas','nf']},
     {acao:'Conferir diferenças com o pedido de venda',det:'O pedido de venda do laboratório veio diferente do que o sistema tinha (abertas no sistema antigo).',c:'--amber',r:c.pvDiv||{n:0,v:0},ir:['notas','pv'],semValor:'diferenças de itens, datas e valores',oculto:!c.pvDiv},
-    {acao:'Cobrar o laboratório — diferenças',det:'Diferenças marcadas para o laboratório corrigir. O valor é a nota menos o pedido.',c:'--blue',r:c.labDiv||{n:0,v:0},ir:['notas','lab']},
+    {acao:'Cobrar o laboratório — diferenças',det:'Diferenças marcadas para o laboratório corrigir. O valor é o cobrado acima da tabela, mais a bonificação cobrada e a diferença entre o valor cobrado e as notas.',c:'--blue',r:c.labDiv||{n:0,v:0},ir:['notas','lab']},
     {acao:'Cobrado acima da tabela — pedir ao laboratório',det:'Preço da nota maior que a tabela da data de emissão, marcado para cobrar o laboratório.',c:'--amber',r:c.precoAcima||{n:0,v:0},ir:['notas','lab'],oculto:!c.precoAcima}]},
    {g:'Cadastro',itens:[
     {acao:'Pedidos sem itens — falta a receita',det:'Sem produtos cadastrados e sem itens na nota. Lançar os itens pela receita; quando a nota tiver itens, o sistema completa sozinho.',c:'--gray',r:c.semitens,ir:['pedidos','semitens']},
