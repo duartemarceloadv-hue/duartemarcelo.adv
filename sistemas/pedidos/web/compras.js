@@ -50,10 +50,12 @@ function prodsDe(f){return (est.op&&est.op.produtos||[]).filter(function(p){retu
 function nomeFornOp(id){if(!id||id===DIV)return 'Sem fornecedor fixo';var f=(est.op.fornecedores||[]).find(function(x){return x.id===id});return f?f.nome:id}
 function prodId(id){return (est.op.produtos||[]).find(function(p){return p.id===id})||null}
 var LIVRE='__livre';
+// (0125) de quem se compra o item: exclusivo (já vai para o fornecedor), de costume (sugerido) ou sem fornecedor (o Compras escolhe)
+function vaiPara(p){if(!p)return '<span class="nao">o Compras escolhe</span>';var nm=nomeFornOp(p.forn);return p.tipo==='exclusivo'?esc(nm):p.tipo==='costume'?esc(nm)+' <small class="fraco">(de costume)</small>':'<span class="nao">o Compras escolhe</span>'}
 function opsProduto(n,sel){
   var o='<option value="">— escolha —</option>', ok=function(p){return p.regularizado||p.id===sel}, op=function(p){return '<option value="'+esc(p.id)+'"'+(p.id===sel?' selected':'')+'>'+esc(p.descricao+(p.apresentacao?' — '+p.apresentacao:'')+(p.multiplo>1?' (caixa de '+p.multiplo+')':''))+'</option>'};
-  if(n.forn) o+=prodsDe(n.forn).filter(ok).map(op).join('');
-  else o+=(est.op.fornecedores||[]).map(function(f){return {id:f.id,nome:f.nome}}).concat([{id:DIV,nome:'Sem fornecedor fixo'}]).map(function(f){var ps=prodsDe(f.id).filter(ok);return ps.length?'<optgroup label="'+esc(f.nome)+'">'+ps.map(op).join('')+'</optgroup>':''}).join('');
+  // (0125) a unidade pede itens, não fornecedor: lista única; o sistema separa por fornecedor ao enviar
+  o+=(est.op.produtos||[]).filter(function(p){return ok(p)&&(!n.forn||p.tipo!=='exclusivo'||p.forn===n.forn)}).map(op).join('');
   return o+'<option value="'+LIVRE+'"'+(sel===LIVRE?' selected':'')+'>Outro item (descrever)</option>'}
 function linhaCn(n,l,i){
   var p=l.produto_id&&l.produto_id!==LIVRE?prodId(l.produto_id):null, q=Number(nBR(l.qtd)), tot=p&&p.preco!=null&&q>0?p.preco*q:null;
@@ -61,6 +63,7 @@ function linhaCn(n,l,i){
       :'<select class="ent cn-prod" aria-label="Produto da linha '+(i+1)+'">'+opsProduto(n,l.produto_id)+'</select>')+
     (l.produto_id===LIVRE?'<input class="ent cn-desc" maxlength="300" placeholder="Descreva o item (ex.: computador, capacete de LED)" value="'+esc(l.descricao||'')+'" aria-label="Descrição da linha '+(i+1)+'">':'')+'</td>'+
     '<td class="cl nq"><span class="rot-m">Quantidade </span><input class="ent num cn-qtd" inputmode="decimal" value="'+esc(l.qtd===''?'':String(l.qtd).replace('.',','))+'" aria-label="Quantidade da linha '+(i+1)+'"></td>'+
+    '<td class="cl"><span class="rot-m">Vai para </span>'+(n.id?esc(nomeFornOp(n.forn)||'—'):(l.produto_id===LIVRE?vaiPara(null):p?vaiPara(p):'—'))+'</td>'+
     '<td class="cl r num"><span class="rot-m">Preço </span>'+(l.produto_id===LIVRE?'<span class="nao">a orçar</span>':p?(p.preco==null?'<span class="nao">a orçar</span>':R(p.preco)):'—')+'</td>'+
     '<td class="c2 r num cn-tot">'+(tot==null?'—':R(tot))+'</td>'+
     '<td class="cl r"><button type="button" class="link perigo" data-cn-rem="'+i+'">remover</button></td></tr>'}
@@ -69,18 +72,18 @@ function pintaNovo(){
   var op=est.op, n=est.novo, eu=D.eu()||{};
   var admin=(eu.papeis||[eu.papel]).some(function(p){return p==='operacoes'||p==='admin'})||pode('comp_conferir');
   var h='<nav class="migalha" aria-label="Caminho"><button type="button" data-ir="compras-pedidos">Pedidos de compra</button><span aria-hidden="true">›</span><span>'+(n.id?'Editar pedido':'Novo pedido')+'</span></nav>'+
-    D.titulo(n.id?'Editar pedido':'Novo pedido','','O pedido vai para o Compras conferir, orçar o que faltar e pedir a aprovação do sócio.');
+    D.titulo(n.id?'Editar pedido':'Novo pedido','','O pedido vai para o Compras conferir, escolher onde comprar o que não tem fornecedor e pedir a aprovação do sócio.');
   h+='<section class="sec"><div class="sh"><h2>Dados do pedido</h2></div><div class="cp">'+
     '<div class="duas">'+D.campoD('Unidade','<select class="ent" id="cn-un"'+(n.id?' disabled':'')+'>'+D.opt('','— escolha —',n.unidade_id)+op.unidades.map(function(u){return D.opt(u.id,u.nome,n.unidade_id)}).join('')+'</select>')+
-    D.campoD('Fornecedor','<select class="ent" id="cn-forn">'+D.opt('','A definir (o Compras orça)',n.forn)+op.fornecedores.map(function(f){return D.opt(f.id,f.nome,n.forn)}).join('')+'</select>','opcional')+'</div>'+
+    (n.id?D.campoD('Fornecedor','<input class="ent" disabled value="'+esc(nomeFornOp(n.forn)||'A definir')+'">'):'<p class="nota" style="align-self:end">A unidade pede os itens. O sistema separa sozinho: item exclusivo já vai para o fornecedor dele; de costume, para o de costume; sem fornecedor, o Compras escolhe onde comprar.</p>')+'</div>'+
     D.campoD('Observação','<textarea class="ent" id="cn-obs" maxlength="1000">'+esc(n.obs||'')+'</textarea>','opcional')+
     (admin&&!n.id?'<label class="campo chk"><input type="checkbox" id="cn-teste"'+(n.teste?' checked':'')+'> Pedido de teste (número PCT, não vale como compra)</label>':'')+'</div></section>';
-  var fixa=!!(n.forn&&prodsDe(n.forn).length); if(fixa) n.linhas=n.linhas.filter(function(l){return l.produto_id&&l.produto_id!==LIVRE});
+  var fixa=false; if(fixa) n.linhas=n.linhas.filter(function(l){return l.produto_id&&l.produto_id!==LIVRE});
   var nprod=n.linhas.filter(function(l){return l.produto_id&&Number(nBR(l.qtd))>0}).length;
   h+='<section class="sec"><div class="sh"><h2>Itens</h2><span class="q" id="cn-n">'+D.plural(nprod,'produto com quantidade','produtos com quantidade')+'</span>'+(fixa?'':'<button type="button" class="botao mini sec" id="cn-mais">Incluir produto</button>')+'</div>'+
-    '<div class="tabela cartoes"><table class="np-t"><thead><tr><th class="w-pr">Produto</th><th class="r w-q">Quantidade</th><th class="r w-v">Preço (tabela de hoje)</th><th class="r w-v">Total</th><th class="w-x"></th></tr></thead><tbody>'+
-    (n.linhas.length?n.linhas.map(function(l,i){return linhaCn(n,l,i)}).join(''):'<tr><td colspan="5" class="vazio">Nenhum produto. Use “Incluir produto”.</td></tr>')+'</tbody>'+
-    '<tfoot><tr><td class="c1" colspan="3">Produtos</td><td class="c2 r num" id="cn-total">'+R(totalCn())+'</td><td></td></tr></tfoot></table></div>'+
+    '<div class="tabela cartoes"><table class="np-t"><thead><tr><th class="w-pr">Produto</th><th class="r w-q">Quantidade</th><th>Vai para</th><th class="r w-v">Preço (tabela de hoje)</th><th class="r w-v">Total</th><th class="w-x"></th></tr></thead><tbody>'+
+    (n.linhas.length?n.linhas.map(function(l,i){return linhaCn(n,l,i)}).join(''):'<tr><td colspan="6" class="vazio">Nenhum produto. Use “Incluir produto”.</td></tr>')+'</tbody>'+
+    '<tfoot><tr><td class="c1" colspan="4">Produtos</td><td class="c2 r num" id="cn-total">'+R(totalCn())+'</td><td></td></tr></tfoot></table></div>'+
     '<div class="cp"><div id="cn-erro"></div><div class="acoes-f"><button type="button" class="botao sec" id="cn-rasc">Salvar rascunho</button><button type="button" class="botao" id="cn-env">Enviar ao Compras</button></div></div></section>';
   var y=window.scrollY; $('#tela').innerHTML=h; window.scrollTo(0,y);
 }
@@ -159,6 +162,7 @@ function pintaFicha(){
   var ac=[];
   if(pd.editar&&p.etapa==='rascunho') ac.push('<button type="button" class="botao" data-cp-a="enviar_compras">Enviar ao Compras</button>');
   if(pd.conferir) ac.push('<button type="button" class="botao" data-cp-a="conferir">Conferir</button>');
+  if(pd.conferir&&f.itens.length>1) ac.push('<button type="button" class="btn" data-cp-a="separar">Separar itens (comprar em outro lugar)</button>');
   if(pd.aprovar) ac.push('<button type="button" class="botao" data-cp-a="aprovar">Aprovar</button><button type="button" class="btn" data-cp-a="recusar">Recusar</button>');
   if(pd.autorizar) ac.push('<button type="button" class="btn" data-cp-a="autorizar">Autorizar no lugar '+(p.aprovador==='diretor'?'do Diretor':'do sócio')+'</button>');
   if(p.etapa==='recusado'&&pd.orcar) ac.push('<button type="button" class="btn" data-cp-a="reabrir">Reabrir para conferência</button>');
@@ -213,9 +217,14 @@ function acao(a){
   if(a==='enviar_compras'){envia('salvar',{id:p.id,fornecedor_id:p.fornecedor_id,fornecedor_livre:p.fornecedor_livre,obs:p.obs,enviar:true,itens:f.itens.map(function(i){return {produto_id:i.produto_id,descricao:i.produto_id?null:i.descricao,qtd:i.qtd,preco_unit:i.preco_unit}})},true);return}
   if(a==='editar'){var nv=novoVazio();nv.id=p.id;nv.unidade_id=p.unidade_id;nv.forn=p.fornecedor_id||'';nv.fornecedor_livre=p.fornecedor_livre||'';nv.obs=p.obs||'';nv.linhas=f.itens.map(function(i){return {produto_id:i.produto_id||LIVRE,descricao:i.produto_id?'':i.descricao,qtd:String(i.qtd)}});est.novo=nv;opcoes().then(function(){D.estado.tela='compras-novo';pintaNovo()});return}
   if(a==='pdf'){pdfPedido();return}
+  if(a==='separar'){opcoes().then(function(op){dlg('Separar itens do pedido '+p.num,'f-cp-div','<p class="nota">Os itens marcados viram uma compra separada, da mesma unidade, já com o lugar de onde vêm. Cada compra tem o seu pagamento e a sua nota.</p>'+
+    f.itens.map(function(i){return '<label class="campo chk"><input type="checkbox" data-div="'+i.id+'"> '+esc(i.descricao)+' ('+(i.qtd_conferida!=null?i.qtd_conferida:i.qtd)+')</label>'}).join('')+
+    D.campoD('Onde comprar os itens marcados','<select class="ent" id="dv-forn">'+D.opt('','— a definir (orçamento) —','')+op.fornecedores.map(function(x){return D.opt(x.id,x.nome,'')}).join('')+D.opt(DIV,'Loja ou marketplace (não cadastrado)','')+'</select>')+
+    D.campoD('Nome da loja (quando é loja ou marketplace)','<input class="ent" id="dv-livre" maxlength="200" placeholder="Ex.: Mercado Livre — nome da loja">'),'Separar')});return}
   if(a==='conferir'){opcoes().then(function(op){dlg('Conferir pedido '+p.num,'f-cp-conf',
-    D.campoD('Fornecedor','<select class="ent" id="cf-forn">'+D.opt('','— a definir (orçamento) —',p.fornecedor_id)+op.fornecedores.map(function(x){return D.opt(x.id,x.nome,p.fornecedor_id)}).join('')+D.opt(DIV,'Sem fornecedor fixo (marketplace, loja avulsa)',p.fornecedor_id)+'</select>')+
-    D.campoD('Onde vai comprar (quando é sem fornecedor fixo)','<input class="ent" id="cf-livre" maxlength="200" placeholder="Ex.: Mercado Livre, Amazon, loja do bairro" value="'+esc(p.fornecedor_livre||'')+'">')+
+    D.campoD('Onde comprar','<select class="ent" id="cf-forn">'+D.opt('','— a definir (orçamento) —',p.fornecedor_id)+op.fornecedores.map(function(x){return D.opt(x.id,x.nome,p.fornecedor_id)}).join('')+D.opt(DIV,'Loja ou marketplace (não cadastrado)',p.fornecedor_id)+'</select>')+
+    D.campoD('Nome da loja (quando é loja ou marketplace)','<input class="ent" id="cf-livre" maxlength="200" placeholder="Ex.: Mercado Livre — nome da loja" value="'+esc(p.fornecedor_livre||'')+'">')+
+    (f.itens.length>1?'<p class="nota">Itens comprados em lugares diferentes: use “Separar itens” na ficha antes de conferir.</p>':'')+
     f.itens.map(function(i){return '<fieldset class="cp-fs" data-cf="'+i.id+'"><legend>'+esc(i.descricao)+' (pedido: '+i.qtd+')</legend><div class="kv kv3">'+D.campoD('Quantidade conferida','<input class="ent" data-cf-q value="'+esc(i.qtd_conferida!=null?i.qtd_conferida:i.qtd)+'" inputmode="decimal">')+D.campoD('Preço unitário (R$)','<input class="ent" data-cf-p value="'+(i.preco_unit!=null?String(i.preco_unit).replace('.',','):'')+'" inputmode="decimal">')+D.campoD('Motivo se mudar a quantidade','<input class="ent" data-cf-m maxlength="300" value="'+esc(i.ajuste_motivo||'')+'">')+'</div></fieldset>'}).join('')+
     '<label class="campo chk"><input type="checkbox" id="cf-concluir" checked> Conferência concluída (vai para aprovação)</label>','Gravar')});return}
   if(a==='orcamento'){opcoes().then(function(op){dlg('Registrar orçamento','f-cp-orc',D.campoD('Fornecedor cadastrado','<select class="ent" id="or-forn">'+D.opt('','— não cadastrado —','')+op.fornecedores.map(function(x){return D.opt(x.id,x.nome,'')}).join('')+'</select>')+D.campoD('Ou nome do fornecedor','<input class="ent" id="or-nome" maxlength="200">')+D.campoD('Valor total (R$)','<input class="ent" id="or-valor" inputmode="decimal">')+D.campoD('Prazo de entrega (dias)','<input class="ent" id="or-prazo" inputmode="numeric">')+D.campoD('Arquivo do orçamento (PDF, JPG ou PNG)','<input class="ent" type="file" id="or-arq" accept=".pdf,.jpg,.jpeg,.png">'),'Registrar')});return}
@@ -247,7 +256,8 @@ M.envios.push(function(e){
   var bt=f.querySelector('button[type=submit]'); if(bt.disabled) return true; bt.disabled=true;
   var p=est.ficha&&est.ficha.pedido, g=function(s){return f.querySelector(s)};
   (async function(){try{
-    if(f.id==='f-cp-conf'){await envia('conferir',{id:p.id,fornecedor_id:g('#cf-forn').value||null,fornecedor_livre:g('#cf-livre').value,concluir:g('#cf-concluir').checked,ajustes:[].map.call(f.querySelectorAll('[data-cf]'),function(fs){return {item_id:fs.dataset.cf,qtd_conferida:nBR(fs.querySelector('[data-cf-q]').value),preco_unit:nBR(fs.querySelector('[data-cf-p]').value),motivo:fs.querySelector('[data-cf-m]').value}})})}
+    if(f.id==='f-cp-div'){var ids=[].map.call(f.querySelectorAll('[data-div]:checked'),function(i){return i.dataset.div});var rd=await api('dividir',{id:p.id,item_ids:ids,fornecedor_id:g('#dv-forn').value||null,fornecedor_livre:g('#dv-livre').value}).catch(function(x){bt.disabled=false;D.erroDlg(x);return null});if(rd){D.fecharDlg();D.avisar(rd.mensagem);recarrega()}}
+    else if(f.id==='f-cp-conf'){await envia('conferir',{id:p.id,fornecedor_id:g('#cf-forn').value||null,fornecedor_livre:g('#cf-livre').value,concluir:g('#cf-concluir').checked,ajustes:[].map.call(f.querySelectorAll('[data-cf]'),function(fs){return {item_id:fs.dataset.cf,qtd_conferida:nBR(fs.querySelector('[data-cf-q]').value),preco_unit:nBR(fs.querySelector('[data-cf-p]').value),motivo:fs.querySelector('[data-cf-m]').value}})})}
     else if(f.id==='f-cp-mes'){var rr=await api('mes_abrir',{fornecedor_id:g('#cm-forn').value,mes:g('#cm-mes').value,prazo_unidade:g('#cm-prazo').value||null,envio_previsto:g('#cm-envio').value||null,obs:g('#cm-obsm').value,teste:g('#cm-teste').checked}).catch(function(x){bt.disabled=false;D.erroDlg(x);return null});if(rr){D.fecharDlg();D.avisar(rr.mensagem);abrirMes(rr.id)}}
     else if(f.id==='f-cp-mesf'){var r3=await api('mes_fechar',{id:est.mes.mes.id,pendentes:g('#cmf-pend').value,conferir:g('#cmf-conf').checked,justificativa:g('#cmf-just').value}).catch(function(x){bt.disabled=false;D.erroDlg(x);return null});if(r3){D.fecharDlg();D.avisar(r3.mensagem);abrirMes(est.mes.mes.id,true)}}
     else if(f.id==='f-cp-forn'){
@@ -258,7 +268,7 @@ M.envios.push(function(e){
         var r2=await api('fornecedor_salvar',{novo:false,id:fx.id,nome:fx.nome,cnpj:fx.cnpj,contato:fx.contato,obs:g('#fo-obs').value,
           favorecidos:g('#fo-fav').value.split('\n').map(function(l){var x=l.split(';');return {nome:(x[0]||'').trim(),cnpj:(x[1]||'').trim()}}).filter(function(x){return x.nome}),liberado_ate:g('#fo-lib').value||null,ativo:g('#fo-ativo').checked,justificativa:g('#fo-just').value}).catch(function(x){bt.disabled=false;D.erroDlg(x);return null});
         if(r2){D.fecharDlg();D.avisar(r2.mensagem);est.op=null;if($('#forn-compras'))D.comprasForn({id:fx.id});else recarrega()}}}
-    else if(f.id==='f-cp-prod'){await envia('produto_salvar',{id:f.dataset.cpid||null,fornecedor_id:g('#cpr-forn').value,descricao:g('#cpr-desc').value,apresentacao:g('#cpr-apr').value,categoria:g('#cpr-cat').value,multiplo:g('#cpr-mult').value,minimo:g('#cpr-min').value,
+    else if(f.id==='f-cp-prod'){var tp=(g('input[name=cpr-tipo]:checked')||{}).value||'livre';await envia('produto_salvar',{id:f.dataset.cpid||null,compra_tipo:tp,fornecedor_id:tp==='livre'?null:g('#cpr-forn').value,descricao:g('#cpr-desc').value,apresentacao:g('#cpr-apr').value,categoria:g('#cpr-cat').value,multiplo:g('#cpr-mult').value,minimo:g('#cpr-min').value,
       preco:g('#cpr-preco')?nBR(g('#cpr-preco').value):null,fica_estoque:g('#cpr-est').checked,regularizado:g('#cpr-reg').checked,regularizacao_obs:g('#cpr-regobs').value,ativo:g('#cpr-ativo')?g('#cpr-ativo').checked:true})}
     else if(f.id==='f-cp-preco'){await envia('preco_novo',{produto_id:f.dataset.cpid,valor:nBR(g('#pc-valor').value),de:g('#pc-de').value,justificativa:g('#pc-just').value})}
     else if(f.id==='f-cp-orc'){await envia('orcamento',{id:p.id,fornecedor_id:g('#or-forn').value||null,fornecedor_nome:g('#or-nome').value,valor:nBR(g('#or-valor').value),prazo_dias:g('#or-prazo').value,arquivo:await ler(g('#or-arq'))})}
@@ -315,15 +325,15 @@ async function abrirCad(){
   $('#tela').innerHTML=tit('Itens do Compras')+'<p class="vazio">Carregando…</p>';
   try{var r=await api('cadastro');if(D.estado.tela!=='compras-cad')return;est.cad=r;est.op=null;pintaCad()}catch(x){erroTela(x)}
 }
-function nomeForn(id){if(id===DIV)return 'Sem fornecedor fixo';var f=(est.cad&&est.cad.fornecedores||[]).find(function(x){return x.id===id});return f?f.nome:id}
+function nomeForn(id){if(id===DIV||!id)return 'Sem fornecedor';var f=(est.cad&&est.cad.fornecedores||[]).find(function(x){return x.id===id});return f?f.nome:id}
 function pintaCad(){
   var r=est.cad,fsel=est.cadForn||'', fs=r.fornecedores.filter(function(f){return f.id!==DIV});
-  var h=tit('Itens do Compras','<button type="button" class="botao" data-cad="prod-novo">Novo item</button>','Só o dono e o Compras cadastram. Fornecedores, com dados e documentos, ficam em Cadastros › Fornecedores. Item comprado em marketplace ou loja avulsa (ex.: computador): escolha "Sem fornecedor fixo".');
-  var prods=r.produtos.filter(function(p){return !fsel||p.forn===fsel});
-  h+=caixa('Itens','<select class="sel" id="cad-forn" aria-label="Fornecedor">'+D.opt('','Todos os fornecedores',fsel)+fs.map(function(f){return D.opt(f.id,f.nome,fsel)}).join('')+D.opt(DIV,'Sem fornecedor fixo',fsel)+'</select>',
-    prods.length?'<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Item</th><th>Fornecedor</th><th>Categoria</th><th>Fica em estoque</th><th class="r">Caixa</th><th class="r">Mínimo</th><th class="r">Preço</th><th>Situação</th><th></th></tr></thead><tbody>'+prods.map(function(p){
+  var h=tit('Itens do Compras','<button type="button" class="botao" data-cad="prod-novo">Novo item</button>','Só o dono e o Compras cadastram. Fornecedores, com dados e documentos, ficam em Cadastros › Fornecedores. Cada item diz de quem se compra: exclusivo (já vai para o fornecedor), de costume (sugerido) ou sem fornecedor (o Compras escolhe na hora).');
+  var prods=r.produtos.filter(function(p){return !fsel||(fsel===DIV?p.tipo==='livre':p.forn===fsel)});
+  h+=caixa('Itens','<select class="sel" id="cad-forn" aria-label="Fornecedor">'+D.opt('','Todos os fornecedores',fsel)+fs.map(function(f){return D.opt(f.id,f.nome,fsel)}).join('')+D.opt(DIV,'Sem fornecedor',fsel)+'</select>',
+    prods.length?'<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Item</th><th>De quem se compra</th><th>Categoria</th><th>Fica em estoque</th><th class="r">Caixa</th><th class="r">Mínimo</th><th class="r">Preço</th><th>Situação</th><th></th></tr></thead><tbody>'+prods.map(function(p){
       var sit=!p.ativo?D.tag(['Inativo','n']):!p.regularizado?D.tag(['Compra bloqueada','d'])+(p.regularizacao_obs?'<small class="fraco cp-bl">'+esc(p.regularizacao_obs)+'</small>':''):D.tag(['Ativo','s']);
-      return '<tr><td>'+esc(p.descricao)+(p.apresentacao?'<small class="fraco cp-bl">'+esc(p.apresentacao)+'</small>':'')+'</td><td>'+esc(nomeForn(p.forn))+'</td><td>'+esc(p.categoria||'—')+'</td><td>'+(p.fica_estoque?'Sim':'Não')+'</td><td class="r num">'+(p.multiplo>1?p.multiplo:'—')+'</td><td class="r num">'+(p.minimo||'—')+'</td><td class="r num cp-nw">'+(p.preco?R(p.preco.valor)+'<small class="fraco cp-bl">desde '+dt(p.preco.de)+'</small>':'a orçar')+(p.preco_futuro?'<small class="fraco cp-bl">'+R(p.preco_futuro.valor)+' a partir de '+dt(p.preco_futuro.de)+'</small>':'')+'</td><td>'+sit+'</td><td class="r cp-nw"><button type="button" class="btn sm" data-cad="prod|'+p.id+'">Editar</button> <button type="button" class="btn sm" data-cad="preco|'+p.id+'">Novo preço</button></td></tr>'}).join('')+'</tbody></table></div>':'<p class="nota">Nenhum item cadastrado'+(fsel?' para esta escolha':'')+'.</p>');
+      return '<tr><td>'+esc(p.descricao)+(p.apresentacao?'<small class="fraco cp-bl">'+esc(p.apresentacao)+'</small>':'')+'</td><td>'+(p.tipo==='exclusivo'?'Exclusivo: '+esc(nomeForn(p.forn)):p.tipo==='costume'?'De costume: '+esc(nomeForn(p.forn)):'Sem fornecedor')+'</td><td>'+esc(p.categoria||'—')+'</td><td>'+(p.fica_estoque?'Sim':'Não')+'</td><td class="r num">'+(p.multiplo>1?p.multiplo:'—')+'</td><td class="r num">'+(p.minimo||'—')+'</td><td class="r num cp-nw">'+(p.preco?R(p.preco.valor)+'<small class="fraco cp-bl">desde '+dt(p.preco.de)+'</small>':'a orçar')+(p.preco_futuro?'<small class="fraco cp-bl">'+R(p.preco_futuro.valor)+' a partir de '+dt(p.preco_futuro.de)+'</small>':'')+'</td><td>'+sit+'</td><td class="r cp-nw"><button type="button" class="btn sm" data-cad="prod|'+p.id+'">Editar</button> <button type="button" class="btn sm" data-cad="preco|'+p.id+'">Novo preço</button></td></tr>'}).join('')+'</tbody></table></div>':'<p class="nota">Nenhum item cadastrado'+(fsel?' para esta escolha':'')+'.</p>');
   $('#tela').innerHTML=h;
 }
 /* fornecedor do Compras: criado em Cadastros › Fornecedores (código automático); na ficha, o quadro "Compras" */
@@ -353,9 +363,14 @@ D.comprasForn=async function(lab){
   if(est.cad) pinta(est.cad);
   try{var r=await api('cadastro'); est.cad=r; pinta(r)}catch(x){}
 };
-function dlgProd(p){var novo=!p,r=est.cad;p=p||{multiplo:1,minimo:0,regularizado:true,ativo:true,forn:est.cadForn||''};
+function dlgProd(p){var novo=!p,r=est.cad;p=p||{multiplo:1,minimo:0,regularizado:true,ativo:true,forn:est.cadForn&&est.cadForn!==DIV?est.cadForn:''};
+  var tipo0=p.tipo||(p.forn?'exclusivo':'livre');
   dlg(novo?'Novo item':'Item '+p.descricao,'f-cp-prod',
-    D.campoD('Fornecedor','<select class="ent" id="cpr-forn"'+(novo?'':' disabled')+'>'+D.opt('','— escolha —',p.forn)+r.fornecedores.filter(function(f){return f.id!==DIV}).map(function(f){return D.opt(f.id,f.nome,p.forn)}).join('')+D.opt(DIV,'Sem fornecedor fixo (marketplace, loja avulsa: o Compras escolhe onde comprar a cada pedido)',p.forn)+'</select>')+
+    '<fieldset class="cp-fs"><legend>De quem se compra</legend>'+
+      [['exclusivo','Fornecedor exclusivo','Só este fornecedor fornece o item. O pedido já sai separado para ele, com o preço da tabela; o Compras não escolhe nada. Ex.: nutracêuticos da Health.'],
+       ['costume','Fornecedor de costume','Vem sugerido no pedido, com o último preço. O Compras só confirma ou troca.'],
+       ['livre','Sem fornecedor','O Compras escolhe na hora da compra: orçamento, loja ou marketplace.']].map(function(o){return '<label class="campo chk"><input type="radio" name="cpr-tipo" value="'+o[0]+'"'+(tipo0===o[0]?' checked':'')+'> <b>'+o[1]+'</b><small class="fraco cp-bl">'+o[2]+'</small></label>'}).join('')+
+      '<div id="cpr-forn-cx"'+(tipo0==='livre'?' hidden':'')+'>'+D.campoD('Fornecedor','<select class="ent" id="cpr-forn">'+D.opt('','— escolha —',p.forn)+r.fornecedores.filter(function(f){return f.id!==DIV}).map(function(f){return D.opt(f.id,f.nome,p.forn)}).join('')+'</select>')+'</div></fieldset>'+
     '<div>'+D.campoD('Descrição','<input class="ent" id="cpr-desc" maxlength="300" value="'+esc(p.descricao||'')+'">')+D.campoD('Apresentação (opcional)','<input class="ent" id="cpr-apr" maxlength="200" value="'+esc(p.apresentacao||'')+'" placeholder="ex.: frasco 60 cápsulas">')+
     D.campoD('Categoria (opcional)','<input class="ent" id="cpr-cat" maxlength="80" list="cpr-cats" value="'+esc(p.categoria||'')+'"><datalist id="cpr-cats">'+(r.categorias||[]).map(function(c){return '<option value="'+esc(c)+'">'}).join('')+'</datalist>')+
     D.campoD('Vem em caixa de (unidades; 1 se avulso)','<input class="ent" id="cpr-mult" inputmode="numeric" value="'+esc(p.multiplo)+'">')+D.campoD('Mínimo por pedido','<input class="ent" id="cpr-min" inputmode="numeric" value="'+esc(p.minimo)+'">')+
@@ -481,6 +496,7 @@ document.addEventListener('change',function(e){
   if(t.id==='pg-sit'){est.pagSit=t.value;abrirPag();return}
   if(t.id==='cm-un'){est.mesUn=t.value;pintaMes();return}
   if(t.id==='cad-forn'){est.cadForn=t.value;pintaCad();return}
+  if(t.name==='cpr-tipo'){var cx=$('#cpr-forn-cx');if(cx)cx.hidden=t.value==='livre';return}
 });
 var tB,tN;document.addEventListener('input',function(e){if(e.target&&e.target.classList&&e.target.classList.contains('cn-qtd')){recalcNovo(e.target.closest('tr'));return}if(e.target&&e.target.matches&&e.target.matches('[data-cm-q]')){recalcMes();return}if(e.target&&e.target.id==='cpl-busca'){clearTimeout(tB);tB=setTimeout(function(){est.filtro.busca=e.target.value;est.lista=null;abrirLista()},400)}});
 document.addEventListener('click',function(e){var tm=e.target.closest&&e.target.closest('tr.lp[data-cm-id],tr.lp[data-cm-un]');if(tm&&!e.target.closest('button,a,input')){if(tm.dataset.cmId)abrirMes(tm.dataset.cmId);else{est.mesUn=tm.dataset.cmUn;pintaMes()}return}

@@ -133,10 +133,11 @@ function resumo(p: any) {
 async function opcoes(c: Ctx, _b: any) {
   const unidades = await sql`select id, nome from nucleo.unidade where ativo and ${c.todas ? sql`true` : sql`id = any(${arr(c.unidades)}::uuid[])`} order by nome`;
   const fornecedores = await sql`select id, nome from pedidos_novo.laboratorio where modulo = 'compras' and compras_ativo order by nome`;
-  const produtos = await sql`select p.id, p.laboratorio_id forn, p.descricao, p.apresentacao, p.categoria, p.fica_estoque, p.multiplo, p.minimo, p.regularizado, p.regularizacao_obs,
+  // (0125) item de Compras: exclusivo (já vai para o fornecedor), de costume (fornecedor sugerido) ou sem fornecedor (o Compras escolhe)
+  const produtos = await sql`select p.id, coalesce(p.laboratorio_id, p.fornecedor_costume, '') forn, p.compra_tipo tipo, p.descricao, p.apresentacao, p.categoria, p.fica_estoque, p.multiplo, p.minimo, p.regularizado, p.regularizacao_obs,
       (select valor::float8 from pedidos_novo.preco x where x.produto_id = p.id and x.de <= compras.hoje() order by x.de desc limit 1) preco
-    from pedidos_novo.produto p join pedidos_novo.laboratorio l on l.id = p.laboratorio_id
-    where p.ativo and l.modulo = 'compras' order by l.nome, p.descricao`;
+    from pedidos_novo.produto p
+    where p.ativo and p.compra_tipo is not null order by p.descricao`;
   return { hoje: (await sql`select compras.hoje()::text h`)[0].h, unidades, fornecedores, produtos, permissoes: c.perm.filter((p) => p.startsWith("comp_")), todas: c.todas };
 }
 
@@ -263,14 +264,15 @@ function itensValidos(brutos: unknown) {
 async function gravaItens(tx: any, pedidoId: string, forn: string | null, itens: any[]) {
   const ids = itens.filter((i) => i.produto_id).map((i) => i.produto_id);
   if (ids.length) {
-    const prods = await tx`select p.id, p.laboratorio_id, p.regularizado, p.descricao, p.multiplo,
+    const prods = await tx`select p.id, p.laboratorio_id, p.compra_tipo, p.regularizado, p.descricao, p.multiplo,
         (select valor from pedidos_novo.preco x where x.produto_id = p.id and x.de <= compras.hoje() order by x.de desc limit 1) preco
       from pedidos_novo.produto p where p.id = any(${arr(ids)}::uuid[]) and p.ativo`;
     for (const i of itens.filter((x) => x.produto_id)) {
       const pr = prods.find((x: any) => x.id === i.produto_id);
       if (!pr) throw new Erro(400, "Há item do cadastro inativo ou inexistente.");
       if (!pr.regularizado) throw new Erro(409, `${pr.descricao}: produto sem regularização válida; não pode ser pedido.`);
-      if (forn && pr.laboratorio_id !== forn) throw new Erro(400, `${pr.descricao} não é do fornecedor escolhido.`);
+      // (0125) só o item exclusivo prende o fornecedor; o de costume e o sem fornecedor podem ir para qualquer um
+      if (forn && pr.compra_tipo === "exclusivo" && pr.laboratorio_id !== forn) throw new Erro(400, `${pr.descricao} é exclusivo de outro fornecedor.`);
       if (i.preco_unit === null && pr.preco !== null) i.preco_unit = Number(pr.preco);
     }
   }
@@ -380,6 +382,37 @@ async function orcamentoEscolher(c: Ctx, b: any) {
     if (its.length === 1 && Number(its[0].q) > 0) await tx`update compras.pedido_item set preco_unit = ${Number(o.valor) / Number(its[0].q)} where id = ${its[0].id}`;
     return { ok: true, mensagem: "Orçamento escolhido; o fornecedor do pedido foi atualizado." };
   }, txt(b?.justificativa, 500) || undefined);
+}
+
+// (0125) itens comprados em lugares diferentes viram compras separadas: o Compras separa os itens escolhidos num pedido novo,
+// da mesma unidade, já com o fornecedor (ou a loja) de onde vêm. O pedido novo segue a mesma conferência e aprovação.
+async function dividir(c: Ctx, b: any) {
+  exige(c, "comp_conferir", "Só o Compras separa itens do pedido.");
+  const id = uuid(b?.id, "pedido");
+  const ids = (Array.isArray(b?.item_ids) ? b.item_ids : []).map((x: unknown) => uuid(x, "item"));
+  if (!ids.length) throw new Erro(400, "Marque os itens que vão para outra compra.");
+  const forn = txt(b?.fornecedor_id, 10), livre = txt(b?.fornecedor_livre, 200);
+  if (forn && forn !== "DIV") { const [l] = await sql`select 1 from pedidos_novo.laboratorio where id = ${forn} and modulo = 'compras' and compras_ativo`; if (!l) throw new Erro(400, "Fornecedor inválido para Compras."); }
+  if (forn === "DIV" && !livre) throw new Erro(400, "Informe o nome da loja ou do marketplace.");
+  return await comAuditoria(c, async (tx) => {
+    const p = await travaPedido(tx, c, id);
+    if (p.etapa !== "aguardando_compras") throw new Erro(409, "Só dá para separar itens enquanto o pedido aguarda o Compras.");
+    const its = await tx`select i.id, i.produto_id, pr.compra_tipo, pr.laboratorio_id, coalesce(pr.descricao, i.descricao) d from compras.pedido_item i
+        left join pedidos_novo.produto pr on pr.id = i.produto_id where i.pedido_id = ${id}`;
+    const sel = its.filter((i: any) => ids.includes(i.id));
+    if (sel.length !== ids.length) throw new Erro(400, "Há item que não é deste pedido.");
+    if (sel.length === its.length) throw new Erro(400, "Fica pelo menos um item no pedido. Para mudar o fornecedor de todos, use a conferência.");
+    const excl = sel.find((i: any) => i.compra_tipo === "exclusivo" && forn && forn !== "DIV" && i.laboratorio_id !== forn);
+    if (excl) throw new Erro(400, `${excl.d} é exclusivo de outro fornecedor.`);
+    const [n] = await tx`select compras.proximo_num(${p.teste}) n`;
+    const [novo] = await tx`insert into compras.pedido (num, unidade_id, fornecedor_id, fornecedor_livre, origem, pedido_por, pedido_em, rascunho,
+        confirmado_unidade_em, confirmado_unidade_por, obs, teste)
+      values (${n.n}, ${p.unidade_id}, ${forn || null}, ${forn === "DIV" ? livre : null}, 'avulso', ${p.pedido_por}, ${p.pedido_em}, false,
+        ${p.confirmado_unidade_em}, ${p.confirmado_unidade_por}, ${`Separado do pedido ${p.num}` + (p.obs ? ` — ${p.obs}` : "")}, ${p.teste}) returning id, num`;
+    await tx`update compras.pedido_item set pedido_id = ${novo.id} where id = any(${arr(ids)}::uuid[]) and pedido_id = ${id}`;
+    await tx`update compras.pedido set obs = ${(p.obs ? p.obs + " · " : "") + `Itens separados para o pedido ${novo.num}`}, atualizado_em = now() where id = ${id}`;
+    return { ok: true, id: novo.id, num: novo.num, mensagem: `${sel.length} ${sel.length === 1 ? "item separado" : "itens separados"} no pedido ${novo.num}.` };
+  }, `Itens do pedido ${id} separados para outra compra`);
 }
 
 // sócio (ou Diretor) aprova/recusa; Compras autoriza no lugar com justificativa
@@ -626,14 +659,14 @@ async function cadastro(c: Ctx, _b: any) {
   exige(c, "comp_cadastrar", "Só o dono e o Compras veem o cadastro de itens e fornecedores.");
   const fornecedores = await sql`select id, nome, cnpj, compras_ativo ativo, coalesce(ficha->>'contato', '') contato, coalesce(ficha->>'obs_compras', '') obs,
       coalesce(ficha->'favorecidos', '[]'::jsonb) favorecidos, ficha->>'liberado_ate' liberado_ate,
-      (select count(*)::int from pedidos_novo.produto p where p.laboratorio_id = l.id) itens
+      (select count(*)::int from pedidos_novo.produto p where p.laboratorio_id = l.id or p.fornecedor_costume = l.id) itens
     from pedidos_novo.laboratorio l where modulo = 'compras' order by nome`;
-  const produtos = await sql`select p.id, p.laboratorio_id forn, p.codigo, p.descricao, p.apresentacao, p.categoria, p.fica_estoque, p.multiplo, p.minimo,
+  const produtos = await sql`select p.id, coalesce(p.laboratorio_id, p.fornecedor_costume, '') forn, p.compra_tipo tipo, p.codigo, p.descricao, p.apresentacao, p.categoria, p.fica_estoque, p.multiplo, p.minimo,
       p.regularizado, p.regularizacao_obs, p.ativo,
       (select json_build_object('valor', x.valor::float8, 'de', x.de::text) from pedidos_novo.preco x where x.produto_id = p.id and x.de <= compras.hoje() order by x.de desc limit 1) preco,
       (select json_build_object('valor', x.valor::float8, 'de', x.de::text) from pedidos_novo.preco x where x.produto_id = p.id and x.de > compras.hoje() order by x.de limit 1) preco_futuro
-    from pedidos_novo.produto p join pedidos_novo.laboratorio l on l.id = p.laboratorio_id where l.modulo = 'compras' order by l.nome, p.descricao`;
-  const categorias = (await sql`select distinct categoria from pedidos_novo.produto p join pedidos_novo.laboratorio l on l.id = p.laboratorio_id where l.modulo = 'compras' and categoria is not null order by 1`).map((r: any) => r.categoria);
+    from pedidos_novo.produto p where p.compra_tipo is not null order by p.descricao`;
+  const categorias = (await sql`select distinct categoria from pedidos_novo.produto p where p.compra_tipo is not null and categoria is not null order by 1`).map((r: any) => r.categoria);
   return { fornecedores, produtos, categorias };
 }
 
@@ -672,6 +705,10 @@ async function produtoSalvar(c: Ctx, b: any) {
   exige(c, "comp_cadastrar", "Só o dono e o Compras cadastram itens.");
   const id = b?.id ? uuid(b.id, "item") : null;
   const forn = txt(b?.fornecedor_id, 10), descricao = txt(b?.descricao, 300);
+  // (0125) de quem se compra: exclusivo (fornecedor obrigatório), costume (fornecedor sugerido) ou livre (sem fornecedor)
+  const tipo = String(b?.compra_tipo || (forn ? "exclusivo" : "livre"));
+  if (!["exclusivo", "costume", "livre"].includes(tipo)) throw new Erro(400, "Escolha de quem se compra o item.");
+  if (tipo !== "livre" && !forn) throw new Erro(400, tipo === "exclusivo" ? "Escolha o fornecedor exclusivo do item." : "Escolha o fornecedor de costume do item.");
   if (!descricao || descricao.length < 3) throw new Erro(400, "Descreva o item.");
   const multiplo = Math.round(num(b?.multiplo || 1)), minimo = Math.round(num(b?.minimo || 0));
   if (!(multiplo >= 1)) throw new Erro(400, "O múltiplo de compra é 1 ou mais.");
@@ -680,23 +717,30 @@ async function produtoSalvar(c: Ctx, b: any) {
   if (!regularizado && (!regObs || regObs.length < 5)) throw new Erro(400, "Item sem regularização: escreva o motivo (ele fica bloqueado para novas compras).");
   const just = txt(b?.justificativa, 500);
   return await comAuditoria(c, async (tx) => {
+    if (forn) {
+      const [l] = await tx`select id from pedidos_novo.laboratorio where id = ${forn} and modulo = 'compras'`;
+      if (!l) throw new Erro(400, "Fornecedor inválido para Compras.");
+    }
+    const lab = tipo === "exclusivo" ? forn : null, costume = tipo === "costume" ? forn : null;
     if (id) {
-      const [p] = await tx`select p.*, l.modulo from pedidos_novo.produto p join pedidos_novo.laboratorio l on l.id = p.laboratorio_id where p.id = ${id} for update`;
+      const [p] = await tx`select p.* from pedidos_novo.produto p where p.id = ${id} for update`;
       if (!p) throw new Erro(404, "Item não encontrado.");
-      if (p.modulo !== "compras") throw new Erro(403, "Esse item é dos Laboratórios e não se altera por aqui.");
+      if (!p.compra_tipo) throw new Erro(403, "Esse item é dos Laboratórios e não se altera por aqui.");
+      // código continua único: ao mudar de fornecedor exclusivo, o código atual não pode repetir no destino
+      const [rep] = await tx`select 1 from pedidos_novo.produto where id <> ${id} and codigo = ${p.codigo} and laboratorio_id is not distinct from ${lab}`;
+      if (rep) throw new Erro(409, "Já existe outro item com o mesmo código neste fornecedor. Mude o código antes.");
       await tx`update pedidos_novo.produto set descricao = ${descricao}, apresentacao = ${txt(b?.apresentacao, 200)}, categoria = ${txt(b?.categoria, 80)},
         fica_estoque = ${b?.fica_estoque === true}, multiplo = ${multiplo}, minimo = ${minimo}, regularizado = ${regularizado}, regularizacao_obs = ${regObs},
-        ativo = ${b?.ativo !== false} where id = ${id}`;
+        ativo = ${b?.ativo !== false}, compra_tipo = ${tipo}, laboratorio_id = ${lab}, fornecedor_costume = ${costume} where id = ${id}`;
       return { ok: true, id, mensagem: `Item ${descricao} atualizado.` };
     }
-    const [l] = await tx`select id from pedidos_novo.laboratorio where id = ${forn} and modulo = 'compras'`;
-    if (!l) throw new Erro(400, "Escolha o fornecedor do item.");
-    const [n] = await tx`select count(*)::int + 1 n from pedidos_novo.produto where laboratorio_id = ${forn}`;
-    let codigo = txt(b?.codigo, 30) || `${forn}-${String(n.n).padStart(3, "0")}`;
-    const [ja] = await tx`select 1 from pedidos_novo.produto where laboratorio_id = ${forn} and codigo = ${codigo}`;
-    if (ja) throw new Erro(409, "Já existe item com esse código neste fornecedor.");
-    const [r] = await tx`insert into pedidos_novo.produto (laboratorio_id, codigo, descricao, apresentacao, categoria, fica_estoque, multiplo, minimo, regularizado, regularizacao_obs, ativo)
-      values (${forn}, ${codigo}, ${descricao}, ${txt(b?.apresentacao, 200)}, ${txt(b?.categoria, 80)}, ${b?.fica_estoque === true}, ${multiplo}, ${minimo}, ${regularizado}, ${regObs}, true) returning id`;
+    const [n] = lab ? await tx`select count(*)::int + 1 n from pedidos_novo.produto where laboratorio_id = ${lab}`
+      : await tx`select count(*)::int + 1 n from pedidos_novo.produto where laboratorio_id is null`;
+    let codigo = txt(b?.codigo, 30) || `${lab || "IT"}-${String(n.n).padStart(3, "0")}`;
+    const [ja] = await tx`select 1 from pedidos_novo.produto where codigo = ${codigo} and laboratorio_id is not distinct from ${lab}`;
+    if (ja) throw new Erro(409, "Já existe item com esse código.");
+    const [r] = await tx`insert into pedidos_novo.produto (laboratorio_id, compra_tipo, fornecedor_costume, codigo, descricao, apresentacao, categoria, fica_estoque, multiplo, minimo, regularizado, regularizacao_obs, ativo)
+      values (${lab}, ${tipo}, ${costume}, ${codigo}, ${descricao}, ${txt(b?.apresentacao, 200)}, ${txt(b?.categoria, 80)}, ${b?.fica_estoque === true}, ${multiplo}, ${minimo}, ${regularizado}, ${regObs}, true) returning id`;
     if (b?.preco != null && b?.preco !== "") {
       const v = num(b.preco);
       if (!(v >= 0)) throw new Erro(400, "Preço inválido.");
@@ -714,9 +758,9 @@ async function precoNovo(c: Ctx, b: any) {
   const just = txt(b?.justificativa, 500);
   if (!just || just.length < 5) throw new Erro(400, "Escreva o motivo da mudança de preço.");
   return await comAuditoria(c, async (tx) => {
-    const [p] = await tx`select p.descricao, l.modulo from pedidos_novo.produto p join pedidos_novo.laboratorio l on l.id = p.laboratorio_id where p.id = ${id}`;
+    const [p] = await tx`select p.descricao, p.compra_tipo from pedidos_novo.produto p where p.id = ${id}`;
     if (!p) throw new Erro(404, "Item não encontrado.");
-    if (p.modulo !== "compras") throw new Erro(403, "Preço dos Laboratórios não se altera por aqui.");
+    if (!p.compra_tipo) throw new Erro(403, "Preço dos Laboratórios não se altera por aqui.");
     const [h] = await tx`select compras.hoje()::text h`;
     if (de < h.h) throw new Erro(400, "O preço novo vale de hoje em diante; pedidos já feitos guardam o preço deles.");
     await tx`insert into pedidos_novo.preco (produto_id, de, valor, obs, criado_por) values (${id}, ${de}, ${v}, ${just}, ${c.email})
@@ -928,7 +972,7 @@ async function mesFechar(c: Ctx, b: any) {
 }
 
 const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { opcoes, inicio, pedidos, pedido, aprovacoes, pagamentos, arquivo, cadastro, meses, mes };
-const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { salvar, conferir, orcamento, orcamento_escolher: orcamentoEscolher, decidir, reabrir, condicao,
+const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { salvar, conferir, dividir, orcamento, orcamento_escolher: orcamentoEscolher, decidir, reabrir, condicao,
   enviar, nota, receber, liberar_saldo: liberarSaldo, solicitar_pagamento: solicitarPagamento, pagar, cancelar,
   fornecedor_salvar: fornecedorSalvar, produto_salvar: produtoSalvar, preco_novo: precoNovo,
   mes_abrir: mesAbrir, mes_salvar: mesSalvar, mes_fechar: mesFechar };

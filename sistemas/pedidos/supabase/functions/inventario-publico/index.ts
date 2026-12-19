@@ -29,8 +29,8 @@ async function mesAtual() {
 }
 async function itensEstoque() {
   return await sql`select p.id, p.descricao, p.apresentacao, coalesce(p.categoria, '') categoria
-    from pedidos_novo.produto p join pedidos_novo.laboratorio l on l.id = p.laboratorio_id
-    where l.modulo = 'compras' and p.ativo and p.fica_estoque order by p.categoria nulls last, p.descricao`;
+    from pedidos_novo.produto p
+    where p.compra_tipo is not null and p.ativo and p.fica_estoque order by p.categoria nulls last, p.descricao`; // (0125) item de Compras, com ou sem fornecedor
 }
 
 async function form(b: any) {

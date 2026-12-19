@@ -115,7 +115,7 @@ async function estoque(c: Ctx, b: any) {
   const un = b?.unidade_id ? uuid(b.unidade_id, "unidade") : null;
   if (un) noEscopo(c, un);
   const itens = await sql`select p.id, p.descricao, p.apresentacao, coalesce(p.categoria, '') categoria, p.laboratorio_id forn, p.regularizado from pedidos_novo.produto p
-    join pedidos_novo.laboratorio l on l.id = p.laboratorio_id where l.modulo = 'compras' and p.ativo and p.fica_estoque order by p.categoria nulls last, p.descricao`;
+    where p.compra_tipo is not null and p.ativo and p.fica_estoque order by p.categoria nulls last, p.descricao`; // (0125) item de Compras, com ou sem fornecedor
   const unidades = await sql`select id, nome from nucleo.unidade where ativo and ${escopo(c, "id")} ${un ? sql`and id = ${un}` : sql``} order by nome`;
   const saldos = await sql`select unidade_id, produto_id, saldo::float8, ultimo_inventario from compras.v_estoque v where ${escopo(c, "v.unidade_id")} ${un ? sql`and v.unidade_id = ${un}` : sql``}`;
   const ult = await sql`select distinct on (unidade_id) unidade_id, mes::text, conferido_em from compras.inventario where situacao = 'conferido' and ${escopo(c)} order by unidade_id, mes desc, conferido_em desc`;
