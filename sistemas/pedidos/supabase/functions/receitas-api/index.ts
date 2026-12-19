@@ -896,6 +896,8 @@ async function recResumo(c: Ctx, b: any) {
     where ${filtro(c)} and ${u}`;
   // cartão "Termos a regularizar": unidades que precisam regularizar, a mesma regra do aviso e da tela de Termos (10/12/2026)
   const al = await termoAlertas(c, { unidade_id: un });
+  // soma em R$ dos pré-pedidos só para quem tem "valores"
+  if (!c.perm.includes("valores")) { r.assinar_v = null; r.conferir_v = null; }
   return { ...r, termos: al.itens.filter((i: any) => i.tipo !== "vencendo").length, atende: atende(c) };
 }
 

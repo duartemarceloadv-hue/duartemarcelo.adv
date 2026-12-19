@@ -11,7 +11,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const podeCadastro = new WeakMap<Request, boolean>();
 // o que o usuário pode ver além do pedido: valores (R$), notas fiscais e pagamentos (parcelas e baixas)
-type Visao = { valores: boolean; notas: boolean; pagamentos: boolean };
+type Visao = { valores: boolean; notas: boolean; pagamentos: boolean; receitas: boolean };
 const visao = new WeakMap<Request, Visao>();
 async function unidades(req: Request): Promise<string[] | null> {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
@@ -27,7 +27,7 @@ async function unidades(req: Request): Promise<string[] | null> {
   try { const p = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); aal = JSON.parse(atob(p + "===".slice((p.length + 3) % 4))).aal || "aal1"; } catch { /* sem aal */ }
   if (a.mfa && aal !== "aal2") throw new Erro(403, "Confirme o código do aplicativo autenticador para continuar.");
   podeCadastro.set(req, (a.permissoes || []).includes("cad_ver"));
-  visao.set(req, { valores: (a.permissoes || []).includes("valores"), notas: (a.permissoes || []).includes("notas"), pagamentos: (a.permissoes || []).includes("pagamentos") });
+  visao.set(req, { valores: (a.permissoes || []).includes("valores"), notas: (a.permissoes || []).includes("notas"), pagamentos: (a.permissoes || []).includes("pagamentos"), receitas: (a.permissoes || []).includes("rec_ver") });
   return a.unidades ?? null;
 }
 
@@ -129,13 +129,14 @@ async function textoBusca(un: string[] | null, ids: string[], cadastro: boolean,
       (select string_agg(distinct concat_ws(' ', c.cnpj, c.razao_social), ' ') from pedidos_novo.unidade_cnpj c where c.unidade_id = p.unidade_id),
       case when ${cadastro}::boolean then (select string_agg(distinct concat_ws(' ', 'sócio', pe.nome, pe.outros_nomes::text), ' ') from nucleo.socio_unidade s join nucleo.pessoa pe on pe.id = s.pessoa_id where s.unidade_id = p.unidade_id and (s.ate is null or s.ate >= current_date)) end,
       case when ${cadastro}::boolean then (select string_agg(distinct concat_ws(' ', 'responsável', pe.nome), ' ') from nucleo.unidade_rt r join nucleo.pessoa pe on pe.id = r.pessoa_id where r.unidade_id = p.unidade_id and (r.ate is null or r.ate >= current_date)) end,
-      (select concat_ws(' ', d.data->>'presReceita', d.data->>'prescritor', d.data->>'crbmReceita', d.data->>'crbm') from pedidos_novo.legado_doc d where 'cp:' || d.id = p.legado_ref limit 1),
+      -- prescritor e CRBM só para quem vê receitas (rec_ver)
+      case when ${vis.receitas}::boolean then (select concat_ws(' ', d.data->>'presReceita', d.data->>'prescritor', d.data->>'crbmReceita', d.data->>'crbm') from pedidos_novo.legado_doc d where 'cp:' || d.id = p.legado_ref limit 1) end,
       (select string_agg(concat_ws(' ', pr.descricao, pr.codigo), ' ') from pedidos_novo.pedido_item i join pedidos_novo.produto pr on pr.id = i.produto_id where i.pedido_id = p.id),
       p.obs, p.obs_lab, p.rastreio, case when ${vis.notas}::boolean then p.rastreio_situacao end, p.recebido_por, p.recebido_obs, p.cancelado_motivo,
       (select string_agg(x.anterior, ' ') from pedidos_novo.num_interno_anterior x where x.pedido_id = p.id),
       (select string_agg(concat_ws(' ', f.nome), ' ') from pedidos_novo.pedido_arquivo a join pedidos_novo.arquivo f on f.id = a.arquivo_id where a.pedido_id = p.id
          and (${vis.notas}::boolean or f.categoria not in ('nota_fiscal', 'xml_nf', 'pedido_venda')) and (${vis.pagamentos}::boolean or f.categoria not in ('comprovante', 'boleto'))
-         and (${vis.valores}::boolean or f.categoria <> 'espelho')),
+         and (${vis.valores}::boolean or f.categoria <> 'espelho') and (${vis.receitas}::boolean or f.categoria not in ('receita', 'termo'))),
       case when ${vis.notas}::boolean then (select string_agg(concat_ws(' ', 'NF', n.numero, n.chave_acesso), ' ') from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id where np.pedido_id = p.id) end,
       (select string_agg(concat_ws(' ', case when ${vis.pagamentos}::boolean then to_char(v.vencimento, 'DD/MM/YYYY') end, case when ${vis.valores}::boolean then replace(v.valor::text, '.', ',') end, case when ${vis.pagamentos}::boolean then v.forma end), ' ') from pedidos_novo.parcela v where v.pedido_id = p.id and v.cancelada_motivo is null)) t
     from pedidos_novo.pedido p join nucleo.unidade u on u.id = p.unidade_id

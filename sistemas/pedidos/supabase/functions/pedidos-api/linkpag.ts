@@ -154,12 +154,14 @@ export function acoesLinkPag(d: any) {
       return k;
     };
     await sql.begin(confere); // antes de subir o arquivo
+    // repetido de qualquer unidade conta, mas nome, data, quem enviou e pedidos só aparecem para arquivo ligado a pedido das unidades da pessoa ou enviado por ela
     const rep = await sql`select a.nome, a.enviado_em::text em, a.enviado_por,
-        (select string_agg(distinct pe.num_interno, ', ') from pedidos_novo.pedido_arquivo x join pedidos_novo.pedido pe on pe.id = x.pedido_id where x.arquivo_id = a.id) pedidos
+        (select string_agg(distinct pe.num_interno, ', ') from pedidos_novo.pedido_arquivo x join pedidos_novo.pedido pe on pe.id = x.pedido_id where x.arquivo_id = a.id and ${filtroUn(c, "pe.unidade_id")}) pedidos,
+        (a.enviado_por = ${c.email} or exists (select 1 from pedidos_novo.pedido_arquivo x join pedidos_novo.pedido pe on pe.id = x.pedido_id where x.arquivo_id = a.id and ${filtroUn(c, "pe.unidade_id")})) meu
       from pedidos_novo.arquivo a where a.sha256 = ${sha} limit 5`;
     if (rep.length && b.confirmar_repetido !== true) {
       throw new Erro(409, "Este mesmo arquivo já foi enviado antes. Confira para não registrar o mesmo pagamento duas vezes.", "repetido", {
-        repetidos: rep.map((x: any) => ({ nome: x.nome, em: x.em, por: x.enviado_por, pedidos: x.pedidos })),
+        repetidos: rep.filter((x: any) => x.meu || c.todas).map((x: any) => ({ nome: x.nome, em: x.em, por: x.enviado_por, pedidos: x.pedidos })),
       });
     }
     const agora = new Date();

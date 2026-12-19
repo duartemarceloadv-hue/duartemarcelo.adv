@@ -75,7 +75,7 @@ function difs(tab: string, a: any, d: any, uns: Record<string, string>): string[
   return out;
 }
 
-async function eventosNovos(pid: string) {
+async function eventosNovos(pid: string, pode: Perm) {
   const parcs = await sql`select id::text id, n, de from pedidos_novo.parcela where pedido_id = ${pid}`;
   const notas = await sql`select n.id::text id, n.numero from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id where np.pedido_id = ${pid}`;
   const pids = parcs.map((x) => x.id), nids = notas.map((x) => x.id);
@@ -101,9 +101,9 @@ async function eventosNovos(pid: string) {
     if (e.tabela === "pedido_item" && r.produto_id) prodIds.add(r.produto_id);
     if (e.tabela === "pedido_arquivo" && r.arquivo_id) arqIds.add(r.arquivo_id);
   }
-  const prod: Record<string, string> = {}, arq: Record<string, string> = {};
+  const prod: Record<string, string> = {}, arq: Record<string, { nome: string; cat: string }> = {};
   if (prodIds.size) for (const x of await sql`select id::text id, descricao from pedidos_novo.produto where id = any(${arr([...prodIds])}::uuid[])`) prod[x.id] = x.descricao;
-  if (arqIds.size) for (const x of await sql`select id::text id, nome from pedidos_novo.arquivo where id = any(${arr([...arqIds])}::uuid[])`) arq[x.id] = x.nome;
+  if (arqIds.size) for (const x of await sql`select id::text id, nome, categoria from pedidos_novo.arquivo where id = any(${arr([...arqIds])}::uuid[])`) arq[x.id] = { nome: x.nome, cat: x.categoria };
   const parc: Record<string, string> = {}; for (const x of parcs) parc[x.id] = `Parcela ${x.n}/${x.de}`;
   const nota: Record<string, string> = {}; for (const x of notas) nota[x.id] = `NF ${x.numero}`;
   const out: { em: string; por: string; texto: string }[] = [];
@@ -127,7 +127,11 @@ async function eventosNovos(pid: string) {
     } else if (e.tabela === "pagamento_parcela") {
       t = `${parc[r.parcela_id] || "Parcela"}: pagamento ${e.acao === "delete" ? "removido" : "registrado"} (${R(r.valor)})`;
     } else if (e.tabela === "pedido_arquivo") {
-      t = `Arquivo ${e.acao === "delete" ? "removido" : "anexado"}: ${arq[r.arquivo_id] || "arquivo"}`;
+      // sem a permissão do assunto, o nome do arquivo não sai: fica só o tipo (receita, termo, boleto, nota fiscal...);
+      // as linhas de nota e de pagamento ainda somem inteiras em filtraTexto
+      const f = arq[r.arquivo_id];
+      const restrito = f && ((!pode.r && CAT_REC.includes(f.cat)) || (!pode.p && CAT_PAG.includes(f.cat)) || (!pode.n && CAT_NOTA.includes(f.cat)) || (!pode.v && f.cat === "espelho"));
+      t = `Arquivo ${e.acao === "delete" ? "removido" : "anexado"}: ${restrito ? CAT_NOME[f.cat] : f?.nome || "arquivo"}`;
     } else if (e.tabela === "pedido_item") {
       const nm = prod[r.produto_id] || "produto";
       t = e.acao === "delete" ? `Item removido: ${nm}` : `Item ${e.acao === "insert" ? "incluído" : "alterado"}: ${nm} — ${Number(r.qtd).toLocaleString("pt-BR")} × ${R(r.preco_unit)}`;
@@ -147,8 +151,13 @@ async function eventosNovos(pid: string) {
 }
 
 // ---------- o que cada permissão esconde ----------
-// p = "pagamentos", n = "notas" (NF, pedido de venda, conferência), v = "valores" (R$)
-type Perm = { v: boolean; n: boolean; p: boolean };
+// p = "pagamentos", n = "notas" (NF, pedido de venda, conferência), v = "valores" (R$), r = "rec_ver" (prescritor, CRBM, data da receita)
+type Perm = { v: boolean; n: boolean; p: boolean; r: boolean };
+// categorias de arquivo por permissão (as mesmas da ficha, pedidos-api) e o nome que aparece no lugar do nome do arquivo
+const CAT_REC = ["receita", "termo"], CAT_PAG = ["comprovante", "boleto"], CAT_NOTA = ["nota_fiscal", "xml_nf", "pedido_venda"];
+const CAT_NOME: Record<string, string> = { receita: "receita", termo: "termo", comprovante: "comprovante", boleto: "boleto",
+  nota_fiscal: "nota fiscal", xml_nf: "XML da nota fiscal", pedido_venda: "pedido de venda", espelho: "espelho" };
+const RE_REC = /prescri|pres ?receita|crbm|data ?da ?receita|dataReceita/i;
 const RE_PAG = /parcela|pagament|pagto|modalidade|boleto|comprovante|baix|vencimento|quitad|cobran[cç]a/i;
 const RE_NOTA = /nota fiscal|danfe|xml|pedido de venda|diverg|confer[eê]ncia|\bPV\b|chave/i;
 const RE_NUM_NF = /\bNF[\s-]*(?:n[ºo°.]*\s*)?\d[\d./-]*/gi; // "NF 1234", "NF nº 12.345"...
@@ -157,6 +166,7 @@ const RE_VALOR = /frete|subtotal|valor|total|pre[cç]o|R\$/i;
 function filtraTexto(texto: unknown, p: Perm): string | null {
   let s = String(texto ?? "");
   if (!p.p && RE_PAG.test(s)) return null;
+  if (!p.r && RE_REC.test(s)) return null;
   if (!p.n && RE_NOTA.test(s)) return null;
   if (!p.n) s = s.replace(RE_NUM_NF, "NF"); // tira o número da NF
   if (!p.v) {
@@ -182,6 +192,10 @@ function redige(r: any, p: Perm) {
     limpa(o.dados, ["Pedido de venda", "Pendência no pedido de venda"]);
     limpa(o.campos, ["pedidoVenda", "pendPV"]);
   }
+  if (!p.r) {
+    limpa(o.dados, ["Prescritor", "CRBM", "Data da receita", "Prescritor (receita)", "CRBM (receita)"]);
+    limpa(o.campos, ["prescritor", "crbm", "dataReceita", "presReceita", "crbmReceita"]);
+  }
   for (const obj of [o.dados, o.campos]) if (obj) for (const k of Object.keys(obj)) if (typeof obj[k] === "string") obj[k] = obj[k].replace(RE_NUM_NF, p.n ? "$&" : "NF");
   return o;
 }
@@ -205,14 +219,14 @@ Deno.serve(async (req) => {
     const b = await req.json().catch(() => ({}));
     if (typeof b.pedido_id !== "string" || !UUID.test(b.pedido_id)) return resp(400, { erro: "Pedido inválido." });
     const pe: string[] = usu.a.permissoes || [];
-    const perm: Perm = { v: pe.includes("valores"), n: pe.includes("notas"), p: pe.includes("pagamentos") };
-    // resposta 200 já filtrada pelas permissões (quem tem as três vê tudo)
-    const ok = (r: unknown) => resp(200, perm.v && perm.n && perm.p ? r : redige(r, perm));
+    const perm: Perm = { v: pe.includes("valores"), n: pe.includes("notas"), p: pe.includes("pagamentos"), r: pe.includes("rec_ver") };
+    // resposta 200 já filtrada pelas permissões (quem tem as quatro vê tudo)
+    const ok = (r: unknown) => resp(200, perm.v && perm.n && perm.p && perm.r ? r : redige(r, perm));
     const un: string[] | null = usu.a.unidades === null ? null : (usu.a.unidades as string[]);
     const [p] = await sql`select legado_ref from pedidos_novo.pedido where id = ${b.pedido_id}
       and ${un === null ? sql`true` : sql`unidade_id = any(${arr(un)}::uuid[])`}`;
     if (!p) return resp(404, { erro: "Pedido não encontrado." });
-    const novos = await eventosNovos(b.pedido_id);
+    const novos = await eventosNovos(b.pedido_id, perm);
     const ref = String(p.legado_ref || "");
     if (!ref.startsWith("cp:")) return ok({ tem: false, novos });
     const id = ref.slice(3);

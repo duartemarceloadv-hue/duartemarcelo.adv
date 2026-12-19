@@ -415,12 +415,15 @@ async function pedAnexarDocumento(c: Ctx, b: any) {
     return p;
   };
   await confere(sql);
+  // só as unidades da pessoa: arquivo de pedido de outra unidade aparece sem nome, data, e-mail nem número
+  const noEsc = e === null ? sql`true` : sql`pe.unidade_id = any(${arr(e)}::uuid[])`;
   const rep = await sql`select a.nome, a.enviado_em::text em, a.enviado_por,
-      (select string_agg(distinct pe.num_interno, ', ') from pedidos_novo.pedido_arquivo x join pedidos_novo.pedido pe on pe.id = x.pedido_id where x.arquivo_id = a.id) pedidos
+      (select string_agg(distinct pe.num_interno, ', ') from pedidos_novo.pedido_arquivo x join pedidos_novo.pedido pe on pe.id = x.pedido_id where x.arquivo_id = a.id and ${noEsc}) pedidos,
+      (${e === null}::boolean or a.enviado_por = ${c.email} or exists (select 1 from pedidos_novo.pedido_arquivo x join pedidos_novo.pedido pe on pe.id = x.pedido_id where x.arquivo_id = a.id and ${noEsc})) meu
     from pedidos_novo.arquivo a where a.sha256 = ${sha} limit 5`;
   if (rep.length && b.confirmar_repetido !== true) {
     throw new Erro(409, "Este mesmo arquivo já foi enviado antes. Confira se é o documento certo deste pedido.", "repetido", {
-      repetidos: rep.map((x) => ({ nome: x.nome, em: x.em, por: x.enviado_por, pedidos: x.pedidos })),
+      repetidos: rep.map((x) => x.meu ? { nome: x.nome, em: x.em, por: x.enviado_por, pedidos: x.pedidos } : { nome: "Arquivo já enviado a pedido de outra unidade", em: null, por: null, pedidos: null }),
     });
   }
   const agora = new Date();

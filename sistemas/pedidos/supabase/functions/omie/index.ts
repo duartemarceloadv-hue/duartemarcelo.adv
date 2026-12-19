@@ -575,7 +575,7 @@ class Recusa extends Error { constructor(public status: number, m: string, publi
 function payloadJwt(t: string): Record<string, unknown> {
   try { const p = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(atob(p + "===".slice((p.length + 3) % 4))); } catch { return {}; }
 }
-async function chefe(req: Request) {
+async function chefe(req: Request, acao: string) {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token) throw new Recusa(401, "Entre com seu e-mail e senha.", "sem_sessao");
   const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/auth/v1/user`, { headers: { apikey: Deno.env.get("SUPABASE_ANON_KEY")!, Authorization: `Bearer ${token}` } });
@@ -587,6 +587,10 @@ async function chefe(req: Request) {
   if (u.app_metadata?.trocar_senha === true) throw new Recusa(403, "Antes de continuar, troque a senha temporária.", "trocar_senha");
   if (a.mfa && payloadJwt(token).aal !== "aal2") throw new Recusa(403, "Confirme o código do aplicativo autenticador para continuar.", "mfa");
   if (!(a.permissoes || []).includes("ped_ver") || a.unidades !== null) throw new Recusa(403, "Só quem vê todas as unidades acompanha o Portal Omie.", "sem_permissao");
+  // cada tela pede as permissões do que mostra ou dispara: robôs para rodar; valores, notas e pagamentos para a situação
+  // (baixas, parcelas e cobranças) e para o XML das notas (que traz o bloco de cobrança e duplicatas)
+  const precisa = acao === "omie_rodar" || acao === "auditoria_omie" ? ["robos"] : ["valores", "notas", "pagamentos"];
+  if (!precisa.every((p) => (a.permissoes || []).includes(p))) throw new Recusa(403, "Seu acesso não inclui esta parte do Portal Omie.", "sem_permissao");
 }
 // ---------- auditoria (0006, 11/12/2026): SÓ LEITURA do portal, grava só no esquema auditoria ----------
 // Mesma conta e mesma renovação de acesso do robô. Uma linha por nota, por título (parcela da nota) e por cobrança manual,
@@ -733,7 +737,7 @@ Deno.serve(async (req) => {
     const telas: Record<string, (b: any) => Promise<unknown>> = { omie_status: omieStatus, omie_rodar: omieRodar, auditoria_omie: auditoriaOmie, auditoria_xml: auditoriaXml };
     const f = telas[String(b?.acao || "")];
     if (!f) return J({ erro: "não autorizado" }, 403);
-    try { await chefe(req); return J(await f(b)); }
+    try { await chefe(req, String(b?.acao || "")); return J(await f(b)); }
     catch (e) { if (e instanceof Recusa) return J({ erro: e.message, codigo: e.codigo }, e.status); console.error("tela", msg(e)); return J({ erro: "Não foi possível consultar o Portal Omie agora." }, 500); }
   }
   const b = await req.json().catch(() => ({}));

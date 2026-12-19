@@ -133,6 +133,7 @@ function formPacientes(){
 function totalForm(){
   var f=est.form,n=0,v=0;
   f.o.produtos.forEach(function(p){if(p.lab!==f.lab)return;var q=quantidade(p);if(q>0){n+=q;v+=q*(p.preco||0)}});
+  if(semValores()) v=null;
   var e=$('#rc-total'); if(e) e.textContent=(f.tipo==='pac'?D.plural(f.pac.length,'paciente','pacientes')+(lotes()>1?' em '+lotes()+' lotes':'')+' · ':'')+fmtN(n)+' unidades · '+D.R(v);
   if(f.tipo==='pac') [].forEach.call(document.querySelectorAll('.rc-pac'),function(d){var x=f.pac[+d.dataset.pac];if(x)$('.rc-pac-res',d).textContent=resumoPac(x)});
 }
@@ -211,6 +212,7 @@ function conferir(){
   var tab=function(linhas){return '<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Produto</th><th class="r">Quantidade</th></tr></thead><tbody>'+linhas+'</tbody></table></div>'};
   var linha=function(nm,q){return '<tr><td>'+esc(nm)+'</td><td class="r num">'+fmtN(q)+'</td></tr>'};
   var soma=itens.map(function(p){var q=quantidade(p);n+=q;v+=q*(p.preco||0);return linha(p.nome,q)}).join('');
+  if(semValores()) v=null;
   var pac=f.tipo!=='pac'?'':f.pac.map(function(x,k){return '<p><b>'+(k+1)+'. '+esc(x.nome.trim())+'</b> · '+(+x.sessoes)+' sessão(ões)</p>'+tab(prods.filter(function(p){return +x.q[p.id]>0}).map(function(p){return linha(p.nome,+x.q[p.id])}).join(''))}).join('');
   D.abrirDlg('Conferir antes de gerar','<form id="f-rc-conf" novalidate><div class="dlg-corpo"><dl class="kv">'+D.kvi('Unidade',esc(nome(o.unidades,f.un)))+D.kvi('CNPJ',esc(u.cnpj||'não cadastrado'))+D.kvi('Laboratório',esc(prods[0].lab_nome))+D.kvi('Quem assina',esc(nome(u.rts,f.rt)))+D.kvi('Data',D.dt(o.hoje))+'</dl>'+
     (pac?pac+'<p><b>Soma do'+(lotes()>1?'s '+lotes()+' lotes':' lote')+'</b></p>':'')+tab(soma)+'<p class="rc-tot">Total: <b>'+fmtN(n)+' unidades · '+D.R(v)+'</b></p><p class="nota">Nada foi gravado ainda. Para corrigir, feche esta janela.</p>'+D.rodapeDlg('Confirmar e gerar'));
@@ -248,6 +250,7 @@ function pintaFicha(){
   h+=caixa('Situação',topo+'<div class="acoes-f">'+ac+'</div>');
   var tot=0,n=0;
   var linhas=f.itens.map(function(i){tot+=i.qtd*(i.preco||0);n+=i.qtd;return '<tr><td>'+esc(i.nome)+'</td><td class="r num">'+fmtN(i.qtd)+'</td></tr>'}).join('');
+  if(semValores()) tot=null;
   if(f.qtd_pacientes){
     var nomes={};f.itens.forEach(function(i){nomes[i.id]=i.nome});
     h+=caixa('Pacientes ('+f.qtd_pacientes+')',f.pacientes.length?'<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Paciente</th><th class="r">Sessões</th><th>Produtos</th></tr></thead><tbody>'+f.pacientes.map(function(x){return '<tr><td>'+esc(x.nome)+'</td><td class="r num">'+x.sessoes+'</td><td>'+x.itens.map(function(i){return '<div>'+esc(nomes[i.id]||'')+': '+fmtN(i.por)+'</div>'}).join('')+'</td></tr>'}).join('')+'</tbody></table></div>':'<p class="fraco">Os nomes são visíveis só para a unidade e o Compras.</p>');
@@ -423,7 +426,7 @@ var editando=null;
 D.editarReceita=function(id){editando=id;D.abrirDlg('Editar receita','<form id="f-rc-reabrir" novalidate><div class="dlg-corpo"><p class="nota">Você pode mudar unidade, quem assina, pacientes, produtos e quantidades. Se o pedido ainda não foi enviado, depois de aprovada a receita os produtos dele passam a ser os dela: confira as quantidades. Pedido já enviado não muda.</p>'+D.campoD('Motivo da edição','<textarea class="ent" id="rc-reab-mot" maxlength="500"></textarea>')+D.rodapeDlg('Editar'))};
 // resumo para a faixa de atenção da lista de Pedidos (só a unidade escolhida)
 function resumoPre(){if(!pre)return null;var l=pre.filter(function(x){return !D.estado.unidade||x.un===(D.nomeUnidade?D.nomeUnidade(D.estado.unidade):x.un)}),v=0,c=0;
-  l.forEach(function(x){v+=+x.valor||0;if(x.estado==='conferencia')c++});return {n:l.length,v:Math.round(v*100)/100,conf:c,ass:l.length-c}}
+  l.forEach(function(x){v+=+x.valor||0;if(x.estado==='conferencia')c++});return {n:l.length,v:semValores()?null:Math.round(v*100)/100,conf:c,ass:l.length-c}}
 D.prePedidos={resumo:resumoPre,prepara:function(){if(pre&&Date.now()-preEm<15000) return Promise.resolve(); preBusca=true; return api('lista',{}).then(function(r){pre=r.itens.filter(ehPre);preEm=Date.now();preBusca=false}).catch(function(){pre=[];preEm=Date.now();preBusca=false})},marca:marcaPre};
 var tPre; new MutationObserver(function(){clearTimeout(tPre);tPre=setTimeout(marcaPre,200)}).observe($('#tela'),{childList:true,subtree:true});
 
@@ -515,6 +518,8 @@ function htmlAlertas(){
   if(l.length<=3) return '<div id="aviso-termos" class="'+cls+'"><strong>'+(urg?'URGENTE: regularizar o termo':'Termo: atenção')+'</strong><ul>'+linhas+'</ul></div>';
   return '<details id="aviso-termos" class="'+cls+'"'+(alertas.aberto?' open':'')+'><summary><strong>'+(reg.length?(urg?'URGENTE: ':'')+D.plural(reg.length,'unidade precisa','unidades precisam')+' regularizar o termo':'Termos em acompanhamento')+'</strong>'+(andam?' <span>· '+D.plural(andam,'já com solicitação aberta','já com solicitação aberta')+'</span>':'')+(venc?' <span>· '+D.plural(venc,'termo vence','termos vencem')+' em 30 dias</span>':'')+'</summary><ul>'+linhas+'</ul></details>';
 }
+// sem a permissão valores o preço chega oculto: o total aparece como — (nunca R$ 0,00)
+function semValores(){var e=D.eu();return !e||(e.permissoes||[]).indexOf('valores')<0}
 function podeVerAlerta(){var e=D.eu();return !!e&&((e.permissoes||[]).indexOf('ped_solicitar')>=0||(e.permissoes||[]).indexOf('ped_atender')>=0)}
 // busca os alertas de termo da unidade escolhida; a tela Início espera por ela e desenha tudo de uma vez
 function buscaAlertas(){

@@ -235,12 +235,12 @@ async function pagamentos(c: Ctx, b: any) {
 
 async function arquivo(c: Ctx, b: any) {
   const id = uuid(b?.arquivo_id, "arquivo");
-  const [ok] = await sql`select p.unidade_id from compras.pedido p where p.id in (
+  const uns = await sql`select distinct p.unidade_id from compras.pedido p where p.id in (
       select pedido_id from compras.orcamento where arquivo_id = ${id} union select pedido_id from compras.nota where arquivo_id = ${id} or xml_arquivo_id = ${id}
       union select x.pedido_id from compras.pagamento g join compras.parcela x on x.id = g.parcela_id where g.arquivo_id = ${id}
-      union select r.pedido_id from compras.recebimento_item ri join compras.recebimento r on r.id = ri.recebimento_id where ri.foto_arquivo_id = ${id}) limit 1`;
-  if (!ok) throw new Erro(404, "Arquivo não encontrado.", "nao_encontrado");
-  noEscopo(c, ok.unidade_id);
+      union select r.pedido_id from compras.recebimento_item ri join compras.recebimento r on r.id = ri.recebimento_id where ri.foto_arquivo_id = ${id})`;
+  if (!uns.length) throw new Erro(404, "Arquivo não encontrado.", "nao_encontrado");
+  if (!uns.some((x: any) => c.todas || c.unidades.includes(x.unidade_id))) noEscopo(c, uns[0].unidade_id);
   const [a] = await sql`select bucket, path, nome from pedidos_novo.arquivo where id = ${id}`;
   const { data, error } = await admin.storage.from(a.bucket).createSignedUrl(a.path, 300, { download: a.nome });
   if (error) throw new Erro(502, "Não foi possível abrir o arquivo agora.");
@@ -795,14 +795,14 @@ async function mes(c: Ctx, b: any) {
   const ant = await sql`select p.unidade_id, json_object_agg(i.produto_id, coalesce(i.qtd_conferida, i.qtd)::float8) qtd
     from compras.pedido p join compras.pedido_item i on i.pedido_id = p.id
     where p.compra_mes_id = (select m2.id from compras.compra_mes m2 where m2.fornecedor_id = ${m.fornecedor_id} and m2.teste = ${m.teste} and m2.mes < ${m.mes_t} order by m2.mes desc limit 1)
-      and p.cancelado_em is null and i.produto_id is not null group by p.unidade_id`;
+      and p.cancelado_em is null and i.produto_id is not null and ${escopoSql(c, "p.unidade_id")} group by p.unidade_id`;
   const sugestao = await sugestaoMes(m, produtos, unidades.map((u: any) => u.id));
   return {
     mes: { id: m.id, fornecedor_id: m.fornecedor_id, fornecedor: m.fornecedor, mes: m.mes_t, prazo_unidade: m.prazo_t, envio_previsto: m.envio_t, fechada_em: m.fechada_em, teste: m.teste, obs: m.obs },
     produtos, unidades, sugestao,
     pedidos: peds.map((p: any) => ({ ...p, etapa_nome: ETAPA[p.etapa] || p.etapa })),
     anterior: Object.fromEntries(ant.map((a: any) => [a.unidade_id, a.qtd])),
-    pode: { editar: !m.fechada_em && (tem(c, "comp_pedir") || tem(c, "comp_conferir")), fechar: !m.fechada_em && tem(c, "comp_conferir") },
+    pode: { editar: !m.fechada_em && (tem(c, "comp_pedir") || tem(c, "comp_conferir")), fechar: !m.fechada_em && tem(c, "comp_conferir") && c.todas },
   };
 }
 
@@ -950,6 +950,7 @@ async function mesSalvar(c: Ctx, b: any) {
 // fechamento: pendentes confirmados pelo Compras ou cancelados; conferência em lote dos pedidos com preço
 async function mesFechar(c: Ctx, b: any) {
   exige(c, "comp_conferir", "Só o Compras fecha a compra do mês.");
+  if (!c.todas) throw new Erro(403, "Fechar a compra do mês mexe nos pedidos de todas as unidades. Só quem tem acesso a todas as unidades pode fechar.", "fora_escopo");
   const id = uuid(b?.id, "compra do mês"), pend = String(b?.pendentes || "");
   if (!["confirmar", "cancelar"].includes(pend)) throw new Erro(400, "Escolha o que fazer com os pedidos não confirmados.");
   return await comAuditoria(c, async (tx) => {

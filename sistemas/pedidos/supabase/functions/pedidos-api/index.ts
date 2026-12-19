@@ -350,7 +350,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
     p.temNf = temNfP.has(p.id);
     p.acoes = acoesDo(p);
     // sem a permissão "pagamentos", a pessoa não vê as ações de pagamento (pagar, solicitar, aguardar, cobrar baixa)
-    if (!c.perm.includes("pagamentos")) p.acoes = p.acoes.filter((x) => !ACAO_PAG.test(x.txt));
+    if (!c.perm.includes("pagamentos")) p.acoes = p.acoes.filter((x) => !ACAO_PAG_MASC.test(x.txt));
     p.urg = p.acoes.length ? p.acoes[0].peso : 0;
   }
   // (0010, 11/12/2026) pedido-mãe: as remessas são entregas do mãe. Lista, filas e contadores só com o mãe; pagamento só no mãe;
@@ -534,8 +534,14 @@ async function aRastreioRelatorio(c: Ctx) {
   const l = await sql`select distinct on (conector) conector, inicio::text inicio, fim::text fim, status, lidos, aplicados, erros, resumo
       from pedidos_novo.execucao_conector where conector in ('rastreio', 'rastreio_completo', 'planilha', 'pedidos_venda') order by conector, inicio desc`;
   const o: Record<string, any> = {};
+  // quem não vê todas as unidades só recebe as linhas que citam apenas pedidos das suas unidades (o resto é de outras unidades)
+  let meu = (_t: unknown) => true;
+  if (escopo(c) !== null) {
+    const nums = new Set((await sql`select p.num_interno n from pedidos_novo.pedido p where ${filtroUn(c, "p.unidade_id")}`).map((r: any) => r.n));
+    meu = (t: unknown) => { const m = JSON.stringify(t ?? "").match(/DH-\d{4}-\d+/g); return !!m && m.every((n) => nums.has(n)); };
+  }
   for (const x of l) o[x.conector] = { inicio: x.inicio, fim: x.fim, status: x.status, lidos: x.lidos, aplicados: x.aplicados,
-    erros: (x.erros || []).slice(0, 30), mudancas: (x.resumo?.mudancas || []).slice(0, 200), alertas: (x.resumo?.alertas || []).slice(0, 60) };
+    erros: (x.erros || []).filter(meu).slice(0, 30), mudancas: (x.resumo?.mudancas || []).filter(meu).slice(0, 200), alertas: (x.resumo?.alertas || []).filter(meu).slice(0, 60) };
   return { diario: o.rastreio || null, completo: o.rastreio_completo || null, planilha: o.planilha || null, pv: o.pedidos_venda || null };
 }
 // planilha do Centro Paulista: o robô lê todo dia às 07:00; aqui o botão dispara a leitura na hora (mesma rotina, roda no servidor)
@@ -569,8 +575,9 @@ async function aPlanilhaValidar(c: Ctx) {
     linhas.push({
       num_lab: r.num_lab, motivo: r.motivo, sugestoes: r.sugestoes, desde: r.primeira_em,
       unidade: clin, unidade_id: un?.id || null, data_pedido: dataPl(colDe(d, "data pedido")),
-      dh: colDe(d, "n pedido dr hair", "no pedido dr hair"), qtde: colDe(d, "qtde"), valor: colDe(d, "valor"),
-      forma: colDe(d, "modalidade pagamento"), status: colDe(d, "status"), obs: colDe(d, "status ou observacao"), socio: colDe(d, "socio"),
+      dh: colDe(d, "n pedido dr hair", "no pedido dr hair"), qtde: colDe(d, "qtde"), valor: c.perm.includes("valores") ? colDe(d, "valor") : "",
+      forma: c.perm.includes("pagamentos") ? colDe(d, "modalidade pagamento") : "", status: colDe(d, "status"), obs: colDe(d, "status ou observacao"),
+      socio: c.perm.includes("pagamentos") ? colDe(d, "socio") : "",
     });
   }
   return { linhas, unidades: uns };
@@ -634,6 +641,23 @@ async function aRastreioCompleto(c: Ctx) {
   await sql`select pedidos_novo.chamar_conector('rastreio_completo')`;
   return { mensagem: "Rastreio completo iniciado. Leva uns 2 minutos; depois abra o relatório." };
 }
+// (validação) sem "notas" ou sem "pagamentos", os textos das verificações que falam desses assuntos não saem do servidor
+// (números de NF da planilha, forma e situação do pagamento, parcelas). A verificação que fica sem nenhum texto e não batia
+// passa a "não se aplica" com um aviso, e não conta no "não bate" nem no filtro da lista. Com as duas permissões, nada muda.
+const VAL_NF = /\bNF\b|\bnotas?\b|DANFE|XML/i;
+const VAL_PAG = /pagamento|parcela|\bforma\b|baixa|cobrad[oa] (?:na|da) Omie|t[ií]tulo|\bpag[oa]s?\b/i;
+function validacaoVisivel(checks: any[], perm: string[]): any[] {
+  const n = perm.includes("notas"), pg = perm.includes("pagamentos");
+  if (n && pg) return checks;
+  return checks.map((k: any) => {
+    if (!k || !Array.isArray(k.det)) return k;
+    // 2 (pedido × nota) e 3 (nota × Omie) são inteiras sobre a nota fiscal
+    const det = !n && (Number(k.n) === 2 || Number(k.n) === 3) ? []
+      : k.det.filter((d: any) => !((!n && VAL_NF.test(String(d))) || (!pg && VAL_PAG.test(String(d)))));
+    if (det.length === k.det.length) return k;
+    return det.length || k.ok !== false ? { ...k, det } : { ...k, ok: null, det: ["Sem permissão para ver este detalhe"] };
+  });
+}
 async function aPedidos(c: Ctx, b: any) {
   const { HOJE, PED } = await carregar(c);
   const busca = String(b.busca || "").trim().toLowerCase().slice(0, 80);
@@ -650,7 +674,12 @@ async function aPedidos(c: Ctx, b: any) {
   PED.forEach((p) => (uns[p.unidade_id] = p.un));
   // (0016) validação: pedidos com alguma verificação que não bate
   const vmap: Record<string, { nao_bate: number; checks: any[] }> = {};
-  for (const x of await sql`select pedido_id, nao_bate, checks from pedidos_novo.pedido_validacao where nao_bate > 0`) vmap[x.pedido_id] = x as any;
+  // sem "notas", a 8ª verificação (pedido de venda do laboratório) não conta nem filtra
+  for (const x of await sql`select pedido_id, nao_bate, checks from pedidos_novo.pedido_validacao where nao_bate > 0`) {
+    const checks = validacaoVisivel(c.perm.includes("notas") ? x.checks || [] : (x.checks || []).filter((k: any) => Number(k.n) !== 8), c.perm);
+    const nao_bate = checks.filter((k: any) => k.ok === false).length;
+    if (nao_bate) vmap[x.pedido_id] = { nao_bate, checks };
+  }
   const verif = Number(b.verif || 0);
   let temNf: Set<string> | null = null;
   if (comNf === "com" || comNf === "sem") {
@@ -802,9 +831,9 @@ async function aPedido(c: Ctx, b: any) {
   }
   // (0016) quadro de validação: 7 verificações bate / não bate, calculadas na hora
   const [vd] = await sql`select pedidos_novo.validar_pedido(${id}) v, pedidos_novo.conferir_pv(${id}) pv`;
-  p.validacao = vd?.v || null;
+  p.validacao = Array.isArray(vd?.v) ? validacaoVisivel(vd.v, c.perm) : vd?.v || null;
   // (0123, 18/12/2026) 8ª verificação: pedido de venda lido da pasta do laboratório × pedido (fora de pedido cancelado ou rascunho)
-  if (Array.isArray(p.validacao) && p.validacao[0]?.n > 0 && vd?.pv) p.validacao.push(vd.pv);
+  if (Array.isArray(p.validacao) && p.validacao[0]?.n > 0 && vd?.pv && c.perm.includes("notas")) p.validacao.push(vd.pv);
   p.divergencias = await sql`select id, tipo, status, coalesce(itens, '[]'::jsonb) itens from pedidos_novo.divergencia where pedido_id = ${id} and status in ('aberta', 'cobrar_lab')
     and ${c.receitas ? sql`true` : sql`tipo = 'nf'`} order by tipo`;
   const [pvf] = await sql`select exists (select 1 from pedidos_novo.divergencia where pedido_id = ${id} and tipo = 'pv') x`;
@@ -932,12 +961,14 @@ async function aAnexarComprovante(c: Ctx, b: any) {
     return l;
   };
   await confere(sql, false);
+  // repetido de qualquer unidade conta, mas nome, data, quem enviou e pedidos só aparecem para arquivo ligado a pedido das unidades da pessoa ou enviado por ela
   const rep = await sql`select a.nome, a.enviado_em::text em, a.enviado_por,
-      (select string_agg(distinct pe.num_interno, ', ') from pedidos_novo.pedido_arquivo x join pedidos_novo.pedido pe on pe.id = x.pedido_id where x.arquivo_id = a.id) pedidos
+      (select string_agg(distinct pe.num_interno, ', ') from pedidos_novo.pedido_arquivo x join pedidos_novo.pedido pe on pe.id = x.pedido_id where x.arquivo_id = a.id and ${filtroUn(c, "pe.unidade_id")}) pedidos,
+      (a.enviado_por = ${c.email} or exists (select 1 from pedidos_novo.pedido_arquivo x join pedidos_novo.pedido pe on pe.id = x.pedido_id where x.arquivo_id = a.id and ${filtroUn(c, "pe.unidade_id")})) meu
     from pedidos_novo.arquivo a where a.sha256 = ${sha} limit 5`;
   if (rep.length && b.confirmar_repetido !== true) {
     throw new Erro(409, "Este mesmo arquivo já foi enviado antes. Confira para não registrar o mesmo pagamento duas vezes.", "repetido", {
-      repetidos: rep.map((x) => ({ nome: x.nome, em: x.em, por: x.enviado_por, pedidos: x.pedidos })),
+      repetidos: rep.filter((x) => x.meu || c.todas).map((x) => ({ nome: x.nome, em: x.em, por: x.enviado_por, pedidos: x.pedidos })),
     });
   }
   const agora = new Date();
@@ -1360,6 +1391,7 @@ async function aAbrirArquivo(c: Ctx, b: any) {
       exists (select 1 from pedidos_novo.pagamento pg where pg.comprovante_id = a.id) pag
     from pedidos_novo.arquivo a where a.id = ${id}`;
   if (u && ((!c.perm.includes("notas") && (u.nota || CAT_NOTAS.includes(u.cat)))
+    || (!c.perm.includes("rec_ver") && CAT_REC.includes(u.cat))
     || (!c.perm.includes("pagamentos") && (u.bol || u.pag || CAT_PAG.includes(u.cat)))
     || (!c.perm.includes("valores") && u.cat === "espelho"))) {
     throw new Erro(403, "Você não tem permissão para abrir este arquivo.", "sem_permissao");
@@ -1419,21 +1451,29 @@ const PERM_ASSUNTO: Record<string, string> = {
 // números de NF viram só "NF". Vale para as ações abaixo; os textos (strings) são limpos em qualquer ação.
 const ACOES_MASCARA = new Set(["inicio", "pedidos", "pedido", "pagamentos", "produtos", "np_rascunho", "np_salvar", "np_enviar", "notas_lista", "notas_item", "notas_decidir"]);
 // campos numéricos de dinheiro (sem "valores" viram null)
-const CAMPOS_VALOR = new Set(["frete", "sub", "total", "valor", "falta", "preco", "pago", "livre", "v", "dif", "difPrecoTotal", "subtotal", "valor_espelho", "liq"]);
+const CAMPOS_VALOR = new Set(["frete", "sub", "total", "valor", "falta", "preco", "pago", "livre", "v", "dif", "difPrecoTotal", "subtotal", "valor_espelho", "liq",
+  "totalNF", "bonifValor", "unit", "tabela", "pelaTabela"]);
 // número de nota fiscal dentro de um texto ("NF 1234", "NF nº 12.345/1")
 const NF_NUM = /\bNF[\s-]*(?:n[ºo°.]*\s*)?\d[\d./-]*/gi;
 // categorias de arquivo de nota (pedem "notas") e de pagamento (pedem "pagamentos")
 const CAT_NOTAS = ["nota_fiscal", "xml_nf", "pedido_venda"];
 const CAT_PAG = ["comprovante", "boleto"];
+// receita e termo pedem "rec_ver" (o Financeiro não vê receitas)
+const CAT_REC = ["receita", "termo"];
 // ações (lista "o que fazer") que falam de pagamento
 const ACAO_PAG = /^(Lançar nas parcelas|Cartão pago|Pagar|Informar pagamento|Pedir pagamento|Pedir ao (financeiro|sócio)|Confirmar (pagamento|a forma)|Aguardando o (financeiro|pagamento)|Solicitar pagamento|Cobrar baixa)/;
+// só para a máscara: inclui também o aviso de boleto avulso (pode ter sido pago duas vezes), que fala de pagamento;
+// a ACAO_PAG acima continua decidindo, para todos, quais ações das remessas sobem para o pedido-mãe
+const ACAO_PAG_MASC = /^(Lançar nas parcelas|Cartão pago|Pagar|Informar pagamento|Pedir pagamento|Pedir ao (financeiro|sócio)|Confirmar (pagamento|a forma)|Aguardando o (financeiro|pagamento)|Solicitar pagamento|Cobrar baixa|Confirmar com o laboratório)/;
 // campos do pedido sobre a situação do pagamento (sem "pagamentos" viram null)
-const CAMPOS_PAG = ["pagEf", "pagAntigo", "pagSol", "pagPago", "pagForma", "pagSit", "linkPag"];
+const CAMPOS_PAG = ["pagEf", "pagAntigo", "pagSol", "pagPago", "pagForma", "pagSit", "linkPag", "pagSitEm", "pagReg", "avulsas", "avisosAvulsa", "pagador"];
 
-// o que a pessoa pode ver: v = valores, n = notas, p = pagamentos
-type Pode = { v: boolean; n: boolean; p: boolean };
+// o que a pessoa pode ver: v = valores, n = notas, p = pagamentos, r = receitas e termos
+type Pode = { v: boolean; n: boolean; p: boolean; r: boolean };
+// colunas da linha da planilha do laboratório que seguem a permissão do assunto (nomes normalizados por nrmK)
+const PLAN_VALOR = /^valor/, PLAN_PAG = /^(modalidade|data pag|socio|forma)/, PLAN_NF = /^(nota fiscal|nf\b)/;
 function mascara(d: any, acao: string, pode: Pode) {
-  if (pode.v && pode.n && pode.p) return d;
+  if (pode.v && pode.n && pode.p && pode.r) return d;
   const daAcao = ACOES_MASCARA.has(acao);
   const texto = (t: string) => {
     if (!pode.n) t = t.replace(NF_NUM, "NF");
@@ -1447,8 +1487,13 @@ function mascara(d: any, acao: string, pode: Pode) {
     if (Array.isArray(x)) {
       if (daAcao && !pode.p && (pai === "parc" || pai === "pagamentos")) return [];
       if (daAcao && !pode.n && (pai === "nf" || pai === "divergencias")) return [];
-      const l = daAcao && pai === "arq"
-        ? x.filter((a) => !((!pode.n && CAT_NOTAS.includes(a?.cod)) || (!pode.p && CAT_PAG.includes(a?.cod)) || (!pode.v && a?.cod === "espelho")))
+      const l = daAcao && (pai === "arq" || pai === "docs")
+        ? x.filter((a) => { const cat = pai === "arq" ? a?.cod : a?.cat;
+          return !((!pode.n && CAT_NOTAS.includes(cat)) || (!pode.p && CAT_PAG.includes(cat)) || (!pode.v && cat === "espelho") || (!pode.r && CAT_REC.includes(cat) && pai === "docs")); })
+          // sem "rec_ver", a receita e o termo continuam contando como anexados (a ficha não pede de novo), mas sem o nome do arquivo
+          // nem quem enviou, e sem o id do arquivo (a tela mostra como texto; abrir continua bloqueado no servidor, aAbrirArquivo)
+          .map((a, k) => (pai === "arq" && !pode.r && CAT_REC.includes(a?.cod)
+            ? { ...a, id: `sem-acesso-${k}`, abre: false, nome: a.cod === "termo" ? "Termo anexado" : "Receita anexada", por: null, oculto: true } : a))
         : x;
       return l.map((y) => anda(y, pai));
     }
@@ -1464,10 +1509,17 @@ function mascara(d: any, acao: string, pode: Pode) {
         else if (daAcao && !pode.p && k === "pagQtd") y = { pagas: 0, total: 0, cobrar: 0 };
         else if (daAcao && !pode.p && k === "parc" && y && typeof y === "object" && !Array.isArray(y)) {
           y = { n: 0, ok: 0, pend: 0, venc: 0, semComp: 0, valor: null, falta: null, prox: null };
-        } else if (daAcao && !pode.p && pai === "cartoes" && ["B", "P", "N", "V", "A7"].includes(k)) y = { n: null, v: null };
+        } else if (daAcao && !pode.p && pai === "cartoes" && ["B", "P", "N", "V", "A7", "C", "F", "Vfin", "Vsoc", "A7fin", "A7soc"].includes(k)) y = { n: null, v: null };
         else if (daAcao && !pode.p && pai === "lab" && k === "cond") y = null;
         else if (daAcao && !pode.n && pai === "cartoes" && ["nfDiv", "pvDiv", "labDiv"].includes(k)) y = { n: null, v: null };
         else if (daAcao && !pode.n && k === "confNova") y = null;
+        else if (daAcao && !pode.n && (k === "nfDet" || (pai === "entregas" && k === "nfs"))) y = null;
+        else if (daAcao && !pode.n && k === "parcial" && y && typeof y === "object") {
+          y = { ent: (y.ent || []).map((e: any) => ({ nf: "", em: e?.em ?? null })), falta: (y.falta || []).map(() => "") };
+        } else if (daAcao && pai === "planilha" && k === "dados" && y && typeof y === "object") {
+          y = Object.fromEntries(Object.entries(y).filter(([ch]) => { const n = nrmK(ch);
+            return !((!pode.v && PLAN_VALOR.test(n)) || (!pode.p && PLAN_PAG.test(n)) || (!pode.n && PLAN_NF.test(n))); }).map(([ch, val]) => [ch, anda(val, ch)]));
+        }
         else if (daAcao && !pode.n && k === "pvNaFila") y = false;
         else y = anda(y, k);
         x[k] = y;
@@ -1533,7 +1585,7 @@ Deno.serve(async (req) => {
     if (c.vc && !["ped_ver", "rec_ver", "cad_ver"].includes(exigida || "")) throw new Erro(403, "Modo “Ver como outra pessoa”: só consulta, nada é gravado.", "so_vercomo");
     const assunto = PERM_ASSUNTO[acao];
     if (assunto && !c.perm.includes(assunto)) throw new Erro(403, "Você não tem permissão para esta ação.", "sem_permissao", { permissao: assunto });
-    const pode: Pode = { v: c.perm.includes("valores"), n: c.perm.includes("notas"), p: c.perm.includes("pagamentos") };
+    const pode: Pode = { v: c.perm.includes("valores"), n: c.perm.includes("notas"), p: c.perm.includes("pagamentos"), r: c.perm.includes("rec_ver") };
     limpaFiltros(b, pode);
     return resp(200, mascara(await f(c, b), acao, pode));
   } catch (e) {
