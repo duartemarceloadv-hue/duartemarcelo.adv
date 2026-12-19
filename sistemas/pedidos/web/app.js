@@ -149,8 +149,9 @@ function mostrarLogin(msg){
     '<p class="nota" style="margin-top:14px">Primeiro acesso? <button type="button" class="link" id="l-pa" style="background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit">Escolha a sua senha</button> e peça a liberação à Operações.</p>');
 }
 function mostrarPrimeiroAcesso(msg){
-  telaAcesso('<div class="ac-logo"><img src="img/drhair-logo-horizontal-clara.svg" alt="Dr. Hair"></div><h1>Primeiro acesso</h1><p>Use o e-mail cadastrado no sistema e escolha a sua senha (mínimo de 10 caracteres, com letras e números). Depois, peça à Operações para liberar o seu acesso: ele só funciona depois da liberação.</p>'+(msg?'<div class="alerta">'+esc(msg)+'</div>':'')+
+  telaAcesso('<div class="ac-logo"><img src="img/drhair-logo-horizontal-clara.svg" alt="Dr. Hair"></div><h1>Primeiro acesso</h1><p>Use o e-mail cadastrado no sistema, a senha temporária que você recebeu e escolha a sua senha (mínimo de 10 caracteres, com letras e números). Depois, peça à Operações para liberar o seu acesso: ele só funciona depois da liberação.</p>'+(msg?'<div class="alerta">'+esc(msg)+'</div>':'')+
     '<form id="f-pa" novalidate><label class="campo"><span>E-mail</span><input class="ent" id="pa-email" type="email" autocomplete="username" required></label>'+
+    '<label class="campo"><span>Senha temporária recebida</span><input class="ent" id="pa-temp" type="password" autocomplete="current-password" required></label>'+
     '<label class="campo"><span>Escolha a sua senha</span><input class="ent" id="pa-senha" type="password" autocomplete="new-password" minlength="10" required></label>'+
     '<label class="campo"><span>Repita a senha</span><input class="ent" id="pa-rep" type="password" autocomplete="new-password" required></label>'+
     '<div id="pa-erro"></div><button class="botao grande" type="submit">Pedir liberação do acesso</button></form>'+
@@ -158,14 +159,15 @@ function mostrarPrimeiroAcesso(msg){
 }
 async function pedirAcesso(e){
   e.preventDefault();
-  var em=$('#pa-email').value.trim().toLowerCase(), se=$('#pa-senha').value, rp=$('#pa-rep').value, out=$('#pa-erro'), bt=$('#f-pa button');
+  var em=$('#pa-email').value.trim().toLowerCase(), tp=$('#pa-temp').value, se=$('#pa-senha').value, rp=$('#pa-rep').value, out=$('#pa-erro'), bt=$('#f-pa button');
   if(!em){out.innerHTML='<div class="erro">Digite o seu e-mail.</div>';return}
+  if(!tp){out.innerHTML='<div class="erro">Digite a senha temporária que você recebeu.</div>';return}
   if(se.length<10){out.innerHTML='<div class="erro">A senha precisa ter pelo menos 10 caracteres.</div>';return}
   if(!/[A-Za-z]/.test(se)||!/\d/.test(se)){out.innerHTML='<div class="erro">Use letras e números na senha.</div>';return}
   if(se!==rp){out.innerHTML='<div class="erro">As duas senhas não são iguais.</div>';return}
   bt.disabled=true; bt.textContent='Enviando…'; out.innerHTML='';
   try{
-    var r=await fetch(SUPA_URL+'/functions/v1/acesso-solicitar',{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPA_KEY,Authorization:'Bearer '+SUPA_KEY},body:JSON.stringify({email:em,senha:se})});
+    var r=await fetch(SUPA_URL+'/functions/v1/acesso-solicitar',{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPA_KEY,Authorization:'Bearer '+SUPA_KEY},body:JSON.stringify({email:em,senha:se,senha_atual:tp})});
     var j=await r.json().catch(function(){return {}});
     if(!r.ok){bt.disabled=false;bt.textContent='Pedir liberação do acesso';out.innerHTML='<div class="erro">'+esc(j.erro||'Não foi possível agora. Tente de novo.')+'</div>';return}
     telaAcesso('<div class="ac-logo"><img src="img/drhair-logo-horizontal-clara.svg" alt="Dr. Hair"></div><h1>Pedido registrado</h1><p>'+esc(j.mensagem||'Fale com a Operações para liberar o seu acesso.')+'</p><p class="nota"><button type="button" class="link" id="pa-voltar" style="background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit">Voltar para entrar</button></p>');
