@@ -766,6 +766,8 @@ async function aPedido(c: Ctx, b: any) {
   p.rastSit = rq?.rastreio_situacao || null;
   p.rastEm = rq?.rastreio_em || null;
   p.itens = itens; p.nf = nf;
+  // há NF ativa (para os botões de rastreio da Quality, que seguem a permissão "rastreio", não a "notas")
+  p.nfAtiva = nf.some((n: any) => !n.canc);
   p.arq = arq.map((a) => ({ id: a.id, nome: a.nome, cod: a.categoria, cat: CAT[a.categoria] || a.categoria, subst: a.subst, abre: a.abre, em: a.enviado_em, por: a.enviado_por }));
   p.obsLonga = p.obs;
   const e = escopo(c);

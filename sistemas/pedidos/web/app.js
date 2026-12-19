@@ -999,7 +999,7 @@ function ficha(d,hist){
   // ===== os 5 quadros, sempre abertos e nesta ordem fixa =====
   var podeReceber=pode&&['E','L','C'].indexOf(p.sit)>=0;
   // rastreio da Quality por nota (Centro Paulista com NF): consultar agora e abrir a página da transportadora
-  var temNfRast=p.lab==='CP'&&!canc&&!rasc&&(p.nf||[]).some(function(n){return !n.canc});
+  var temNfRast=p.lab==='CP'&&!canc&&!rasc&&temPerm('rastreio')&&(p.nfAtiva||(p.nf||[]).some(function(n){return !n.canc}));
   var btRast=temNfRast?'<span class="bts">'+(VC?'':'<button type="button" class="btn" id="b-rastrear">Rastrear agora</button>')+'<button type="button" class="btn" id="b-rast-links">Abrir na Quality</button></span>':'';
   var btn=function(txt,attrs,pri){return '<button type="button" class="btn'+(pri?' pri':'')+'" '+attrs+'>'+esc(txt)+'</button>'};
   var juntar=function(l){return l.filter(function(x){return x}).join(' · ')};

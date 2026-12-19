@@ -558,7 +558,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function payloadJwt(t: string): Record<string, unknown> {
   try { const p = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(atob(p + "===".slice((p.length + 3) % 4))); } catch { return {}; }
 }
-// mesma regra da pedidos-api: login válido, acesso ativo ao módulo, senha trocada, autenticador quando exigido e permissão ped_ver
+// mesma regra da pedidos-api: login válido, acesso ativo ao módulo, senha trocada, autenticador quando exigido, permissões ped_ver e rastreio
 async function pessoa(req: Request) {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token) throw new Recusa(401, "Entre com seu e-mail e senha.", "sem_sessao");
@@ -571,6 +571,7 @@ async function pessoa(req: Request) {
   if (!a?.ver) throw new Recusa(403, "Este e-mail não tem acesso ao Sistema de Pedidos. Peça liberação ao administrador.", "sem_acesso");
   if (u.app_metadata?.trocar_senha === true) throw new Recusa(403, "Antes de continuar, troque a senha temporária.", "trocar_senha");
   if (!(a.permissoes || []).includes("ped_ver")) throw new Recusa(403, "Você não tem permissão para ver pedidos.", "sem_permissao");
+  if (!(a.permissoes || []).includes("rastreio")) throw new Recusa(403, "Você não tem permissão para o rastreio na Quality.", "sem_permissao");
   if ((req.headers.get("x-ver-como") || "").trim()) throw new Recusa(403, "No modo \"ver como\" não é possível rastrear.", "so_leitura");
   return { email, unidades: a.unidades as string[] | null };
 }
