@@ -412,7 +412,7 @@ async function dividir(c: Ctx, b: any) {
     await tx`update compras.pedido_item set pedido_id = ${novo.id} where id = any(${arr(ids)}::uuid[]) and pedido_id = ${id}`;
     await tx`update compras.pedido set obs = ${(p.obs ? p.obs + " · " : "") + `Itens separados para o pedido ${novo.num}`}, atualizado_em = now() where id = ${id}`;
     return { ok: true, id: novo.id, num: novo.num, mensagem: `${sel.length} ${sel.length === 1 ? "item separado" : "itens separados"} no pedido ${novo.num}.` };
-  }, `Itens do pedido ${id} separados para outra compra`);
+  }, "Itens separados para outra compra (a observação dos dois pedidos diz de onde para onde)");
 }
 
 // sócio (ou Diretor) aprova/recusa; Compras autoriza no lugar com justificativa
