@@ -27,3 +27,7 @@ begin
   perform set_config('nucleo.justificativa', v_just, true);
   return true;
 end $function$;
+
+-- (decisão do dono, 19/12/2026) Operações e administrador aprovam compras como dono, sem justificativa
+alter table compras.pedido drop constraint if exists pedido_aprovado_como_check;
+alter table compras.pedido add constraint pedido_aprovado_como_check check (aprovado_como in ('socio', 'diretor', 'compras', 'operacoes'));

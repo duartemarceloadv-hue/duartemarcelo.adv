@@ -157,7 +157,7 @@ async function abrirLista(){
 function linhaTempo(p){
   var e=[['Pedido',p.pedido_em,p.pedido_por],['Enviado ao Compras'+(p.origem==='compra_mes'?' (confirmado pela unidade)':''),p.confirmado_unidade_em,p.confirmado_unidade_por],['Conferido pelo Compras',p.conferido_em,p.conferido_por]];
   if(p.recusado_em) e.push(['Recusado: '+(p.recusado_motivo||''),p.recusado_em,p.recusado_por]);
-  e.push([p.aprovado_como==='compras'?'Autorizado pelo Compras: '+(p.aprovacao_justificativa||''):(p.aprovado_como==='diretor'?'Aprovado pelo Diretor':'Aprovado pelo sócio'),p.aprovado_em,p.aprovado_por]);
+  e.push([p.aprovado_como==='compras'?'Autorizado pelo Compras: '+(p.aprovacao_justificativa||''):(p.aprovado_como==='diretor'?'Aprovado pelo Diretor':(p.aprovado_como==='operacoes'?'Aprovado por Operações':'Aprovado pelo sócio')),p.aprovado_em,p.aprovado_por]);
   e.push(['Enviado ao fornecedor'+(p.num_fornecedor?' (nº '+p.num_fornecedor+')':''),p.enviado_em,p.enviado_por,1]);
   e.push(['Recebido na unidade',p.recebido_em,null,1]);
   if(p.cancelado_em) e.push(['Cancelado: '+(p.cancelado_motivo||''),p.cancelado_em,null]);

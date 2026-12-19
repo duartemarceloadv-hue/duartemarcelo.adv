@@ -469,6 +469,8 @@ async function comoAprova(db: any, c: Ctx, unidadeId: string): Promise<string> {
   const [r] = await db`select exists(select 1 from nucleo.socio_unidade s join nucleo.usuario u on u.pessoa_id = s.pessoa_id where u.email = ${c.email} and s.unidade_id = ${unidadeId}
       and (s.de is null or s.de <= compras.hoje()) and (s.ate is null or s.ate >= compras.hoje())) socio,
     exists(select 1 from nucleo.usuario u join nucleo.cargo g on g.id = u.cargo_id where u.email = ${c.email} and g.nome ilike 'diretor%') diretor`;
+  // (decisão do dono, 19/12/2026) Operações e administrador aprovam como dono, sem justificativa
+  if (!r?.socio && !r?.diretor && c.papeis.some((x) => x === "operacoes" || x === "admin")) return "operacoes";
   return r?.socio ? "socio" : r?.diretor ? "diretor" : "compras";
 }
 
