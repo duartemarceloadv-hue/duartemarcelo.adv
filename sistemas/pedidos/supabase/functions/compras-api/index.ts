@@ -206,6 +206,7 @@ async function pedido(c: Ctx, b: any) {
       conferir: p.etapa === "aguardando_compras" && tem(c, "comp_conferir"),
       orcar: ["aguardando_compras", "aguardando_aprovacao", "recusado"].includes(p.etapa) && tem(c, "comp_conferir"),
       aprovar: p.etapa === "aguardando_aprovacao" && tem(c, "comp_aprovar") && !souCriador,
+      aprovo_como: p.etapa === "aguardando_aprovacao" && tem(c, "comp_aprovar") ? await comoAprova(sql, c, p.unidade_id) : null,
       autorizar: p.etapa === "aguardando_aprovacao" && tem(c, "comp_conferir"),
       condicao: ["aguardando_aprovacao", "a_enviar"].includes(p.etapa) && tem(c, "comp_conferir"),
       enviar: p.etapa === "a_enviar" && tem(c, "comp_conferir"),
@@ -234,6 +235,7 @@ async function aprovacoes(c: Ctx, _b: any) {
   const itens = await Promise.all(l.map(async (p: any) => {
     const its = await sql`select coalesce(pr.descricao, i.descricao) d, coalesce(i.qtd_conferida, i.qtd)::float8 q from compras.pedido_item i left join pedidos_novo.produto pr on pr.id = i.produto_id where i.pedido_id = ${p.id} order by i.ordem`;
     return { ...resumo(p), resumo_itens: its.map((x: any) => `${x.d} (${x.q})`).join(", "), sou_criador: p.pedido_por === c.email,
+      aprovo_como: tem(c, "comp_aprovar") ? await comoAprova(sql, c, p.unidade_id) : null,
       ...(await orcEscolhido(sql, p.id, Number(p.valor), Number(p.itens))) };
   }));
   return { itens, pode_aprovar: tem(c, "comp_aprovar"), pode_autorizar: tem(c, "comp_conferir") };
@@ -462,6 +464,14 @@ async function dividir(c: Ctx, b: any) {
   }, "Itens separados para outra compra (a observação dos dois pedidos diz de onde para onde)" + (just ? ` — Justificativa: ${just}` : ""));
 }
 
+// (lote 4) como a pessoa aprova: sócio vigente da unidade, Diretor(a) pelo cargo; os demais com comp_aprovar aprovam no lugar (como Compras, com justificativa)
+async function comoAprova(db: any, c: Ctx, unidadeId: string): Promise<string> {
+  const [r] = await db`select exists(select 1 from nucleo.socio_unidade s join nucleo.usuario u on u.pessoa_id = s.pessoa_id where u.email = ${c.email} and s.unidade_id = ${unidadeId}
+      and (s.de is null or s.de <= compras.hoje()) and (s.ate is null or s.ate >= compras.hoje())) socio,
+    exists(select 1 from nucleo.usuario u join nucleo.cargo g on g.id = u.cargo_id where u.email = ${c.email} and g.nome ilike 'diretor%') diretor`;
+  return r?.socio ? "socio" : r?.diretor ? "diretor" : "compras";
+}
+
 // sócio (ou Diretor) aprova/recusa; Compras autoriza no lugar com justificativa
 async function decidir(c: Ctx, b: any) {
   const id = uuid(b?.id, "pedido"), acao = String(b?.decisao || "");
@@ -478,11 +488,17 @@ async function decidir(c: Ctx, b: any) {
       await tx`update compras.pedido set recusado_em = now(), recusado_por = ${c.email}, recusado_motivo = ${just}, atualizado_em = now() where id = ${id}`;
       return { ok: true, mensagem: `Pedido ${p.num} recusado.` };
     }
-    const como = acao === "autorizar" ? "compras" : p.aprovador;
+    // (lote 4) grava como quem aprovou de fato; quem não é sócio da unidade nem Diretor aprova no lugar, com justificativa
+    const como = acao === "autorizar" ? "compras" : await comoAprova(tx, c, p.unidade_id);
+    if (como === "compras" && !justOk(just)) throw new Erro(400, `Você não é ${p.aprovador === "diretor" ? "o Diretor" : "sócio desta unidade"}: a aprovação fica registrada como do Compras, no lugar ${p.aprovador === "diretor" ? "do Diretor" : "do sócio"}. Escreva a justificativa.`, "aprovar_justifica");
+    // (lote 4) quem fez o pedido e autoriza: fica marcado no registro
+    const proprio = acao === "autorizar" && p.pedido_por === c.email;
+    const justGrava = como === "compras" ? (proprio ? "Autorizado por quem fez o pedido — " : "") + just : null;
+    await tx`select set_config('nucleo.justificativa', ${justGrava || just || ""}, true)`;
     const [v] = await tx`select valor::float8 valor, itens from compras.v_pedido where id = ${id}`;
     const oe = await orcEscolhido(tx, id, Number(v.valor), Number(v.itens));
-    await tx`update compras.pedido set aprovado_em = now(), aprovado_por = ${c.email}, aprovado_como = ${como}, aprovacao_justificativa = ${acao === "autorizar" ? just : null}, atualizado_em = now() where id = ${id}`;
-    return { ok: true, aviso_orcamento: oe.aviso_orcamento, mensagem: (acao === "autorizar" ? `Pedido ${p.num} autorizado pelo Compras.` : `Pedido ${p.num} aprovado.`) + (oe.aviso_orcamento ? " Atenção: " + oe.aviso_orcamento : "") };
+    await tx`update compras.pedido set aprovado_em = now(), aprovado_por = ${c.email}, aprovado_como = ${como}, aprovacao_justificativa = ${justGrava}, atualizado_em = now() where id = ${id}`;
+    return { ok: true, aviso_orcamento: oe.aviso_orcamento, mensagem: (como === "compras" ? `Pedido ${p.num} autorizado pelo Compras.` : `Pedido ${p.num} aprovado.`) + (oe.aviso_orcamento ? " Atenção: " + oe.aviso_orcamento : "") };
   }, just || undefined);
 }
 
@@ -542,8 +558,9 @@ async function enviar(c: Ctx, b: any) {
     // CE06: documento do fornecedor vencido trava o envio (liberação por 30 dias com protocolo fica no cadastro)
     const venc = await tx`select tipo, validade::text from pedidos_novo.fornecedor_documento where laboratorio_id = ${p.fornecedor_id} and retirado_em is null and validade < compras.hoje()
       and not exists (select 1 from pedidos_novo.fornecedor_documento d2 where d2.laboratorio_id = ${p.fornecedor_id} and d2.retirado_em is null and d2.tipo = fornecedor_documento.tipo and d2.validade >= compras.hoje())`;
-    const lib = (await tx`select (ficha->>'liberado_ate')::date l from pedidos_novo.laboratorio where id = ${p.fornecedor_id}`)[0]?.l;
-    if (venc.length && !(lib && new Date(lib) >= new Date())) throw new Erro(409, `Documento do fornecedor vencido: ${venc.map((v: any) => v.tipo).join(", ")}. Anexe o documento renovado ou o protocolo de renovação em Cadastros › Fornecedores.`, "doc_vencido");
+    // (lote 4) compara em data no banco (compras.hoje()): a liberação vale até o fim do dia liberado_ate
+    const lib = (await tx`select coalesce((ficha->>'liberado_ate')::date >= compras.hoje(), false) ok from pedidos_novo.laboratorio where id = ${p.fornecedor_id}`)[0]?.ok;
+    if (venc.length && !lib) throw new Erro(409, `Documento do fornecedor vencido: ${venc.map((v: any) => v.tipo).join(", ")}. Anexe o documento renovado ou o protocolo de renovação em Cadastros › Fornecedores.`, "doc_vencido");
     const [v] = await tx`select valor::float8 valor, itens_sem_preco from compras.v_pedido where id = ${id}`;
     if (Number(v.itens_sem_preco)) throw new Erro(400, "Há item sem preço.");
     if (!(v.valor > 0)) throw new Erro(400, "O pedido está sem valor.");
@@ -740,17 +757,26 @@ async function fornecedorSalvar(c: Ctx, b: any) {
     .filter((f: any) => f.nome);
   if (fav.some((f: any) => f.cnpj && f.cnpj.length !== 14)) throw new Erro(400, "CNPJ do favorecido com tamanho errado (14 números).");
   const just = txt(b?.justificativa, 500);
+  // jsonb reordena as chaves: compara favorecidos com as chaves sempre na mesma ordem
+  const normFav = (a: any) => (Array.isArray(a) ? a : []).map((x: any) => ({ nome: x?.nome ?? null, cnpj: x?.cnpj ?? null }));
   return await comAuditoria(c, async (tx) => {
     const [l] = await tx`select * from pedidos_novo.laboratorio where id = ${id} for update`;
     if (novo && l) throw new Erro(409, "Já existe fornecedor com esse código.");
     if (!novo && !l) throw new Erro(404, "Fornecedor não encontrado.");
     if (l && l.modulo !== "compras") throw new Erro(403, "Esse fornecedor é dos Laboratórios e não se altera por aqui.");
     if (fav.length && (!just || just.length < 5)) {
-      const antes = JSON.stringify(l?.ficha?.favorecidos || []);
-      if (antes !== JSON.stringify(fav)) throw new Erro(400, "Favorecido diferente do emitente da nota é exceção: escreva a justificativa.");
+      const antes = JSON.stringify(normFav(l?.ficha?.favorecidos));
+      if (antes !== JSON.stringify(normFav(fav))) throw new Erro(400, "Favorecido diferente do emitente da nota é exceção: escreva a justificativa.");
     }
     const ficha = { ...(l?.ficha || { exige_receita: false, baixas: [], serie: "PC" }), contato: txt(b?.contato, 300), obs_compras: txt(b?.obs, 1000),
       favorecidos: fav, liberado_ate: b?.liberado_ate || null };
+    // (lote 4) mudar o cadastro de um fornecedor existente (inclusive a liberação com documento vencido) exige justificativa
+    if (!novo && !justOk(just)) {
+      const f0 = l.ficha || {}, mudou = nome !== l.nome || (cnpj || null) !== (l.cnpj || null) || (b?.ativo !== false) !== (l.compras_ativo !== false)
+        || (ficha.contato || null) !== (f0.contato || null) || (ficha.obs_compras || null) !== (f0.obs_compras || null)
+        || JSON.stringify(normFav(fav)) !== JSON.stringify(normFav(f0.favorecidos)) || (ficha.liberado_ate || null) !== (f0.liberado_ate || null);
+      if (mudou) throw new Erro(400, (ficha.liberado_ate || null) !== (f0.liberado_ate || null) ? "Mudar a liberação com documento vencido exige justificativa (cite o protocolo de renovação)." : "Mudar o cadastro do fornecedor exige justificativa.", "cadastro_justifica");
+    }
     if (novo) await tx`insert into pedidos_novo.laboratorio (id, nome, cnpj, ativo, modulo, compras_ativo, ficha) values (${id}, ${nome}, ${cnpj}, false, 'compras', ${b?.ativo !== false}, ${tx.json(ficha)})`;
     else await tx`update pedidos_novo.laboratorio set nome = ${nome}, cnpj = ${cnpj}, compras_ativo = ${b?.ativo !== false}, ficha = ${tx.json(ficha)}, atualizado_em = now() where id = ${id}`;
     return { ok: true, id, mensagem: novo ? `Fornecedor ${nome} cadastrado.` : `Fornecedor ${nome} atualizado.` };
@@ -785,6 +811,12 @@ async function produtoSalvar(c: Ctx, b: any) {
       // código continua único: ao mudar de fornecedor exclusivo, o código atual não pode repetir no destino
       const [rep] = await tx`select 1 from pedidos_novo.produto where id <> ${id} and codigo = ${p.codigo} and laboratorio_id is not distinct from ${lab}`;
       if (rep) throw new Erro(409, "Já existe outro item com o mesmo código neste fornecedor. Mude o código antes.");
+      // (lote 4) mudar o cadastro de um item (inclusive voltar a regularizado ou reativar) exige justificativa
+      const mudou = descricao !== p.descricao || (txt(b?.apresentacao, 200) || null) !== (p.apresentacao || null) || (txt(b?.categoria, 80) || null) !== (p.categoria || null)
+        || (b?.fica_estoque === true) !== !!p.fica_estoque || multiplo !== Number(p.multiplo) || minimo !== Number(p.minimo) || regularizado !== !!p.regularizado
+        || (regObs || null) !== (p.regularizacao_obs || null) || (b?.ativo !== false) !== !!p.ativo || tipo !== p.compra_tipo
+        || (lab || null) !== (p.laboratorio_id || null) || (costume || null) !== (p.fornecedor_costume || null);
+      if (mudou && !justOk(just)) throw new Erro(400, "Mudar o cadastro do item exige justificativa.", "cadastro_justifica");
       await tx`update pedidos_novo.produto set descricao = ${descricao}, apresentacao = ${txt(b?.apresentacao, 200)}, categoria = ${txt(b?.categoria, 80)},
         fica_estoque = ${b?.fica_estoque === true}, multiplo = ${multiplo}, minimo = ${minimo}, regularizado = ${regularizado}, regularizacao_obs = ${regObs},
         ativo = ${b?.ativo !== false}, compra_tipo = ${tipo}, laboratorio_id = ${lab}, fornecedor_costume = ${costume} where id = ${id}`;

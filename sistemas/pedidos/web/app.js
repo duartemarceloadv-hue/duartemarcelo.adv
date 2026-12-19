@@ -1558,12 +1558,13 @@ function enviarEditarPedido(e){
 var cancAlvo=null;
 function abrirCancelar(tipo,id,titulo,aviso){
   cancAlvo={tipo:tipo,id:id};
-  abrirDlg(titulo,'<form id="f-canc" novalidate><div class="dlg-corpo"><p style="margin:0 0 10px">'+esc(aviso)+'</p>'+campoD('Motivo','<textarea class="ent" id="c-mot" maxlength="500" placeholder="'+(tipo==='desfazer'?'Ex.: baixa registrada na parcela errada; comprovante de outro pagamento':'Ex.: pedido duplicado; o laboratório cancelou por e-mail em 22/07')+'"></textarea>')+rodapeDlg(tipo==='excluir'?'Confirmar exclusão':tipo==='desfazer'?'Desfazer a baixa':'Confirmar cancelamento'));
+  abrirDlg(titulo,'<form id="f-canc" novalidate><div class="dlg-corpo"><p style="margin:0 0 10px">'+esc(aviso)+'</p>'+campoD('Motivo','<textarea class="ent" id="c-mot" maxlength="500" placeholder="'+(tipo==='desfazer'?'Ex.: baixa registrada na parcela errada; comprovante de outro pagamento':tipo==='reabrir'?'Ex.: cancelado por engano; o laboratório confirmou que segue':'Ex.: pedido duplicado; o laboratório cancelou por e-mail em 22/07')+'"></textarea>')+rodapeDlg(tipo==='excluir'?'Confirmar exclusão':tipo==='desfazer'?'Desfazer a baixa':tipo==='reabrir'?'Reabrir pedido':'Confirmar cancelamento'));
 }
 function enviarCancelar(e){
   e.preventDefault();var m=$('#c-mot').value.trim();if(m.length<5){erroDlg('Escreva o motivo (pelo menos 5 letras).');return}
   if(cancAlvo.tipo==='excluir'){var bx=$('#f-canc button[type=submit]');bx.disabled=true;
     api('excluir_pedido',{pedido_id:cancAlvo.id,motivo:m}).then(function(r){fecharDlg();avisar(r.mensagem);cache.pedidos=null;cache.inicio=null;cache.pag=null;ir('pedidos',true)}).catch(function(x){bx.disabled=false;erroDlg(x)});return}
+  if(cancAlvo.tipo==='reabrir'){gravarDlg('f-canc','reabrir_pedido',{pedido_id:cancAlvo.id,motivo:m},'Pedido reaberto.');return}
   if(cancAlvo.tipo==='desfazer'){gravarDlg('f-canc','desfazer_baixa',{parcela_id:cancAlvo.id,motivo:m},'Baixa desfeita.');return}
   if(cancAlvo.tipo==='pedido')gravarDlg('f-canc','cancelar_pedido',{pedido_id:cancAlvo.id,motivo:m},'Pedido cancelado.');
   else gravarDlg('f-canc','cancelar_parcela',{parcela_id:cancAlvo.id,motivo:m},'Parcela cancelada.');
@@ -1941,7 +1942,7 @@ document.addEventListener('click',function(e){
   if(b.id==='ed-pedido'){abrirEditarPedido();return}
   if(b.id==='canc-pedido'){abrirCancelar('pedido',fichaAtual.pedido.id,'Cancelar pedido '+fichaAtual.pedido.num,'O pedido continua no sistema, marcado como cancelado, com o motivo. Só o administrador pode reabrir.');return}
   if(b.id==='excl-pedido'){abrirCancelar('excluir',fichaAtual.pedido.id,'Excluir pedido '+fichaAtual.pedido.num,'Este pedido foi cancelado antes de ir ao laboratório. Ao excluir, ele some do sistema e o número '+fichaAtual.pedido.num+' não é reaproveitado: o próximo pedido gerado segue para o número seguinte.');return}
-  if(b.id==='reabrir-pedido'){if(confirm('Reabrir o pedido '+fichaAtual.pedido.num+'?')){api('reabrir_pedido',{pedido_id:fichaAtual.pedido.id}).then(function(r){avisar(r.mensagem);aposGravar()}).catch(function(x){avisar(x.message)})}return}
+  if(b.id==='reabrir-pedido'){abrirCancelar('reabrir',fichaAtual.pedido.id,'Reabrir pedido '+fichaAtual.pedido.num,'O pedido volta a valer e a cobrar. O motivo fica registrado no histórico.');return}
   if(b.id==='nova-parc'){abrirParcela(null);return}
   if(b.dataset.desfazParc){var xd=fichaAtual.pedido.parc.filter(function(y){return y.id===b.dataset.desfazParc})[0];abrirCancelar('desfazer',xd.id,'Desfazer baixa — parcela '+xd.n+'/'+xd.de+' — '+fichaAtual.pedido.num,'A baixa feita no nosso sistema será desfeita (inclusive o pagamento com comprovante ligado a esta parcela). O arquivo do comprovante continua anexado ao pedido; as baixas da Omie e da planilha não mudam. Fica registrado quem desfez e o motivo.');return}
   if(b.dataset.edParc){abrirParcela(b.dataset.edParc);return}

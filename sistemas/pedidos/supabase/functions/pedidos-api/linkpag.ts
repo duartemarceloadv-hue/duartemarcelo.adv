@@ -129,7 +129,9 @@ export function acoesLinkPag(d: any) {
       const k = await travaLink(tx, c, id);
       if (k.comprovante_id) throw new Erro(409, "Este link já foi pago (tem comprovante); não pode ser cancelado.");
       await tx`update pedidos_novo.link_pagamento set cancelado_em = now(), cancelado_por = ${c.email}, cancelado_motivo = ${motivo} where id = ${id}`;
-      await tx`update pedidos_novo.pedido set pag_situacao = 'pendente' where id = ${k.pedido_id} and pag_situacao = 'link_enviado'`;
+      // volta à situação de antes do link: "solicitado ao financeiro" se havia a solicitação gravada, senão pendente
+      await tx`update pedidos_novo.pedido set pag_situacao = case when pag_solicitado_em is not null then 'solicitado' else 'pendente' end
+        where id = ${k.pedido_id} and pag_situacao = 'link_enviado'`;
       return { ok: true, mensagem: "Link de pagamento cancelado." };
     }, motivo);
   }

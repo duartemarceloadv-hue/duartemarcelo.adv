@@ -1266,12 +1266,14 @@ async function aReabrirPedido(c: Ctx, b: any) {
   exigeEscrita(c);
   if (!c.admin) throw new Erro(403, "Só o administrador pode reabrir um pedido cancelado.");
   const id = uuid(b.pedido_id);
+  const motivo = txt(b.motivo, 500);
+  if (!motivo || motivo.length < 5) throw new Erro(400, "Escreva o motivo da reabertura (pelo menos 5 letras).");
   return await comAuditoria(c, async (tx) => {
     const p = await travaPedido(tx, c, id);
     if (!p.cancelado_em) throw new Erro(409, "Este pedido não está cancelado.");
     await tx`update pedidos_novo.pedido set cancelado_em = null, cancelado_motivo = null where id = ${id}`;
     return { ok: true, mensagem: `Pedido ${p.num_interno || ""} reaberto.` };
-  }, "Reaberto pelo administrador");
+  }, "Reaberto pelo administrador: " + motivo);
 }
 async function aSalvarParcela(c: Ctx, b: any) {
   exigeEscrita(c);

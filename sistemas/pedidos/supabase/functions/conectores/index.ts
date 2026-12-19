@@ -304,14 +304,21 @@ async function planilha(c: Ctx) {
   }
   // (09/12/2026) linha que existia e sumiu da planilha: avisa e registra no histórico do pedido; coluna nova: avisa
   if (!c.simular) {
-    const sumiram = [...guardadas.keys()].filter((n) => !vistos.has(n));
+    // planilha sem nenhuma linha lida = leitura com erro: não marca nada como retirado
+    const sumiram = lidos ? [...guardadas.keys()].filter((n) => !vistos.has(n)) : [];
+    if (!lidos && guardadas.size) c.alertas.push("A planilha veio sem nenhuma linha de pedido: nenhuma linha foi marcada como retirada. Conferir a planilha do laboratório.");
+    const saiu: string[] = []; // só as que sumiram nesta rodada (as já marcadas não são avisadas de novo)
     for (const n of sumiram) {
-      const [r] = await sql`update pedidos_novo.planilha_linha set sumiu_em = now() where laboratorio_id = 'CP' and num_lab = ${n} and sumiu_em is null returning pedido_id`;
-      if (r) await sql`insert into pedidos_novo.planilha_mudanca (num_lab, pedido_id, coluna, antes, depois) values (${n}, ${r.pedido_id}, 'Linha', 'na planilha', 'retirada da planilha')`;
+      await comAuditoria(POR, async (tx) => {
+        const [r] = await tx`update pedidos_novo.planilha_linha set sumiu_em = now() where laboratorio_id = 'CP' and num_lab = ${n} and sumiu_em is null returning pedido_id`;
+        if (!r) return;
+        saiu.push(n);
+        await tx`insert into pedidos_novo.planilha_mudanca (num_lab, pedido_id, coluna, antes, depois) values (${n}, ${r.pedido_id}, 'Linha', 'na planilha', 'retirada da planilha')`;
+      }, "Linha retirada da planilha pelo laboratório (robô da planilha)");
     }
     const voltaram = [...vistos].filter((n) => guardadas.has(n));
     if (voltaram.length) await sql`update pedidos_novo.planilha_linha set sumiu_em = null where laboratorio_id = 'CP' and num_lab = any(${sql.array(voltaram)}::text[]) and sumiu_em is not null`;
-    if (sumiram.length) c.alertas.push(`Linha(s) que estavam na planilha e foram retiradas pelo laboratório: ${sumiram.slice(0, 30).join(", ")}. Conferir com o laboratório.`);
+    if (saiu.length) c.alertas.push(`Linha(s) que estavam na planilha e foram retiradas pelo laboratório: ${saiu.slice(0, 30).join(", ")}. Conferir com o laboratório.`);
   }
   const colsAntes = new Set<string>(); for (const r of guardadas.values()) for (const k of Object.keys(r.dados || {})) colsAntes.add(k);
   const novas = colsAntes.size ? cab.filter((k) => !colsAntes.has(k)) : [];

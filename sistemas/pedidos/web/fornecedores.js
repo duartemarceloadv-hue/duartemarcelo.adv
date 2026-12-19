@@ -6,6 +6,9 @@ function api(a,d){return D.api(a,d,D.fornApi)}
 var TIPOS=['Alvará de funcionamento','Licença sanitária','Autorização de funcionamento (Anvisa)','Autorização especial (Anvisa)','Certidão de responsabilidade técnica','Cartão CNPJ','Contrato social','Contrato ou tabela comercial','Certificado de análise ou qualidade','Outro'];
 var CAMPOS=[['endereco','Endereço com CEP'],['contato','Pessoa de contato'],['email','E-mail'],['telefone','Telefone'],['condicao_pagamento','Condição de pagamento'],['obs','Observações']];
 var est={resumo:null,f:null,lab:null};
+/* (lote 4) toda mudança no cadastro do fornecedor pede justificativa (fica no registro de alterações) */
+function JUST(){return D.campoD('Justificativa (obrigatória)','<textarea class="ent" id="fo-just-c" maxlength="500"></textarea>')}
+function just(){var j=$('#fo-just-c');return j?j.value.trim():''}
 function cnpj(v){var d=String(v||'').replace(/\D/g,'');return d.length===14?d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5'):(v||'—')}
 function caixa(t,ac,corpo){return '<section class="sec"><div class="sh"><h2>'+esc(t)+'</h2></div><div class="cp rc-cp">'+corpo+(ac?'<div class="acoes-f">'+ac+'</div>':'')+'</div></section>'}
 
@@ -41,9 +44,9 @@ D.forn={lista:lista,ficha:function(l){if(l)carregaFicha(l)}};
 
 M.cliques.push(function(b){
   if(b.dataset.foArq){D.abrirArquivo(b.dataset.foArq,function(i){return api('arquivo',{arquivo_id:i})});return true}
-  if(b.dataset.foRet){D.abrirDlg('Retirar documento','<form id="f-fo-ret" data-id="'+esc(b.dataset.foRet)+'" novalidate><div class="dlg-corpo"><p class="nota">Sai da lista; o arquivo continua guardado.</p>'+D.rodapeDlg('Retirar'));return true}
-  if(b.id==='fo-dados'){D.abrirDlg('Dados do fornecedor','<form id="f-fo-dados" novalidate><div class="dlg-corpo">'+CAMPOS.map(function(c){return D.campoD(c[1],'<input class="ent" data-fo="'+c[0]+'" maxlength="400" value="'+esc(est.f.dados[c[0]]||'')+'">')}).join('')+D.rodapeDlg('Gravar'));return true}
-  if(b.id==='fo-doc'){D.abrirDlg('Anexar documento','<form id="f-fo-doc" novalidate><div class="dlg-corpo">'+D.campoD('Tipo de documento','<select class="ent" id="fo-tipo">'+D.opt('','— escolha —','')+TIPOS.map(function(t){return D.opt(t,t,'')}).join('')+'</select>')+D.campoD('Nome do documento (se for "Outro")','<input class="ent" id="fo-outro" maxlength="120">')+D.campoD('Arquivo (PDF, JPG ou PNG)','<input class="ent" type="file" id="fo-arquivo" accept=".pdf,.jpg,.jpeg,.png">')+D.campoD('Emissão (opcional)','<input class="ent" type="date" id="fo-emi">')+D.campoD('Validade (opcional)','<input class="ent" type="date" id="fo-val">')+D.rodapeDlg('Anexar'));return true}
+  if(b.dataset.foRet){D.abrirDlg('Retirar documento','<form id="f-fo-ret" data-id="'+esc(b.dataset.foRet)+'" novalidate><div class="dlg-corpo"><p class="nota">Sai da lista; o arquivo continua guardado.</p>'+JUST()+D.rodapeDlg('Retirar'));return true}
+  if(b.id==='fo-dados'){D.abrirDlg('Dados do fornecedor','<form id="f-fo-dados" novalidate><div class="dlg-corpo">'+CAMPOS.map(function(c){return D.campoD(c[1],'<input class="ent" data-fo="'+c[0]+'" maxlength="400" value="'+esc(est.f.dados[c[0]]||'')+'">')}).join('')+JUST()+D.rodapeDlg('Gravar'));return true}
+  if(b.id==='fo-doc'){D.abrirDlg('Anexar documento','<form id="f-fo-doc" novalidate><div class="dlg-corpo">'+D.campoD('Tipo de documento','<select class="ent" id="fo-tipo">'+D.opt('','— escolha —','')+TIPOS.map(function(t){return D.opt(t,t,'')}).join('')+'</select>')+D.campoD('Nome do documento (se for "Outro")','<input class="ent" id="fo-outro" maxlength="120">')+D.campoD('Arquivo (PDF, JPG ou PNG)','<input class="ent" type="file" id="fo-arquivo" accept=".pdf,.jpg,.jpeg,.png">')+D.campoD('Emissão (opcional)','<input class="ent" type="date" id="fo-emi">')+D.campoD('Validade (opcional)','<input class="ent" type="date" id="fo-val">')+JUST()+D.rodapeDlg('Anexar'));return true}
   return false;
 });
 function envia(acao,dados){
@@ -52,17 +55,18 @@ function envia(acao,dados){
 M.envios.push(function(e){
   var f=e.target, bt=f.querySelector&&f.querySelector('button[type=submit]');
   if(/^f-fo-/.test(f.id)){if(bt.disabled){e.preventDefault();return true}}
-  if(f.id==='f-fo-ret'){e.preventDefault();envia('retirar',{doc_id:f.dataset.id});return true}
-  if(f.id==='f-fo-dados'){e.preventDefault();var d={id:est.lab.id};[].forEach.call(f.querySelectorAll('[data-fo]'),function(i){d[i.dataset.fo]=i.value});envia('salvar_dados',d);return true}
+  if(f.id==='f-fo-ret'){e.preventDefault();if(just().length<5){D.erroDlg('Escreva a justificativa (pelo menos 5 letras).');return true}envia('retirar',{doc_id:f.dataset.id,justificativa:just()});return true}
+  if(f.id==='f-fo-dados'){e.preventDefault();if(just().length<5){D.erroDlg('Escreva a justificativa (pelo menos 5 letras).');return true}var d={id:est.lab.id,justificativa:just()};[].forEach.call(f.querySelectorAll('[data-fo]'),function(i){d[i.dataset.fo]=i.value});envia('salvar_dados',d);return true}
   if(f.id==='f-fo-doc'){e.preventDefault();
     var tipo=$('#fo-tipo').value, a=$('#fo-arquivo').files[0];
     if(tipo==='Outro') tipo=$('#fo-outro').value.trim();
     if(!tipo){D.erroDlg('Informe o tipo de documento.');return true}
     if(!a){D.erroDlg('Escolha o arquivo.');return true}
+    if(just().length<5){D.erroDlg('Escreva a justificativa (pelo menos 5 letras).');return true}
     if(a.size>10*1024*1024){D.erroDlg('O arquivo passa de 10 MB.');return true}
     var r=new FileReader(), emi=$('#fo-emi').value, val=$('#fo-val').value;
     bt.disabled=true;
-    r.onload=function(){envia('anexar',{id:est.lab.id,tipo:tipo,emissao:emi,validade:val,arquivo:{nome:a.name,base64:String(r.result).replace(/^data:[^,]*,/,'')}})};
+    r.onload=function(){envia('anexar',{id:est.lab.id,justificativa:just(),tipo:tipo,emissao:emi,validade:val,arquivo:{nome:a.name,base64:String(r.result).replace(/^data:[^,]*,/,'')}})};
     r.readAsDataURL(a); return true}
   return false;
 });

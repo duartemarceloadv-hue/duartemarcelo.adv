@@ -111,8 +111,10 @@ export function acoesNovoPedido(D: Dep) {
     return await comAuditoria(c, async (tx) => {
       let r: any = null;
       if (rec) r = await receitaOk(tx, c, rec, un, lab);
+      const orig = r ? `Gerado a partir da receita de ${nomeMes(r.mes)} pelo Compras` : "Gerado sem receita pelo Compras";
+      if (r) await tx`select set_config('nucleo.justificativa', ${"Pedido " + orig.charAt(0).toLowerCase() + orig.slice(1) + (just ? ": " + just : "")}, true)`;
       const [p] = await tx`insert into pedidos_novo.pedido (laboratorio_id, unidade_id, rascunho, teste, origem, criado_por, frete, obs)
-        values (${lab}, ${un}, true, ${teste}, ${r ? "receita" : "digitado"}, ${c.email}, 0, ${"Gerado sem receita pelo Compras. O envio exige a receita assinada anexada." + (just ? " Observação: " + just : "")}) returning id`;
+        values (${lab}, ${un}, true, ${teste}, ${r ? "receita" : "digitado"}, ${c.email}, 0, ${orig + ". O envio exige a receita assinada anexada." + (just ? " Observação: " + just : "")}) returning id`;
       let n = 0;
       if (r) {
         await tx`insert into pedidos_novo.pedido_receita (pedido_id, receita_id) values (${p.id}, ${r.id})`;
