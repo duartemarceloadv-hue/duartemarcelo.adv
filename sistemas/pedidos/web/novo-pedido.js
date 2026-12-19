@@ -90,14 +90,14 @@ function telaRascunho(){
     '<div class="duas">'+D.campoD('Unidade','<select class="ent" id="npr-un"'+dis+'>'+(est.op?est.op.unidades:[{id:p.unidade_id,nome:p.un}]).map(function(u){return D.opt(u.id,u.nome,p.unidade_id)}).join('')+'</select>')+
     D.campoD('Laboratório','<input class="ent" value="'+esc(p.labNome)+'" disabled>')+'</div>'+
     '<div class="duas">'+recOp+(d.receita&&d.receita.prescritor?D.campoD('Quem assinou a receita','<input class="ent" value="'+esc(d.receita.prescritor)+'" disabled>'):'<span></span>')+'</div>'+
-    '<div class="duas">'+D.campoD('Frete (R$)','<input class="ent num" id="npr-frete" inputmode="decimal" value="'+esc(valBR(p.frete||0))+'"'+dis+'>','opcional; o laboratório confirma')+'<span></span></div>'+
+    '<div class="duas">'+D.campoD('Frete (R$)',(p.frete==null?'<input class="ent num" id="npr-frete" inputmode="decimal" value="" disabled>':'<input class="ent num" id="npr-frete" inputmode="decimal" value="'+esc(valBR(p.frete||0))+'"'+dis+'>'),'opcional; o laboratório confirma')+'<span></span></div>'+
     D.campoD('Observação','<textarea class="ent" id="npr-obs" maxlength="1000"'+dis+'>'+esc(p.obs||'')+'</textarea>','opcional')+'</div></section>';
   var cab='<th class="w-pr">Produto</th><th class="r w-q">Quantidade</th>'+(d.receita?'<th class="r w-q">Saldo da receita</th>':'')+'<th class="r w-v">Preço (tabela de hoje)</th><th class="r w-v">Total</th><th class="w-x"></th>';
   h+='<section class="sec" id="np-itens"><div class="sh"><h2>Itens</h2><span class="q" id="np-n">'+D.plural(est.linhas.filter(function(l){return l.produto_id}).length,'produto','produtos')+'</span>'+(pode?'<button type="button" class="botao mini sec" id="np-mais">Incluir produto</button>':'')+'</div>'+
     '<div class="tabela cartoes"><table class="np-t"><thead><tr>'+cab+'</tr></thead><tbody id="np-corpo">'+(est.linhas.length?est.linhas.map(linhaHtml).join(''):'<tr><td colspan="6" class="vazio">Nenhum produto. Use “Incluir produto”.</td></tr>')+'</tbody>'+
     '<tfoot><tr><td class="c1" colspan="'+(d.receita?4:3)+'">Produtos</td><td class="c2 r num" id="np-sub">'+D.R(subtotal())+'</td><td></td></tr></tfoot></table></div>'+
     (d.receita&&d.receita.saldo.length?'<div class="cp"><span class="nota">Saldo = receita menos o que outros pedidos não cancelados desta receita já pediram. Passar do saldo só gera aviso; mudar o que veio da receita pede justificativa.</span></div>':'')+
-    (pode?'<div class="cp">'+(d.receita?D.campoD('Justificativa','<textarea class="ent" id="npr-just" maxlength="500" placeholder="Obrigatória se os itens ficarem diferentes do saldo da receita"></textarea>'):'')+
+    (pode?'<div class="cp">'+(d.receita||(!d.ver_receitas&&d.receita_ligada)?D.campoD('Justificativa','<textarea class="ent" id="npr-just" maxlength="500" placeholder="Obrigatória se os itens ficarem diferentes do saldo da receita"></textarea>'):'')+
       '<div id="np-erro"></div><div class="acoes-f"><button type="button" class="botao" id="np-salvar">Salvar rascunho</button></div></div>':'')+'</section>';
   return h;
 }
@@ -123,11 +123,15 @@ function corpoSalvar(){
     var q=D.numBR(l.qtd);
     if(!l.produto_id)erro=erro||('Linha '+(i+1)+': escolha o produto.');else if(isNaN(q)||q<=0)erro=erro||('Linha '+(i+1)+': quantidade inválida.');
     itens.push({produto_id:l.produto_id,qtd:q})});
-  var fr=D.numBR($('#npr-frete').value); if($('#npr-frete').value.trim()==='')fr=0;
-  if(isNaN(fr)||fr<0) erro=erro||'Frete inválido.';
+  // frete null no rascunho = pessoa sem a permissão 'valores': o campo fica desabilitado e o frete não vai no corpo
+  var semFrete=d.pedido.frete==null, fr=0;
+  if(!semFrete){fr=D.numBR($('#npr-frete').value); if($('#npr-frete').value.trim()==='')fr=0;
+    if(isNaN(fr)||fr<0) erro=erro||'Frete inválido.';}
   if(erro) return {erro:erro};
   var rec=$('#npr-rec');
-  return {pedido_id:d.pedido.id,unidade_id:$('#npr-un').value,receita_id:rec?(rec.value||null):(d.receita?d.receita.id:null),itens:itens,frete:fr,obs:$('#npr-obs').value,justificativa:$('#npr-just')?$('#npr-just').value:''};
+  var corpo={pedido_id:d.pedido.id,unidade_id:$('#npr-un').value,receita_id:rec?(rec.value||null):(d.receita?d.receita.id:null),itens:itens,obs:$('#npr-obs').value,justificativa:$('#npr-just')?$('#npr-just').value:''};
+  if(!semFrete) corpo.frete=fr;
+  return corpo;
 }
 async function salvar(depois){
   var c=corpoSalvar(), out=$('#np-erro'), bt=$('#np-salvar');

@@ -275,6 +275,8 @@ async function carregar(c: Ctx, pedidoId?: string) {
     const o: Parc = {
       id: a.id, pedido_id: a.pedido_id, n: a.n, de: a.de, venc: a.venc, valor: a.valor, liq: a.liq ?? a.valor, forma: a.forma, bPlan: a.b_plan, bOmie: a.b_omie,
       sit: sitParcela(a, HOJE), pago: a.pago, pagoEm: a.pago_em, orig: origemParcela(a.origem), cancMot: a.canc_mot,
+      // calculados aqui, antes da máscara (sem "valores" pago e valor viram null): a tela ainda sabe se há comprovante e se foi pago em parte
+      comComp: (a.pago ?? 0) >= (a.valor ?? 0) - 0.01, pagoParcial: (a.pago ?? 0) > 0,
       bSis: a.b_sis, bSisPor: a.b_sis_por, bSisObs: a.b_sis_obs, nossa: a.nossa, exOmie: a.exige_omie, exPlan: a.exige_planilha, pagador: a.pagador || null,
       nf: a.nf_num || null, chave: a.chave || null,
     };
@@ -871,7 +873,7 @@ async function aPagamentos(c: Ctx, b: any) {
   PARC.forEach((x) => (uns[porId[x.pedido_id].unidade_id] = porId[x.pedido_id].un));
   const lista = PARC.filter((x) => !un || porId[x.pedido_id].unidade_id === un).map((x) => {
     const p = porId[x.pedido_id];
-    return { id: x.id, pedido_id: p.id, num: p.num, ant: p.ant, numLab: p.numLab, lab: p.lab, labNome: p.labNome, un: p.un, unidade_id: p.unidade_id, n: x.n, de: x.de, venc: x.venc, valor: x.valor, forma: x.forma, sit: x.sit, prox7: x.prox7, livre: x.livre, pago: x.pago, pagoEm: x.pagoEm, bPlan: x.bPlan, bOmie: x.bOmie, bSis: x.bSis, nossa: x.nossa, exOmie: x.exOmie, exPlan: x.exPlan, quem: x.quem, atrasoDias: x.sit === "V" ? dias(x.venc, HOJE) : 0 };
+    return { id: x.id, pedido_id: p.id, num: p.num, ant: p.ant, numLab: p.numLab, lab: p.lab, labNome: p.labNome, un: p.un, unidade_id: p.unidade_id, n: x.n, de: x.de, venc: x.venc, valor: x.valor, forma: x.forma, sit: x.sit, prox7: x.prox7, livre: x.livre, pago: x.pago, comComp: x.comComp, pagoParcial: x.pagoParcial, pagoEm: x.pagoEm, bPlan: x.bPlan, bOmie: x.bOmie, bSis: x.bSis, nossa: x.nossa, exOmie: x.exOmie, exPlan: x.exPlan, quem: x.quem, atrasoDias: x.sit === "V" ? dias(x.venc, HOJE) : 0 };
   });
   return {
     hoje: HOJE, h7,
@@ -1156,7 +1158,8 @@ async function aEditarPedido(c: Ctx, b: any) {
   if ("num_lab" in d) upd.num_lab = txt(d.num_lab, 40);
   if ("rastreio" in d) upd.rastreio = txt(d.rastreio, 80);
   if ("obs" in d) upd.obs = txt(d.obs, 1000);
-  if ("frete" in d) {
+  // sem a permissão "valores" a pessoa não vê o frete, então também não pode alterá-lo (a tela já não manda)
+  if ("frete" in d && c.perm.includes("valores")) {
     const f = r2(numero(d.frete ?? 0));
     if (!isFinite(f) || f < 0) throw new Erro(400, "Frete inválido.");
     upd.frete = f;
@@ -1285,6 +1288,7 @@ async function aSalvarParcela(c: Ctx, b: any) {
         return { ok: true, mensagem: `Parcela ${n}/${de} atualizada.` };
       }
       await tx`insert into pedidos_novo.parcela ${tx({ ...dados, pedido_id: pedidoId, origem: "digitado" })}`;
+      await recalcula(tx, pedidoId);
       return { ok: true, mensagem: `Parcela ${n}/${de} lançada.` };
     }, just || undefined);
   } catch (e) { if (e instanceof Erro) throw e; traduzErroBanco(e); }
@@ -1449,10 +1453,10 @@ const PERM_ASSUNTO: Record<string, string> = {
 // ---------- máscara da resposta (permissões valores, notas e pagamentos) ----------
 // Quem não tem a permissão recebe a resposta sem aqueles dados: valores em R$ viram null, dados de pagamento somem,
 // números de NF viram só "NF". Vale para as ações abaixo; os textos (strings) são limpos em qualquer ação.
-const ACOES_MASCARA = new Set(["inicio", "pedidos", "pedido", "pagamentos", "produtos", "np_rascunho", "np_salvar", "np_enviar", "notas_lista", "notas_item", "notas_decidir"]);
+const ACOES_MASCARA = new Set(["inicio", "pedidos", "pedido", "pagamentos", "produtos", "np_rascunho", "np_salvar", "np_enviar", "notas_lista", "notas_item", "notas_decidir", "cobranca_baixa"]);
 // campos numéricos de dinheiro (sem "valores" viram null)
 const CAMPOS_VALOR = new Set(["frete", "sub", "total", "valor", "falta", "preco", "pago", "livre", "v", "dif", "difPrecoTotal", "subtotal", "valor_espelho", "liq",
-  "totalNF", "bonifValor", "unit", "tabela", "pelaTabela"]);
+  "totalNF", "bonifValor", "unit", "tabela", "pelaTabela", "restante"]);
 // número de nota fiscal dentro de um texto ("NF 1234", "NF nº 12.345/1")
 const NF_NUM = /\bNF[\s-]*(?:n[ºo°.]*\s*)?\d[\d./-]*/gi;
 // categorias de arquivo de nota (pedem "notas") e de pagamento (pedem "pagamentos")

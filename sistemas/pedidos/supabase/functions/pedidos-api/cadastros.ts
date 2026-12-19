@@ -309,6 +309,11 @@ export function acoesCadastros(D: Dep) {
   }
   // junta "sai" em "fica": tudo que apontava para "sai" passa a apontar para "fica"; "sai" fica inativa, apontando para "fica"
   async function juntar(tx: any, fica: string, sai: string) {
+    // (lote 2) as duas como RT vigentes da mesma unidade, uma titular e outra substituta: a junção deixaria a mesma pessoa nos dois papéis
+    const [rt] = await tx`select u.nome from nucleo.unidade_rt a join nucleo.unidade_rt b on b.unidade_id = a.unidade_id and b.tipo <> a.tipo
+      join nucleo.unidade u on u.id = a.unidade_id
+      where a.pessoa_id = ${fica} and b.pessoa_id = ${sai} and a.ate is null and b.ate is null limit 1`;
+    if (rt) throw new Erro(409, `As duas pessoas são RT vigentes da unidade ${rt.nome}, uma titular e outra substituta. Encerre um dos vínculos na ficha da unidade antes de juntar.`);
     await tx`update nucleo.profissional set pessoa_id = ${fica} where pessoa_id = ${sai}`;
     // registro sem número que sobrou ao lado de um registro com número: remove o sem número
     await tx`update nucleo.profissional x set habilitado_prescrever = true where pessoa_id = ${fica} and registro is not null

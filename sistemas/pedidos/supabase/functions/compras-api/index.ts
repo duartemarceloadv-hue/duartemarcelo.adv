@@ -30,7 +30,7 @@ function uuid(v: unknown, campo = "item"): string {
 }
 const txt = (v: unknown, max = 500) => (v == null ? null : String(v).trim().slice(0, max) || null);
 const num = (v: unknown) => { const n = typeof v === "number" ? v : Number(String(v ?? "").replace(/\./g, "").replace(",", ".")); return isFinite(n) ? n : NaN; };
-const dataOk = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v + "T12:00:00Z"));
+const dataOk = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v + "T12:00:00Z")) && new Date(v + "T12:00:00Z").toISOString().slice(0, 10) === v;
 const arr = (l: string[]) => "{" + l.join(",") + "}";
 const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b)).map((x) => x.toString(16).padStart(2, "0")).join("");
 function detectaTipo(bytes: Uint8Array, nome: string): { mime: string; ext: string } | null {
@@ -261,7 +261,7 @@ function itensValidos(brutos: unknown) {
   }
   return l;
 }
-async function gravaItens(tx: any, pedidoId: string, forn: string | null, itens: any[]) {
+async function gravaItens(tx: any, pedidoId: string, forn: string | null, itens: any[], manterConferencia = false) {
   const ids = itens.filter((i) => i.produto_id).map((i) => i.produto_id);
   if (ids.length) {
     const prods = await tx`select p.id, p.laboratorio_id, p.compra_tipo, p.regularizado, p.descricao, p.multiplo,
@@ -276,9 +276,22 @@ async function gravaItens(tx: any, pedidoId: string, forn: string | null, itens:
       if (i.preco_unit === null && pr.preco !== null) i.preco_unit = Number(pr.preco);
     }
   }
+  // pedido já com o Compras: o item que continua mantém o preço da conferência e, com a mesma quantidade, a quantidade conferida e o motivo
+  const antes = manterConferencia ? await tx`select produto_id, qtd::float8 qtd, qtd_conferida, ajuste_motivo, preco_unit from compras.pedido_item where pedido_id = ${pedidoId} and produto_id is not null` : [];
   await tx`delete from compras.pedido_item where pedido_id = ${pedidoId}`;
-  for (const [k, i] of itens.entries())
-    await tx`insert into compras.pedido_item (pedido_id, produto_id, descricao, qtd, preco_unit, ordem) values (${pedidoId}, ${i.produto_id}, ${i.produto_id ? null : i.descricao}, ${i.qtd}, ${i.preco_unit}, ${k})`;
+  for (const [k, i] of itens.entries()) {
+    const a = i.produto_id ? antes.find((x: any) => x.produto_id === i.produto_id) : null;
+    const mesma = a && Number(a.qtd) === Number(i.qtd);
+    await tx`insert into compras.pedido_item (pedido_id, produto_id, descricao, qtd, qtd_conferida, ajuste_motivo, preco_unit, ordem) values (${pedidoId}, ${i.produto_id}, ${i.produto_id ? null : i.descricao}, ${i.qtd},
+      ${mesma ? a.qtd_conferida : null}, ${mesma ? a.ajuste_motivo : null}, ${a && a.preco_unit !== null ? a.preco_unit : i.preco_unit}, ${k})`;
+  }
+}
+// item exclusivo prende o fornecedor (mesma regra de gravaItens e dividir), também ao trocar o fornecedor na conferência ou pelo orçamento
+async function exclusivoOk(tx: any, pedidoId: string, forn: string | null) {
+  if (!forn || forn === "DIV") return;
+  const [e] = await tx`select pr.descricao from compras.pedido_item i join pedidos_novo.produto pr on pr.id = i.produto_id
+    where i.pedido_id = ${pedidoId} and pr.compra_tipo = 'exclusivo' and pr.laboratorio_id <> ${forn} and coalesce(i.qtd_conferida, i.qtd) > 0 limit 1`;
+  if (e) throw new Erro(400, `${e.descricao} é exclusivo de outro fornecedor.`);
 }
 async function travaPedido(tx: any, c: Ctx, id: string) {
   const [p] = await tx`select * from compras.pedido where id = ${id} for update`;
@@ -336,6 +349,8 @@ async function conferir(c: Ctx, b: any) {
       await tx`update compras.pedido_item set qtd_conferida = ${q}, ajuste_motivo = ${q !== null && Number(q) !== Number(it.qtd) ? txt(a.motivo, 300) : null}
         ${preco !== undefined ? tx`, preco_unit = ${preco}` : tx``} where id = ${iid}`;
     }
+    // (lote 2) depois dos ajustes: o item exclusivo zerado nesta mesma conferência não prende mais o fornecedor
+    if (forn && forn !== p.fornecedor_id) await exclusivoOk(tx, id, forn);
     const final = b?.concluir === true;
     if (final) {
       if (!fornFinal) throw new Erro(400, "Defina o fornecedor (ou registre e escolha um orçamento) antes de concluir a conferência.");
@@ -374,6 +389,7 @@ async function orcamentoEscolher(c: Ctx, b: any) {
     const [menor] = await tx`select min(valor) v from compras.orcamento where pedido_id = ${o.pedido_id}`;
     const just = txt(b?.justificativa, 500);
     if (Number(o.valor) > Number(menor.v) + 0.005 && (!just || just.length < 5)) throw new Erro(400, "Este não é o orçamento mais barato. Escreva a justificativa.");
+    await exclusivoOk(tx, o.pedido_id, o.fornecedor_id || "DIV");
     await tx`update compras.orcamento set escolhido = false where pedido_id = ${o.pedido_id}`;
     await tx`update compras.orcamento set escolhido = true, justificativa = ${just} where id = ${oid}`;
     await tx`update compras.pedido set fornecedor_id = ${o.fornecedor_id || "DIV"}, fornecedor_livre = ${o.fornecedor_id ? null : o.fornecedor_nome}, atualizado_em = now() where id = ${o.pedido_id}`;
@@ -470,7 +486,7 @@ async function condicao(c: Ctx, b: any) {
     // CE28: paga-se só à empresa que emite a nota; exceção só para favorecido autorizado na ficha
     if (favorecido) {
       const [l] = await tx`select coalesce(ficha->'favorecidos', '[]'::jsonb) f from pedidos_novo.laboratorio where id = ${p.fornecedor_id}`;
-      const ok = (l.f as any[]).some((x: any) => String(x?.nome || "").toLowerCase() === favorecido.toLowerCase() || String(x?.cnpj || "") === favorecido.replace(/\D/g, ""));
+      const ok = (l.f as any[]).some((x: any) => String(x?.nome || "").toLowerCase() === favorecido.toLowerCase() || (!!x?.cnpj && favorecido.replace(/\D/g, "").length === 14 && String(x.cnpj) === favorecido.replace(/\D/g, "")));
       if (!ok) throw new Erro(400, "Esse favorecido não está autorizado na ficha do fornecedor. Paga-se só à empresa que emite a nota.");
     }
     const cond = { forma, entrada_pct: entrada, parcelas: nParc, vencimentos: venc, favorecido, pagador: forma === "cartao" ? "socio" : "financeiro" };
@@ -615,7 +631,7 @@ async function solicitarPagamento(c: Ctx, b: any) {
 
 async function pagar(c: Ctx, b: any) {
   exige(c, "comp_pagar", "Seu acesso não permite informar pagamento.");
-  const pid = uuid(b?.parcela_id, "parcela"), valor = num(b?.valor), em = String(b?.pago_em || "");
+  const pid = uuid(b?.parcela_id, "parcela"), valor = Math.round(num(b?.valor) * 100) / 100, em = String(b?.pago_em || "");
   if (!(valor > 0)) throw new Erro(400, "Informe o valor pago.");
   if (!dataOk(em)) throw new Erro(400, "Informe a data do pagamento.");
   if (!b?.comprovante) throw new Erro(400, "Anexe o comprovante.");
@@ -927,8 +943,10 @@ async function mesSalvar(c: Ctx, b: any) {
       validos.push({ produto_id: i.produto_id, descricao: null, qtd: i.qtd, preco_unit: pr.preco === null ? null : Number(pr.preco) });
     }
     let [p] = await tx`select * from compras.pedido where compra_mes_id = ${id} and unidade_id = ${un} and cancelado_em is null for update`;
+    let comCompras = false;
     if (p) {
       const [v] = await tx`select etapa from compras.v_pedido where id = ${p.id}`;
+      comCompras = v.etapa === "aguardando_compras";
       if (!["rascunho", "aguardando_unidade", "aguardando_compras"].includes(v.etapa)) throw new Erro(409, "O pedido desta unidade já passou da conferência; peça ao Compras.");
       if (v.etapa === "aguardando_compras" && !tem(c, "comp_conferir")) throw new Erro(409, "O pedido já foi confirmado e está com o Compras. Peça a alteração ao Compras.");
     }
@@ -941,7 +959,7 @@ async function mesSalvar(c: Ctx, b: any) {
       [p] = await tx`insert into compras.pedido (num, unidade_id, fornecedor_id, compra_mes_id, origem, pedido_por, rascunho, teste, obs)
         values (${n.n}, ${un}, ${m.fornecedor_id}, ${id}, 'compra_mes', ${c.email}, false, ${m.teste}, ${txt(b?.obs, 1000)}) returning *`;
     } else await tx`update compras.pedido set obs = ${txt(b?.obs, 1000)}, atualizado_em = now() where id = ${p.id}`;
-    await gravaItens(tx, p.id, m.fornecedor_id, validos);
+    await gravaItens(tx, p.id, m.fornecedor_id, validos, comCompras);
     if (confirmar && !p.confirmado_unidade_em) await tx`update compras.pedido set confirmado_unidade_em = now(), confirmado_unidade_por = ${c.email} where id = ${p.id}`;
     return { ok: true, id: p.id, num: p.num, mensagem: confirmar ? `Pedido ${p.num} confirmado e enviado ao Compras.` : `Quantidades do pedido ${p.num} salvas (falta confirmar).` };
   });

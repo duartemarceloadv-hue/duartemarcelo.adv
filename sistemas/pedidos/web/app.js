@@ -750,7 +750,7 @@ function telaPedidos(d){
      (comUn?'<td class="cl fx2 quebra3"><span class="rot-m">Unidade </span>'+(p.unidade_id?'<button type="button" class="link un-filtro" data-un-filtro="'+esc(p.unidade_id)+'" title="Ver todos os pedidos de '+esc(p.un)+'">'+esc(p.un)+'</button>':esc(p.un))+'</td>':'')+
      cel('Nº do laboratório',p.numLab?esc(p.numLab):(p.entregas?plural(p.entregas.length,'entrega','entregas'):''))+
      cel('NF',nf,'nfl')+
-     cel('Valor total',p.bonif?tag(['Bonificação','n']):(p.sub===0&&!canc?semItens(p):R(p.total)),'r')+
+     cel('Valor total',p.bonif?tag(['Bonificação','n']):((p.sub===0||p.semItens)&&!canc?semItens(p):R(p.total)),'r')+
      // mesmo critério do dinheiro (05/12/2026, decisão do dono): parcela sem saldo conta como paga
      cel('Parcelas pagas',!canc&&p.parc.n?(p.parc.ok+p.parc.pend)+' de '+p.parc.n:'')+
      cel('Valor pago',!canc&&p.parc.n&&p.parc.valor-p.parc.falta>0.009?R(p.parc.valor-p.parc.falta):'','r')+
@@ -875,9 +875,11 @@ var GRUPOS=[
 var GRUPO_TXT={V:'Venceram sem nenhuma baixa: sem Omie, sem comprovante e sem planilha. Comprovante parcial: falta a diferença.',P:'Pagas com comprovante, mas a Omie do laboratório ainda não baixou: estão quitadas, falta pedir a baixa ao laboratório.',C:'Só a planilha do laboratório diz pago: sem comprovante e sem baixa na Omie. Confirmar com quem pagou; com o comprovante, pedir a baixa ao laboratório.',F:'Pedido combinado no cartão, mas com boleto emitido. Confirmar com o laboratório a forma e, com o sócio e o financeiro, se algo já foi pago.',N:'Omie e planilha já baixaram. Falta informar o pagamento com o comprovante.',B:'A Omie já baixou, mas a planilha do laboratório não. Pendência de informação: pedir ao laboratório atualizar.',A:'Vencimento mais distante.',Q:'Quitadas: baixa na Omie (Centro Paulista) ou comprovante (Injemed).',X:'Canceladas, não precisam ser pagas.'};
 function selecionadas(){var d=cache.pag;if(!d)return [];return d.parcelas.filter(function(x){return estado.sel[x.id]})}
 // nossa baixa em duas colunas: data da baixa no sistema e se tem comprovante
-function comComp(x){return x.nossa&&x.pago>=x.valor-0.01}
+function comComp(x){return !!x.nossa&&(x.comComp!=null?!!x.comComp:(x.valor!=null&&x.pago!=null&&x.pago>=x.valor-0.01))}
+// pago em parte: sem a permissão 'valores' o pago vem null, então vale o booleano pagoParcial do servidor
+function pagoParte(x){return x.pago!=null?x.pago>0:!!x.pagoParcial}
 function nossaData(x){return x.nossa?'<span class="ok">'+dt(comComp(x)?(x.pagoEm||x.bSis):x.bSis)+'</span>':'<span class="nao">falta</span>'}
-function compTxt(x){return comComp(x)?'Com comprovante':(x.nossa?'Sem comprovante':(x.pago?'Pagamento parcial':'—'))}
+function compTxt(x){return comComp(x)?'Com comprovante':(x.nossa?'Sem comprovante':(pagoParte(x)?'Pagamento parcial':'—'))}
 function filtraBaixa(f,d,exige){return !f||(f==='na'?exige===false:(exige!==false&&(f==='feita')===!!d))}
 function telaPagamentos(d){
   if(!d) return titulo('Pagamentos','','Parcelas cobradas pelos laboratórios, agrupadas pelo que precisa ser feito.')+'<p class="vazio">Carregando as parcelas…</p>';
@@ -1032,7 +1034,7 @@ function ficha(d,hist){
     passo('Recebido na unidade',p.rec,[p.parcial?(temPerm('notas')?'recebimento parcial: NF '+p.parcial.ent.map(function(x){return esc(x.nf)+' recebida em '+dt(x.em)}).join(', NF ')+' · falta '+(p.parcial.falta||[]).map(function(n){return 'NF '+esc(n)}).join(', '):'recebimento parcial: '+((p.parcial.ent||[]).length?'entrega recebida em '+p.parcial.ent.map(function(x){return dt(x.em)}).join(', '):'entrega recebida')+' · falta '+plural((p.parcial.falta||[]).length,'nota','notas')):'',depois(p.exp,p.rec)?depois(p.exp,p.rec)+' da saída do laboratório':'',p.rec&&p.recPor?esc(p.recPor):'',p.recObs?esc(p.recObs):'',canhotos],p.rec?'bom':'');
   var q1='<div class="l1"><h1>'+esc(p.num)+'</h1>'+(p.parcial?tag(['Recebimento parcial','a']):tag(SIT_P[p.sit]||SIT_P.E))+(atrasou&&diasAt>0?tag([plural(diasAt,'dia','dias')+' de atraso','d']):'')+(vencidas.length&&!canc?tag([plural(vencidas.length,'parcela vencida','parcelas vencidas'),'d']):'')+(p.teste?tag(['Teste — não enviado ao laboratório','a']):'')+(p.tipo?'<span class="selo n">'+(p.tipo==='mae'?'Pedido mãe':'Remessa de pedido mãe')+'</span>':'')+'</div>'+
     '<dl class="kvf">'+kvi('Unidade',esc(p.un))+kvi('Laboratório',esc(lab.nomeLongo||lab.nome))+(p.numLab?kvi('Nº do laboratório',esc(p.numLab)):'')+(nfsOk.length?kvi(nfsOk.length>1?'Notas fiscais':'Nota fiscal',nfsOk.map(function(n){return esc(n.num)}).join(', ')):(temPerm('notas')?kvi('Nota fiscal','<span class="fraco">sem nota</span>'):''))+(p.ant?kvi('Nº anterior',esc(p.ant)):'')+(!p.rec&&!canc&&p.etapa?kvi('Etapa no laboratório',esc(etapaTxt(p.etapa))):'')+(!p.rec&&!canc&&obsLab?kvi('Observação do laboratório',esc(limpaTxt(obsLab))):'')+
-      kvi('Valor total',p.bonif?tag(['Bonificação sem cobrança','n']):(p.sub===0&&!canc?semItens(p):R(p.total)),'valor')+'</dl>'+
+      kvi('Valor total',p.bonif?tag(['Bonificação sem cobrança','n']):((p.sub===0||p.semItens)&&!canc?semItens(p):R(p.total)),'valor')+'</dl>'+
     (rasc?'<div class="alerta">Este pedido ainda é rascunho: não foi enviado ao laboratório.</div>':'')+
     (canc?'<div class="cancelado">Cancelado: '+esc(p.cancMot||'motivo não informado')+'</div>':'')+
     (p.obs?'<div class="obs-p"><span class="nota">Observação</span> '+esc(p.obs)+'</div>':'')+
@@ -1058,12 +1060,12 @@ function ficha(d,hist){
   else if(p.rec){enT='Recebido';enC='ok'}
   else if(p.exp||p.sit==='C'){enT='A caminho'+(p.diasCaminho?' há '+plural(p.diasCaminho,'dia','dias'):'');enC=p.diasCaminho>7?'at':''}
   else{enT=p.etapa?'No laboratório: '+etapaTxt(p.etapa).toLowerCase():(SIT_CURTA[p.sit]||'No laboratório');enC=p.atraso>0?'ru':''}
-  enD=juntar([!canc&&!p.rec&&p.atraso>0?'<span class="vermelho">'+plural(p.atraso,'dia','dias')+' além do prazo</span>':'',!canc&&!rasc&&p.sub===0?'sem itens cadastrados':'',divPv?'pedido de venda do laboratório com diferenças':'']);
+  enD=juntar([!canc&&!p.rec&&p.atraso>0?'<span class="vermelho">'+plural(p.atraso,'dia','dias')+' além do prazo</span>':'',!canc&&!rasc&&(p.sub===0||p.semItens)?'sem itens cadastrados':'',divPv?'pedido de venda do laboratório com diferenças':'']);
   var bPed='';
   if(!canc){
     if(rasc&&pode) bPed+=btn('Continuar o rascunho','data-rasc-ab="'+esc(p.id)+'"',true);
     if(podeReceber&&temAcao(/^Confirmar receb/)) bPed+=btn('Confirmar recebimento','data-receber="1"',true);
-    if(ed&&p.sub===0) bPed+=btn('Completar itens','data-itens="1"');
+    if(ed&&(p.sub===0||p.semItens)) bPed+=btn('Completar itens','data-itens="1"');
     if(divPv) bPed+=btn('Decidir diferenças do pedido de venda','data-div="'+esc(divPv.id)+'"',true);
   }
   var c2ped=cel('Pedido e entrega','sec-pedido',enC,esc(enT),enD,bPed);
@@ -1202,7 +1204,7 @@ function ficha(d,hist){
         if(compVisto[a.id]) return 'mesmo comprovante da parcela '+compVisto[a.id];
         compVisto[a.id]=rot; return R(g.valor)+' ('+esc(FORMA[g.forma]||g.forma)+') · '+ver(g.pago_em)+' · '+abre(a,'ver');
       }).join(' · ');
-      var nos=x.nossa?(x.pago>=x.valor-0.01?'<span class="ok">informado, com comprovante</span>':(x.pago>0?'<span class="ok">informado em parte</span>':'<span class="ok">baixa antiga sem comprovante, '+ver(x.bSis)+'</span>'+(x.bSisPor?' por '+esc(x.bSisPor):''))):(x.pago>0?'<span class="ok">informado em parte</span>':'<span class="nao">não informado</span>');
+      var nos=x.nossa?(comComp(x)?'<span class="ok">informado, com comprovante</span>':(pagoParte(x)?'<span class="ok">informado em parte</span>':'<span class="ok">baixa antiga sem comprovante, '+ver(x.bSis)+'</span>'+(x.bSisPor?' por '+esc(x.bSisPor):''))):(pagoParte(x)?'<span class="ok">informado em parte</span>':'<span class="nao">não informado</span>');
       var nosC=juntar([nos,comp]);
       if(x.sit==='X') nosC='<span class="corta2" title="'+esc(nosC.replace(/<[^>]+>/g,''))+'">'+nosC+'</span>';
       var bol=x.boleto?(porId[x.boleto]||null):null, lb=[];
@@ -1231,7 +1233,7 @@ function ficha(d,hist){
     var ents=p.entregas, sal=p.saldo;
     var tEnt='<div class="tabela sem-borda"><table class="ft"><thead><tr><th>Entrega</th><th>Espelho</th><th>Data</th><th>Quantidade por fórmula</th><th class="r">Valor do espelho</th><th>Envio</th><th>Recebimento</th><th>Rastreio</th><th>Documentos</th></tr></thead><tbody>'+
       ents.map(function(e){
-        var docs=(e.docs||[]).map(function(a){return a.abre?'<button type="button" class="link" data-arq="'+esc(a.id)+'">'+esc(a.nome)+'</button>':esc(a.nome)}).join('<br>');
+        var docs=(e.docs||[]).map(function(a){return a.abre?'<button type="button" class="link" data-abrir="'+esc(a.id)+'">'+esc(a.nome)+'</button>':esc(a.nome)}).join('<br>');
         return '<tr id="ent-'+esc(e.id)+'"'+(p.focoEntrega===e.id?' class="foco"':'')+(e.canc?' style="opacity:.6"':'')+'><td><b>'+esc(e.num)+'</b>'+(e.canc?' '+tag(['Cancelada','n']):'')+'</td><td>'+(e.num_lab?esc(e.num_lab):'—')+(e.nfs?'<br><small>NF '+esc(e.nfs)+'</small>':'')+'</td>'+
           '<td>'+(e.env?dt(e.env):'—')+'</td><td>'+(e.itens||[]).map(function(i){return esc(i.prod)+': <b>'+fmtQ(i.qtd)+'</b>'}).join(' · ')+'</td>'+
           '<td class="r">'+(e.valor_espelho!=null?R(e.valor_espelho):'—')+'</td><td>'+(e.exp?dt(e.exp):'—')+'</td>'+
@@ -1538,15 +1540,16 @@ function abrirEditarPedido(){
    '<div class="duas">'+campoD('Enviado ao laboratório',inData('e-env',p.env,h))+campoD('Confirmado pelo laboratório',inData('e-conf',p.conf,h),'opcional')+'</div>'+
    '<div class="duas">'+campoD('Prazo de entrega ao cliente',inData('e-prev',p.prev),'opcional')+campoD('Saiu do laboratório',inData('e-exp',p.exp,h),'opcional')+'</div>'+
    '<div class="duas">'+campoD('Recebido na unidade',inData('e-rec',p.rec,h),'opcional')+campoD('Rastreio','<input class="ent" id="e-rast" maxlength="80" value="'+esc(p.rast||'')+'">','opcional')+'</div>'+
-   '<div class="duas">'+campoD('Frete (R$)','<input class="ent num" id="e-frete" inputmode="decimal" value="'+esc(valBR(p.frete||0))+'">')+'<span></span></div>'+
+   '<div class="duas">'+campoD('Frete (R$)','<input class="ent num" id="e-frete" inputmode="decimal"'+(p.frete==null?' disabled value=""':' value="'+esc(valBR(p.frete||0))+'"')+'>')+'<span></span></div>'+
    campoD('Observação','<textarea class="ent" id="e-obs" maxlength="1000">'+esc(p.obs||'')+'</textarea>','opcional')+campoJust()+rodapeDlg('Salvar alterações');
   abrirDlg('Editar dados do pedido '+p.num,html);
 }
 function enviarEditarPedido(e){
   e.preventDefault();
-  var fr=numBR($('#e-frete').value);if(isNaN(fr)){erroDlg('Frete inválido.');return}
+  var semFr=fichaAtual.pedido.frete==null,fr=semFr?null:numBR($('#e-frete').value);if(!semFr&&isNaN(fr)){erroDlg('Frete inválido.');return}
   var j=justOk();if(j===null)return;
-  gravarDlg('f-edped','editar_pedido',{pedido_id:fichaAtual.pedido.id,justificativa:j,dados:{num_lab:$('#e-numlab').value,unidade_id:$('#e-un').value,enviado_em:$('#e-env').value,confirmado_lab_em:$('#e-conf').value,previsao_envio:$('#e-prev').value,expedido_em:$('#e-exp').value,recebido_em:$('#e-rec').value,rastreio:$('#e-rast').value,frete:fr,obs:$('#e-obs').value}},'Pedido atualizado.');
+  var dd={pedido_id:fichaAtual.pedido.id,justificativa:j,dados:{num_lab:$('#e-numlab').value,unidade_id:$('#e-un').value,enviado_em:$('#e-env').value,confirmado_lab_em:$('#e-conf').value,previsao_envio:$('#e-prev').value,expedido_em:$('#e-exp').value,recebido_em:$('#e-rec').value,rastreio:$('#e-rast').value,frete:fr,obs:$('#e-obs').value}};if(semFr)delete dd.dados.frete;
+  gravarDlg('f-edped','editar_pedido',dd,'Pedido atualizado.');
 }
 var cancAlvo=null;
 function abrirCancelar(tipo,id,titulo,aviso){
@@ -1912,7 +1915,7 @@ document.addEventListener('click',function(e){
   if(b.id==='dlg-fechar'||b.id==='dlg-cancela'){fecharDlg();return}
   if(b.id==='a-mesmo'){anexo.repetidoOk=true;enviarAnexo();return}
   if(b.id==='d-mesmo'){anexoDoc.repetidoOk=true;enviarDoc();return}
-  if(b.dataset.copiar){copiar(b.dataset.copiar,b);return}
+  if(b.dataset.copiar&&document.getElementById(b.dataset.copiar)){copiar(b.dataset.copiar,b);return}
   if(b.dataset.abrir){abrirArquivo(b.dataset.abrir);return}
   if(b.dataset.ancora){var s=$('#'+b.dataset.ancora);if(s){var dd=s.querySelector('details');if(dd)dd.open=true;s.scrollIntoView({block:'start'})}return}
   if(b.dataset.copiar){var tx=b.dataset.copiar;var ok=function(){avisar('Linha digitável copiada.')};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(tx).then(ok,function(){window.prompt('Copie a linha digitável:',tx)})}else window.prompt('Copie a linha digitável:',tx);return}

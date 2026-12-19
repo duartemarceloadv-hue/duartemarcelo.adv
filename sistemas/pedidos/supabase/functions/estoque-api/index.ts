@@ -70,8 +70,9 @@ async function inventario(c: Ctx, b: any) {
   if (!i) throw new Erro(404, "Inventário não encontrado.");
   noEscopo(c, i.unidade_id);
   const itens = await sql`select p.id produto_id, p.descricao, p.apresentacao, coalesce(p.categoria, '') categoria, x.qtd::float8 contado,
-      coalesce((select saldo from compras.v_estoque v where v.unidade_id = ${i.unidade_id} and v.produto_id = p.id), 0)::float8 sistema
-    from compras.inventario_item x join pedidos_novo.produto p on p.id = x.produto_id where x.inventario_id = ${id} order by p.categoria nulls last, p.descricao`;
+      coalesce((select sum(case when m.tipo in ('perda', 'avaria') then -abs(m.qtd) else m.qtd end) from compras.estoque_mov m where m.unidade_id = me.unidade_id and m.produto_id = p.id and (m.em <= me.criado_em or (m.tipo = 'inventario' and m.origem_id <> me.id and exists (select 1 from compras.inventario o where o.id = m.origem_id and (o.criado_em, o.id) < (me.criado_em, me.id))))), 0)::float8 sistema,
+      exists (select 1 from compras.inventario o join compras.inventario_item y on y.inventario_id = o.id and y.produto_id = p.id where o.unidade_id = me.unidade_id and o.situacao = 'conferido' and (o.criado_em, o.id) > (me.criado_em, me.id)) superado
+    from compras.inventario_item x join compras.inventario me on me.id = x.inventario_id join pedidos_novo.produto p on p.id = x.produto_id where x.inventario_id = ${id} order by p.categoria nulls last, p.descricao`;
   const outros = await sql`select id, responsavel, situacao, criado_em from compras.inventario where unidade_id = ${i.unidade_id} and mes = ${i.mes} and id <> ${id} order by criado_em`;
   return {
     inventario: { id: i.id, mes: i.mes_t, unidade_id: i.unidade_id, unidade: i.unidade, responsavel: i.responsavel, obs: i.obs, origem: i.origem, repetido: i.repetido,
@@ -81,6 +82,9 @@ async function inventario(c: Ctx, b: any) {
 }
 
 // aceitar: o saldo de cada item passa a ser o contado (movimento 'inventario' com a diferença); descartar: só registra
+// o saldo do sistema é o da hora da contagem (movimentos até inventario.criado_em): entradas e saídas posteriores à contagem continuam valendo
+// os ajustes de contagens anteriores (criadas antes) conferidos depois desta contagem também entram, para não ajustar duas vezes;
+// se uma contagem mais nova do mesmo item já foi conferida, o item fica 'superado' e não recebe ajuste
 async function conferir(c: Ctx, b: any) {
   if (!tem(c, "comp_conferir")) throw new Erro(403, "Só o Compras confere inventários.");
   const id = uuid(b?.id, "inventário"), dec = String(b?.decisao || ""), obs = txt(b?.obs, 500);
@@ -96,9 +100,11 @@ async function conferir(c: Ctx, b: any) {
     let ajustes = 0;
     if (dec === "aceitar") {
       const its = await tx`select x.produto_id, x.qtd::float8 contado,
-          coalesce((select saldo from compras.v_estoque v where v.unidade_id = ${i.unidade_id} and v.produto_id = x.produto_id), 0)::float8 sistema
-        from compras.inventario_item x where x.inventario_id = ${id}`;
+          coalesce((select sum(case when m.tipo in ('perda', 'avaria') then -abs(m.qtd) else m.qtd end) from compras.estoque_mov m where m.unidade_id = me.unidade_id and m.produto_id = x.produto_id and (m.em <= me.criado_em or (m.tipo = 'inventario' and m.origem_id <> me.id and exists (select 1 from compras.inventario o where o.id = m.origem_id and (o.criado_em, o.id) < (me.criado_em, me.id))))), 0)::float8 sistema,
+          exists (select 1 from compras.inventario o join compras.inventario_item y on y.inventario_id = o.id and y.produto_id = x.produto_id where o.unidade_id = me.unidade_id and o.situacao = 'conferido' and (o.criado_em, o.id) > (me.criado_em, me.id)) superado
+        from compras.inventario_item x join compras.inventario me on me.id = x.inventario_id where x.inventario_id = ${id}`;
       for (const it of its) {
+        if (it.superado) continue; // uma contagem mais nova deste item já foi conferida: ela vale, esta não ajusta de novo
         const dif = Math.round((it.contado - it.sistema) * 1000) / 1000;
         if (dif === 0) continue;
         await tx`insert into compras.estoque_mov (unidade_id, produto_id, tipo, qtd, por, origem, origem_id, motivo)

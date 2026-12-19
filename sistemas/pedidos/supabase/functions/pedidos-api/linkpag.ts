@@ -85,12 +85,14 @@ export function acoesLinkPag(d: any) {
     const { dist, total } = distribui(abertas, k.t_valor);
     if (!dist.length) return null;
     const [pag] = await tx`insert into pedidos_novo.pagamento (unidade_id, pago_em, valor, forma, comprovante_id, obs, registrado_por)
-      values (${k.unidade_id}, ${pagoEm}, ${total}, ${k.meio === "pix" ? "pix" : "cartao"}, ${arquivoId},
+      values (${k.unidade_id}, ${pagoEm}, ${r2(Math.max(total, k.t_valor))}, ${k.meio === "pix" ? "pix" : "cartao"}, ${arquivoId},
         ${k.meio === "pix" ? "Pago por PIX (pedido de pagamento sem link)" : k.meio === "maquina" ? `Pago na máquina do laboratório, em ${vezes}x no cartão` : `Pago pelo link de pagamento, em ${vezes}x no cartão`}, ${c.email}) returning id`;
     for (const x of dist) await tx`insert into pedidos_novo.pagamento_parcela (pagamento_id, parcela_id, valor) values (${pag.id}, ${x.id}, ${x.valor})`;
     await tx`update pedidos_novo.link_pagamento set pagamento_id = ${pag.id} where id = ${k.id}`;
-    return { parcelas: dist.length, total };
+    // (lote 2, regra R83) o que passar do que falta nas parcelas fica no pagamento como crédito com o laboratório (v_credito)
+    return { parcelas: dist.length, total, sobra: r2(k.t_valor - total) };
   }
+  const txSobra = (l: any) => l.sobra > 0.005 ? ` ${R(l.sobra)} ficaram como crédito com o laboratório (passou do que falta nas parcelas).` : "";
 
   async function salvar(c: Ctx, b: any) {
     exigeEscrita(c);
@@ -180,7 +182,7 @@ export function acoesLinkPag(d: any) {
         return {
           ok: true,
           mensagem: `Comprovante de ${R(k.t_valor)} em ${vezes}x recebido (pago em ${dt(pagoEm)}).` +
-            (l ? ` Lançado em ${plural(l.parcelas, "parcela", "parcelas")}.` : " O Compras lança na parcela quando a nota chegar."),
+            (l ? ` Lançado em ${plural(l.parcelas, "parcela", "parcelas")}.` + txSobra(l) : " O Compras lança na parcela quando a nota chegar."),
         };
       });
     } catch (e) {
@@ -199,7 +201,7 @@ export function acoesLinkPag(d: any) {
       const [x] = await tx`select pago_em::text pago_em, pago_vezes from pedidos_novo.link_pagamento where id = ${id}`;
       const l = await lanca(tx, c, k, k.comprovante_id, x.pago_em, x.pago_vezes);
       if (!l) throw new Erro(409, "Este pedido ainda não tem parcela em aberto para receber o comprovante.");
-      return { ok: true, mensagem: `Comprovante lançado em ${plural(l.parcelas, "parcela", "parcelas")}: ${R(l.total)}.` };
+      return { ok: true, mensagem: `Comprovante lançado em ${plural(l.parcelas, "parcela", "parcelas")}: ${R(l.total)}.` + txSobra(l) };
     });
   }
 

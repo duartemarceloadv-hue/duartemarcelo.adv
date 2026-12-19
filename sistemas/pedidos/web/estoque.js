@@ -48,8 +48,8 @@ function pintaFichaInv(){
   if(i.obs) h+='<p class="nota"><b>Observação de quem contou:</b> '+esc(i.obs)+'</p>';
   if(i.conferido_por) h+='<p class="nota">'+(i.situacao==='descartado'?'Descartada':'Conferida')+' por '+esc(i.conferido_por)+' em '+D.dtHora(i.conferido_em)+(i.conferencia_obs?': '+esc(i.conferencia_obs):'')+'.</p>';
   var dif=function(x){return Math.round((x.contado-x.sistema)*1000)/1000};
-  h+='<section class="sec"><div class="sh"><h2>Itens</h2></div><div class="tabela cartoes"><table data-funil="nao"><thead><tr><th>Item</th><th class="r">No sistema '+(i.situacao==='a_conferir'?'(hoje)':'')+'</th><th class="r">Contado</th><th class="r">Diferença</th></tr></thead><tbody>'+r.itens.map(function(x){var d=dif(x);
-    return '<tr><td class="c1">'+esc(x.descricao)+(x.apresentacao?' <small class="fraco">'+esc(x.apresentacao)+'</small>':'')+'</td><td class="cl r num">'+(i.situacao==='a_conferir'?num(x.sistema):'—')+'</td><td class="cl r num"><b>'+num(x.contado)+'</b></td><td class="cl r num">'+(i.situacao!=='a_conferir'?'—':d===0?'—':'<span class="'+(d<0?'vermelho':'')+'">'+(d>0?'+':'')+num(d)+'</span>')+'</td></tr>'}).join('')+'</tbody></table></div></section>';
+  h+='<section class="sec"><div class="sh"><h2>Itens</h2></div><div class="tabela cartoes"><table data-funil="nao"><thead><tr><th>Item</th><th class="r">No sistema '+(i.situacao==='a_conferir'?'(na contagem)':'')+'</th><th class="r">Contado</th><th class="r">Diferença</th></tr></thead><tbody>'+r.itens.map(function(x){var d=dif(x);
+    return '<tr><td class="c1">'+esc(x.descricao)+(x.apresentacao?' <small class="fraco">'+esc(x.apresentacao)+'</small>':'')+'</td><td class="cl r num">'+(i.situacao==='a_conferir'?num(x.sistema):'—')+'</td><td class="cl r num"><b>'+num(x.contado)+'</b></td><td class="cl r num">'+(i.situacao!=='a_conferir'?'—':x.superado?'<small class="fraco">contagem mais nova já conferida, sem ajuste</small>':d===0?'—':'<span class="'+(d<0?'vermelho':'')+'">'+(d>0?'+':'')+num(d)+'</span>')+'</td></tr>'}).join('')+'</tbody></table></div></section>';
   $('#tela').innerHTML=h;
 }
 /* ---------- Estoque ---------- */

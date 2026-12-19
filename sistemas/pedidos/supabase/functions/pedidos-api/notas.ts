@@ -175,7 +175,7 @@ export function acoesNotas(D: Dep) {
       grupo: outros.map((x) => ({ id: x.id, num: x.num })),
       documentos: { nfs: nfs.map((n) => ({ id: n.id, num: n.numero, emissao: n.emissao, total: n.total, frete: n.frete, canc: n.cancelada, danfe: n.danfe_id ? { id: n.danfe_id, abre: !!n.d_abre } : null, xml: n.xml_id ? { id: n.xml_id, abre: !!n.x_abre } : null })),
         pv: pvs.map((a) => ({ id: a.id, nome: a.nome, abre: a.abre })) },
-      historico: hist, pode_decidir: podeDecidir(c), pode_reabrir: c.admin, pode_aceitar: !(d.tipo === "nf" && acimaDaTabela(d.dados)),
+      historico: hist, pode_decidir: podeDecidir(c), pode_reabrir: c.admin && podeDecidir(c), pode_aceitar: !(d.tipo === "nf" && acimaDaTabela(d.dados)),
     };
   }
 

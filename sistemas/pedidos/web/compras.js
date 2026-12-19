@@ -16,7 +16,8 @@ function pode(p){var e=D.eu();return !!(e&&(e.permissoes||[]).indexOf(p)>=0)}
 function tit(t,ac,linha){return D.titulo(t,ac,linha)}
 function caixa(t,ac,corpo){return '<section class="sec"><div class="sh"><h2>'+esc(t)+'</h2>'+(ac?'<div class="acoes-f">'+ac+'</div>':'')+'</div><div class="cp">'+corpo+'</div></section>'}
 function etapaTag(p){return D.tag([p.etapa_nome,ETAPA_COR[p.etapa]||'n'])+(p.teste?' '+D.tag(['Teste','n']):'')}
-function dtd(v){return v?dt(String(v).slice(0,10)):'—'}
+function dtd(v){return v?dt(String(v).slice(0,10)):'—'} // colunas date (enviado_em, recebido_em): só o dia, sem fuso
+function dtdTz(v){if(!v)return '—';var s=String(v).trim();if(s.length>10){var d=new Date(s.replace(' ','T').replace(/([+-]\d{2})$/,'$1:00'));if(!isNaN(d))return d.toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric'})}return dt(s.slice(0,10))}
 function dth(v){return v?D.dtHora(v):'—'}
 function ler(input){var a=input&&input.files&&input.files[0];if(!a)return Promise.resolve(null);
   if(a.size>10*1024*1024)return Promise.reject(new Error('O arquivo passa de 10 MB.'));
@@ -137,7 +138,7 @@ function pintaLista(){
   if(!est.lista) return h+'<div class="tabela"><div class="vazio">Carregando…</div></div>';
   if(!est.lista.length) return h+'<div class="tabela"><div class="vazio">Nenhum pedido com esses filtros. '+(pode('comp_pedir')?'<button type="button" class="btn" data-cp-ir="compras-novo">Fazer um pedido</button>':'')+'</div></div>';
   h+='<div class="tabela cartoes"><table data-funil="nao"><thead><tr><th>Pedido</th><th>Unidade</th><th>Fornecedor</th><th>Etapa</th><th class="r">Valor</th><th>Pedido em</th><th>Enviado em</th><th>Recebido em</th></tr></thead><tbody>';
-  est.lista.forEach(function(p){h+='<tr class="lp" data-cp-ped="'+esc(p.id)+'" tabindex="0"><td class="c1"><b>'+esc(p.num)+'</b>'+(p.origem==='compra_mes'?' <span class="fraco">compra do mês</span>':'')+'</td><td class="cl">'+esc(p.unidade)+'</td><td class="cl">'+esc(p.fornecedor||'A definir')+'</td><td class="cl">'+etapaTag(p)+'</td><td class="cl r num">'+R(p.valor)+'</td><td class="cl num">'+dtd(p.pedido_em)+'</td><td class="cl num">'+dtd(p.enviado_em)+'</td><td class="cl num">'+dtd(p.recebido_em)+'</td></tr>'});
+  est.lista.forEach(function(p){h+='<tr class="lp" data-cp-ped="'+esc(p.id)+'" tabindex="0"><td class="c1"><b>'+esc(p.num)+'</b>'+(p.origem==='compra_mes'?' <span class="fraco">compra do mês</span>':'')+'</td><td class="cl">'+esc(p.unidade)+'</td><td class="cl">'+esc(p.fornecedor||'A definir')+'</td><td class="cl">'+etapaTag(p)+'</td><td class="cl r num">'+R(p.valor)+'</td><td class="cl num">'+dtdTz(p.pedido_em)+'</td><td class="cl num">'+dtd(p.enviado_em)+'</td><td class="cl num">'+dtd(p.recebido_em)+'</td></tr>'});
   return h+'</tbody></table></div>';
 }
 async function abrirLista(){
@@ -203,7 +204,7 @@ function recarrega(){est.lista=null;est.aprov=null;est.pag=null;if(est.ficha&&D.
 function pdfPedido(){
   var f=est.ficha,p=f.pedido,w=window.open('','_blank');if(!w){D.avisar('Libere a abertura de janelas para gerar o PDF.');return}
   w.document.write('<!doctype html><meta charset="utf-8"><title>'+esc(p.num)+'</title><style>body{font:13px Arial,sans-serif;margin:32px;color:#111}h1{font-size:20px;margin:0 0 4px}table{border-collapse:collapse;width:100%;margin:16px 0}td,th{border:1px solid #999;padding:6px 8px;text-align:left}td.r{text-align:right}</style>'+
-    '<h1>Pedido de compra '+esc(p.num)+'</h1><p>Dr. Hair · Unidade '+esc(p.unidade)+'<br>Fornecedor: '+esc(p.fornecedor||'')+'<br>Data: '+dtd(p.enviado_em||new Date().toISOString())+'</p>'+
+    '<h1>Pedido de compra '+esc(p.num)+'</h1><p>Dr. Hair · Unidade '+esc(p.unidade)+'<br>Fornecedor: '+esc(p.fornecedor||'')+'<br>Data: '+dtd(p.enviado_em||D.hoje())+'</p>'+
     '<table><tr><th>Item</th><th>Quantidade</th></tr>'+f.itens.map(function(i){return '<tr><td>'+esc(i.descricao)+'</td><td class="r">'+(i.qtd_conferida!=null?i.qtd_conferida:i.qtd)+'</td></tr>'}).join('')+'</table>'+
     '<p>Por favor, informe o número deste pedido ('+esc(p.num)+') na nota fiscal, emitida no CNPJ da unidade, com o lote e a validade de cada item.</p>'+
     (p.condicao?'<p>Condição de pagamento: '+esc(FORMA[p.condicao.forma]||'')+(p.condicao.entrada_pct?', entrada de '+p.condicao.entrada_pct+'%':'')+(p.condicao.parcelas>1?', '+p.condicao.parcelas+' parcelas':'')+'.</p>':'')+'<script>print()<\/script>');
@@ -453,7 +454,7 @@ M.cliques.push(function(b,e){
     if(k==='salvar'||k==='confirmar'){salvaMes(k==='confirmar');return true}
     if(k==='pdf'){pdfMes();return true}
     if(k==='sugestao'){var n=0;document.querySelectorAll('[data-cm-p]').forEach(function(tr){var c=tr.querySelector('[data-cm-sug]'),i=tr.querySelector('[data-cm-q]');if(c&&i&&i.value.trim()===''&&Number(c.dataset.cmMed)>=2&&Number(c.dataset.cmSug)>0){i.value=c.dataset.cmSug;n++}});recalcMes();D.avisar(n?n+' item(ns) preenchido(s) com a sugestão. Confira antes de salvar.':'Nenhum item em branco com sugestão.');return true}
-    if(k==='abrir'){var fs=est.meses.fornecedores.filter(function(f){return f.id!==DIV}),hj=D.hoje(),prox=(function(){var d=new Date(hj+'T12:00:00');d.setMonth(d.getMonth()+1);return d.toISOString().slice(0,7)})();
+    if(k==='abrir'){var fs=est.meses.fornecedores.filter(function(f){return f.id!==DIV}),hj=D.hoje(),prox=(function(){var d=new Date(hj+'T12:00:00');d.setDate(1);d.setMonth(d.getMonth()+1);return d.toISOString().slice(0,7)})();
       dlg('Abrir compra do mês','f-cp-mes','<div class="kv kv3">'+D.campoD('Fornecedor','<select class="ent" id="cm-forn">'+D.opt('','— escolha —','')+fs.map(function(f){return D.opt(f.id,f.nome,'')}).join('')+'</select>')+D.campoD('Mês','<input class="ent" type="month" id="cm-mes" value="'+prox+'">')+
         D.campoD('Prazo das unidades (opcional)',D.inData('cm-prazo',''))+D.campoD('Envio previsto (opcional)',D.inData('cm-envio',''))+'</div>'+D.campoD('Observação (opcional)','<textarea class="ent" id="cm-obsm" maxlength="1000"></textarea>')+
         '<label class="campo chk"><input type="checkbox" id="cm-teste"> Teste (numeração PCT, não vale como compra)</label>','Abrir');return true}

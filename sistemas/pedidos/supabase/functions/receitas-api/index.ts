@@ -494,7 +494,7 @@ async function recAcao(c: Ctx, b: any) {
       if (!VIVAS.includes(s.estado) && !(s.estado === "pedido_criado" && (tipo === "devolver" || tipo === "mensagem" || tipo === "cancelar")) && !(s.estado === "cancelada" && tipo === "reativar")) throw new Erro(409, "Esta receita já foi encerrada.");
       let pedido: string | null = null, mantemPedido = !!s.pedido_id;
       const nega = () => new Erro(403, "Você não pode fazer esta ação agora.", "sem_permissao");
-      let novo = s.estado, ok = "Mensagem registrada.", t = "mensagem";
+      let pedVolta: string | null = null, novo = s.estado, ok = "Mensagem registrada.", t = "mensagem";
       if (tipo === "assinada") {
         if (!pode(c) || !EDITA.includes(s.estado)) throw nega();
         if (!arqs.length) throw new Erro(400, "Anexe a receita assinada.");
@@ -545,8 +545,8 @@ async function recAcao(c: Ctx, b: any) {
         const volta = await tx`update pedidos_novo.pedido p set cancelado_em = null, cancelado_motivo = null
           where p.cancelado_em is not null and p.cancelado_motivo like 'Receita cancelada:%'
             and (p.id in (select pr.pedido_id from pedidos_novo.pedido_receita pr where pr.receita_id = ${s.receita_id}) or p.id = ${s.pedido_id})
-          returning p.num_interno`;
-        if (volta.length) { novo = "pedido_criado"; ok = "Receita reativada. O pedido " + volta.map((x: any) => x.num_interno).join(", ") + " voltou junto, como era."; }
+          returning p.id, p.num_interno`;
+        if (volta.length) { novo = "pedido_criado"; pedVolta = (volta.find((x: any) => x.id === s.pedido_id) || volta[0]).id; ok = "Receita reativada. O pedido " + volta.map((x: any) => x.num_interno).join(", ") + " voltou junto, como era."; }
       } else if (tipo === "mensagem") {
         if (!pode(c)) throw nega();
         if (!texto && !arqs.length) throw new Erro(400, "Escreva a mensagem ou anexe um arquivo.");
@@ -555,7 +555,7 @@ async function recAcao(c: Ctx, b: any) {
       else if (tipo !== "dispensar") await msg(tx, c, id, t, texto, arqs);
       if (t === "aprovacao") pedido = await gerarPedido(tx, c, { id: s.id, num: s.num, lab: s.lab, unidade_id: s.unidade_id, receita_id: s.receita_id });
       else if (tipo === "dispensar") pedido = await gerarPedido(tx, c, { id: s.id, num: s.num, lab: s.lab, unidade_id: s.unidade_id, receita_id: s.receita_id }, texto || "");
-      else if (tipo === "reativar") await tx`update pedidos_novo.solicitacao set estado = ${novo}, pedido_id = null, cancelada_motivo = null, atualizado_em = now() where id = ${id}`;
+      else if (tipo === "reativar") await tx`update pedidos_novo.solicitacao set estado = ${novo}, pedido_id = ${novo === "pedido_criado" ? pedVolta : null}, cancelada_motivo = null, atualizado_em = now() where id = ${id}`;
       else if (t !== "mensagem") await tx`update pedidos_novo.solicitacao set estado = ${novo}, pedido_id = ${mantemPedido ? s.pedido_id : null}, cancelada_motivo = ${novo === "cancelada" ? texto : null}, atualizado_em = now() where id = ${id}`;
       return { ok: true, mensagem: ok, pedido_id: pedido };
     }, tipo === "reativar" ? "Receita reativada: " + texto : tipo === "dispensar" ? "Pedido gerado pelo Compras sem a receita assinada" + (texto ? ": " + texto : "") : undefined);

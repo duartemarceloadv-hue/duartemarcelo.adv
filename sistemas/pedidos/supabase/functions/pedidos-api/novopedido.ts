@@ -170,6 +170,8 @@ export function acoesNovoPedido(D: Dep) {
       hoje: HOJE, teste: !!p.teste, pedido: { id, num: p.num, unidade_id: p.unidade_id, un: p.un, lab: p.lab, labNome: L.nome, exige_receita: L.exige_receita,
         frete: p.frete, obs: p.obs, cancelado: !!p.cancelado_em, cancMot: p.canc_mot, origem: p.origem, criado_por: p.criado_por, criado_em: p.criado_em },
       itens, receita: rec, produtos, falta, excedidos: exced, pode_gravar: podeCriar(c), ver_receitas: c.receitas,
+      // (lote 2) só diz se há receita ligada, para quem não vê receitas também ver o campo da justificativa
+      receita_ligada: !!rl,
       subtotal: r2(itens.reduce((t, x) => t + x.total, 0)),
     };
   }
@@ -193,7 +195,11 @@ export function acoesNovoPedido(D: Dep) {
     const HOJE = await hojeBanco();
     const novaUn = b.unidade_id ? uuid(b.unidade_id, "unidade") : null;
     if (novaUn) await unidadeOk(c, novaUn);
-    const rec = b.receita_id ? uuid(b.receita_id, "receita") : null;
+    // (lote 2) quem não vê receitas não recebe a receita ligada (np_rascunho): a ligação fica como está
+    const mexeRec = c.receitas && "receita_id" in b;
+    const rec = mexeRec && b.receita_id ? uuid(b.receita_id, "receita") : null;
+    // (lote 2) quem não vê valores recebe o frete mascarado: o frete gravado fica como está
+    const mexeFrete = c.perm.includes("valores") && b.frete !== undefined;
     return await comAuditoria(c, async (tx) => {
       const [p] = await tx`select id, laboratorio_id lab, unidade_id, rascunho, cancelado_em, frete::float8 frete, obs from pedidos_novo.pedido
         where id = ${id} and ${filtro(c, "unidade_id")} for update`;
@@ -208,6 +214,7 @@ export function acoesNovoPedido(D: Dep) {
         if (ok[0].n !== itens.length) throw new Erro(400, "Algum produto não é deste laboratório.");
       }
       const [lig] = await tx`select receita_id from pedidos_novo.pedido_receita where pedido_id = ${id}`;
+      if (!mexeRec && lig && un !== p.unidade_id) throw new Erro(409, "Este rascunho está ligado a uma receita: a troca de unidade é feita por quem tem acesso às receitas.");
       // receita ligada agora num rascunho sem itens: os itens vêm do saldo da receita (como ao criar a partir dela)
       if (r && !itens.length && (lig?.receita_id || null) !== r.id) {
         for (const x of await saldo(tx, r.id, id)) { const q = r2(x.receita - x.usado); if (q > 0) itens.push({ produto_id: x.produto_id, qtd: q }); }
@@ -216,8 +223,10 @@ export function acoesNovoPedido(D: Dep) {
       const chave = (l: any[]) => l.map((x) => x.produto_id + ":" + r2(x.qtd)).sort().join("|");
       const mudouItens = chave(atuais) !== chave(itens);
       // correção manual do que veio da receita exige justificativa (como o ajuste da receita)
-      if (r && mudouItens && (lig?.receita_id || null) === r.id) {
-        const s = await saldo(tx, r.id, id);
+      // (lote 2) quem não vê receitas não mexe na ligação, mas a regra da justificativa vale também para ele
+      const rJ = r || (!mexeRec && lig ? { id: lig.receita_id } : null);
+      if (rJ && mudouItens && (lig?.receita_id || null) === rJ.id) {
+        const s = await saldo(tx, rJ.id, id);
         const proposta = s.filter((x: any) => r2(x.receita - x.usado) > 0).map((x: any) => ({ produto_id: x.produto_id, qtd: r2(x.receita - x.usado) }));
         if (chave(proposta) !== chave(itens) && (!just || just.length < 5)) {
           throw new Erro(400, "Os itens ficaram diferentes do saldo da receita. Escreva a justificativa (pelo menos 5 letras).", "justificativa");
@@ -226,7 +235,7 @@ export function acoesNovoPedido(D: Dep) {
       const pr = await precos(tx, p.lab, HOJE);
       const upd: Record<string, unknown> = {};
       if (un !== p.unidade_id) upd.unidade_id = un;
-      if (frete !== r2(p.frete)) upd.frete = frete;
+      if (mexeFrete && frete !== r2(p.frete)) upd.frete = frete;
       if ((obs || null) !== (p.obs || null)) upd.obs = obs;
       if (Object.keys(upd).length) await tx`update pedidos_novo.pedido set ${tx(upd)} where id = ${id}`;
       if (mudouItens) {
@@ -236,13 +245,13 @@ export function acoesNovoPedido(D: Dep) {
           await tx`insert into pedidos_novo.pedido_item (pedido_id, produto_id, qtd, preco_unit) values (${id}, ${x.produto_id}, ${x.qtd}, ${preco})`;
         }
       }
-      if ((lig?.receita_id || null) !== (r?.id || null)) {
+      if (mexeRec && (lig?.receita_id || null) !== (r?.id || null)) {
         await tx`delete from pedidos_novo.pedido_receita where pedido_id = ${id}`;
         if (r) await tx`insert into pedidos_novo.pedido_receita (pedido_id, receita_id) values (${id}, ${r.id})`;
         await tx`update pedidos_novo.pedido set origem = ${r ? "receita" : "digitado"} where id = ${id} and origem in ('receita', 'digitado')`;
       }
       const [t] = await tx`select coalesce(sum(total), 0)::float8 sub from pedidos_novo.pedido_item where pedido_id = ${id}`;
-      return { ok: true, mensagem: `Rascunho salvo: ${plural(itens.length, "produto", "produtos")}, ${R(t.sub)}${frete ? " + frete " + R(frete) : ""}.` };
+      return { ok: true, mensagem: `Rascunho salvo: ${plural(itens.length, "produto", "produtos")}, ${R(t.sub)}${(mexeFrete ? frete : p.frete) ? " + frete " + R(mexeFrete ? frete : p.frete) : ""}.` };
     }, just || undefined);
   }
 
