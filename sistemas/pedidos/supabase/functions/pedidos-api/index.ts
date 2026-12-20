@@ -199,7 +199,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
     select p.id, p.num_interno num, p.num_lab, p.laboratorio_id lab, p.unidade_id, u.nome un,
       p.enviado_em::text env, p.previsao_envio::text prev, p.confirmado_lab_em::text conf, p.expedido_em::text exp,
       p.rastreio rast, p.recebido_em::text rec, p.recebido_por, p.recebido_obs rec_obs, p.frete::float8 frete,
-      p.subtotal::float8 sub, p.total::float8 total, p.situacao, p.dias_atraso::int atraso, p.prazo_dias::int prazo_dias, p.cancelado_motivo canc_mot,
+      p.subtotal::float8 sub, p.total::float8 total, p.situacao, p.dias_atraso::int atraso, p.atraso_lab_dias::int atraso_lab, p.prazo_dias::int prazo_dias, p.cancelado_motivo canc_mot,
       p.obs, p.legado_ref leg, p.tipo, p.origem, e.etapa, e.previsao::text etapa_prev,
       (select x.teste from pedidos_novo.pedido x where x.id = p.id) teste,
       (select x.obs_lab from pedidos_novo.pedido x where x.id = p.id) obs_lab,
@@ -262,7 +262,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
     const o: Ped = {
       id: a.id, num: a.num || "(rascunho)", numLab: a.num_lab, lab: a.lab, labNome: lab?.nome || a.lab, unidade_id: a.unidade_id, un: a.un,
       env: a.env, prev: a.prev, conf: a.conf, exp: a.exp, rast: a.rast, rec: a.rec, parcial: a.parcial || null, recPor: a.recebido_por, recObs: a.rec_obs,
-      frete: a.frete, sub: a.sub, total: (a.sub === 0 && a.vinf) ? a.vinf : a.total, inf: (a.sub === 0 && a.vinf) ? { valor: a.vinf, qtd: a.qinf || null } : null, sit: SIT_P[a.situacao] || "E", atraso: a.atraso || 0, prazo_dias: a.prazo_dias ?? null, cancMot: a.canc_mot, bonif: bonifSet.has(a.id),
+      frete: a.frete, sub: a.sub, total: (a.sub === 0 && a.vinf) ? a.vinf : a.total, inf: (a.sub === 0 && a.vinf) ? { valor: a.vinf, qtd: a.qinf || null } : null, sit: SIT_P[a.situacao] || "E", atraso: a.atraso || 0, atrasoLab: a.atraso_lab || 0, prazo_dias: a.prazo_dias ?? null, cancMot: a.canc_mot, bonif: bonifSet.has(a.id),
       obs: a.obs, leg: a.leg, tipo: a.tipo === "normal" ? null : a.tipo, origem: a.origem, etapa: a.etapa, etapaPrev: a.etapa_prev, parc: [] as Parc[], teste: !!a.teste, ant: a.ant || null, obsLab: a.obs_lab || null, maeId: a.mae || null, pagSit: a.pag?.sit || null, pagSol: a.pag?.sol || null, pagPago: a.pag?.pago || null, pagForma: a.pag?.forma || null,
     };
     porId[o.id] = o;
