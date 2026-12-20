@@ -772,6 +772,11 @@ async function fornecedorSalvar(c: Ctx, b: any) {
     }
     const ficha = { ...(l?.ficha || { exige_receita: false, baixas: [], serie: "PC" }), contato: txt(b?.contato, 300), obs_compras: txt(b?.obs, 1000),
       favorecidos: fav, liberado_ate: b?.liberado_ate || null };
+    // (decisão do dono, 20/12/2026) liberação com documento vencido vale no máximo 30 dias a partir de hoje (só quando a data muda)
+    if (ficha.liberado_ate && ficha.liberado_ate !== ((l?.ficha || {}).liberado_ate || null)) {
+      const [lim] = await tx`select ${ficha.liberado_ate}::date > compras.hoje() + 30 longe, to_char(compras.hoje() + 30, 'DD/MM/YYYY') max`;
+      if (lim.longe) throw new Erro(400, `A liberação com documento vencido vale no máximo 30 dias (até ${lim.max}). Depois, libere de novo com nova justificativa.`);
+    }
     // (lote 4) mudar o cadastro de um fornecedor existente (inclusive a liberação com documento vencido) exige justificativa
     if (!novo && !justOk(just)) {
       const f0 = l.ficha || {}, mudou = nome !== l.nome || (cnpj || null) !== (l.cnpj || null) || (b?.ativo !== false) !== (l.compras_ativo !== false)
