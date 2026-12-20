@@ -1597,3 +1597,35 @@ html:has(.acesso-split){overflow:hidden;scrollbar-gutter:auto}body:has(.acesso-s
 }
 @media (min-width:861px){#maisCel{display:none}}
 /* C-celular: pedidos fim */
+
+/* lote D (20/12/2026): menu em painel flutuante (estilo vidro). Só computador (>=861 px).
+   A largura do menu continua a mesma (188 px aberto, 56 px recolhido): o painel é desenhado por dentro, então o conteúdo não perde espaço. */
+@media (min-width:861px){
+  .menu{background:transparent}
+  .menu::before{content:"";position:absolute;inset:8px 5px 3px 5px;border-radius:20px;background:linear-gradient(180deg,#101a3a,#060a1f);border:1px solid rgba(255,255,255,.12);box-shadow:0 12px 30px rgba(4,4,33,.28),inset 0 1px 0 rgba(255,255,255,.08);z-index:0;pointer-events:none}
+  .menu>*{position:relative;z-index:1}
+  .menu .logo{border-bottom-color:rgba(255,255,255,.1);margin:8px 5px 0}
+  .mi,.recolher{border-radius:12px}
+  .mi.on{background:rgba(255,255,255,.08);color:var(--gold)}
+  .sub a{border-radius:10px}
+  .sub a.on{background:linear-gradient(90deg,#fff,#e9effb);color:#0a1330;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.28),0 0 0 1px rgba(222,200,125,.6)}
+  .sub a.on svg{stroke:#0a1330}
+  .app[data-menu="amp"] .sub{margin-left:14px;padding-left:0;border-left:1px solid rgba(255,255,255,.14)}
+  .recolher{background:rgba(255,255,255,.07)}
+  .recolher:hover{background:rgba(255,255,255,.14)}
+  /* grupos que abrem e fecham (só no menu aberto) */
+  .mod-t{position:absolute;top:0;right:4px;width:30px;height:40px;border:0;background:none;color:var(--menu-fg);cursor:pointer;display:grid;place-items:center;opacity:.65;border-radius:10px}
+  .mod-t:hover{opacity:1;background:var(--menu-hover)}
+  .mod-t svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .25s}
+  .mod.fechado .mod-t svg{transform:rotate(-90deg)}
+  .app[data-menu="amp"] .mod.fechado .sub{display:none}
+  .app[data-menu="amp"] .mod .mi{padding-right:34px}
+  .app[data-menu="rec"] .mod-t{display:none}
+  .app[data-menu="rec"] .sub a.on{background:#fff}
+  /* nome da tela ao passar o mouse nos ícones (menu recolhido) */
+  #dica-menu{position:fixed;z-index:60;background:#0b1535;color:#fff;border:1px solid rgba(255,255,255,.18);padding:6px 11px;border-radius:9px;font-size:var(--f3);font-weight:500;white-space:nowrap;box-shadow:0 8px 20px rgba(0,0,0,.35);pointer-events:none;transform:translateY(-50%)}
+}
+@media (min-width:861px) and (max-height:920px){
+  .app[data-menu="amp"] .sub{margin-left:6px;padding-left:0}
+  .mod-t{height:32px}
+}
