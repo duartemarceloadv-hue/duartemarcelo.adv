@@ -805,7 +805,8 @@ function telaPedidos(d){
     var c1=p.unidade_id?'<button type="button" class="link un-filtro" data-un-filtro="'+esc(p.unidade_id)+'" title="Ver todos os pedidos de '+esc(p.un)+'">'+esc(p.un)+'</button>':esc(p.un);
     var c22=a?'<span class="acoes3" title="'+esc(p.acoes.map(function(z){return z.txt}).join(' | '))+'">'+p.acoes.slice(0,3).map(function(z,k){return '<span style="--c:var('+z.cor+')"><b style="--c:var('+z.cor+')">'+esc(z.txt).replace(/R\$ /g,'R$ ')+'</b>'+(k===2&&p.acoes.length>3?' <span class="fraco">+'+(p.acoes.length-3)+'</span>':'')+'</span>'}).join('')+'</span>':'<span class="fraco">nada a fazer</span>';
     var V=[
-     I('Nº do laboratório',p.numLab?esc(p.numLab):(p.entregas?plural(p.entregas.length,'entrega','entregas'):'')),
+     // (C-celular) no celular, o número de entregas do pedido-mãe não leva o "lab." na frente (classe só no celular; computador igual)
+     I('Nº do laboratório',p.numLab?esc(p.numLab):(p.entregas?plural(p.entregas.length,'entrega','entregas'):''),!p.numLab&&p.entregas&&!telaLarga()?'cel-ent':''),
      I('NF',nf,'nfl'),
      I('Valor total',p.bonif?tag(['Bonificação','n']):((p.sub===0||p.semItens)&&!canc?semItens(p):R(p.total)),'r'),
      // mesmo critério do dinheiro (05/12/2026, decisão do dono): parcela sem saldo conta como paga
@@ -2131,7 +2132,7 @@ document.addEventListener('click',function(e){
   if(b.id==='lote-canc'){abrirLote('cancelar');return}
   if(b.id==='lote-exc'){abrirLote('excluir');return}
   if(b.id==='lote-limpa'){estado.selPed={};document.querySelectorAll('input.selped').forEach(function(c){c.checked=false});pintaLote();return}
-  if(b.id==='lote-todos'){estado.selPed=estado.selPed||{};document.querySelectorAll('input.selped').forEach(function(c){if(c.offsetParent){c.checked=true;estado.selPed[c.dataset.selped]=true}});pintaLote();return}
+  if(b.id==='lote-todos'){estado.selPed=estado.selPed||{};document.querySelectorAll('input.selped').forEach(function(c){if(c.offsetParent||c.closest('tr.cel-alem')){c.checked=true;estado.selPed[c.dataset.selped]=true}});pintaLote();return}
   if(b.id==='tema'||b.id==='tema2'){trocaTema();return}
   if(b.id==='menu-recolher'){menuEsc=document.querySelector('.app').getAttribute('data-menu')==='rec'?'amp':'rec';try{localStorage.setItem('dh-menu',menuEsc)}catch(e){}aplicaMenu();return}
   if(b.id==='dlg-fechar'||b.id==='dlg-cancela'){fecharDlg();return}
@@ -2207,6 +2208,7 @@ document.addEventListener('click',function(e){
   if(b.id==='ver-colunas'){alternarVisao();return}
   if(b.id==='limpar-filtros'){limpaFiltrosPed();cache.pedidos=null;render();carregarPedidos();return}
   if(b.id==='limpar-g'){estado.gQuem='';estado.gLab='';estado.gForma='';estado.gDe='';estado.gAte='';estado.gBusca='';estado.gOmie='';estado.gPlan='';estado.gSis='';render();return}
+  if(b.id==='maisCel'){celLim+=CEL_PASSO;celLista();return}
   if(b.id==='maisPed'){b.disabled=true;b.textContent='Carregando…';carregarPedidos(true);return}
   if(b.dataset.g){var id=b.dataset.g;var cur=b.getAttribute('aria-expanded')==='true';estado.abertos[id]=!cur;render();return}
   if(b.dataset.mais){estado.abertos['lim'+b.dataset.mais]=(estado.abertos['lim'+b.dataset.mais]||25)+50;render();return}
@@ -2298,6 +2300,35 @@ function linhas2(raiz){var tds=(raiz||document).querySelectorAll('.tabela table:
 (function(){var pend=0;function vai(){pend=0;if(innerWidth>860)linhas2()}
   new MutationObserver(function(){if(!pend)pend=requestAnimationFrame(vai)}).observe(document.documentElement,{childList:true,subtree:true});
   addEventListener('resize',function(){if(!pend)pend=requestAnimationFrame(vai)})})();
+// (C-celular) lista de Pedidos no celular: mostra 30 cartões por vez, com o botão "Mostrar mais 30 (faltam N)".
+// Só marca os cartões além do limite (classe cel-alem, escondida pelo app.css só no celular); a busca e os filtros continuam
+// valendo para a lista inteira, e ao mudar a busca ou um filtro volta aos 30 primeiros. No computador não faz nada.
+var CEL_PASSO=30, celLim=CEL_PASSO, celAssin=null;
+function celLista(){
+  var t=document.querySelector('#tela .tabela.lped table'), bt=document.getElementById('maisCel'), mp=document.getElementById('maisPed');
+  if(!t||!t.tBodies[0]||telaLarga()||t.dataset.grp){
+    document.querySelectorAll('tr.cel-alem').forEach(function(r){r.classList.remove('cel-alem')});
+    if(bt)bt.remove(); if(mp&&mp.dataset.cel){mp.hidden=false;delete mp.dataset.cel} return}
+  var E=estado, assin=JSON.stringify([E.tela,E.busca,E.fc,E.fx,E.sit,E.lab,E.unidade,E.pDe,E.pAte,E.pOrdem,E.acao,E.naoBate,E.especial,E.pPag,E.pEtapa,E.pNf,E.pAtraso,E.pSitPag]);
+  if(assin!==celAssin){celAssin=assin;celLim=CEL_PASSO}
+  var n=0, falta=0, alem={}, rows=t.tBodies[0].rows;
+  for(var i=0;i<rows.length;i++){var tr=rows[i], fora=false;
+    if(tr.classList.contains('sub-nf')) fora=!!alem[tr.dataset.of];
+    else if((tr.dataset.p||tr.classList.contains('pre-ped'))&&tr.style.display!=='none'){n++;if(n>celLim){fora=true;falta++;if(tr.dataset.p)alem[tr.dataset.p]=1}}
+    if(tr.classList.contains('cel-alem')!==fora) tr.classList.toggle('cel-alem',fora)}
+  var caixa=t.closest('.tabela');
+  if(falta>0){
+    if(!bt){bt=document.createElement('button');bt.type='button';bt.id='maisCel';bt.className='mais';caixa.parentNode.insertBefore(bt,caixa.nextSibling)}
+    var txt='Mostrar mais '+Math.min(CEL_PASSO,falta)+' (faltam '+falta+')'; if(bt.textContent!==txt) bt.textContent=txt;
+    if(mp&&!mp.hidden){mp.hidden=true;mp.dataset.cel='1'}  // o botão do servidor volta quando os já carregados acabarem
+  } else {if(bt)bt.remove(); if(mp&&mp.dataset.cel){mp.hidden=false;delete mp.dataset.cel}}
+}
+(function(){var pend=0;function vai(){pend=0;celLista()}
+  var ag=function(){if(!pend)pend=requestAnimationFrame(vai)};
+  // mudanças na lista (desenho novo, busca e filtros que escondem linhas, pré-pedidos que entram) refazem a conta
+  var alvo=document.getElementById('tela')||document.documentElement;
+  new MutationObserver(ag).observe(alvo,{childList:true,subtree:true,attributes:true,attributeFilter:['style']});
+  if(window.matchMedia){var mm=window.matchMedia('(max-width:860px)');if(mm.addEventListener)mm.addEventListener('change',ag)}})();
 // célula de tabela cortada com "…": o texto inteiro aparece ao passar o mouse
 document.addEventListener('mouseover',function(e){var td=e.target&&e.target.closest&&e.target.closest('.tabela td');if(!td||td.title)return;var c=td.querySelector('.c2l')||td.querySelector('.corta')||td;if(c.scrollWidth>c.clientWidth+1||c.scrollHeight>c.clientHeight+1||td.scrollWidth>td.clientWidth+1)td.title=td.innerText.replace(/\s+/g,' ').trim()});
 window.DH={atalhos:atalhos,botoesResumo:botoesResumo,SUPA_FILTROS:SUPA_URL+'/functions/v1/filtros-api',SUPA_BUSCA:SUPA_URL+'/functions/v1/busca-api',MOD:MOD,api:api,textoHist:textoHist,porHist:porHist,usuariosApi:SUPA_URL+'/functions/v1/usuarios-api',solApi:SOL_API,recApi:REC_API,fornApi:FORN_API,abrirArquivo:abrirArquivo,ir:ir,nomeUnidade:nomeUnidade,precosApi:SUPA_URL+'/functions/v1/precos-api',datasApi:SUPA_URL+'/functions/v1/datas-api',esc:esc,R:R,dt:dt,dtHora:dtHora,plural:plural,numBR:numBR,titulo:titulo,campo:campo,campoD:campoD,opt:opt,secao:secao,kvi:kvi,tag:tag,

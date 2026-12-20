@@ -402,6 +402,9 @@ function enviaTermoNovo(){
 var pre=null, preEm=0, preBusca=false;
 // pré-pedido: receita viva sem pedido no banco (a dispensada já tem pedido e aparece como pedido)
 function ehPre(x){return !x.substitui&&!x.pedido_id&&(x.estado==='aguardando_assinatura'||x.estado==='devolvida'||x.estado==='conferencia')}
+// (C-celular) nomes dos campos no cartão do pré-pedido (celular), os mesmos do cartão do pedido
+var ROT_PRE={'Nº lab.':'Nº do laboratório','Parcelas':'Parcelas pagas','Próx. venc.':'Próximo vencimento','Pedido':'Pedido em','Nova prev.':'Nova previsão','Atraso':'Dias de atraso','Etapa no lab.':'Etapa no laboratório','Obs. do lab.':'Observação do laboratório'};
+function celular(){return !!(window.matchMedia&&window.matchMedia('(max-width:860px)').matches)}
 function marcaPre(){
   if(D.estado.tela!=='pedidos') return;
   var t=$('#tela .tabela.lped table'); if(!t||!t.tHead||!t.tBodies[0]||t.querySelector('tr.pre-ped')) return;
@@ -418,6 +421,14 @@ function marcaPre(){
     var tr=document.createElement('tr'); tr.className='lp pre-ped'; tr.tabIndex=0; tr.dataset.rc=x.id; tr.title='Pré-pedido: não entra em totais nem pendências';
     // lista agrupada (11 colunas): cada campo vai para o seu lugar, pela posição que tem na visão de 23 colunas
     if(t.dataset.grp&&D.tdsGrp){var F=[];[['Nº DH',0],['Unidade',1],['Valor total',4],['Pedido',12],['Situação',18],['O que fazer',22]].forEach(function(z){if(v[z[0]])F[z[1]]=esc(v[z[0]])});tr.innerHTML=D.tdsGrp(F)}
+    // (C-celular) no celular, o cartão do pré-pedido tem o mesmo desenho do pedido: nome de cada campo, selo da situação,
+    // "o que fazer" como aviso, e campo vazio não aparece (no computador continua igual, com o traço)
+    else if(celular()) tr.innerHTML=nomes.map(function(n,k){var x=v[n], rot='<span class="rot-m">'+esc(ROT_PRE[n]||n)+' </span>';
+      if(!x) return '<td class="cl vz">'+rot+'<span class="fraco">—</span></td>';
+      if(k===0) return '<td class="c1">'+rot+'<b class="dh">'+esc(x)+'</b></td>';
+      if(n==='Situação') return '<td class="cl">'+rot+D.tag([x,'a'])+'</td>';
+      if(n==='O que fazer') return '<td class="cl acao">'+rot+'<span class="acoes3"><span style="--c:var(--a)"><b style="--c:var(--a)">'+esc(x)+'</b></span></span></td>';
+      return '<td class="cl">'+rot+esc(x)+'</td>'}).join('');
     else tr.innerHTML=nomes.map(function(n){return '<td class="cl">'+(v[n]?'<span class="c2l">'+esc(v[n])+'</span>':'—')+'</td>'}).join('');
     t.tBodies[0].insertBefore(tr,t.tBodies[0].firstChild);
   });
