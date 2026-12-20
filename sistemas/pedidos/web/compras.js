@@ -29,7 +29,7 @@ function cod(x){return x&&(x.codigo||(x.corpo&&x.corpo.codigo))}
 function erroTela(x){$('#tela').innerHTML='<p class="vazio">'+esc(x.message||x)+'</p>'}
 
 // selo "Compra bloqueada": o motivo (às vezes longo) vai para a dica do selo; o texto inteiro fica no cadastro do item (Editar)
-function bloqTag(p){var o=String(p.regularizacao_obs||'').trim();return o?'<span title="'+esc('Motivo do bloqueio: '+o)+'">'+D.tag(['Compra bloqueada','d'])+'</span>':D.tag(['Compra bloqueada','d'])}
+function bloqTag(p){var o=String(p.regularizacao_obs||'').trim();return D.tag(['Compra bloqueada','d'])+(o?'<small class="fraco cp-bl">'+esc(o)+'</small>':'')}
 /* na Compra do mês (usada pela unidade, também no celular) o motivo fica visível numa linha, com o texto inteiro na dica */
 function bloqMot(p){var o=String(p.regularizacao_obs||'').trim();return o?'<small class="fraco cp-mot" title="'+esc(o)+'">Motivo: '+esc(o)+'</small>':''}
 /* ---------- Início ---------- */

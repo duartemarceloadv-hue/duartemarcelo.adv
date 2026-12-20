@@ -4,7 +4,7 @@
 (function(){
 "use strict";
 // nome curto do laboratório na lista (o nome completo fica na dica): Centro Paulista vira CP, Injemed fica Injemed
-function labCurto(n){n=String(n||'');return /centro\s+paulista/i.test(n)?'CP':/injemed/i.test(n)?'Injemed':(n||'—')}
+function labCurto(n){return String(n||'—')}
 var D=window.DH, M=D.MOD, $=function(s,r){return (r||document).querySelector(s)}, esc=D.esc;
 function api(a,d){return D.api(a,d,D.recApi)}
 function fmtN(v){return Number(v||0).toLocaleString('pt-BR')}
