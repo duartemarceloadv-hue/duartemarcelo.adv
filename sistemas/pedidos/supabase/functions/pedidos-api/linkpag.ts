@@ -112,9 +112,12 @@ export function acoesLinkPag(d: any) {
       const p = await travaPedido(tx, c, pid);
       if (p.cancelado_em) throw new Erro(409, "Pedido cancelado não recebe link de pagamento.");
       const antigos = await tx`update pedidos_novo.link_pagamento set cancelado_em = now(), cancelado_por = ${c.email}, cancelado_motivo = 'Substituído por um link novo'
-        where pedido_id = ${pid} and cancelado_em is null and comprovante_id is null returning id`;
-      await tx`insert into pedidos_novo.link_pagamento (pedido_id, meio, url, valor, vezes, condicoes, validade, criado_por)
-        values (${pid}, ${meio}, ${link ? link.url : null}, ${valor}, ${meio === "pix" ? 1 : vezes}, ${condicoes}, ${validade}, ${c.email})`;
+        where pedido_id = ${pid} and cancelado_em is null and comprovante_id is null returning id, situacao_anterior`;
+      // (decisão do dono, 20/12/2026) guarda a situação de pagamento de antes do pedido ao sócio, para voltar a ela se for cancelado
+      const [sa] = await tx`select pag_situacao s from pedidos_novo.pedido where id = ${pid}`;
+      const anterior = sa?.s === "link_enviado" ? (antigos.find((a: any) => a.situacao_anterior)?.situacao_anterior ?? null) : (sa?.s ?? null);
+      await tx`insert into pedidos_novo.link_pagamento (pedido_id, meio, url, valor, vezes, condicoes, validade, criado_por, situacao_anterior)
+        values (${pid}, ${meio}, ${link ? link.url : null}, ${valor}, ${meio === "pix" ? 1 : vezes}, ${condicoes}, ${validade}, ${c.email}, ${anterior})`;
       await tx`update pedidos_novo.pedido set pag_situacao = 'link_enviado' where id = ${pid}`;
       return { ok: true, mensagem: `${p.num_interno || "Pedido"}: ${meio === "link" ? "link de pagamento" : "pedido de pagamento (" + MEIOS[meio] + ")"} ${antigos.length ? "trocado" : "gravado"}. Avise o sócio pelo WhatsApp.` };
     });
@@ -129,8 +132,9 @@ export function acoesLinkPag(d: any) {
       const k = await travaLink(tx, c, id);
       if (k.comprovante_id) throw new Erro(409, "Este link já foi pago (tem comprovante); não pode ser cancelado.");
       await tx`update pedidos_novo.link_pagamento set cancelado_em = now(), cancelado_por = ${c.email}, cancelado_motivo = ${motivo} where id = ${id}`;
-      // volta à situação de antes do link: "solicitado ao financeiro" se havia a solicitação gravada, senão pendente
-      await tx`update pedidos_novo.pedido set pag_situacao = case when pag_solicitado_em is not null then 'solicitado' else 'pendente' end
+      // volta à situação guardada ao criar o pedido ao sócio; links antigos, sem ela: "solicitado" se havia a solicitação gravada, senão pendente
+      const [la] = await tx`select situacao_anterior from pedidos_novo.link_pagamento where id = ${id}`;
+      await tx`update pedidos_novo.pedido set pag_situacao = coalesce(${la?.situacao_anterior ?? null}::text, case when pag_solicitado_em is not null then 'solicitado' else 'pendente' end)
         where id = ${k.pedido_id} and pag_situacao = 'link_enviado'`;
       return { ok: true, mensagem: "Link de pagamento cancelado." };
     }, motivo);
