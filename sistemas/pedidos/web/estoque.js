@@ -15,10 +15,14 @@ function num(v){return v==null?'—':Number(v).toLocaleString('pt-BR')}
 function erroTela(x){$('#tela').innerHTML='<p class="vazio">'+esc(x.message||x)+'</p>'}
 
 /* ---------- Inventário: lista ---------- */
+function mesBrasilia(){try{var p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).formatToParts(new Date()),a={};p.forEach(function(x){a[x.type]=x.value});return a.year&&a.month?a.year+'-'+a.month:''}catch(e){return ''}}
 async function abrirInv(){
   $('#tela').innerHTML=D.titulo('Inventário mensal')+'<p class="vazio">Carregando…</p>';
-  try{var r=await api('inventarios',{mes:(est.mes||'').slice(0,7)||null,situacao:est.sit||null});if(D.estado.tela!=='compras-inv')return;
-    if(!est.mes){est.mes=r.mes_atual;r=await api('inventarios',{mes:est.mes.slice(0,7),situacao:est.sit||null});if(D.estado.tela!=='compras-inv')return}
+  // sem mês escolhido: pede direto o mês corrente (data de Brasília); a resposta diz o mês corrente do servidor e,
+  // se for outro (virada do mês), pede esse mês, como antes. Assim a lista sai numa chamada só.
+  var palpite=est.mes?'':mesBrasilia();
+  try{var r=await api('inventarios',{mes:(est.mes||'').slice(0,7)||palpite||null,situacao:est.sit||null});if(D.estado.tela!=='compras-inv')return;
+    if(!est.mes){est.mes=r.mes_atual;if(!palpite||est.mes.slice(0,7)!==palpite){r=await api('inventarios',{mes:est.mes.slice(0,7),situacao:est.sit||null});if(D.estado.tela!=='compras-inv')return}}
     est.lista=r;pintaInv()}catch(x){erroTela(x)}
 }
 function pintaInv(){

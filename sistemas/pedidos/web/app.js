@@ -48,14 +48,28 @@ function fmtQ(n){return Number(n||0).toLocaleString('pt-BR')}
 /* ---------- API ---------- */
 function ErroApi(status,corpo){this.status=status;this.corpo=corpo||{};this.message=(corpo&&corpo.erro)||('Erro '+status)}
 var VC=''; try{VC=sessionStorage.getItem('dh_vc')||''}catch(e){}
+// leituras iguais (mesmo endereço, ação, corpo, sessão e "ver como") que ainda estão em andamento são aproveitadas, sem repetir a chamada;
+// cada tela recebe a sua cópia da resposta e trata o erro do seu jeito, como antes. Gravações nunca são juntadas.
+var LEITURA_API={};
+'acesso_catalogo aprovacoes busca cad_pendencias cad_pessoa cad_pessoas cad_unidade cad_unidades cadastro datas estoque ficha filtros historico inicio inventario inventarios lista meses notas_lista np_opcoes np_receitas omie_status opcoes pagamentos painel pedido pedidos pedidos_livres precos_cobrar precos_historico precos_lista produtos receita receitas resumo resumo_lab sessao sol_ficha sol_lista sol_opcoes sol_receitas termo_alertas termo_ficha termo_lista termo_pessoas termo_rts termo_validade termos unidades usuario_ficha usuarios_lista'.split(' ').forEach(function(a){LEITURA_API[a]=1});
+var API_EM_CURSO={};
 async function api(acao,dados,url,quieto){  // quieto: erro não muda a tela (busca feita em paralelo, antes de saber se a sessão vale)
   var s=(await sb.auth.getSession()).data.session;
   if(!s){mostrarLogin();throw new ErroApi(401,{erro:'Entre com seu e-mail e senha.',codigo:'sem_sessao'})}
+  var alvo=url||API, vc=(VC&&(!url||url===API||url===SOL_API||url===REC_API||url===FORN_API||url===PAINEL_API))?VC:'';
+  var corpoEnv=JSON.stringify(Object.assign({acao:acao},dados||{}));
+  var chave=LEITURA_API.hasOwnProperty(acao)?alvo+'\n'+vc+'\n'+s.access_token+'\n'+corpoEnv:null;
+  var pr=chave&&API_EM_CURSO[chave];
+  if(!pr){
+    pr=fetch(alvo,{method:'POST',headers:Object.assign({'Content-Type':'application/json','Authorization':'Bearer '+s.access_token,'apikey':SUPA_KEY},vc?{'x-ver-como':vc}:{}),body:corpoEnv})
+      .then(function(x){return x.text().then(function(t){return {ok:x.ok,status:x.status,txt:t}},function(){return {ok:x.ok,status:x.status,txt:null}})});
+    if(chave){API_EM_CURSO[chave]=pr;var tira=function(){if(API_EM_CURSO[chave]===pr)delete API_EM_CURSO[chave]};pr.then(tira,tira)}
+    // gravação: leitura que já estava em andamento pode trazer o dado de antes; a próxima leitura igual vai ao servidor de novo
+    else{API_EM_CURSO={};var zera=function(){API_EM_CURSO={}};pr.then(zera,zera)}
+  }
   var r;
-  try{
-    r=await fetch(url||API,{method:'POST',headers:Object.assign({'Content-Type':'application/json','Authorization':'Bearer '+s.access_token,'apikey':SUPA_KEY},(VC&&(!url||url===API||url===SOL_API||url===REC_API||url===FORN_API||url===PAINEL_API))?{'x-ver-como':VC}:{}),body:JSON.stringify(Object.assign({acao:acao},dados||{}))});
-  }catch(e){throw new ErroApi(0,{erro:'Sem conexão com o servidor. Confira a internet e tente de novo.'})}
-  var corpo=null; try{corpo=await r.json()}catch(e){}
+  try{r=await pr}catch(e){throw new ErroApi(0,{erro:'Sem conexão com o servidor. Confira a internet e tente de novo.'})}
+  var corpo=null; try{corpo=r.txt==null?null:JSON.parse(r.txt)}catch(e){}
   if(!r.ok){
     var c=corpo&&corpo.codigo;
     if(quieto){}
@@ -125,7 +139,7 @@ function iniciais(n){var p=String(n||'?').replace(/[^A-Za-zÀ-ÿ\s]/g,' ').trim(
 function telaAcesso(h){
   casca(false); fecharDlg();
   // tela de entrada em duas metades: marca à esquerda, formulário à direita (no celular, marca em cima)
-  $('#tela').innerHTML='<div class="acesso-split"><aside class="acesso-marca"><div class="am-in"><img src="img/drhair-logo-horizontal-clara.svg" alt="Dr. Hair"><span class="am-fio" aria-hidden="true"></span><h2>Sistema de Operações</h2><p>Cada pessoa entra com a própria conta. Seus dados ficam protegidos.</p></div><span class="am-rod">Dr. Hair · uso interno</span></aside>'+
+  $('#tela').innerHTML='<div class="acesso-split"><aside class="acesso-marca"><div class="am-in"><img src="img/drhair-logo-horizontal-clara.svg" alt="Dr. Hair" width="300" height="91"><span class="am-fio" aria-hidden="true"></span><h2>Sistema de Operações</h2><p>Cada pessoa entra com a própria conta. Seus dados ficam protegidos.</p></div><span class="am-rod">Dr. Hair · uso interno</span></aside>'+
     '<div class="acesso-form"><section class="acesso">'+h+'<p class="acesso-seg"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Conexão segura · acesso individual</p></section></div></div>';
   var f=$('#tela input'); if(f) f.focus();
 }
@@ -142,14 +156,14 @@ function topoUsuario(){
 }
 function mostrarLogin(msg){
   EU=null; topoUsuario();
-  telaAcesso('<div class="ac-logo"><img src="img/drhair-logo-horizontal-clara.svg" alt="Dr. Hair"></div><h1>Entrar</h1><p>Use o e-mail e a senha do Sistema de Pedidos.</p>'+(msg?'<div class="alerta">'+esc(msg)+'</div>':'')+
+  telaAcesso('<div class="ac-logo"><img src="img/drhair-logo-horizontal-clara.svg" alt="Dr. Hair" width="240" height="73"></div><h1>Entrar</h1><p>Use o e-mail e a senha do Sistema de Pedidos.</p>'+(msg?'<div class="alerta">'+esc(msg)+'</div>':'')+
     '<form id="f-login" novalidate><label class="campo"><span>E-mail</span><input class="ent" id="l-email" type="email" autocomplete="username" required></label>'+
     '<label class="campo"><span>Senha</span><input class="ent" id="l-senha" type="password" autocomplete="current-password" required></label>'+
     '<div id="l-erro"></div><button class="botao grande" type="submit">Entrar</button></form>'+
     '<p class="nota" style="margin-top:14px">Primeiro acesso? <button type="button" class="link" id="l-pa" style="background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit">Escolha a sua senha</button> e peça a liberação à Operações.</p>');
 }
 function mostrarPrimeiroAcesso(msg){
-  telaAcesso('<div class="ac-logo"><img src="img/drhair-logo-horizontal-clara.svg" alt="Dr. Hair"></div><h1>Primeiro acesso</h1><p>Use o e-mail cadastrado no sistema, a senha temporária que você recebeu e escolha a sua senha (mínimo de 10 caracteres, com letras e números). Depois, peça à Operações para liberar o seu acesso: ele só funciona depois da liberação.</p>'+(msg?'<div class="alerta">'+esc(msg)+'</div>':'')+
+  telaAcesso('<div class="ac-logo"><img src="img/drhair-logo-horizontal-clara.svg" alt="Dr. Hair" width="240" height="73"></div><h1>Primeiro acesso</h1><p>Use o e-mail cadastrado no sistema, a senha temporária que você recebeu e escolha a sua senha (mínimo de 10 caracteres, com letras e números). Depois, peça à Operações para liberar o seu acesso: ele só funciona depois da liberação.</p>'+(msg?'<div class="alerta">'+esc(msg)+'</div>':'')+
     '<form id="f-pa" novalidate><label class="campo"><span>E-mail</span><input class="ent" id="pa-email" type="email" autocomplete="username" required></label>'+
     '<label class="campo"><span>Senha temporária recebida</span><input class="ent" id="pa-temp" type="password" autocomplete="current-password" required></label>'+
     '<label class="campo"><span>Escolha a sua senha</span><input class="ent" id="pa-senha" type="password" autocomplete="new-password" minlength="10" required></label>'+
@@ -170,7 +184,7 @@ async function pedirAcesso(e){
     var r=await fetch(SUPA_URL+'/functions/v1/acesso-solicitar',{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPA_KEY,Authorization:'Bearer '+SUPA_KEY},body:JSON.stringify({email:em,senha:se,senha_atual:tp})});
     var j=await r.json().catch(function(){return {}});
     if(!r.ok){bt.disabled=false;bt.textContent='Pedir liberação do acesso';out.innerHTML='<div class="erro">'+esc(j.erro||'Não foi possível agora. Tente de novo.')+'</div>';return}
-    telaAcesso('<div class="ac-logo"><img src="img/drhair-logo-horizontal-clara.svg" alt="Dr. Hair"></div><h1>Pedido registrado</h1><p>'+esc(j.mensagem||'Fale com a Operações para liberar o seu acesso.')+'</p><p class="nota"><button type="button" class="link" id="pa-voltar" style="background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit">Voltar para entrar</button></p>');
+    telaAcesso('<div class="ac-logo"><img src="img/drhair-logo-horizontal-clara.svg" alt="Dr. Hair" width="240" height="73"></div><h1>Pedido registrado</h1><p>'+esc(j.mensagem||'Fale com a Operações para liberar o seu acesso.')+'</p><p class="nota"><button type="button" class="link" id="pa-voltar" style="background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit">Voltar para entrar</button></p>');
   }catch(x){bt.disabled=false;bt.textContent='Pedir liberação do acesso';out.innerHTML='<div class="erro">Não foi possível agora. Verifique a conexão e tente de novo.</div>'}
 }
 async function entrar(e){
@@ -251,11 +265,19 @@ async function confirmarMfa(e){
 function limpaVC(){VC='';try{sessionStorage.removeItem('dh_vc')}catch(e){}}
 async function sair(){limpaVC();document.body.classList.remove('vc-on');await sb.auth.signOut().catch(function(){});cache={inicio:null,pedidos:null,pag:null};EU=null;menuPorAcesso();mostrarLogin()}
 
+var preInicio=null;
 async function iniciar(){
   var s=(await sb.auth.getSession()).data.session;
   if(!s){mostrarLogin();return}
   // as unidades vêm junto com a sessão (antes era uma depois da outra)
   var pUn=api('unidades',undefined,undefined,true).then(function(r){return r.unidades||[]}).catch(function(){return null});
+  // indo para o Início: os números e o painel já saem junto com a sessão (só valem se a unidade e o "ver como" não mudarem)
+  var h0=(location.hash||'').slice(1); preInicio=null;
+  if(h0===''||h0==='inicio'){
+    var u0={unidade_id:estado.unidade};
+    preInicio={un:estado.unidade,vc:VC,ini:api('inicio',u0,undefined,true),painel:api('painel',u0,PAINEL_API,true)};
+    preInicio.ini.catch(function(){});preInicio.painel.catch(function(){});
+  }
   try{EU=await api('sessao')}
   catch(x){
     if(VC&&(x.corpo.codigo==='sem_vercomo'||x.corpo.codigo==='nao_encontrado')){
@@ -832,18 +854,33 @@ async function carregarAvisoRasc(){
   try{var r=await api('pedidos',{sit:'D',limite:1,unidade_id:estado.unidade});avisoRasc={n:r.qtd||0,v:r.total||0}}
   catch(e){}
 }
+// a lista já traz quantos rascunhos há no escopo ("rascunhos", e o valor em "rascunhos_total"): sem a segunda chamada.
+// Servidor antigo (sem o campo): faz a chamada à parte, como antes, e passa a fazê-la junto com a lista nas próximas vezes.
+var listaContaRasc=true;
+function avisoDaLista(d){
+  if(!veAvisoRasc()){avisoRasc=null;return null}
+  if(d&&typeof d.rascunhos==='number'){
+    listaContaRasc=true;
+    if(!d.rascunhos){avisoRasc={n:0,v:0};return null}
+    if(typeof d.rascunhos_total==='number'||d.rascunhos_total===null){avisoRasc={n:d.rascunhos,v:d.rascunhos_total||0};return null}
+    return carregarAvisoRasc();  // só a quantidade veio: o valor da faixa ainda vem da chamada à parte
+  }
+  listaContaRasc=false;
+  return carregarAvisoRasc();
+}
 var tDataPf;
 async function carregarPedidos(anexar,silencioso){
-  var pAviso=anexar?null:carregarAvisoRasc();
+  var pAviso=anexar||listaContaRasc?null:carregarAvisoRasc();
   var meu=++seqPed, f=filtrosPedidos(), DD=window.DH;
   // o que não depende da lista começa junto com ela (filtros extras e pré-pedidos)
   var pFx=DD.datas&&DD.datas.prepara?DD.datas.prepara([]):null, pPre=DD.prePedidos&&!anexar?DD.prePedidos.prepara():null;
   var ini=anexar&&cache.pedidos?cache.pedidos.itens.length:0;
   try{
     var d=await api('pedidos',Object.assign({inicio:ini,limite:2000},f));
+    if(!anexar&&!pAviso) pAviso=avisoDaLista(d);
     // tudo o que completa a lista chega antes de desenhar: a tela aparece uma vez só (limite de 6 s)
     var prep=[pAviso,pFx,pPre,anexar||!podeOmie()?null:buscaOmie()];  // só quem vê o botão Portal Omie
-    if(DD.datas&&DD.datas.prepara) prep.push(DD.datas.prepara(d.itens.map(function(x){return x.id})));
+    if(DD.datas&&DD.datas.prepara) prep.push(DD.datas.prepara(d.itens.map(function(x){return x.id}),anexar));
     await Promise.race([Promise.all(prep),new Promise(function(ok){setTimeout(ok,6000)})]);
     if(meu!==seqPed) return;
     // atualização por trás da lista já mostrada: só redesenha se algo mudou
@@ -1288,12 +1325,12 @@ function ficha(d,hist){
   var sAnt=campos.length?'<dl class="kvf">'+campos.map(function(c){return kvi(c[0],c[1])}).join('')+'</dl>':'';
   var ev=(H.novos||[]).map(function(x){return {em:x.em,por:x.por,t:x.texto}}).concat(((H.tem&&H.historico)||[]).map(function(x){return {em:x.em,por:x.por+(x.auto&&x.auto!==x.por?' ('+x.auto+')':''),t:x.texto,ant:1}}));
   ev.sort(function(a,b){return (quando(b.em).getTime()||0)-(quando(a.em).getTime()||0)});
-  var sHist=H.erro?'<span class="vermelho">'+esc(H.erro)+'</span>':(ev.length?'<div class="tabela cartoes sem-borda"><table class="ft hist-t"><tbody>'+ev.map(function(x){return '<tr><td class="c1 num">'+dtHora(x.em)+'</td><td class="cl w100">'+esc(x.t)+'</td><td class="cl fraco">'+esc(x.por||'?')+(x.ant?' · <span class="selo n">sistema antigo</span>':'')+'</td></tr>'}).join('')+'</tbody></table></div>':'<span class="fraco">Nenhuma alteração registrada.</span>');
+  var sHist=H.carregando?'<span class="fraco">Carregando o histórico…</span>':H.erro?'<span class="vermelho">'+esc(H.erro)+'</span>':(ev.length?'<div class="tabela cartoes sem-borda"><table class="ft hist-t"><tbody>'+ev.map(function(x){return '<tr><td class="c1 num">'+dtHora(x.em)+'</td><td class="cl w100">'+esc(x.t)+'</td><td class="cl fraco">'+esc(x.por||'?')+(x.ant?' · <span class="selo n">sistema antigo</span>':'')+'</td></tr>'}).join('')+'</tbody></table></div>':'<span class="fraco">Nenhuma alteração registrada.</span>');
   h+=qd(5,'sec-anexos','fout',
     cab2('Outros anexos',plural(outros.length,'arquivo','arquivos'))+sOut+
     sPl+
     (sAnt?'<div class="sep" id="sec-antigo">'+cab2('Do sistema antigo','nº '+esc(H.id)+' · somente leitura')+sAnt+'</div>':'')+
-    '<div class="sep" id="sec-hist">'+recolhido('Histórico',plural(ev.length,'registro','registros'),sHist)+'</div>');
+    '<div class="sep" id="sec-hist">'+recolhido('Histórico',H.carregando?'Carregando o histórico…':plural(ev.length,'registro','registros'),sHist)+'</div>');
   return h;
 }
 var seqFicha=0;
@@ -1307,17 +1344,91 @@ async function abrirFicha(id,semHistorico){
   if(!mesmo){$('#tela').innerHTML='<p class="vazio">Carregando a ficha do pedido…</p>';window.scrollTo(0,0)}
   try{
     var DD=window.DH.datas, pDatas=DD&&DD.preparaFicha?Promise.race([DD.preparaFicha(id),new Promise(function(ok){setTimeout(ok,6000)})]):null;
-    // pedido, histórico e datas chegam juntos: a ficha é desenhada uma vez só, já completa
-    var r=await Promise.all([api('pedido',{pedido_id:id}),api('historico',{pedido_id:id},API_HIST).catch(function(x){return {erro:'Histórico indisponível: '+x.message}}),pDatas]);
+    if(pDatas) pDatas.catch(function(){});  // a falha só conta quando é esperada, lá embaixo
+    // a ficha é desenhada assim que o pedido chega; o histórico e as datas completam depois, no mesmo lugar
+    var semHist=function(x){return {erro:'Histórico indisponível: '+x.message}};
+    var pHist=api('historico',{pedido_id:id},API_HIST).catch(semHist);
+    var d=await api('pedido',{pedido_id:id});
     if(meu!==seqFicha||estado.tela!=='pedido') return;
     // (0010) remessa de pedido-mãe: a ficha é a do mãe, aberta na entrega
-    if(r[0].pedido&&r[0].pedido.id!==id){estado.fichaId=r[0].pedido.id;r[1]=await api('historico',{pedido_id:r[0].pedido.id},API_HIST).catch(function(x){return {erro:'Histórico indisponível: '+x.message}});if(meu!==seqFicha)return}
-    fichaAtual=r[0];
-    $('#tela').innerHTML=ficha(r[0],r[1]); if(window.DH.datas)window.DH.datas.ficha(estado.fichaId);
-    var fe=r[0].pedido&&r[0].pedido.focoEntrega?$('#ent-'+r[0].pedido.focoEntrega):null;
+    if(d.pedido&&d.pedido.id!==id){estado.fichaId=d.pedido.id;pHist=api('historico',{pedido_id:d.pedido.id},API_HIST).catch(semHist)}
+    fichaAtual=d;
+    // pedido vindo do sistema antigo (legado 'cp:'): o histórico traz prescritor, CRBM, conferência, links e o quadro
+    // "Do sistema antigo", que ficam fora do Histórico; aí a ficha espera o histórico e é desenhada uma vez só, como antes
+    if(String((d.pedido&&d.pedido.leg)||'').indexOf('cp:')===0){
+      var hAnt=await pHist;
+      if(meu!==seqFicha||estado.tela!=='pedido') return;
+      pHist=Promise.resolve(hAnt);
+      var hIni=ficha(d,hAnt);
+    } else var hIni=ficha(d,{carregando:true});
+    $('#tela').innerHTML=hIni;
+    var fe=d.pedido&&d.pedido.focoEntrega?$('#ent-'+d.pedido.focoEntrega):null;
     if(fe) fe.scrollIntoView({block:'center'});
     else if(mesmo) window.scrollTo(0,y); else {var h=$('#tela h1');if(h){h.setAttribute('tabindex','-1');h.focus({preventScroll:true})}}
+    var hist=await pHist;
+    if(meu!==seqFicha||estado.tela!=='pedido') return;
+    trocaPartesFicha(hIni,ficha(d,hist));
+    if(pDatas) await pDatas;
+    if(meu!==seqFicha||estado.tela!=='pedido') return;
+    if(window.DH.datas)window.DH.datas.ficha(estado.fichaId);
   }catch(x){if(meu===seqFicha&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
+}
+// troca na tela só os quadros da ficha que mudaram com o histórico (o resto, e o que a pessoa já abriu ou digitou, fica como está)
+function trocaPartesFicha(velho,novo){
+  var tela=$('#tela'); if(velho===novo||!tela) return;
+  var ta=document.createElement('template'), tb=document.createElement('template'); ta.innerHTML=velho; tb.innerHTML=novo;
+  var a=ta.content.children, b=tb.content.children, el=[], i;
+  if(a.length!==b.length||tela.children.length!==a.length){tudoFicha(tela,novo);return}
+  for(i=0;i<b.length;i++){if(a[i].outerHTML===b[i].outerHTML){el.push(null);continue} el.push(tela.children[i])}
+  for(i=0;i<b.length;i++){
+    var dom=el[i]; if(!dom) continue;
+    if(dom.tagName!==a[i].tagName||dom.id!==a[i].id){tudoFicha(tela,novo);return}
+  }
+  var bs=[].slice.call(b);
+  for(i=0;i<bs.length;i++){
+    var o=el[i]; if(!o) continue;
+    var nv=bs[i], dv=o.querySelectorAll('details'), dn=nv.querySelectorAll('details');
+    if(dv.length===dn.length) for(var k=0;k<dv.length;k++){if(dv[k].open)dn[k].setAttribute('open','');else dn[k].removeAttribute('open')}
+    var foco=o.contains(document.activeElement)?posFoco(o):null, campos=valoresCampos(o);
+    o.replaceWith(nv);
+    devolveCampos(nv,campos);
+    if(foco) devolveFoco(nv,foco);
+  }
+}
+// campos (o que a pessoa já digitou) e foco passam para o quadro novo; o foco vai ao mesmo elemento (pelo id, ou pela posição
+// entre os do mesmo tipo); sem equivalente, ao primeiro <summary>, como antes
+var SEL_FOCO='a[href],button,input,select,textarea,summary,[tabindex]';
+function posFoco(raiz){
+  var at=document.activeElement, l=[].slice.call(raiz.querySelectorAll(SEL_FOCO));
+  return {id:at.id||'', tag:at.tagName, i:l.filter(function(x){return x.tagName===at.tagName}).indexOf(at)};
+}
+function devolveFoco(raiz,f){
+  var alvo=f.id?raiz.querySelector('#'+(window.CSS&&CSS.escape?CSS.escape(f.id):f.id)):null;
+  if(!alvo&&f.i>=0) alvo=[].slice.call(raiz.querySelectorAll(SEL_FOCO)).filter(function(x){return x.tagName===f.tag})[f.i]||null;
+  if(!alvo) alvo=raiz.querySelector('summary');
+  if(alvo) alvo.focus({preventScroll:true});
+}
+function valoresCampos(raiz){
+  return [].slice.call(raiz.querySelectorAll('input,select,textarea')).map(function(x){return {id:x.id,tipo:x.type,v:x.value,c:x.checked}});
+}
+function devolveCampos(raiz,l){
+  var n=raiz.querySelectorAll('input,select,textarea');
+  if(n.length!==l.length) return;
+  for(var k=0;k<n.length;k++){
+    if(n[k].id!==l[k].id||n[k].type!==l[k].tipo||n[k].type==='file') continue;
+    if(n[k].type==='checkbox'||n[k].type==='radio') n[k].checked=l[k].c; else n[k].value=l[k].v;
+  }
+}
+// redesenho completo (a estrutura mudou): mantém os <details> abertos, o foco possível, a rolagem e os campos
+function tudoFicha(tela,novo){
+  var dv=[].slice.call(tela.querySelectorAll('details')).map(function(x){return x.open}), y=window.scrollY;
+  var foco=tela.contains(document.activeElement)?posFoco(tela):null, campos=valoresCampos(tela);
+  tela.innerHTML=novo;
+  var dn=tela.querySelectorAll('details');
+  if(dn.length===dv.length) for(var k=0;k<dn.length;k++) dn[k].open=dv[k];
+  devolveCampos(tela,campos);
+  window.scrollTo(0,y);
+  if(foco) devolveFoco(tela,foco);
 }
 function aposGravar(){
   cache.inicio=null; cache.pag=null; cache.pedidos=null; estado.sel={};
@@ -1834,6 +1945,7 @@ function render(){
   else {el.innerHTML=telaInicio(cache.inicio);if(cache.inicio&&window.DH&&window.DH.datas)window.DH.datas.inicio()}
 }
 async function ir(t,recarregar){
+  var pre=preInicio; preInicio=null;
   if(t==='notas') t='pedidos';  // tela retirada do menu (05/12/2026); as diferenças são decididas dentro do pedido
   if(TELAS.indexOf(t)<0&&!MOD.telas[t]) t='inicio';
   // tela que o menu não mostra para este acesso também não abre pelo endereço
@@ -1851,7 +1963,10 @@ async function ir(t,recarregar){
     var u={unidade_id:estado.unidade}, DD=window.DH||{}, nada=function(){return null};
     var vePed=EU&&((EU.permissoes||[]).indexOf('ped_solicitar')>=0||(EU.permissoes||[]).indexOf('ped_atender')>=0);
     var extras=Promise.race([Promise.all([DD.datas&&DD.datas.preparaInicio?DD.datas.preparaInicio():null,DD.alertasTermo?DD.alertasTermo.prepara():null]),new Promise(function(ok){setTimeout(ok,6000)})]);
-    var r=await Promise.all([api('inicio',u),vePed?api('resumo',u,REC_API).catch(nada):null,api('painel',u,PAINEL_API).catch(nada),
+    if(pre&&(pre.un!==estado.unidade||pre.vc!==VC)) pre=null;
+    var pIni=pre?pre.ini.catch(function(){return api('inicio',u)}):api('inicio',u);
+    var pPainel=(pre?pre.painel.catch(function(){return api('painel',u,PAINEL_API)}):api('painel',u,PAINEL_API)).catch(nada);
+    var r=await Promise.all([pIni,vePed?api('resumo',u,REC_API).catch(nada):null,pPainel,
       EU&&!EU.ver_como?api('precos_cobrar',u,SUPA_URL+'/functions/v1/precos-api').catch(function(){return undefined}):undefined,extras,
       // situação da cópia de segurança diária (só admin e operações; auditoria de 11/12/2026)
       veAvisoRasc()?sb.rpc('pedidos_copia_situacao').then(function(x){return x&&!x.error?x.data:null},nada):null]);

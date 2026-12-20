@@ -50,17 +50,25 @@ const escopo = (c: Ctx, col = "unidade_id") => c.todas ? sql`true` : sql`${sql.u
 function noEscopo(c: Ctx, un: string) { if (!c.todas && !c.unidades.includes(un)) throw new Erro(403, "Essa unidade não está no seu acesso."); }
 
 async function inventarios(c: Ctx, b: any) {
-  const mes = b?.mes && /^\d{4}-\d{2}$/.test(String(b.mes)) ? String(b.mes) + "-01" : null;
+  // (velocidade, 20/12/2026) sem mês, vale o mês atual: a tela pedia sem mês só para saber o mês atual e pedia de novo com ele
+  // (estoque.js, abrirInv); agora a primeira resposta já é a do mês atual. Consultas independentes vão juntas ao banco.
+  // Mudança de contrato: sem mês, 'itens' traz só o mês atual e 'faltam' vem preenchido (antes: todos os meses, limite 1000, e faltam vazio).
+  // Cliente que precisar listar todos os meses tem de pedir mês a mês. Com mês informado, nada mudou.
+  const mesPedido = b?.mes && /^\d{4}-\d{2}$/.test(String(b.mes)) ? String(b.mes) + "-01" : null;
   const sit = txt(b?.situacao, 20);
-  const l = await sql`select i.id, i.mes::text, i.unidade_id, u.nome unidade, i.responsavel, i.obs, i.origem, i.repetido, i.situacao, i.conferido_por, i.conferido_em, i.criado_em,
+  const pMesAtual = sql`select date_trunc('month', compras.hoje())::date::text m`.then((r: any) => r[0]);
+  const mes = mesPedido || (await pMesAtual).m;
+  const [l, meses, h, faltam] = await Promise.all([
+    sql`select i.id, i.mes::text, i.unidade_id, u.nome unidade, i.responsavel, i.obs, i.origem, i.repetido, i.situacao, i.conferido_por, i.conferido_em, i.criado_em,
       (select count(*)::int from compras.inventario_item x where x.inventario_id = i.id) itens
     from compras.inventario i join nucleo.unidade u on u.id = i.unidade_id
-    where ${escopo(c, "i.unidade_id")} ${mes ? sql`and i.mes = ${mes}` : sql``} ${sit ? sql`and i.situacao = ${sit}` : sql``}
-    order by i.mes desc, u.nome, i.criado_em limit 1000`;
-  const meses = await sql`select distinct mes::text from compras.inventario order by 1 desc limit 24`;
-  const [h] = await sql`select date_trunc('month', compras.hoje())::date::text m`;
-  const faltam = mes ? await sql`select u.id, u.nome from nucleo.unidade u where u.ativo and ${escopo(c, "u.id")}
-      and not exists (select 1 from compras.inventario i where i.unidade_id = u.id and i.mes = ${mes} and i.situacao <> 'descartado') order by u.nome` : [];
+    where ${escopo(c, "i.unidade_id")} and i.mes = ${mes} ${sit ? sql`and i.situacao = ${sit}` : sql``}
+    order by i.mes desc, u.nome, i.criado_em limit 1000`,
+    sql`select distinct mes::text from compras.inventario order by 1 desc limit 24`,
+    pMesAtual,
+    sql`select u.id, u.nome from nucleo.unidade u where u.ativo and ${escopo(c, "u.id")}
+      and not exists (select 1 from compras.inventario i where i.unidade_id = u.id and i.mes = ${mes} and i.situacao <> 'descartado') order by u.nome`,
+  ]);
   return { itens: l, meses: meses.map((m: any) => m.mes), mes_atual: h.m, faltam, pode_conferir: tem(c, "comp_conferir") };
 }
 

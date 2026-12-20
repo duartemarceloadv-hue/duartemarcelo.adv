@@ -40,21 +40,32 @@ function preenche(){
 }
 async function lista(ids){
   if(!podeLer()||!ids.length) return;
+  // o que prepara() já pediu para estes mesmos ids é aproveitado (antes ia de novo ao servidor)
+  var pr=jaPedido&&jaPedido.chave===ids.join(',')&&Date.now()-jaPedido.em<60000?jaPedido:null; jaPedido=null;
   // texto de busca: sócio, prescritor, produto, arquivos etc. (o que não é coluna)
-  api({ids:ids,texto:true}).then(function(c){for(var k in c.itens) extra[k]=limpo(c.itens[k]);filtra()}).catch(function(){});
+  (pr?pr.texto:api({ids:ids,texto:true})).then(function(c){for(var k in c.itens) extra[k]=limpo(c.itens[k]);filtra()}).catch(function(){});
   if(ids.some(function(i){return !cols[i]})) api({ids:ids,colunas:true}).then(function(c){for(var k in c.itens) cols[k]=c.itens[k];preenche()}).catch(function(){document.querySelectorAll('[data-c]').forEach(function(el){if(el.textContent==='…')el.textContent='—'})});
-  try{var r=await api({ids:ids});for(var k in r.itens) cache[k]=r.itens[k];preenche()}catch(e){}
+  try{var r=await (pr?pr.dados:api({ids:ids}));for(var k in r.itens) cache[k]=r.itens[k];preenche()}catch(e){}
 }
 
 // antes de desenhar a lista: busca as colunas e os filtros extras, para a tela aparecer pronta de uma vez (sem mudar depois)
-var pFiltros=null;
-function prepara(ids){
+var pFiltros=null, jaPedido=null;
+function prepara(ids,anexar){
+  jaPedido=null;  // nova carga da lista: o que uma carga anterior deixou pedido não é aproveitado
   if(!podeLer()) return Promise.resolve();
   var falta=ids.filter(function(i){return !cols[i]}), l=[];
   if(falta.length) l.push(api({ids:falta,colunas:true}).then(function(c){for(var k in c.itens) cols[k]=c.itens[k]}).catch(function(){}));
-  // aviso de possível duplicidade ("dup.?") também chega antes do desenho
+  // aviso de possível duplicidade ("dup.?") também chega antes do desenho; a mesma resposta (e o texto da busca, pedido já agora)
+  // serve depois para lista(), que antes pedia tudo de novo
   var semDados=ids.filter(function(i){return !cache[i]});
-  if(semDados.length) l.push(api({ids:semDados}).then(function(r){for(var k in r.itens) cache[k]=r.itens[k]}).catch(function(){}));
+  // "carregar mais" (anexar): lista() recebe depois todos os ids, então aqui só os que faltam, como antes
+  if(anexar){if(semDados.length) l.push(api({ids:semDados}).then(function(r){for(var k in r.itens) cache[k]=r.itens[k]}).catch(function(){}))}
+  else if(ids.length){
+    var pDados=api({ids:ids}), pTexto=api({ids:ids,texto:true});
+    pDados.catch(function(){});pTexto.catch(function(){});
+    jaPedido={chave:ids.join(','),dados:pDados,texto:pTexto,em:Date.now()};
+    if(semDados.length) l.push(pDados.then(function(r){for(var k in r.itens) if(semDados.indexOf(k)>=0||!cache[k]) cache[k]=r.itens[k]}).catch(function(){}));
+  }
   if(!valores&&!pedindoX){pedindoX=true;pFiltros=D.api('filtros',{},D.SUPA_FILTROS).then(function(r){valores=r}).catch(function(){pedindoX=false})}
   if(!valores&&pFiltros) l.push(pFiltros);
   return Promise.all(l);

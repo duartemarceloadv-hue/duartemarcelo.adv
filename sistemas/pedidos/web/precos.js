@@ -62,9 +62,12 @@ function descreve(e){
 function valTxt(v){return v===true?'sim':v===false?'não':(v==null||v===''?'—':String(v))}
 
 async function carrega(){
+  // lista e histórico saem juntos (antes um esperava o outro); a tela é pintada na mesma ordem de antes.
+  // Duas aberturas seguidas aproveitam a mesma chamada que ainda está em andamento (DH.api), sem pedir em dobro.
+  var pH=api('precos_historico'); pH.catch(function(){});
   try{
     est.d=await api('precos_lista'); pinta();
-    est.hist=(await api('precos_historico')).itens; if(TELAS[D.estado.tela]!=='lista') pinta();
+    est.hist=(await pH).itens; if(TELAS[D.estado.tela]!=='lista') pinta();
   }catch(x){if(TELAS[D.estado.tela]) $('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
 }
 function dialogo(titulo,campos,rotulo,envia){

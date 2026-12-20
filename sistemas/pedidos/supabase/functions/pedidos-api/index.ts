@@ -19,7 +19,9 @@ import { acoesNovoPedido } from "./novopedido.ts";
 import { acoesNotas, resumoNotas } from "./notas.ts";
 import { acoesLinkPag, linksDosPedidos } from "./linkpag.ts";
 
-const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3, idle_timeout: 20 });
+// max 5 (era 3, 20/12/2026): a carga do pedido manda até 6 consultas juntas ao banco; o banco aceita 60 conexões e as funções
+// usam 2 ou 3 cada, fechadas após 20 s paradas. Subir mais que isso disputaria conexões com as outras funções.
+const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 5, idle_timeout: 20 });
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
@@ -171,9 +173,31 @@ async function hojeBanco(): Promise<string> {
   const [h] = await sql`select pedidos_novo.hoje()::text h`;
   return h.h;
 }
+// hoje e laboratórios em memória por até 60 s (só para a carga de leitura; as gravações continuam lendo hojeBanco).
+// Edição de prazo ou condição padrão de laboratório (feita em compras-api ou precos-api) pode levar até 60 s para aparecer aqui; o cache é por instância.
+// O dia guardado só vale enquanto o relógio daqui, no fuso de São Paulo, ainda está no mesmo dia (vira à meia-noite).
+const CACHE_MS = 60_000;
+let cacheHoje: { h: string; em: number } | null = null;
+let cacheLabs: { l: Promise<any[]>; em: number } | null = null;
+const diaSP = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" });
+async function hojeCarga(): Promise<string> {
+  const agora = Date.now();
+  if (cacheHoje && agora - cacheHoje.em < CACHE_MS && diaSP.format(agora) === cacheHoje.h) return cacheHoje.h;
+  const h = await hojeBanco();
+  cacheHoje = { h, em: agora };
+  return h;
+}
 async function labs() {
-  const l = await sql`select id, nome, prazo_envio_dias prazo, ficha->>'num_lab_nome' num_nome, ficha->>'condicao_padrao' cond,
-    coalesce(ficha->'baixas', '["omie","planilha"]'::jsonb) ? 'omie' omie from pedidos_novo.laboratorio`;
+  const agora = Date.now();
+  let cl = cacheLabs;
+  if (!cl || agora - cl.em >= CACHE_MS) {
+    const p = sql`select id, nome, prazo_envio_dias prazo, ficha->>'num_lab_nome' num_nome, ficha->>'condicao_padrao' cond,
+    coalesce(ficha->'baixas', '["omie","planilha"]'::jsonb) ? 'omie' omie from pedidos_novo.laboratorio`.then((r: any) => [...r]);
+    cl = cacheLabs = { l: p, em: agora };
+    p.catch(() => { if (cacheLabs?.l === p) cacheLabs = null; });
+  }
+  const l = await cl.l;
+  // objetos novos a cada carga: a máscara da resposta altera o que sai (ex.: lab.cond na ficha) e não pode mexer no que está guardado
   const o: Record<string, any> = {};
   for (const x of l) o[x.id] = { id: x.id, nome: x.id === "CP" ? "Centro Paulista" : x.nome, nomeLongo: x.nome, prazo: x.prazo, numNome: x.num_nome || "Nº no laboratório", cond: x.cond || "—", omie: !!x.omie };
   return o;
@@ -191,35 +215,40 @@ function sitParcela(a: any, hoje: string): string {
 // quem paga: financeiro (PIX e boleto) ou sócio (cartão); nulo quando a forma ainda está a confirmar
 const PAGADOR: Record<string, string> = { financeiro: "financeiro", socio: "sócio" };
 async function carregar(c: Ctx, pedidoId?: string) {
-  const HOJE = await hojeBanco();
-  const h7 = addD(HOJE, 7);
-  const LABS = await labs();
-  const fp = pedidoId ? sql`p.id = ${pedidoId}` : sql`true`;
-  const peds = await sql`
+  // (velocidade, 20/12/2026) as consultas que não dependem umas das outras vão juntas ao banco, em duas levas:
+  // 1ª) hoje, laboratórios, pedidos, parcelas e links; 2ª) o que precisa dos ids dos pedidos. Resultado igual ao de antes.
+  // filtros novos a cada consulta (as consultas rodam ao mesmo tempo)
+  const fp = () => (pedidoId ? sql`p.id = ${pedidoId}` : sql`true`);
+  const fu = () => filtroUn(c, "p.unidade_id");
+  const [HOJE, LABS, peds, parcs, links] = await Promise.all([
+    hojeCarga(),
+    labs(),
+    // as 7 subconsultas em pedidos_novo.pedido (mesma linha do pedido) viraram uma junção só; mesmas colunas, mesma ordem
+    sql`
     select p.id, p.num_interno num, p.num_lab, p.laboratorio_id lab, p.unidade_id, u.nome un,
       p.enviado_em::text env, p.previsao_envio::text prev, p.confirmado_lab_em::text conf, p.expedido_em::text exp,
       p.rastreio rast, p.recebido_em::text rec, p.recebido_por, p.recebido_obs rec_obs, p.frete::float8 frete,
       p.subtotal::float8 sub, p.total::float8 total, p.situacao, p.dias_atraso::int atraso, p.atraso_lab_dias::int atraso_lab, p.prazo_dias::int prazo_dias, p.cancelado_motivo canc_mot,
       p.obs, p.legado_ref leg, p.tipo, p.origem, e.etapa, e.previsao::text etapa_prev,
-      (select x.teste from pedidos_novo.pedido x where x.id = p.id) teste,
-      (select x.obs_lab from pedidos_novo.pedido x where x.id = p.id) obs_lab,
+      x.teste, x.obs_lab,
       -- entrega parcial (decisão do dono, 10/12/2026): notas do MESMO pedido, uma entregue e outra não, pelo último rastreio
-      (select case when p.recebido_em is null and jsonb_typeof(x.rastreio_detalhe->'nfs') = 'array'
+      case when p.recebido_em is null and jsonb_typeof(x.rastreio_detalhe->'nfs') = 'array'
           and exists (select 1 from jsonb_array_elements(x.rastreio_detalhe->'nfs') e where e->>'entrega' is not null)
           and exists (select 1 from jsonb_array_elements(x.rastreio_detalhe->'nfs') e where e->>'entrega' is null)
         then jsonb_build_object('ent', (select jsonb_agg(jsonb_build_object('nf', e->>'nf', 'em', e->>'entrega') order by e->>'entrega') from jsonb_array_elements(x.rastreio_detalhe->'nfs') e where e->>'entrega' is not null),
-                                'falta', (select jsonb_agg(e->>'nf') from jsonb_array_elements(x.rastreio_detalhe->'nfs') e where e->>'entrega' is null)) end
-        from pedidos_novo.pedido x where x.id = p.id) parcial,
-      (select x.valor_informado::float8 from pedidos_novo.pedido x where x.id = p.id) vinf,
-      (select x.qtd_informada::float8 from pedidos_novo.pedido x where x.id = p.id) qinf,
-      (select coalesce(x.mae_id, x.pedido_mae_id) from pedidos_novo.pedido x where x.id = p.id and x.tipo = 'remessa') mae,
-      (select json_build_object('sit', x.pag_situacao, 'sol', x.pag_solicitado_em, 'pago', x.pag_pago_em, 'forma', x.pag_forma) from pedidos_novo.pedido x where x.id = p.id) pag,
-      (select string_agg(x.anterior, ' ' order by x.em) from pedidos_novo.num_interno_anterior x where x.pedido_id = p.id) ant
+                                'falta', (select jsonb_agg(e->>'nf') from jsonb_array_elements(x.rastreio_detalhe->'nfs') e where e->>'entrega' is null)) end parcial,
+      x.valor_informado::float8 vinf, x.qtd_informada::float8 qinf,
+      case when x.tipo = 'remessa' then coalesce(x.mae_id, x.pedido_mae_id) end mae,
+      case when x.id is not null then json_build_object('sit', x.pag_situacao, 'sol', x.pag_solicitado_em, 'pago', x.pag_pago_em, 'forma', x.pag_forma) end pag,
+      (select string_agg(a.anterior, ' ' order by a.em) from pedidos_novo.num_interno_anterior a where a.pedido_id = p.id) ant
     from pedidos_novo.v_pedido p
     join pedidos_novo.unidade u on u.id = p.unidade_id
-    left join lateral (select etapa, previsao from pedidos_novo.etapa_lab x where x.pedido_id = p.id and x.origem <> 'migracao' order by em desc, id desc limit 1) e on true
-    where ${filtroUn(c, "p.unidade_id")} and ${fp}`;
-  const parcs = await sql`
+    -- sem order by de propósito: a ordem das linhas segue a leitura física de pedido (pe ou x, conforme o plano) e decide os empates
+    -- da ordenação estável em JS (urgência, ações do pedido-mãe, somas de total). Não pôr order by aqui sem conferir que a ordem não muda.
+    left join pedidos_novo.pedido x on x.id = p.id
+    left join lateral (select el.etapa, el.previsao from pedidos_novo.etapa_lab el where el.pedido_id = p.id and el.origem <> 'migracao' order by el.em desc, el.id desc limit 1) e on true
+    where ${fu()} and ${fp()}`,
+    sql`
     select v.id, v.pedido_id, v.n, v.de, v.vencimento::text venc, v.valor::float8 valor, v.forma,
       v.baixa_planilha_em::text b_plan, v.baixa_omie_em::text b_omie, v.situacao, v.pago_por_nos::float8 pago,
       pg.pago_em, v.origem, v.cancelada_motivo canc_mot, v.baixa_sistema_em::text b_sis, v.baixa_sistema_por b_sis_por, v.baixa_sistema_obs b_sis_obs,
@@ -230,31 +259,45 @@ async function carregar(c: Ctx, pedidoId?: string) {
     join pedidos_novo.pedido p on p.id = v.pedido_id
     left join lateral (select min(g.pago_em)::text pago_em from pedidos_novo.pagamento_parcela pp
                        join pedidos_novo.pagamento g on g.id = pp.pagamento_id where pp.parcela_id = v.id) pg on true
-    where ${filtroUn(c, "p.unidade_id")} and ${fp}
-    order by v.vencimento, v.n`;
-  const links = await linksDosPedidos(sql, sql`${filtroUn(c, "p.unidade_id")} and ${fp}`);
-  // situação do pagamento pela regra da auditoria (0008/0009, 11/12/2026): view v_pedido_pagamento
+    where ${fu()} and ${fp()}
+    order by v.vencimento, v.n`,
+    linksDosPedidos(sql, sql`${fu()} and ${fp()}`),
+  ]);
+  const h7 = addD(HOJE, 7);
   const regs: Record<string, any> = {};
   const idsPed = peds.map((a: any) => a.id);
-  if (idsPed.length) for (const r of await sql`select v.pedido_id, v.situacao, v.pago_em::text pago_em, v.informado_pago_em::text inf, x.pag_confirmar_motivo mot
-      from pedidos_novo.v_pedido_pagamento v join pedidos_novo.pedido x on x.id = v.pedido_id where v.pedido_id = any(${idsPed}::uuid[])`) regs[r.pedido_id] = r;
-  // (0012) cobranças avulsas da Omie (boleto sem nota) ligadas ao pedido: aparecem na ficha, não contam como pagamento
   const avs: Record<string, any[]> = {};
-  if (idsPed.length) for (const r of await sql`select c.pedido_id, c.valor::float8 valor, c.emissao::text emissao, c.situacao_omie sit,
-      (select max(e->>'pagoEm') from jsonb_array_elements(case when jsonb_typeof(c.parcelas) = 'array' then c.parcelas else '[]'::jsonb end) e) pago_em,
-      (select min(e->>'venc') from jsonb_array_elements(case when jsonb_typeof(c.parcelas) = 'array' then c.parcelas else '[]'::jsonb end) e) venc
-      from pedidos_novo.cobranca_manual c where c.numero is null and c.pedido_id = any(${idsPed}::uuid[]) order by c.emissao`) (avs[r.pedido_id] ||= []).push(r);
-  // (0013) avisos do pedido (NF de outro pedido, itens preenchidos pela NF ou pela receita, frete pela planilha)
   const avi: Record<string, string[]> = {};
   const temNfP = new Set<string>();
   const nfEmis: Record<string, string> = {};
   // (0017, item 3) pedidos só de bonificação: todas as linhas das notas com CFOP 5910/6910
   const bonifSet = new Set<string>();
+  // pedidos-mãe (tipo 'mae'), na mesma ordem em que eram juntados antes: o saldo já vai junto na 2ª leva
+  const idsMae = peds.filter((a: any) => a.tipo === "mae").map((a: any) => a.id);
+  let salMaes: Record<string, any> = {};
   if (idsPed.length) {
-    for (const r of await sql`select pedido_id, texto from pedidos_novo.pedido_aviso where resolvido_em is null and pedido_id = any(${idsPed}::uuid[]) order by criado_em`) (avi[r.pedido_id] ||= []).push(r.texto);
-    for (const r of await sql`select np.pedido_id, min(n.emissao)::text emis from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id and not n.cancelada where np.pedido_id = any(${idsPed}::uuid[]) group by 1`) { temNfP.add(r.pedido_id); if (r.emis) nfEmis[r.pedido_id] = r.emis; }
-    for (const r of await sql`select np.pedido_id from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id and not n.cancelada
-        join pedidos_novo.nota_item i on i.nota_id = n.id where np.pedido_id = any(${idsPed}::uuid[]) group by 1 having bool_and(coalesce(i.cfop, '') ~ '^[56]910$')`) bonifSet.add(r.pedido_id);
+    const [rRegs, rAvs, rAvi, rNf, rBonif, rSal] = await Promise.all([
+      // situação do pagamento pela regra da auditoria (0008/0009, 11/12/2026): view v_pedido_pagamento
+      sql`select v.pedido_id, v.situacao, v.pago_em::text pago_em, v.informado_pago_em::text inf, x.pag_confirmar_motivo mot
+      from pedidos_novo.v_pedido_pagamento v join pedidos_novo.pedido x on x.id = v.pedido_id where v.pedido_id = any(${idsPed}::uuid[])`,
+      // (0012) cobranças avulsas da Omie (boleto sem nota) ligadas ao pedido: aparecem na ficha, não contam como pagamento
+      sql`select c.pedido_id, c.valor::float8 valor, c.emissao::text emissao, c.situacao_omie sit,
+      (select max(e->>'pagoEm') from jsonb_array_elements(case when jsonb_typeof(c.parcelas) = 'array' then c.parcelas else '[]'::jsonb end) e) pago_em,
+      (select min(e->>'venc') from jsonb_array_elements(case when jsonb_typeof(c.parcelas) = 'array' then c.parcelas else '[]'::jsonb end) e) venc
+      from pedidos_novo.cobranca_manual c where c.numero is null and c.pedido_id = any(${idsPed}::uuid[]) order by c.emissao`,
+      // (0013) avisos do pedido (NF de outro pedido, itens preenchidos pela NF ou pela receita, frete pela planilha)
+      sql`select pedido_id, texto from pedidos_novo.pedido_aviso where resolvido_em is null and pedido_id = any(${idsPed}::uuid[]) order by criado_em`,
+      sql`select np.pedido_id, min(n.emissao)::text emis from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id and not n.cancelada where np.pedido_id = any(${idsPed}::uuid[]) group by 1`,
+      sql`select np.pedido_id from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id and not n.cancelada
+        join pedidos_novo.nota_item i on i.nota_id = n.id where np.pedido_id = any(${idsPed}::uuid[]) group by 1 having bool_and(coalesce(i.cfop, '') ~ '^[56]910$')`,
+      idsMae.length ? saldoMaes(idsMae) : null,
+    ]);
+    for (const r of rRegs) regs[r.pedido_id] = r;
+    for (const r of rAvs) (avs[r.pedido_id] ||= []).push(r);
+    for (const r of rAvi) (avi[r.pedido_id] ||= []).push(r.texto);
+    for (const r of rNf) { temNfP.add(r.pedido_id); if (r.emis) nfEmis[r.pedido_id] = r.emis; }
+    for (const r of rBonif) bonifSet.add(r.pedido_id);
+    if (rSal) salMaes = rSal;
   }
   const porId: Record<string, Ped> = {};
   const PED: Ped[] = peds.map((a) => {
@@ -361,7 +404,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
   for (const p of PED) if (p.tipo === "mae") { maes[p.id] = p; p.entregas = []; }
   const remessas = PED.filter((p) => p.tipo === "remessa" && p.maeId && maes[p.maeId]);
   if (Object.keys(maes).length) {
-    const sal = await saldoMaes(Object.keys(maes));
+    const sal = salMaes;
     for (const r of remessas) {
       const m = maes[r.maeId];
       m.entregas.push({ id: r.id, num: r.num, numLab: r.numLab, env: r.env, exp: r.exp, rec: r.rec, rast: r.rast, sit: r.sit, total: r.total, etapa: r.etapa, diasCaminho: r.diasCaminho, parcial: r.parcial });
@@ -676,6 +719,9 @@ async function aPedidos(c: Ctx, b: any) {
   if (esp && !FILTRO[esp]) throw new Erro(400, "Filtro desconhecido.");
   const uns: Record<string, string> = {};
   PED.forEach((p) => (uns[p.unidade_id] = p.un));
+  // (velocidade, 20/12/2026) quantos rascunhos/pré-pedidos há no escopo, com o valor: o mesmo que a tela obtinha chamando
+  // 'pedidos' com sit 'D' e limite 1 (qtd e total), agora junto com a lista. Só a situação e a unidade entram, como lá.
+  const rasc = PED.filter((p) => p.sit === "D" && (!un || p.unidade_id === un)).sort(ORDEM.urgencia);
   // (0016) validação: pedidos com alguma verificação que não bate
   const vmap: Record<string, { nao_bate: number; checks: any[] }> = {};
   // sem "notas", a 8ª verificação (pedido de venda do laboratório) não conta nem filtra
@@ -740,6 +786,7 @@ async function aPedidos(c: Ctx, b: any) {
   }
   return {
     hoje: HOJE, qtd: l.length, total: r2(l.reduce((t, p) => t + p.total, 0)), etapas,
+    rascunhos: rasc.length, rascunhos_total: r2(rasc.reduce((t, p) => t + p.total, 0)),
     unidades: Object.entries(uns).map(([id, nome]) => ({ id, nome })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
     itens: pagina.map((p) => {
       const o: any = linhaPedido(p, nfs, nfDet);
@@ -1493,7 +1540,7 @@ const PERM_ASSUNTO: Record<string, string> = {
 const ACOES_MASCARA = new Set(["inicio", "pedidos", "pedido", "pagamentos", "produtos", "np_rascunho", "np_salvar", "np_enviar", "notas_lista", "notas_item", "notas_decidir", "cobranca_baixa"]);
 // campos numéricos de dinheiro (sem "valores" viram null)
 const CAMPOS_VALOR = new Set(["frete", "sub", "total", "valor", "falta", "preco", "pago", "livre", "v", "dif", "difPrecoTotal", "subtotal", "valor_espelho", "liq",
-  "totalNF", "bonifValor", "unit", "tabela", "pelaTabela", "restante"]);
+  "totalNF", "bonifValor", "unit", "tabela", "pelaTabela", "restante", "rascunhos_total"]);
 // número de nota fiscal dentro de um texto ("NF 1234", "NF nº 12.345/1")
 const NF_NUM = /\bNF[\s-]*(?:n[ºo°.]*\s*)?\d[\d./-]*/gi;
 // categorias de arquivo de nota (pedem "notas") e de pagamento (pedem "pagamentos")

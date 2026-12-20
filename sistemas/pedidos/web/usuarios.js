@@ -46,7 +46,9 @@ function grupos(){
   return g;
 }
 function nPerm(s){return Object.keys(s).length}
-async function carregaCat(){est.cat=await api('acesso_catalogo')}
+async function carregaCat(p){est.cat=await (p||api('acesso_catalogo'))}
+// dispara junto (as chamadas não dependem umas das outras) e espera na mesma ordem de antes: o primeiro erro continua sendo o mesmo
+function jaPede(p){p.catch(function(){});return p}
 function erroTela(x,tela){if(D.estado.tela===tela&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>';else if(x.status===403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
 function nomeUn(id){var u=(est.cat.unidades||[]).filter(function(x){return x.id===id})[0];return u?u.nome:''}
 function lblPerm(){return '<span class="fraco">marque para liberar, desmarque para bloquear</span>'}
@@ -122,7 +124,8 @@ function telaLista(){
 }
 async function carregaLista(){
   est.lista=null; if(D.estado.tela==='usuarios') $('#tela').innerHTML=telaLista();
-  try{await carregaCat();est.lista=await api('usuarios_lista');if(pode('usr_gerir')){try{est.pend=(await apiLib('listar',{})).itens}catch(y){est.pend=null}}if(D.estado.tela==='usuarios')$('#tela').innerHTML=telaLista()}catch(x){erroTela(x,'usuarios')}
+  var pCat=jaPede(api('acesso_catalogo')), pLista=jaPede(api('usuarios_lista')), pPend=pode('usr_gerir')?jaPede(apiLib('listar',{})):null;
+  try{await carregaCat(pCat);est.lista=await pLista;if(pPend){try{est.pend=(await pPend).itens}catch(y){est.pend=null}}if(D.estado.tela==='usuarios')$('#tela').innerHTML=telaLista()}catch(x){erroTela(x,'usuarios')}
 }
 
 /* ---------- ficha do usuário ---------- */
@@ -177,7 +180,8 @@ function blocoAcesso(){
 async function abrirUsuario(email,sem){
   D.estado.tela='usuario'; D.estado.menu='usuarios'; D.marcaMenu(); if(!sem) D.navega('#usuario/'+encodeURIComponent(email));
   $('#tela').innerHTML='<p class="vazio">Carregando o usuário…</p>'; window.scrollTo(0,0);
-  try{if(!est.cat) await carregaCat(); est.f=await api('usuario_ficha',{email:email}); iniciaEdicao(); if(D.estado.tela==='usuario')$('#tela').innerHTML=fichaUsuario()}catch(x){erroTela(x,'usuario')}
+  var pCat=est.cat?null:jaPede(api('acesso_catalogo')), pF=jaPede(api('usuario_ficha',{email:email}));
+  try{if(pCat) await carregaCat(pCat); est.f=await pF; iniciaEdicao(); if(D.estado.tela==='usuario')$('#tela').innerHTML=fichaUsuario()}catch(x){erroTela(x,'usuario')}
 }
 function pintaPerm(){var a=$('#us-perm'),b=$('#us-resumo');if(a)a.innerHTML=htmlPerm();if(b)b.innerHTML=htmlResumo()}
 async function salvarAcesso(){
@@ -220,7 +224,8 @@ function telaPerfis(){
 }
 async function carregaPerfis(){
   if(D.estado.tela==='perfis') $('#tela').innerHTML=telaPerfis();
-  try{await carregaCat();try{est.lista=await api('usuarios_lista')}catch(y){}if(D.estado.tela==='perfis')$('#tela').innerHTML=telaPerfis()}catch(x){erroTela(x,'perfis')}
+  var pCat=jaPede(api('acesso_catalogo')), pLista=jaPede(api('usuarios_lista'));
+  try{await carregaCat(pCat);try{est.lista=await pLista}catch(y){}if(D.estado.tela==='perfis')$('#tela').innerHTML=telaPerfis()}catch(x){erroTela(x,'perfis')}
 }
 async function salvarPerfil(){
   var e=est.ped,j=($('#pf-just').value||'').trim(),m=$('#pf-msg');
@@ -268,14 +273,16 @@ D.acessoPessoa=async function(p){
   var box=$('#pes-acesso'); if(!box||p.juntada_em||!pode('usr_ver')) return;
   est.emb=p; est.dar=false; est.f=null;
   try{
-    await carregaCat(); est.pa=await api('pessoa_acesso',{pessoa_id:p.id});
+    var pCat=jaPede(api('acesso_catalogo')), pPa=jaPede(api('pessoa_acesso',{pessoa_id:p.id}));
+    await carregaCat(pCat); est.pa=await pPa;
     if(est.pa.usuario_email){est.f=await api('usuario_ficha',{email:est.pa.usuario_email});iniciaEdicao()}
     box=$('#pes-acesso'); if(box&&D.estado.tela==='pessoa') box.innerHTML=htmlAcessoPessoa();
   }catch(x){box=$('#pes-acesso');if(box)box.innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
 };
 D.carregaAcessos=async function(){
   if(!pode('usr_ver')){est.mapa=null;return}
-  try{var r=await api('usuarios_lista');est.lista=r;est.mapa={};r.usuarios.forEach(function(u){if(u.pessoa_id)est.mapa[u.pessoa_id]={perfil:u.perfis.join(', '),cargo:u.cargo||'',ativo:u.ativo,email:u.email}});if(pode('usr_gerir')){try{est.pend=(await apiLib('listar',{})).itens}catch(y){est.pend=null}}}catch(x){est.mapa=null}
+  var pLista=jaPede(api('usuarios_lista')), pPend=pode('usr_gerir')?jaPede(apiLib('listar',{})):null;
+  try{var r=await pLista;est.lista=r;est.mapa={};r.usuarios.forEach(function(u){if(u.pessoa_id)est.mapa[u.pessoa_id]={perfil:u.perfis.join(', '),cargo:u.cargo||'',ativo:u.ativo,email:u.email}});if(pPend){try{est.pend=(await pPend).itens}catch(y){est.pend=null}}}catch(x){est.mapa=null}
 };
 D.acessoMapa=function(){return est.mapa||null};
 function pintaAcessoPessoa(){var b=$('#pes-acesso');if(b)b.innerHTML=htmlAcessoPessoa()}
