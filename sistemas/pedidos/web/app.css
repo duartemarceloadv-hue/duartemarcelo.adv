@@ -1521,6 +1521,12 @@ html:has(.acesso-split){overflow:hidden;scrollbar-gutter:auto}body:has(.acesso-s
 @media (max-width:860px){
   .sec .cp>.campo,.sec .cp>.campo.chk{flex:0 0 auto}
 }
+@media (max-width:860px){
+  .tabela.cartoes.cp-it td.c1,.tabela.cartoes.cp-it td.c2{grid-column:1 / -1;grid-row:auto;text-align:left}
+  .tabela.cartoes.cp-it td.c1{font-weight:600}
+  .tabela.cartoes.cp-it td.c1 small{font-weight:400}
+  .tabela.cartoes.cp-it td.c2 .tag{white-space:normal}
+}
 /* C-celular: compras fim */
 /* C-celular: pedidos inicio */
 /* lista de Pedidos no celular (só abaixo de 861 px; o computador não muda): cartão com Nº DH e valor no topo, unidade, lab. e NFs
