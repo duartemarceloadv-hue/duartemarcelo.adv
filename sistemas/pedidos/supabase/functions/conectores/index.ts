@@ -306,9 +306,12 @@ async function planilha(c: Ctx) {
   }
   // (09/12/2026) linha que existia e sumiu da planilha: avisa e registra no histórico do pedido; coluna nova: avisa
   if (!c.simular) {
-    // planilha sem nenhuma linha lida = leitura com erro: não marca nada como retirado
-    const sumiram = lidos ? [...guardadas.keys()].filter((n) => !vistos.has(n)) : [];
-    if (!lidos && guardadas.size) c.alertas.push("A planilha veio sem nenhuma linha de pedido: nenhuma linha foi marcada como retirada. Conferir a planilha do laboratório.");
+    // planilha sem nenhuma linha lida, ou com menos da metade dos pedidos da leitura anterior (decisão do dono, 20/12/2026),
+    // é leitura incompleta: não marca nada como retirado e avisa
+    const [{ n: ativas }] = await sql`select count(*)::int n from pedidos_novo.planilha_linha where laboratorio_id = 'CP' and sumiu_em is null`;
+    const incompleta = !lidos || (ativas > 0 && vistos.size < ativas / 2);
+    const sumiram = incompleta ? [] : [...guardadas.keys()].filter((n) => !vistos.has(n));
+    if (incompleta && guardadas.size) c.alertas.push(`Leitura incompleta: a planilha veio com ${vistos.size} pedido(s), menos da metade dos ${ativas} da leitura anterior. Nenhuma linha foi marcada como retirada. Conferir a planilha do laboratório.`);
     const saiu: string[] = []; // só as que sumiram nesta rodada (as já marcadas não são avisadas de novo)
     for (const n of sumiram) {
       await comAuditoria(POR, async (tx) => {
