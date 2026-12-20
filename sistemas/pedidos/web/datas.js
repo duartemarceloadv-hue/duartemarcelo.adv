@@ -140,14 +140,25 @@ function achaTexto(tudo,q){
   return !alt.length||alt.some(function(a){return a.split(' ').every(function(p){return casa(tudo,p)})});
 }
 // (12/12/2026) texto da célula sem o rótulo de celular (.rot-m), sem copiar a célula (copiar 14 mil células travava o celular)
-function semRot(td){var t=td.textContent,r=td.getElementsByClassName('rot-m');for(var i=0;i<r.length;i++){var x=r[i].textContent,k=t.indexOf(x);if(k>=0)t=t.slice(0,k)+t.slice(k+x.length)}return t}
+function semRot(td){var t=td.textContent,r=td.getElementsByClassName('rot-m');for(var i=0;i<r.length;i++){var x=r[i].textContent,k=t.indexOf(x);if(k>=0)t=t.slice(0,k)+t.slice(k+x.length)}
+  r=td.getElementsByClassName('rt');for(i=0;i<r.length;i++){x=r[i].textContent;k=t.indexOf(x);if(k>=0)t=t.slice(0,k)+t.slice(k+x.length)}  // nome do campo na lista agrupada (20/12/2026)
+  return t}
+// lista de Pedidos agrupada (20/12/2026): 11 colunas; cada campo é um <div data-k="n"> dentro da célula, onde n é a posição do campo na visão de 23 colunas.
+// Filtros (estado.fc) e ordens continuam falando em n, igual nas duas visões.
+function agrupada(t){return !!t.dataset.grp}
+function celK(t,tr,k){return agrupada(t)?tr.querySelector('[data-k="'+k+'"]'):tr.cells[k]}
+function tituloK(t,k){return agrupada(t)?D.TIT23[k]:t.tHead.rows[t.tHead.rows.length-1].cells[k].textContent.trim()}
+function textosLinha(t,tr){
+  if(!agrupada(t)) return [].map.call(tr.cells,textoDe);
+  var r=[],l=tr.querySelectorAll('[data-k]');for(var i=0;i<l.length;i++)r[+l[i].dataset.k]=textoDe(l[i]);return r;
+}
 function textoDe(td){var tt='',l=td.querySelectorAll('[title]');for(var i=0;i<l.length;i++)tt+=' '+l[i].title;return limpo(semRot(td)+' '+tt)}
 // filtro no título de cada coluna (como no Excel): um botão pequeno abre a lista só quando clicado
 function valorCel(td){return semRot(td).replace(/\s+/g,' ').trim()}
 // opções do filtro por TIPO, sem dias, valores ou contagens: "Cobrar laboratório", e não "Cobrar laboratório — 176 dias…"
 function tipoAcao(s){return s.split(' — ')[0].replace(/\d+\s+/g,'').replace(/parcelas vencidas/,'parcela vencida').replace(/parcelas pagas?/,'parcela paga').replace(/\s+/g,' ').trim()}
 function categorias(t,k,td){
-  var titulo=t.tHead.rows[t.tHead.rows.length-1].cells[k].textContent.trim(), v=valorCel(td);
+  var titulo=tituloK(t,k), v=valorCel(td);
   var ent=td.querySelector('.entregue'); if(ent) v=v.replace(ent.textContent.trim(),'').trim();  // filtro por situação, sem a data da entrega
   if(titulo==='O que fazer'||titulo==='Próxima ação'){
     var a=td.querySelector('.acoes3');
@@ -253,7 +264,7 @@ function popOpcoes(bt,id,vals,marcados,texto,aplica){
 }
 function abrePop(t,k,bt){
   var vals={};
-  linhasDe(t).forEach(function(tr){if(!tr.cells[k])return;var ja={};categorias(t,k,tr.cells[k]).forEach(function(v){if(v&&v!=='…'&&!ja[v]){ja[v]=1;vals[v]=(vals[v]||0)+1}})});
+  linhasDe(t).forEach(function(tr){var el=celK(t,tr,k);if(!el)return;var ja={};categorias(t,k,el).forEach(function(v){if(v&&v!=='…'&&!ja[v]){ja[v]=1;vals[v]=(vals[v]||0)+1}})});
   popOpcoes(bt,'col'+k,vals,filtrosDe(t)[k]||[],'',function(sel){var fc=filtrosDe(t);if(sel.length)fc[k]=sel;else delete fc[k];refiltra(t);botoes(t)});
 }
 document.addEventListener('click',fechaPop);
@@ -262,8 +273,11 @@ window.addEventListener('hashchange',fechaPop);
 function botoes(t){
   var linhas=t.tHead.rows, tit=linhas[linhas.length-1];
   var fc=filtrosDe(t);
-  [].forEach.call(tit.cells,function(th,k){
+  if(agrupada(t)) titulosGrp(t,fc);
+  [].forEach.call(tit.cells,function(th,k0){
     if(!th.textContent.trim()) return;
+    var k=agrupada(t)?(th.dataset.k===undefined?-1:+th.dataset.k):k0;  // agrupada: só a coluna de um campo só tem funil; as de vários campos têm o menu
+    if(k<0) return;
     var b=th.querySelector('.funil');
     if(!b){
       b=document.createElement('button');b.type='button';b.className='funil';b.setAttribute('aria-label','Filtrar '+th.textContent.trim());b.title=b.getAttribute('aria-label');
@@ -273,6 +287,59 @@ function botoes(t){
     b.classList.toggle('on',!!fc[k]);
   });
 }
+// título das colunas de vários campos: "Datas ▾ prazo ▲" (campo ordenado) e marca de filtro ligado
+function titulosGrp(t,fc){
+  var o=window.DHTab&&window.DHTab.estado(t), tit=t.tHead.rows[t.tHead.rows.length-1];
+  fc=fc||D.estado.fc||{};
+  [].forEach.call(tit.cells,function(th){
+    if(!th.classList.contains('gm')) return;
+    var c=D.GCOLS[+th.dataset.gi], txt='', fil=false;
+    c.f.forEach(function(f){
+      if(o&&o.c==='k'+f[0]) txt=' '+(/^N/.test(f[2])?f[2]:f[2].toLowerCase())+(o.d>0?' ▲':' ▼');
+      if(fc[f[0]]&&fc[f[0]].length) fil=true;
+    });
+    var g=th.querySelector('.gord'); if(g&&g.textContent!==txt) g.textContent=txt;
+    th.classList.toggle('on',fil);
+    if(txt) th.setAttribute('aria-sort',o.d>0?'ascending':'descending'); else th.removeAttribute('aria-sort');
+  });
+}
+document.addEventListener('dh-ordem',function(e){var t=e.detail&&e.detail.t;if(t&&agrupada(t)&&t.tHead)titulosGrp(t)});
+// menu do título de uma coluna de vários campos (20/12/2026): uma linha por campo, com ▲ (menor para maior), ▼ (maior para menor) e Filtrar (o mesmo filtro do funil)
+function fechaGm(){var m=document.getElementById('gm-pop');if(m)m.remove()}
+function abreGm(t,th){
+  var ja=document.getElementById('gm-pop'); fechaGm(); fechaPop();
+  if(ja&&ja.dataset.gi===th.dataset.gi) return;
+  var c=D.GCOLS[+th.dataset.gi], o=window.DHTab&&window.DHTab.estado(t), fc=D.estado.fc||{};
+  var m=document.createElement('div'); m.id='gm-pop'; m.className='gm-pop'; m.dataset.gi=th.dataset.gi; m.setAttribute('role','dialog'); m.setAttribute('aria-label','Ordenar ou filtrar '+c.t);
+  m.innerHTML='<div class="gm-tit">Ordenar ou filtrar por:</div>'+c.f.map(function(f){
+    var k=f[0], on=o&&o.c==='k'+k, n=esc(f[2]);
+    return '<div class="gm-lin"><span class="gm-n">'+n+'</span><span class="gm-bts">'+
+      '<button type="button" class="gm-b'+(on&&o.d===1?' on':'')+'" data-gm="asc" data-k="'+k+'" aria-pressed="'+(on&&o.d===1?'true':'false')+'" aria-label="Ordenar '+n+' do menor para o maior" title="Menor para maior">▲</button>'+
+      '<button type="button" class="gm-b'+(on&&o.d===-1?' on':'')+'" data-gm="desc" data-k="'+k+'" aria-pressed="'+(on&&o.d===-1?'true':'false')+'" aria-label="Ordenar '+n+' do maior para o menor" title="Maior para menor">▼</button>'+
+      '<button type="button" class="gm-b gm-f'+(fc[k]&&fc[k].length?' on':'')+'" data-gm="fil" data-k="'+k+'" aria-label="Filtrar '+n+'">Filtrar</button></span></div>'}).join('');
+  document.body.appendChild(m);
+  var r=th.getBoundingClientRect();
+  m.style.top=Math.max(8,r.bottom+4)+'px'; m.style.left=Math.max(8,Math.min(r.left-20,window.innerWidth-m.offsetWidth-8))+'px';
+  m.addEventListener('click',function(e){
+    e.stopPropagation();
+    var b=e.target.closest('button[data-gm]'); if(!b) return;
+    var k=+b.dataset.k;
+    if(b.dataset.gm==='fil'){fechaGm();abrePop(t,k,th);return}
+    fechaGm(); if(window.DHTab) window.DHTab.ordenaCampo(t,k,b.dataset.gm==='asc'?1:-1);
+  });
+  var p=m.querySelector('button'); if(p) p.focus();
+}
+document.addEventListener('click',function(e){
+  var th=e.target.closest&&e.target.closest('th.gm');
+  if(th){e.stopPropagation();abreGm(th.closest('table'),th);return}
+  fechaGm();
+});
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape') fechaGm();
+  if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('th.gm')){e.preventDefault();abreGm(e.target.closest('table'),e.target)}
+});
+window.addEventListener('hashchange',fechaGm);
+window.addEventListener('scroll',fechaGm,{capture:true,passive:true});
 // filtros que não são coluna: sócio, responsável técnico, prescritor e produto
 var EXTRAS=[['socio','Sócio'],['rt','RT'],['prescritor','Prescritor'],['produto','Produto']], valores=null, pedindoX=false;
 function fx(){return D.estado.fx||(D.estado.fx={})}
@@ -470,7 +537,7 @@ function acoesDaNota(){
     var n=tr.querySelector('.dh'); if(!n||tr.dataset.dif) return;
     var difs=(valores.itens[n.textContent.trim()]||{}).dif||[]; if(!difs.length) return;
     var td=tr.querySelector('td.acao'); if(!td) return;
-    var onde=td.querySelector('.c2l')||td, lista=onde.querySelector('.acoes3');
+    var onde=td.querySelector('[data-k]')||td.querySelector('.c2l')||td, lista=onde.querySelector('.acoes3');
     if(!lista){onde.innerHTML='<span class="acoes3" title=""></span>';lista=onde.firstChild}
     var primeiro=lista.firstChild;
     difs.forEach(function(x){
@@ -494,12 +561,12 @@ function filtra(){
   [].forEach.call(t.tBodies[0].rows,function(tr){
     if(semFiltro){if(tr.classList.contains('pre-ped')||tr.dataset.p){if(tr.style.display)tr.style.display='';if(!tr.classList.contains('pre-ped')){total++;vis++}}return}
     // pré-pedido (linha clara, vem da receita): obedece à busca e aos filtros das colunas; os filtros de sócio, RT, prescritor, produto, baixas e nota não se aplicam a ele, então some
-    if(tr.classList.contains('pre-ped')){var tp=[].map.call(tr.cells,textoDe);
-      tr.style.display=(!Object.keys(D.estado.fx||{}).some(function(k){return (D.estado.fx[k]||[]).length})&&achaTexto(tp.join(' | '),D.estado.busca)&&cols.every(function(k){var f=fc[k];return tp[k]!==undefined&&categorias(t,+k,tr.cells[k]).some(function(c){return f.indexOf(c)>=0})}))?'':'none';return}
+    if(tr.classList.contains('pre-ped')){var tp=textosLinha(t,tr);
+      tr.style.display=(!Object.keys(D.estado.fx||{}).some(function(k){return (D.estado.fx[k]||[]).length})&&achaTexto(tp.join(' | '),D.estado.busca)&&cols.every(function(k){var f=fc[k];return tp[k]!==undefined&&categorias(t,+k,celK(t,tr,k)).some(function(c){return f.indexOf(c)>=0})}))?'':'none';return}
     if(!tr.dataset.p) return; total++;
-    var txt=[].map.call(tr.cells,textoDe), tudo=txt.join(' | ')+' | '+(extra[tr.dataset.p]||'');
+    var txt=textosLinha(t,tr), tudo=txt.join(' | ')+' | '+(extra[tr.dataset.p]||'');
     var num=tr.querySelector('.dh'), v1=valores&&num?valores.itens[num.textContent.trim()]:null, f1=D.estado.fx||{};
-    var ok=Object.keys(f1).every(function(k){var c=calculado(k,tr.dataset.p);if(c!==undefined)return !c||c.some(function(v){return f1[k].indexOf(v)>=0});return !valores||(v1&&(v1[k]||[]).some(function(v){return f1[k].indexOf(v)>=0}))})&&achaTexto(tudo,D.estado.busca)&&cols.every(function(k){if(txt[k]===undefined)return false;var f=fc[k];return categorias(t,+k,tr.cells[k]).some(function(c){return f.indexOf(c)>=0})});
+    var ok=Object.keys(f1).every(function(k){var c=calculado(k,tr.dataset.p);if(c!==undefined)return !c||c.some(function(v){return f1[k].indexOf(v)>=0});return !valores||(v1&&(v1[k]||[]).some(function(v){return f1[k].indexOf(v)>=0}))})&&achaTexto(tudo,D.estado.busca)&&cols.every(function(k){if(txt[k]===undefined)return false;var f=fc[k];return categorias(t,+k,celK(t,tr,k)).some(function(c){return f.indexOf(c)>=0})});
     tr.style.display=ok?'':'none'; if(ok) vis++;
   });
   botoes(t);

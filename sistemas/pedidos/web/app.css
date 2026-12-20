@@ -1449,3 +1449,57 @@ html:has(.acesso-split){overflow:hidden;scrollbar-gutter:auto}body:has(.acesso-s
   .acesso-form{align-items:flex-start;padding:28px 24px 40px}
   .acesso-split .acesso h1{font-size:24px}
 }
+
+/* ---- lista de Pedidos agrupada (20/12/2026, decisão do dono): 11 colunas, os 23 campos empilhados com o nome na frente ----
+   Cabe em 1.245 px (notebook 1366x768) sem rolagem lateral e sem coluna fixa; número e data nunca quebram; palavra nunca é partida.
+   A visão de 23 colunas (botão "Ver as 23 colunas") continua com as regras de antes. */
+#ver-colunas{white-space:nowrap}
+@media (max-width:860px){#ver-colunas{display:none}}
+@media (min-width:861px){
+  .tabela.lped.grp{max-height:none;min-height:0}
+  .tabela.lped.grp table{table-layout:fixed;width:100%;min-width:1100px;border-collapse:collapse}
+  .tabela.lped.grp thead th{font-size:calc(var(--f3)*1.05);font-weight:600;text-align:left;white-space:normal;padding:7px 6px;vertical-align:middle;color:var(--muted)}
+  .tabela.lped.grp thead th{background:var(--surface-2);box-shadow:0 -8px 0 var(--surface-2),0 1px 0 var(--line)}
+  .tabela.lped.grp thead th.gm{cursor:pointer;user-select:none}
+  .tabela.lped.grp thead th.gm:hover,.tabela.lped.grp thead th.gm.on{color:var(--fg);background:var(--surface-2)}
+  .tabela.lped.grp thead th.gm:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+  .tabela.lped.grp thead th.gm .gcar{opacity:.65}
+  .tabela.lped.grp thead th.gm .gord{color:var(--fg);font-weight:700;font-size:.92em}
+  .tabela.lped.grp thead th.gm.on .gt::after{content:" \25CF";font-size:.7em;color:var(--primary)}
+  .tabela.lped.grp thead th.ord{white-space:nowrap}
+  .tabela.lped.grp table tbody tr{height:auto}
+  .tabela.lped.grp table tbody td{vertical-align:top!important;padding:6px 6px!important;font-size:calc(var(--f3)*1.1);line-height:1.45;white-space:normal!important;overflow:visible;border-top:1px solid var(--line)}
+  .tabela.lped.grp table tbody tr:first-child td{border-top:0}
+  .tabela.lped.grp .ln{white-space:normal;overflow-wrap:normal;word-break:normal;text-indent:0}
+  .tabela.lped.grp .ln.c1 b{font-weight:700}
+  .tabela.lped.grp .ln .rt{color:var(--muted);font-size:.92em;font-weight:400;font-style:normal}
+  .tabela.lped.grp .ln .fraco{color:var(--muted)}
+  /* número e data sempre em uma linha só */
+  .tabela.lped.grp .ln:is([data-k="0"],[data-k="2"],[data-k="4"],[data-k="5"],[data-k="6"],[data-k="7"],[data-k="9"],[data-k="10"],[data-k="12"],[data-k="13"],[data-k="14"],[data-k="15"],[data-k="16"],[data-k="17"]){white-space:nowrap}
+  .tabela.lped.grp .ln[data-k="3"]>span{display:block;overflow-wrap:anywhere}
+  /* Valor total: o valor numa linha só; o selo "a confirmar" (valor informado sem itens) vai para a linha de baixo, escrito */
+  #tela .tabela.lped.grp .ln[data-k="4"] .selo{display:block;width:max-content;margin:1px 0 0;font-size:.9em}
+  .tabela.lped.grp .ln[data-k="1"] .un-filtro{white-space:normal;text-align:left;font-weight:600;overflow-wrap:normal;max-width:100%}
+  .tabela.lped.grp .ln .seta-nf{margin-left:4px}
+  #tela .tabela.lped.grp td .selo,#tela .tabela.lped.grp td .tag{display:inline-block;white-space:normal;overflow:visible;text-overflow:clip;max-width:100%;line-height:1.5;min-height:0;padding:0 6px;vertical-align:baseline}
+  .tabela.lped.grp td .corta{display:inline;overflow:visible;overflow-wrap:normal}
+  .tabela.lped.grp td .nbate{white-space:nowrap}
+  /* "O que fazer": uma ação por linha, com marcador e cor, inteiras */
+  .tabela.lped.grp table tbody td.acao{padding-top:6px!important;padding-bottom:6px!important;font-size:calc(var(--f3)*1.05)}
+  .tabela.lped.grp td.acao .acoes3{display:block;max-height:none;overflow:visible}
+  .tabela.lped.grp td.acao .acoes3>span{display:block;font-size:inherit;line-height:1.4;white-space:normal;margin:0 0 3px;overflow-wrap:normal}
+  .tabela.lped.grp tr.sub-nf td{background:var(--surface-2)}
+}
+/* tablet (861 a 1279 px): a lista rola para o lado dentro do quadro, e o título das colunas rola junto */
+@media (min-width:861px) and (max-width:1279px){.tabela.lped.grp thead th{position:static}}
+/* menu do título das colunas de vários campos: uma linha por campo, com ▲ ▼ e Filtrar */
+.gm-pop{position:fixed;z-index:70;width:262px;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.22);padding:10px 12px;font-size:var(--f3)}
+.gm-tit{color:var(--muted);font-size:var(--f4);margin-bottom:4px}
+.gm-lin{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
+.gm-lin:first-of-type{border-top:0}
+.gm-n{font-weight:600}
+.gm-bts{display:inline-flex;gap:6px}
+.gm-b{min-width:28px;height:24px;padding:0 8px;border:1px solid var(--field);background:var(--surface);color:var(--fg);border-radius:6px;font:inherit;font-weight:600;line-height:1;cursor:pointer}
+.gm-b:hover{background:var(--surface-2)}
+.gm-b.on{background:var(--primary);color:var(--primary-ink);border-color:var(--primary)}
+.gm-b:focus-visible{outline:2px solid var(--focus);outline-offset:1px}

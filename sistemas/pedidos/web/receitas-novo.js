@@ -416,7 +416,9 @@ function marcaPre(){
   pre.filter(function(x){return !D.estado.unidade||x.un===(D.nomeUnidade?D.nomeUnidade(D.estado.unidade):x.un)}).reverse().forEach(function(x){
     var v={'Nº DH':x.pedido_num||x.numero,'Unidade':x.un,'Valor total':D.R(x.valor),'Pedido':D.dt(x.aberta_em),'Situação':x.estado==='conferencia'?'Pré-pedido em conferência':'Pré-pedido','O que fazer':x.estado==='conferencia'?'Compras: conferir a receita assinada':'Anexar a receita assinada ou cancelar'};
     var tr=document.createElement('tr'); tr.className='lp pre-ped'; tr.tabIndex=0; tr.dataset.rc=x.id; tr.title='Pré-pedido: não entra em totais nem pendências';
-    tr.innerHTML=nomes.map(function(n){return '<td class="cl">'+(v[n]?'<span class="c2l">'+esc(v[n])+'</span>':'—')+'</td>'}).join('');
+    // lista agrupada (11 colunas): cada campo vai para o seu lugar, pela posição que tem na visão de 23 colunas
+    if(t.dataset.grp&&D.tdsGrp){var F=[];[['Nº DH',0],['Unidade',1],['Valor total',4],['Pedido',12],['Situação',18],['O que fazer',22]].forEach(function(z){if(v[z[0]])F[z[1]]=esc(v[z[0]])});tr.innerHTML=D.tdsGrp(F)}
+    else tr.innerHTML=nomes.map(function(n){return '<td class="cl">'+(v[n]?'<span class="c2l">'+esc(v[n])+'</span>':'—')+'</td>'}).join('');
     t.tBodies[0].insertBefore(tr,t.tBodies[0].firstChild);
   });
   if(pre.length&&D.datas&&D.datas.filtra) D.datas.filtra();

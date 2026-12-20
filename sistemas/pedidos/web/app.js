@@ -776,66 +776,81 @@ function telaPedidos(d){
    '<label class="campo chk"><input type="checkbox" id="so-acao"'+(estado.acao?' checked':'')+'><span>Só com ação</span></label>'+
    '<label class="campo chk" title="Pedidos com alguma verificação do quadro de validação que não bate (receita, nota, Omie, planilha, situação ou documentos)"><input type="checkbox" id="nao-bate"'+(estado.naoBate?' checked':'')+'><span>Só o que não bate</span></label>'+
    (filtrosAtivos()?'<button type="button" class="botao sec mini" id="limpar-filtros">Limpar filtros</button>':'')+
+   '<button type="button" class="botao sec mini" id="ver-colunas" title="'+(visao23()?'Volta para as 11 colunas, com os campos agrupados':'Mostra uma coluna para cada campo (23 colunas)')+'">'+(visao23()?'Ver colunas agrupadas':'Ver as 23 colunas')+'</button>'+
    '</div>';
   if(!d) return h+'<div class="tabela"><div class="vazio">Carregando os pedidos…</div></div>';
   // uma informação por coluna (para filtrar e ordenar): nada empilhado na mesma célula
-  var nc=comUn?23:22;
+  // (20/12/2026, decisão do dono) visão agrupada (padrão): 11 colunas, os mesmos 23 campos empilhados nas células; a visão de 23 colunas continua aqui, igual
+  var grp=visaoAgrupada();
+  var nc=grp?GCOLS.length:(comUn?23:22);
   // uma informação por coluna, todos veem o mesmo (decisão do dono, 05/12/2026); Nº DH, unidade e "O que fazer" ficam fixos
   var tit=TIT_PED;
   var lote=podeLote()&&!!estado.modoLote; if(lote) h+=barraLote(); // sem selecionar, a planilha fica sem caixinhas
-  h+='<div class="tabela cartoes t12 lped larga"><table><thead><tr><th class="fx1">Nº DH</th>'+(comUn?'<th class="fx2">Unidade</th>':'')+tit.map(function(t){return '<th>'+t+'</th>'}).join('')+'<th class="fxd">O que fazer</th></tr></thead><tbody>';
+  if(grp) h+='<div class="tabela cartoes t12 lped grp"><table data-grp="1"><colgroup>'+GCOLS.map(function(c){return '<col style="width:'+(c.w/GSOMA*100).toFixed(3)+'%">'}).join('')+'</colgroup><thead><tr>'+GCOLS.map(thGrp).join('')+'</tr></thead><tbody>';
+  else h+='<div class="tabela cartoes t12 lped larga"><table><thead><tr><th class="fx1">Nº DH</th>'+(comUn?'<th class="fx2">Unidade</th>':'')+tit.map(function(t){return '<th>'+t+'</th>'}).join('')+'<th class="fxd">O que fazer</th></tr></thead><tbody>';
   if(!d.itens.length) h+='<tr><td colspan="'+nc+'" class="vazio">Nenhum pedido com esses filtros.</td></tr>';
-  var cel=function(rot,v,cls){return '<td class="cl'+(cls?' '+cls:'')+(v?'':' vz')+'"><span class="rot-m">'+rot+' </span>'+(v||'<span class="fraco">—</span>')+'</td>'};
+  var cel=function(rot,v,cls,t){return '<td class="cl'+(cls?' '+cls:'')+(v?'':' vz')+'"'+(t!==undefined?' title="'+esc(t)+'"':'')+'><span class="rot-m">'+rot+' </span>'+(v||'<span class="fraco">—</span>')+'</td>'};
   var col=function(rot,nome,id){return '<td class="cl"><span class="rot-m">'+rot+' </span><span data-c="'+nome+'" data-id="'+esc(id)+'">…</span></td>'};
+  // um campo (entre Nº DH/Unidade e "O que fazer"): I = valor já pronto; Dn = completado depois pelo datas.js
+  var I=function(r,v,cls,t){return {r:r,v:v,c:cls,t:t}}, Dn=function(r,nome,id){return {r:r,d:nome,id:id}};
+  var tdsV=function(V){return V.map(function(x){return x.d?col(x.r,x.d,x.id):cel(x.r,x.v,x.c,x.t)}).join('')};
+  var campoG=function(x){return x.d?'<span data-c="'+x.d+'" data-id="'+esc(x.id)+'">—</span>':x.v};
   d.itens.forEach(function(p){
     var a=p.acoes[0], canc=p.sit==='X', aberto=!canc&&!p.rec;
     // atraso: em aberto, o que o sistema conta; recebido, quantos dias chegou depois do prazo (continua visível)
     var atr=canc?0:(aberto?p.atraso:(p.rec&&p.prazo?Math.round((Date.parse(String(p.rec).slice(0,10))-Date.parse(String(p.prazo).slice(0,10)))/864e5):0));
     var nf=p.nf.length?p.nf.slice(0,3).map(function(n,k){return '<span>'+esc(n)+(k===2&&p.nf.length>3?' +'+(p.nf.length-3):'')+'</span>'}).join(' '):'';
-    var et=p.etapa&&aberto?'<span class="corta" title="'+esc(etapaTxt(p.etapa))+'">'+esc(etapaTxt(p.etapa))+'</span>':'';
-    var ol=p.obsLab&&aberto?esc(limpaTxt(p.obsLab)):'';
     var falta=!canc&&p.parc.n&&p.parc.falta>0?R(p.parc.falta):'';
-    h+='<tr class="lp'+(canc?' canc':'')+'" data-p="'+esc(p.id)+'"'+(p.sit==='D'?' data-rasc="1"':'')+' tabindex="0">'+
-     '<td class="c1 fx1">'+(lote?'<input type="checkbox" class="selped" data-selped="'+esc(p.id)+'" aria-label="Marcar pedido '+esc(p.num)+'"'+(estado.selPed&&estado.selPed[p.id]?' checked':'')+'>':'')+'<b class="dh">'+esc(p.num)+'</b>'+(p.nfDet&&temPerm('notas')?'<button type="button" class="seta-nf" data-nf-sub="'+esc(p.id)+'" aria-expanded="false" title="Ver as '+p.nfDet.length+' notas deste pedido" aria-label="Ver as '+p.nfDet.length+' notas deste pedido">&#9662;</button>':(p.entregas?'<button type="button" class="seta-nf" data-nf-sub="'+esc(p.id)+'" aria-expanded="false" title="Ver as '+p.entregas.length+' entregas deste pedido" aria-label="Ver as '+p.entregas.length+' entregas deste pedido">&#9662;</button>':''))+(p.sit==='D'?'<span class="num-ant" data-c="antigo" data-id="'+esc(p.id)+'"></span>':'')+'</td>'+
-     (comUn?'<td class="cl fx2 quebra3"><span class="rot-m">Unidade </span>'+(p.unidade_id?'<button type="button" class="link un-filtro" data-un-filtro="'+esc(p.unidade_id)+'" title="Ver todos os pedidos de '+esc(p.un)+'">'+esc(p.un)+'</button>':esc(p.un))+'</td>':'')+
-     cel('Nº do laboratório',p.numLab?esc(p.numLab):(p.entregas?plural(p.entregas.length,'entrega','entregas'):''))+
-     cel('NF',nf,'nfl')+
-     cel('Valor total',p.bonif?tag(['Bonificação','n']):((p.sub===0||p.semItens)&&!canc?semItens(p):R(p.total)),'r')+
+    var c0=(lote?'<input type="checkbox" class="selped" data-selped="'+esc(p.id)+'" aria-label="Marcar pedido '+esc(p.num)+'"'+(estado.selPed&&estado.selPed[p.id]?' checked':'')+'>':'')+'<b class="dh">'+esc(p.num)+'</b>'+(p.nfDet&&temPerm('notas')?'<button type="button" class="seta-nf" data-nf-sub="'+esc(p.id)+'" aria-expanded="false" title="Ver as '+p.nfDet.length+' notas deste pedido" aria-label="Ver as '+p.nfDet.length+' notas deste pedido">&#9662;</button>':(p.entregas?'<button type="button" class="seta-nf" data-nf-sub="'+esc(p.id)+'" aria-expanded="false" title="Ver as '+p.entregas.length+' entregas deste pedido" aria-label="Ver as '+p.entregas.length+' entregas deste pedido">&#9662;</button>':''))+(p.sit==='D'?'<span class="num-ant" data-c="antigo" data-id="'+esc(p.id)+'"></span>':'');
+    var c1=p.unidade_id?'<button type="button" class="link un-filtro" data-un-filtro="'+esc(p.unidade_id)+'" title="Ver todos os pedidos de '+esc(p.un)+'">'+esc(p.un)+'</button>':esc(p.un);
+    var c22=a?'<span class="acoes3" title="'+esc(p.acoes.map(function(z){return z.txt}).join(' | '))+'">'+p.acoes.slice(0,3).map(function(z,k){return '<span style="--c:var('+z.cor+')"><b style="--c:var('+z.cor+')">'+esc(z.txt).replace(/R\$ /g,'R$ ')+'</b>'+(k===2&&p.acoes.length>3?' <span class="fraco">+'+(p.acoes.length-3)+'</span>':'')+'</span>'}).join('')+'</span>':'<span class="fraco">nada a fazer</span>';
+    var V=[
+     I('Nº do laboratório',p.numLab?esc(p.numLab):(p.entregas?plural(p.entregas.length,'entrega','entregas'):'')),
+     I('NF',nf,'nfl'),
+     I('Valor total',p.bonif?tag(['Bonificação','n']):((p.sub===0||p.semItens)&&!canc?semItens(p):R(p.total)),'r'),
      // mesmo critério do dinheiro (05/12/2026, decisão do dono): parcela sem saldo conta como paga
-     cel('Parcelas pagas',!canc&&p.parc.n?(p.parc.ok+p.parc.pend)+' de '+p.parc.n:'')+
-     cel('Valor pago',!canc&&p.parc.n&&p.parc.valor-p.parc.falta>0.009?R(p.parc.valor-p.parc.falta):'','r')+
-     cel('Falta pagar',falta,'r')+
-     cel('Pagamento',sitPagCel(p.pagSit))+cel('Pago em',(p.pagSit==='pago'||p.pagSit==='pago_planilha')&&p.pagSitEm?dt(p.pagSitEm):'')+
-     cel('Próximo vencimento',!canc&&p.parc.prox?(p.parc.venc?'<b class="vermelho">'+dt(p.parc.prox)+'</b>':dt(p.parc.prox)):'')+col('Modalidade','forma',p.id)+
-     (p.sit==='D'&&!p.env?col('Pedido criado em','criado',p.id):cel('Pedido em',p.env?dt(p.env):''))+
-     cel('Prazo',p.prazo&&!canc?(aberto&&p.atraso>0?'<b class="vermelho">'+dt(p.prazo)+'</b>':dt(p.prazo)):'')+
-     col('Nova previsão','nova',p.id)+
-     cel('Saída',p.exp?dt(p.exp):'')+
-     cel('Entrega',p.rec?dt(p.rec):'')+
-     cel('Dias de atraso',atr>0?(aberto?'<b class="vermelho">'+atr+'</b>':'<span title="Chegou '+plural(atr,'dia','dias')+' depois do prazo">'+atr+'</span>'):'','r')+
-     '<td class="cl" title="'+esc(SIT_CURTA[p.sit]||'')+'"><span class="rot-m">Situação </span>'+(p.parcial?tag(['Recebimento parcial','a']):tag([SIT_CURTA[p.sit]||'—',(SIT_P[p.sit]||SIT_P.E)[1]]))+'</td>'+
-     cel('Validação',p.naoBate?'<span class="nbate" title="Verificações do quadro de validação que não batem">'+p.naoBate+(p.naoBate>1?' não batem':' não bate')+'</span>':'')+
-     cel('Etapa no laboratório',p.etapa?esc(etapaTxt(p.etapa)):'','quebra3 etapa')+
-     cel('Observação do laboratório',p.obsLab?'<span class="corta" title="'+esc(limpaTxt(p.obsLab))+'">'+esc(limpaTxt(p.obsLab))+'</span>':'','obs')+
-     '<td class="cl acao fxd">'+(a?'<span class="acoes3" title="'+esc(p.acoes.map(function(z){return z.txt}).join(' | '))+'">'+p.acoes.slice(0,3).map(function(z,k){return '<span style="--c:var('+z.cor+')"><b style="--c:var('+z.cor+')">'+esc(z.txt).replace(/R\$ /g,'R$ ')+'</b>'+(k===2&&p.acoes.length>3?' <span class="fraco">+'+(p.acoes.length-3)+'</span>':'')+'</span>'}).join('')+'</span>':'<span class="fraco">nada a fazer</span>')+'</td>'+
+     I('Parcelas pagas',!canc&&p.parc.n?(p.parc.ok+p.parc.pend)+' de '+p.parc.n:''),
+     I('Valor pago',!canc&&p.parc.n&&p.parc.valor-p.parc.falta>0.009?R(p.parc.valor-p.parc.falta):'','r'),
+     I('Falta pagar',falta,'r'),
+     I('Pagamento',sitPagCel(p.pagSit)),I('Pago em',(p.pagSit==='pago'||p.pagSit==='pago_planilha')&&p.pagSitEm?dt(p.pagSitEm):''),
+     I('Próximo vencimento',!canc&&p.parc.prox?(p.parc.venc?'<b class="vermelho">'+dt(p.parc.prox)+'</b>':dt(p.parc.prox)):''),Dn('Modalidade','forma',p.id),
+     (p.sit==='D'&&!p.env?Dn('Pedido criado em','criado',p.id):I('Pedido em',p.env?dt(p.env):'')),
+     I('Prazo',p.prazo&&!canc?(aberto&&p.atraso>0?'<b class="vermelho">'+dt(p.prazo)+'</b>':dt(p.prazo)):''),
+     Dn('Nova previsão','nova',p.id),
+     I('Saída',p.exp?dt(p.exp):''),
+     I('Entrega',p.rec?dt(p.rec):''),
+     I('Dias de atraso',atr>0?(aberto?'<b class="vermelho">'+atr+'</b>':'<span title="Chegou '+plural(atr,'dia','dias')+' depois do prazo">'+atr+'</span>'):'','r'),
+     I('Situação',p.parcial?tag(['Recebimento parcial','a']):tag([SIT_CURTA[p.sit]||'—',(SIT_P[p.sit]||SIT_P.E)[1]]),'',SIT_CURTA[p.sit]||''),
+     I('Validação',p.naoBate?'<span class="nbate" title="Verificações do quadro de validação que não batem">'+p.naoBate+(p.naoBate>1?' não batem':' não bate')+'</span>':''),
+     I('Etapa no laboratório',p.etapa?esc(etapaTxt(p.etapa)):'','quebra3 etapa'),
+     I('Observação do laboratório',p.obsLab?'<span class="corta" title="'+esc(limpaTxt(p.obsLab))+'">'+esc(limpaTxt(p.obsLab))+'</span>':'','obs')];
+    var atrs='class="lp'+(canc?' canc':'')+'" data-p="'+esc(p.id)+'"'+(p.sit==='D'?' data-rasc="1"':'')+' tabindex="0"';
+    if(grp) h+='<tr '+atrs+'>'+tdsGrp([c0,c1].concat(V.map(campoG),[c22]))+'</tr>';
+    else h+='<tr '+atrs+'>'+
+     '<td class="c1 fx1">'+c0+'</td>'+
+     (comUn?'<td class="cl fx2 quebra3"><span class="rot-m">Unidade </span>'+c1+'</td>':'')+
+     tdsV(V)+
+     '<td class="cl acao fxd">'+c22+'</td>'+
      '</tr>';
     // mais de uma nota (pedido do dono, 10/12/2026): cada nota é um subitem escondido, com as mesmas colunas do pedido
     if(p.nfDet&&temPerm('notas')) p.nfDet.forEach(function(x){var q=x.parc||{};
-      h+='<tr class="sub-nf" data-of="'+esc(p.id)+'" hidden><td class="c1 fx1"></td>'+(comUn?'<td class="cl fx2"></td>':'')+
-        cel('Nº do laboratório',p.numLab?esc(p.numLab):'')+cel('NF',esc(x.nf),'nfl')+cel('Valor da nota',x.total?R(x.total):'','r')+
-        cel('Parcelas pagas',!canc&&q.n?q.ok+' de '+q.n:'')+cel('Valor pago',!canc&&q.n&&q.valor-q.falta>0.009?R(q.valor-q.falta):'','r')+cel('Falta pagar',!canc&&q.falta>0?R(q.falta):'','r')+cel('Pagamento','')+cel('Pago em','')+
-        cel('Próximo vencimento',!canc&&q.prox?(q.venc?'<b class="vermelho">'+dt(q.prox)+'</b>':dt(q.prox)):'')+cel('Modalidade',q.forma?esc(String(q.forma).split(', ').map(function(f){return FORMA_NF[f]||f}).join(', ')):'')+
-        cel('Pedido em',p.env?dt(p.env):'')+cel('Prazo','')+cel('Nova previsão','')+cel('Saída',x.saida?dt(x.saida):'')+cel('Entrega',x.entrega?dt(x.entrega):'')+cel('Dias de atraso','')+
-        '<td class="cl"><span class="rot-m">Situação </span>'+situacaoNf(x,true)+'</td>'+cel('Validação','')+cel('Etapa no laboratório','')+cel('Observação do laboratório','')+'<td class="cl acao fxd"></td></tr>';
+      var S=[I('Nº do laboratório',p.numLab?esc(p.numLab):''),I('NF',esc(x.nf),'nfl'),I('Valor da nota',x.total?R(x.total):'','r'),
+        I('Parcelas pagas',!canc&&q.n?q.ok+' de '+q.n:''),I('Valor pago',!canc&&q.n&&q.valor-q.falta>0.009?R(q.valor-q.falta):'','r'),I('Falta pagar',!canc&&q.falta>0?R(q.falta):'','r'),I('Pagamento',''),I('Pago em',''),
+        I('Próximo vencimento',!canc&&q.prox?(q.venc?'<b class="vermelho">'+dt(q.prox)+'</b>':dt(q.prox)):''),I('Modalidade',q.forma?esc(String(q.forma).split(', ').map(function(f){return FORMA_NF[f]||f}).join(', ')):''),
+        I('Pedido em',p.env?dt(p.env):''),I('Prazo',''),I('Nova previsão',''),I('Saída',x.saida?dt(x.saida):''),I('Entrega',x.entrega?dt(x.entrega):''),I('Dias de atraso',''),
+        I('Situação',situacaoNf(x,true)),I('Validação',''),I('Etapa no laboratório',''),I('Observação do laboratório','')];
+      if(grp) h+='<tr class="sub-nf" data-of="'+esc(p.id)+'" hidden>'+tdsGrp(['&nbsp;','&nbsp;'].concat(S.map(campoG),['&nbsp;']))+'</tr>';
+      else h+='<tr class="sub-nf" data-of="'+esc(p.id)+'" hidden><td class="c1 fx1"></td>'+(comUn?'<td class="cl fx2"></td>':'')+tdsV(S)+'<td class="cl acao fxd"></td></tr>';
     });
     // (0010) pedido-mãe: cada remessa é uma entrega (subitem escondido); clicar abre o mãe na entrega
     if(p.entregas) p.entregas.forEach(function(x){
-      h+='<tr class="sub-nf" data-of="'+esc(p.id)+'" data-p="'+esc(x.id)+'" hidden><td class="c1 fx1"><span class="rot-m">Entrega </span>'+esc(x.num)+'</td>'+(comUn?'<td class="cl fx2"></td>':'')+
-        cel('Nº do laboratório',x.numLab?'espelho '+esc(x.numLab):'')+cel('NF','','nfl')+cel('Valor total','','r')+
-        cel('Parcelas pagas','')+cel('Valor pago','','r')+cel('Falta pagar','','r')+cel('Pagamento','')+cel('Pago em','')+cel('Próximo vencimento','')+cel('Modalidade','pago no pedido-mãe')+
-        cel('Pedido em',x.env?dt(x.env):'')+cel('Prazo','')+cel('Nova previsão','')+cel('Saída',x.exp?dt(x.exp):'')+cel('Entrega',x.rec?dt(x.rec):'')+cel('Dias de atraso','')+
-        '<td class="cl"><span class="rot-m">Situação </span>'+tag([SIT_CURTA[x.sit]||'—',(SIT_P[x.sit]||SIT_P.E)[1]])+'</td>'+cel('Validação','')+
-        cel('Etapa no laboratório',x.etapa?esc(etapaTxt(x.etapa)):'','quebra3 etapa')+cel('Observação do laboratório','')+'<td class="cl acao fxd"></td></tr>';
+      var S=[I('Nº do laboratório',x.numLab?'espelho '+esc(x.numLab):''),I('NF','','nfl'),I('Valor total','','r'),
+        I('Parcelas pagas',''),I('Valor pago','','r'),I('Falta pagar','','r'),I('Pagamento',''),I('Pago em',''),I('Próximo vencimento',''),I('Modalidade','pago no pedido-mãe'),
+        I('Pedido em',x.env?dt(x.env):''),I('Prazo',''),I('Nova previsão',''),I('Saída',x.exp?dt(x.exp):''),I('Entrega',x.rec?dt(x.rec):''),I('Dias de atraso',''),
+        I('Situação',tag([SIT_CURTA[x.sit]||'—',(SIT_P[x.sit]||SIT_P.E)[1]])),I('Validação',''),
+        I('Etapa no laboratório',x.etapa?esc(etapaTxt(x.etapa)):'','quebra3 etapa'),I('Observação do laboratório','')];
+      if(grp) h+='<tr class="sub-nf" data-of="'+esc(p.id)+'" data-p="'+esc(x.id)+'" hidden>'+tdsGrp([esc(x.num),'&nbsp;'].concat(S.map(campoG),['&nbsp;']))+'</tr>';
+      else h+='<tr class="sub-nf" data-of="'+esc(p.id)+'" data-p="'+esc(x.id)+'" hidden><td class="c1 fx1"><span class="rot-m">Entrega </span>'+esc(x.num)+'</td>'+(comUn?'<td class="cl fx2"></td>':'')+tdsV(S)+'<td class="cl acao fxd"></td></tr>';
     });
   });
   h+='</tbody></table></div>';
@@ -858,6 +873,44 @@ function origemTit(x){var c=String(x.chave||''),m;
 var TIT_PED=['Nº lab.','NF','Valor total','Parcelas','Valor pago','Falta pagar','Pagamento','Pago em','Próx. venc.','Modalidade','Pedido','Prazo','Nova prev.','Saída','Entrega','Atraso','Situação','Validação','Etapa no lab.','Obs. do lab.'];
 // posição da coluna "O que fazer" (Nº DH e Unidade, sempre visíveis, vêm antes): os cartões de diferença do Início filtram por ela em estado.fc
 var COL_ACAO_PED=2+TIT_PED.length;
+// (20/12/2026, decisão do dono) lista de Pedidos em 11 colunas agrupadas: os 23 campos de sempre, empilhados, com o nome do campo na frente.
+// "k" é a posição do campo na visão de 23 colunas (0 Nº DH, 1 Unidade, 2 a 21 = TIT_PED, 22 O que fazer): os filtros por coluna (estado.fc) e as ordens continuam ligados a ela.
+// f: [k, nome na frente do valor, nome no menu]. Larguras em px (notebook 1366x768: a tabela inteira cabe em 1.245 px, sem rolagem lateral)
+var TIT23=['Nº DH','Unidade'].concat(TIT_PED,['O que fazer']);
+var GCOLS=[
+  {t:'Pedido',w:104,f:[[0,'','Nº DH'],[2,'lab.','Lab.']]},
+  {t:'NF',w:68,f:[[3,'','NF']]},
+  {t:'Unidade',w:92,f:[[1,'','Unidade']]},
+  {t:'Valor total',w:90,f:[[4,'','Valor total']]},
+  {t:'Pagamento',w:108,f:[[8,'','Situação do pagamento'],[11,'','Modalidade']]},
+  {t:'Valores',w:118,f:[[5,'parcelas','Parcelas'],[6,'pago','Pago'],[7,'falta','Falta']]},
+  {t:'Vencimento',w:116,f:[[10,'vence','Vence'],[9,'pago em','Pago em']]},
+  {t:'Datas',w:134,f:[[12,'pedido','Pedido'],[13,'prazo','Prazo'],[14,'nova prev.','Nova prev.'],[15,'saída','Saída'],[16,'entrega','Entrega']]},
+  {t:'Situação',w:100,f:[[18,'','Situação'],[17,'atraso','Atraso'],[19,'validação','Validação']]},
+  {t:'Laboratório',w:108,f:[[20,'etapa','Etapa'],[21,'obs.','Obs.']]},
+  {t:'O que fazer',w:207,f:[[22,'','O que fazer']]}];
+var GSOMA=GCOLS.reduce(function(s,c){return s+c.w},0);
+function thGrp(c,i){
+  if(c.f.length===1) return '<th data-k="'+c.f[0][0]+'">'+c.t+'</th>';
+  return '<th class="gm" data-gi="'+i+'" tabindex="0" role="button" aria-haspopup="true" title="Ordenar ou filtrar por: '+c.f.map(function(f){return f[2]}).join(', ')+'"><span class="gt">'+c.t+'</span><span class="gcar"> ▾</span><span class="gord"></span></th>';
+}
+// F[k] = conteúdo do campo k (vazio vira traço, sempre com o nome na frente)
+function tdsGrp(F){
+  return GCOLS.map(function(c){
+    return '<td'+(c.f[0][0]===22?' class="acao"':'')+'>'+c.f.map(function(f){var k=f[0];
+      return '<div class="ln'+(k===0?' c1':'')+'" data-k="'+k+'">'+(f[1]?'<span class="rt">'+f[1]+' </span>':'')+(F[k]||'<span class="fraco">—</span>')+'</div>'}).join('')+'</td>'}).join('');
+}
+// escolha do dono: visão agrupada (padrão) ou as 23 colunas; fica guardada neste navegador. Celular: cartões, sem mudança.
+var LS_VISAO='dh_ped_visao23', visaoMem=null;
+function visao23(){if(visaoMem!==null)return visaoMem;try{return localStorage.getItem(LS_VISAO)==='1'}catch(e){return false}}
+function telaLarga(){return !!(window.matchMedia&&window.matchMedia('(min-width:861px)').matches)}
+function visaoAgrupada(){return !visao23()&&telaLarga()}
+function alternarVisao(){
+  visaoMem=!visao23();
+  try{localStorage.setItem(LS_VISAO,visaoMem?'1':'0')}catch(e){}
+  render();
+}
+if(window.matchMedia) window.matchMedia('(min-width:861px)').addEventListener('change',function(){if(estado.tela==='pedidos'&&cache.pedidos&&!visao23())render()});
 var seqPed=0, avisoRasc=null, FORMA_NF={pix:'PIX',boleto:'Boleto',cartao:'Cartão',outro:'Outra forma'};
 // rola até o elemento deixando à vista o que está fixo no alto (cabeçalho e filtros)
 function rolaAte(el){var fixo=0;document.querySelectorAll('header,.topo,.barra-fixa').forEach(function(x){var r=x.getBoundingClientRect(),cs=getComputedStyle(x);if((cs.position==='sticky'||cs.position==='fixed')&&r.top<=1)fixo=Math.max(fixo,r.bottom)});window.scrollTo(0,el.getBoundingClientRect().top+window.scrollY-fixo-12)}
@@ -2151,6 +2204,7 @@ document.addEventListener('click',function(e){
   if(b.dataset.sit&&b.classList.contains('barra')){limpaFiltrosPed();estado.sit=b.dataset.sit;ir('pedidos');return}
   if(b.dataset.etapaIr){limpaFiltrosPed();estado.pEtapa=b.dataset.etapaIr;estado.pAberto=true;ir('pedidos');return}
   if(b.dataset.f==='esp'){estado.especial='';cache.pedidos=null;render();carregarPedidos();return}
+  if(b.id==='ver-colunas'){alternarVisao();return}
   if(b.id==='limpar-filtros'){limpaFiltrosPed();cache.pedidos=null;render();carregarPedidos();return}
   if(b.id==='limpar-g'){estado.gQuem='';estado.gLab='';estado.gForma='';estado.gDe='';estado.gAte='';estado.gBusca='';estado.gOmie='';estado.gPlan='';estado.gSis='';render();return}
   if(b.id==='maisPed'){b.disabled=true;b.textContent='Carregando…';carregarPedidos(true);return}
@@ -2236,7 +2290,8 @@ function porHist(p){
 }
 // linhas de altura igual (app.css): o conteúdo de cada célula vai num .c2l de até 2 linhas; células com seletor, campo ou
 // botão de ação ficam como estão. Roda a cada vez que a tela é redesenhada.
-function linhas2(raiz){var tds=(raiz||document).querySelectorAll('.tabela table tbody td');for(var i=0;i<tds.length;i++){var td=tds[i];
+function linhas2(raiz){var tds=(raiz||document).querySelectorAll('.tabela table:not([data-grp]) tbody td');  // lista de Pedidos agrupada: cada campo já tem a sua linha, sem o .c2l de 2 linhas
+  for(var i=0;i<tds.length;i++){var td=tds[i];
   if(td.firstElementChild&&td.firstElementChild.classList.contains('c2l')&&td.childNodes.length===1)continue;
   if(!td.textContent.trim()||td.querySelector('select,input,textarea,.btn,.botao,.acs,.sel,table'))continue;
   var d=document.createElement('div');d.className='c2l';while(td.firstChild)d.appendChild(td.firstChild);td.appendChild(d)}}
@@ -2248,7 +2303,7 @@ document.addEventListener('mouseover',function(e){var td=e.target&&e.target.clos
 window.DH={atalhos:atalhos,botoesResumo:botoesResumo,SUPA_FILTROS:SUPA_URL+'/functions/v1/filtros-api',SUPA_BUSCA:SUPA_URL+'/functions/v1/busca-api',MOD:MOD,api:api,textoHist:textoHist,porHist:porHist,usuariosApi:SUPA_URL+'/functions/v1/usuarios-api',solApi:SOL_API,recApi:REC_API,fornApi:FORN_API,abrirArquivo:abrirArquivo,ir:ir,nomeUnidade:nomeUnidade,precosApi:SUPA_URL+'/functions/v1/precos-api',datasApi:SUPA_URL+'/functions/v1/datas-api',esc:esc,R:R,dt:dt,dtHora:dtHora,plural:plural,numBR:numBR,titulo:titulo,campo:campo,campoD:campoD,opt:opt,secao:secao,kvi:kvi,tag:tag,
   abrirDlg:abrirDlg,fecharDlg:fecharDlg,erroDlg:erroDlg,avisar:avisar,navega:navega,rodapeDlg:rodapeDlg,inData:inData,marcaMenu:marcaMenu,ir:ir,
   abrirFicha:function(id){abrirFicha(id)},podeCriar:podeCriar,
-  estado:estado,eu:function(){return EU},unidades:function(){return UNIDADES},nomeUnidade:nomeUnidade,escopoTxt:escopoTxt,hoje:function(){return HOJE}};
+  estado:estado,TIT23:TIT23,GCOLS:GCOLS,tdsGrp:tdsGrp,visaoAgrupada:visaoAgrupada,eu:function(){return EU},unidades:function(){return UNIDADES},nomeUnidade:nomeUnidade,escopoTxt:escopoTxt,hoje:function(){return HOJE}};
 document.addEventListener('DOMContentLoaded',function(){iniciar()});
 if(document.readyState!=='loading') setTimeout(iniciar,0);
 })();

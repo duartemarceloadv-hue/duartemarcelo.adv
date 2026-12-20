@@ -17,7 +17,7 @@ function chave(t,i){
 }
 function textoCelula(td){
   var c=td.cloneNode(true);
-  [].forEach.call(c.querySelectorAll('.rot-m,.so-d'),function(x){x.remove()});
+  [].forEach.call(c.querySelectorAll('.rot-m,.rt,.so-d'),function(x){x.remove()});
   return c.textContent.replace(/\s+/g,' ').trim();
 }
 function valor(txt){
@@ -28,9 +28,11 @@ function valor(txt){
   if(/^-?\d{1,3}(\.\d{3})+$|^-?\d+$/.test(txt)) return {n:parseFloat(txt.replace(/\./g,''))};
   return {s:txt};
 }
+// col: posição da coluna ou, na lista de Pedidos agrupada, 'k12' = o campo 12 (da visão de 23 colunas) dentro da célula agrupada
+function celulaDe(tr,col){return typeof col==='string'?tr.querySelector('[data-k="'+col.slice(1)+'"]'):tr.cells[col]}
 function ordena(t,col,dir){
   var tb=t.tBodies[0]; if(!tb) return;
-  var linhas=[].slice.call(tb.rows), itens=linhas.map(function(tr){return {tr:tr,v:valor(textoCelula(tr.cells[col])),i:+tr.dataset.i0}});
+  var linhas=[].slice.call(tb.rows), itens=linhas.map(function(tr){var c=celulaDe(tr,col);return {tr:tr,v:c?valor(textoCelula(c)):null,i:+tr.dataset.i0}});
   itens.sort(function(a,b){
     var x=a.v,y=b.v;
     if(dir===0) return a.i-b.i;
@@ -44,6 +46,7 @@ function ordena(t,col,dir){
   itens.forEach(function(o){tb.appendChild(o.tr)});
 }
 function marca(t,col,dir){
+  document.dispatchEvent(new CustomEvent('dh-ordem',{detail:{t:t}}));
   [].forEach.call(titulos(t).cells,function(th,i){
     if(!th.classList.contains('ord')) return;
     if(i===col&&dir) th.setAttribute('aria-sort',dir>0?'ascending':'descending'); else th.removeAttribute('aria-sort');
@@ -59,7 +62,7 @@ function melhora(t,i){
   t.dataset.ord='1';
   linhas.forEach(function(tr,k){tr.dataset.i0=k});
   [].forEach.call(hr.cells,function(th){
-    if(th.textContent.trim()===''||th.classList.contains('sel-c')||th.colSpan>1) return;
+    if(th.textContent.trim()===''||th.classList.contains('sel-c')||th.classList.contains('gm')||th.colSpan>1) return;
     th.classList.add('ord'); th.tabIndex=0; th.setAttribute('role','columnheader');
     th.title=(th.title?th.title+' · ':'')+'Clique para ordenar';
   });
@@ -110,6 +113,17 @@ function clique(th){
   if(dir===0) delete salvo[k]; else salvo[k]={c:col,d:dir};
   ocupado=true; try{ordena(t,col,dir);marca(t,col,dir)}finally{ocupado=false}
 }
+// lista de Pedidos agrupada: o menu do título escolhe o campo e o sentido (1 crescente, -1 decrescente; o mesmo de novo desfaz)
+window.DHTab={
+  estado:function(t){var s=t&&t.dataset.k?salvo[t.dataset.k]:null;return s?{c:s.c,d:s.d}:null},
+  ordenaCampo:function(t,k,dir){
+    if(!t||!t.dataset.k) return;
+    var kk=t.dataset.k, s=salvo[kk], c='k'+k;
+    if(s&&s.c===c&&s.d===dir) dir=0;
+    if(dir===0) delete salvo[kk]; else salvo[kk]={c:c,d:dir};
+    ocupado=true; try{ordena(t,c,dir);marca(t,c,dir)}finally{ocupado=false}
+  }
+};
 document.addEventListener('click',function(e){
   var th=e.target.closest&&e.target.closest('th.ord'); if(th) clique(th);
 });
