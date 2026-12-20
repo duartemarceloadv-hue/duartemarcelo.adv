@@ -28,6 +28,10 @@ async function opcoes(){if(!est.op){est.op=await api('opcoes');est.op.fornecedor
 function cod(x){return x&&(x.codigo||(x.corpo&&x.corpo.codigo))}
 function erroTela(x){$('#tela').innerHTML='<p class="vazio">'+esc(x.message||x)+'</p>'}
 
+// selo "Compra bloqueada": o motivo (às vezes longo) vai para a dica do selo; o texto inteiro fica no cadastro do item (Editar)
+function bloqTag(p){var o=String(p.regularizacao_obs||'').trim();return o?'<span title="'+esc('Motivo do bloqueio: '+o)+'">'+D.tag(['Compra bloqueada','d'])+'</span>':D.tag(['Compra bloqueada','d'])}
+/* na Compra do mês (usada pela unidade, também no celular) o motivo fica visível numa linha, com o texto inteiro na dica */
+function bloqMot(p){var o=String(p.regularizacao_obs||'').trim();return o?'<small class="fraco cp-mot" title="'+esc(o)+'">Motivo: '+esc(o)+'</small>':''}
 /* ---------- Início ---------- */
 async function abrirInicio(){
   $('#tela').innerHTML=tit('Compras e estoque',pode('comp_pedir')||pode('comp_conferir')?'<button type="button" class="botao" data-cp-ir="compras-novo">Novo pedido</button>':'')+'<p class="vazio">Carregando…</p>';
@@ -36,8 +40,9 @@ async function abrirInicio(){
       ['Chegou? Falta conferir na unidade',r.receber,'--i','compras-pedidos','enviado'],['Recebidos com diferença',r.diferenca,'--d','compras-pedidos','recebido_diferenca'],
       ['Risco de protesto'+(r.protesto_em?' · cartório em '+dt(r.protesto_em):''),r.protesto,'--d','compras-pag','risco_protesto'],['Parcelas vencidas',r.vencidas,'--d','compras-pag','vencida'],
       ['Programar pagamento (7 dias)',r.programar,'--a','compras-pag','programar'],['Rascunhos e aguardando a unidade',r.unidade,'--n','compras-pedidos','rascunho']];
-    var h=tit('Compras e estoque',pode('comp_pedir')||pode('comp_conferir')?'<button type="button" class="botao" data-cp-ir="compras-novo">Novo pedido</button>':'','O que precisa de você no módulo Compras e estoque.')+D.atalhos('comp')+'<section class="grupo"><div class="cards">'+cards.map(function(c){
-      return '<button type="button" class="card'+(c[1]?'':' zero')+'" style="--c:var('+c[2]+')" data-cp-card="'+c[3]+'|'+c[4]+'"><span class="ac">'+esc(c[0])+'</span><span class="nums"><span class="v">'+c[1]+'</span></span></button>'}).join('')+'</div></section>';
+    var h=tit('Compras e estoque',pode('comp_pedir')||pode('comp_conferir')?'<button type="button" class="botao" data-cp-ir="compras-novo">Novo pedido</button>':'','O que precisa de você no módulo Compras e estoque.')+D.atalhos('comp')+(cards.every(function(c){return !c[1]})?'<p class="nota">Nada pendente em Compras.</p>':'')+'<section class="grupo"><div class="cards">'+cards.map(function(c){
+      // cartão zerado fica neutro (cinza): vermelho e amarelo só quando há o que fazer
+      return '<button type="button" class="card'+(c[1]?'':' zero')+'" style="--c:var('+(c[1]?c[2]:'--n')+')" data-cp-card="'+c[3]+'|'+c[4]+'"><span class="ac">'+esc(c[0])+'</span><span class="nums"><span class="v">'+c[1]+'</span></span></button>'}).join('')+'</div></section>';
     $('#tela').innerHTML=h;
   }catch(x){erroTela(x)}
 }
@@ -359,7 +364,7 @@ function pintaCad(){
   var prods=r.produtos.filter(function(p){return !fsel||(fsel===DIV?p.tipo==='livre':p.forn===fsel)});
   h+=caixa('Itens','<select class="sel" id="cad-forn" aria-label="Fornecedor">'+D.opt('','Todos os fornecedores',fsel)+fs.map(function(f){return D.opt(f.id,f.nome,fsel)}).join('')+D.opt(DIV,'Sem fornecedor',fsel)+'</select>',
     prods.length?'<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Item</th><th>De quem se compra</th><th>Categoria</th><th>Fica em estoque</th><th class="r">Caixa</th><th class="r">Mínimo</th><th class="r">Preço</th><th>Situação</th><th></th></tr></thead><tbody>'+prods.map(function(p){
-      var sit=!p.ativo?D.tag(['Inativo','n']):!p.regularizado?D.tag(['Compra bloqueada','d'])+(p.regularizacao_obs?'<small class="fraco cp-bl">'+esc(p.regularizacao_obs)+'</small>':''):D.tag(['Ativo','s']);
+      var sit=!p.ativo?D.tag(['Inativo','n']):!p.regularizado?bloqTag(p):D.tag(['Ativo','s']);
       return '<tr><td>'+esc(p.descricao)+(p.apresentacao?'<small class="fraco cp-bl">'+esc(p.apresentacao)+'</small>':'')+'</td><td>'+(p.tipo==='exclusivo'?'Exclusivo: '+esc(nomeForn(p.forn)):p.tipo==='costume'?'De costume: '+esc(nomeForn(p.forn)):'Sem fornecedor')+'</td><td>'+esc(p.categoria||'—')+'</td><td>'+(p.fica_estoque?'Sim':'Não')+'</td><td class="r num">'+(p.multiplo>1?p.multiplo:'—')+'</td><td class="r num">'+(p.minimo||'—')+'</td><td class="r num cp-nw">'+(p.preco?R(p.preco.valor)+'<small class="fraco cp-bl">desde '+dt(p.preco.de)+'</small>':'a orçar')+(p.preco_futuro?'<small class="fraco cp-bl">'+R(p.preco_futuro.valor)+' a partir de '+dt(p.preco_futuro.de)+'</small>':'')+'</td><td>'+sit+'</td><td class="r cp-nw"><button type="button" class="btn sm" data-cad="prod|'+p.id+'">Editar</button> <button type="button" class="btn sm" data-cad="preco|'+p.id+'">Novo preço</button></td></tr>'}).join('')+'</tbody></table></div>':'<p class="nota">Nenhum item cadastrado'+(fsel?' para esta escolha':'')+'.</p>');
   $('#tela').innerHTML=h;
 }
@@ -414,8 +419,8 @@ function dlgPreco(p){
 }
 
 /* ---------- Compra do mês (um pedido por unidade; a unidade ou o Compras preenche e confirma) ---------- */
-var MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
-function mesNome(m){var a=String(m||'').split('-');return a.length>1?MESES[Number(a[1])-1]+' de '+a[0]:'—'}
+/* mês de referência em mm/aaaa, igual ao Estoque e ao Inventário */
+function mesNome(m){var a=String(m||'').split('-');return a.length>1&&a[1]?('0'+(+a[1])).slice(-2)+'/'+a[0]:'—'}
 async function abrirMeses(){
   $('#tela').innerHTML=tit('Compra do mês')+'<p class="vazio">Carregando…</p>';
   try{var r=await api('meses');if(D.estado.tela!=='compras-mes')return;est.meses=r;
@@ -440,7 +445,7 @@ function pintaMes(){
   var h=tit('Compra do mês · '+mesNome(m.mes),ac,esc(m.fornecedor)+(m.teste?' '+D.tag(['Teste','n']):'')+' · '+(m.fechada_em?D.tag(['Fechada','s']):D.tag(['Aberta','a']))+(m.prazo_unidade?' · prazo das unidades: '+dt(m.prazo_unidade):'')+(m.envio_previsto?' · envio previsto: '+dt(m.envio_previsto):'')+(m.obs?' · '+esc(m.obs):''));
   var sg=(r.sugestao||{})[un]||{},temSug=false,podeUsar=false;
   var tot=0,linhas=r.produtos.map(function(p){var q=ped&&ped.qtd&&ped.qtd[p.id]!=null?ped.qtd[p.id]:'';var sub=(Number(q)||0)*(p.preco||0);tot+=sub;var x=sg[p.id]||{};if(x.sugestao!=null)temSug=true;if(x.sugestao!=null&&x.medicoes>=2)podeUsar=true;
-    return '<tr data-cm-p="'+p.id+'"><td>'+esc(p.descricao)+(p.apresentacao?'<small class="fraco cp-bl">'+esc(p.apresentacao)+'</small>':'')+(p.regularizado?'':'<span class="cp-bl">'+D.tag(['Compra bloqueada','d'])+' <small class="fraco">'+esc(p.regularizacao_obs||'')+'</small></span>')+'</td>'+
+    return '<tr data-cm-p="'+p.id+'"><td>'+esc(p.descricao)+(p.apresentacao?'<small class="fraco cp-bl">'+esc(p.apresentacao)+'</small>':'')+(p.regularizado?'':'<span class="cp-bl">'+bloqTag(p)+'</span>'+bloqMot(p))+'</td>'+
       '<td class="r num"'+(x.contado_em?' title="Última contagem conferida: '+dt(String(x.contado_em).slice(0,10))+'"':'')+'>'+(x.estoque!=null?x.estoque:'—')+'</td><td class="r num">'+(x.consumo!=null?x.consumo:'—')+'</td><td class="r num"'+(x.sugestao!=null?' data-cm-sug="'+x.sugestao+'" data-cm-med="'+x.medicoes+'"':'')+'>'+(x.sugestao!=null?x.sugestao:'—')+'</td>'+
       '<td class="r num">'+(ant[p.id]!=null?ant[p.id]:'—')+'</td><td class="r num">'+(p.multiplo>1?'caixa de '+p.multiplo:'1')+(p.minimo?'<small class="fraco cp-bl">mínimo '+p.minimo+'</small>':'')+'</td><td class="r num cp-nw">'+(p.preco!=null?R(p.preco):'—')+'</td>'+
       '<td class="r">'+(editavel&&p.regularizado?'<input class="ent" data-cm-q inputmode="numeric" value="'+esc(q)+'" style="max-width:90px;text-align:right" aria-label="Quantidade de '+esc(p.descricao)+'">':'<span class="num">'+(q===''?'—':q)+'</span>')+'</td><td class="r num" data-cm-sub>'+(sub?R(sub):'—')+'</td></tr>'}).join('');

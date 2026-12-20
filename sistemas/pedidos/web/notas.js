@@ -7,7 +7,7 @@
 "use strict";
 var D=window.DH, M=D.MOD, $=function(s,r){return (r||document).querySelector(s)}, esc=D.esc;
 var TIPO={nf:'Nota fiscal',pv:'Pedido de venda'};
-var ST={aberta:['Aguardando decisão','a'],cobrar_lab:['Cobrar o laboratório','i'],aceita:['Diferença aceita','s'],corrigida:['Corrigida','s'],resolvida:['Resolvida no recálculo','s'],substituida:['Substituída por nova conferência','n']};
+var ST={aberta:['Aguardando decisão','a'],cobrar_lab:['Cobrar o laboratório','a'],aceita:['Diferença aceita','s'],corrigida:['Corrigida','s'],resolvida:['Resolvida no recálculo','s'],substituida:['Substituída por nova conferência','n']};
 var DONO={operacoes:'Operações',laboratorio:'Laboratório'};
 var est={tipo:'',status:'abertas',dono:'',lab:'',busca:'',dados:null,item:null,ordem:[]};
 function qtd(v){return v==null?'—':Number(v).toLocaleString('pt-BR')}

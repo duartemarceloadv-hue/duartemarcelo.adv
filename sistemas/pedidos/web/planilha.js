@@ -7,6 +7,12 @@ var D=window.DH, M=D.MOD, $=function(s){return document.querySelector(s)}, esc=D
 var est={d:null,erro:''};
 function api(a,d){return D.api(a,d)}
 function valor(t){var n=D.numBR(t);return t&&isFinite(n)&&n>0?D.R(n):(t?esc(t):'—')}
+// nome da unidade como está no cadastro quando a linha da planilha corresponde a uma unidade; senão, como veio
+function semAc(t){return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()}
+function nomeUn(x){var uns=(est.d&&est.d.unidades)||[],u=null;
+  if(x.unidade_id) u=uns.filter(function(k){return k.id===x.unidade_id})[0];
+  if(!u&&x.unidade){var a=semAc(x.unidade);u=uns.filter(function(k){return semAc(k.nome)===a})[0]}
+  return u?u.nome:(x.unidade||'')}
 function pinta(){
   var el=$('#tela'); if(!el||D.estado.tela!=='planilha') return;
   var h=D.titulo('Validar linhas da planilha','','Linhas da planilha do Centro Paulista que não ligaram a nenhum pedido do sistema. O sistema não cria pedido sozinho: ligue a linha ao pedido certo ou crie o pedido.');
@@ -14,13 +20,13 @@ function pinta(){
   if(!est.d){el.innerHTML=h+'<div class="tabela"><div class="vazio">Carregando…</div></div>';return}
   var l=est.d.linhas||[];
   if(!l.length){el.innerHTML=h+'<div class="tabela"><div class="vazio">Nenhuma linha para validar.</div></div>';return}
-  h+='<div class="tabela pl-val"><table><thead><tr><th>Nº do laboratório</th><th>Unidade (planilha)</th><th>Data do pedido</th><th>Nº DH (planilha)</th><th class="r">Qtde</th><th class="r">Valor</th><th>Forma</th><th>Status</th><th>Por que validar</th><th>Pedidos do sistema que podem ser este</th><th></th></tr></thead><tbody>';
+  h+='<div class="tabela pl-val"><table><thead><tr><th>Nº do laboratório</th><th>Unidade (planilha)</th><th>Data do pedido</th><th>Nº DH (planilha)</th><th class="r">Qtde</th><th class="r">Valor</th><th>Forma</th><th>Status</th><th class="pv">Por que validar</th><th>Pedidos do sistema que podem ser este</th><th class="r">Ação</th></tr></thead><tbody>';
   l.forEach(function(x){
     var sug=(x.sugestoes||[]).length?(x.sugestoes||[]).map(function(s){return esc(s.num_interno)+(s.enviado_em?' ('+D.dt(s.enviado_em)+')':'')+(s.rascunho?' — rascunho':'')}).join('<br>'):'<span class="fraco">nenhum</span>';
-    h+='<tr><td class="num"><b>'+esc(x.num_lab)+'</b></td><td>'+esc(x.unidade||'—')+'</td><td class="num">'+(x.data_pedido?D.dt(x.data_pedido):'—')+'</td><td class="num">'+esc(x.dh||'—')+'</td>'+
+    h+='<tr><td class="num"><b>'+esc(x.num_lab)+'</b></td><td>'+esc(nomeUn(x)||'—')+'</td><td class="num">'+(x.data_pedido?D.dt(x.data_pedido):'—')+'</td><td class="num">'+esc(x.dh||'—')+'</td>'+
       '<td class="r num">'+esc(x.qtde||'—')+'</td><td class="r num" style="white-space:nowrap;overflow:visible;text-overflow:clip">'+valor(x.valor)+'</td><td>'+esc(x.forma||'—')+'</td><td>'+esc(x.status||'—')+'</td>'+
-      '<td>'+esc(x.motivo||'—')+'</td><td class="num">'+sug+'</td>'+
-      '<td class="r"><button type="button" class="btn sm" data-pl-ligar="'+esc(x.num_lab)+'">Ligar a um pedido</button> <button type="button" class="btn sm" data-pl-criar="'+esc(x.num_lab)+'">Criar pedido</button></td></tr>';
+      '<td class="pv">'+esc(x.motivo||'—')+'</td><td class="num sg">'+sug+'</td>'+
+      '<td class="r"><button type="button" class="btn sm" data-pl-resolver="'+esc(x.num_lab)+'" title="Ligar a um pedido do sistema ou criar o pedido">Resolver</button></td></tr>';
   });
   el.innerHTML=h+'</tbody></table></div>';
 }
@@ -30,10 +36,18 @@ async function carrega(){
   pinta();
 }
 function linha(n){return ((est.d&&est.d.linhas)||[]).filter(function(x){return x.num_lab===n})[0]}
-function resumo(x){return '<p class="nota">Linha '+esc(x.num_lab)+' da planilha: '+esc(x.unidade||'unidade não informada')+(x.data_pedido?', pedido de '+D.dt(x.data_pedido):'')+(x.dh?', '+esc(x.dh):'')+'.</p>'}
+function resumo(x){return '<p class="nota">Linha '+esc(x.num_lab)+' da planilha: '+esc(nomeUn(x)||'unidade não informada')+(x.data_pedido?', pedido de '+D.dt(x.data_pedido):'')+(x.dh?', '+esc(x.dh):'')+'.</p>'}
 var JUST='<label class="campo"><span>Justificativa</span><textarea class="ent" id="pl-just" rows="2" maxlength="500"></textarea></label>';
 M.telas.planilha={render:pinta,abrir:function(){est.d=null;carrega()}};
 M.cliques.push(function(b){
+  // "Resolver": uma janela com as duas saídas (ligar a um pedido existente ou criar o pedido)
+  if(b.dataset.plResolver){var z=linha(b.dataset.plResolver); if(!z) return true;
+    var n=(z.sugestoes||[]).length;
+    D.abrirDlg('Resolver a linha '+z.num_lab,'<div class="dlg-corpo">'+resumo(z)+
+      (z.motivo?'<p class="nota">Por que validar: '+esc(z.motivo)+'</p>':'')+
+      '<p class="nota">'+(n?n+(n>1?' pedidos do sistema podem ser este.':' pedido do sistema pode ser este.'):'Nenhum pedido do sistema parecido.')+' Escolha o que fazer:</p>'+
+      '<div class="pl-esc"><button type="button" class="btn" data-pl-ligar="'+esc(z.num_lab)+'">Ligar a um pedido</button><button type="button" class="btn" data-pl-criar="'+esc(z.num_lab)+'">Criar pedido</button></div></div>');
+    return true}
   if(b.dataset.plLigar){var x=linha(b.dataset.plLigar); if(!x) return true;
     var ops=(x.sugestoes||[]).map(function(s){return D.opt(s.pedido_id,s.num_interno+' — '+(s.unidade||'')+(s.enviado_em?', enviado em '+D.dt(s.enviado_em):'')+(s.rascunho?' (rascunho)':''),'')}).join('');
     D.abrirDlg('Ligar a um pedido','<form id="f-pl-ligar" data-n="'+esc(x.num_lab)+'" novalidate><div class="dlg-corpo">'+resumo(x)+

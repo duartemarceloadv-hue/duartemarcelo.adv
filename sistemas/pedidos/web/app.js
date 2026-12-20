@@ -29,7 +29,7 @@ function numBR(s){s=String(s||'').trim().replace(/[R$\s]/g,'');if(!s)return NaN;
 function valBR(v){return (v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}
 
 // 5 cores de situação (kit): n neutro, i informação, s sucesso, a atenção, d perigo — sempre com texto
-var SIT_P={E:['Enviado ao laboratório, aguardando produção','i'],L:['Confirmado pelo laboratório','i'],C:['A caminho da unidade','a'],R:['Recebido na unidade','s'],X:['Cancelado','n'],D:['Rascunho','n']};
+var SIT_P={E:['Enviado ao laboratório, aguardando produção','a'],L:['Confirmado pelo laboratório','a'],C:['A caminho da unidade','a'],R:['Recebido na unidade','s'],X:['Cancelado','n'],D:['Rascunho','n']};
 var SIT_PC={
   V:['Vencida e sem pagamento','d','Pedir o pagamento (financeiro: PIX e boleto; sócio: cartão)','Informar pagamento','--red'],
   A:['A vencer','i','Pedir para programar o pagamento até o vencimento','Informar pagamento','--blue'],
@@ -349,9 +349,9 @@ function defCartoes(d){
     {acao:'Cobrado acima da tabela — pedir ao laboratório',det:'Preço da nota maior que a tabela da data de emissão, marcado para cobrar o laboratório.',c:'--amber',r:c.precoAcima||{n:0,v:0},ir:['notas','lab'],oculto:!c.precoAcima}]},
    {g:'Cadastro',itens:[
     {acao:'Pedidos sem itens — falta a receita',det:'Sem produtos cadastrados e sem itens na nota. Lançar os itens pela receita; quando a nota tiver itens, o sistema completa sozinho.',c:'--gray',r:c.semitens,ir:['pedidos','semitens']},
-    {acao:'Confirmar recebimento',det:'O laboratório marcou como enviado, mas não temos data de envio nem de entrega.',c:'--amber',r:c.labEnviou,ir:['pedidos','labEnviou']}]}];
+    {acao:'Confirmar recebimento — enviado sem data de envio',det:'O laboratório marcou como enviado, mas não temos data de envio nem de entrega.',c:'--amber',r:c.labEnviou,ir:['pedidos','labEnviou']}]}];
 }
-var FILTRO_NOME={atraso:'Prazo de entrega vencido',caminho:'A caminho há mais de 7 dias',semitens:'Pedidos sem itens',labEnviou:'Confirmar recebimento',pedirPag:'Solicitar pagamento (laboratório em finalização)',pagEspera:'Aguardando o financeiro pagar'};
+var FILTRO_NOME={atraso:'Prazo de entrega vencido',caminho:'A caminho há mais de 7 dias',semitens:'Pedidos sem itens',labEnviou:'Confirmar recebimento — enviado sem data de envio',pedirPag:'Solicitar pagamento (laboratório em finalização)',pagEspera:'Aguardando o financeiro pagar'};
 // atalhos das telas de um módulo (só no celular, onde o menu lateral não aparece): os mesmos links do menu, respeitando o acesso
 function atalhos(grupo){var mi=document.querySelector('.mi[data-grupo="'+grupo+'"]'),mod=mi&&mi.closest('.mod');if(!mod)return '';
   var l=[].filter.call(mod.querySelectorAll('.sub a[data-ir]'),function(a){return !a.hidden&&a.dataset.ir!==mi.dataset.ir});
@@ -587,22 +587,32 @@ async function enviarLinkComp(e){
 // (14/12/2026, pedido do dono) links de pagamento em destaque (faixa âmbar), em colunas alinhadas; link vencido em vermelho
 function avisoLinks(d){
   var l=(d&&d.links)||[]; if(!l.length) return '';
-  var socio=EU&&EU.papel==='socio', hj=hojeLocal();
+  var socio=EU&&EU.papel==='socio', hj=hojeLocal(), comVal=l.some(function(x){return !!x.validade});  // coluna Validade só quando alguma linha tem
   return '<section class="grupo lk-aguarda"><h2>'+(socio?'Pagamentos aguardando você':'Pagamentos aguardando o sócio')+' <span class="lk-n">'+l.length+'</span></h2>'+
-    '<div class="lk-painel"><table class="lk-tab"><thead><tr><th>Unidade</th><th>Pedido</th><th class="r">Valor</th><th>Parcelas</th><th>Validade</th><th></th></tr></thead><tbody>'+
+    '<div class="lk-painel"><table class="lk-tab"><thead><tr><th>Unidade</th><th>Pedido</th><th class="r">Valor</th><th>Parcelas</th>'+(comVal?'<th>Validade</th>':'')+'<th></th></tr></thead><tbody>'+
     l.map(function(x){var venc=x.validade&&String(x.validade).slice(0,10)<hj;
       return '<tr><td><b>'+esc(x.un)+'</b></td><td>'+esc(x.num)+'</td><td class="r"><b>'+R(x.valor)+'</b></td><td>'+esc(parcTxt(x))+(x.restante?'<br><span class="fraco">restante '+R(x.restante)+' sem parcela definida — aguarda a emissão da nota ou do boleto</span>':'')+'</td>'+
-        '<td>'+(x.validade?(venc?'<b class="vermelho">vencido em '+dt(x.validade)+'</b>':'até '+dt(x.validade)):'<span class="fraco">—</span>')+'</td>'+
+        (comVal?'<td>'+(x.validade?(venc?'<b class="vermelho">vencido em '+dt(x.validade)+'</b>':'até '+dt(x.validade)):'<span class="fraco">—</span>')+'</td>':'')+
         '<td class="r"><button type="button" class="btn'+(socio?' pri':'')+'" data-p="'+esc(x.pedido_id)+'">'+(socio?'Ver e pagar':'Abrir')+'</button></td></tr>'}).join('')+
     '</tbody></table></div></section>';
 }
 
-function telaInicio(d){
-  var h=titulo('Laboratórios — o que fazer','','Cada cartão mostra quantos itens pedem ação e quanto dinheiro envolve'+(escopoTxt()?' ('+escopoTxt()+')':'')+'. Clique para ver a lista.')+atalhos('lab');
-  if(!d) return h+'<p class="vazio">Carregando os números…</p>';
-  if(d.copia&&d.copia.atrasada) h+='<div class="faixa-atencao" role="alert"><span><b>Atenção:</b> A cópia de segurança de '+(d.copia.esperada?dt(d.copia.esperada):'hoje')+' não foi feita. As três tentativas automáticas falharam. A última cópia guardada é de '+(d.copia.ultima?dt(d.copia.ultima):'(nenhuma)')+'. Peça a quem cuida do sistema para conferir.</span></div>';
-  h+=avisoLinks(d);
-  defCartoes(d).forEach(function(g){
+/* Início em blocos (lote B, 20/12/2026): o esqueleto aparece na hora, com blocos cinza na altura aproximada dos cartões
+   e quadros; cada bloco é preenchido quando a sua chamada chega (cartões com 'inicio' e 'resumo'; números-chave e gráficos
+   com 'painel'). Ao voltar com dados guardados, só o bloco que mudou é redesenhado, sem a página pular. */
+function skCards(n){var h='';for(var i=0;i<n;i++)h+='<div class="card sk-card" aria-hidden="true"><span class="sk sk-l"></span><span class="sk sk-n"></span><span class="sk sk-l2"></span></div>';return h}
+function skGrupo(alt){return '<section class="grupo" aria-hidden="true"><span class="sk sk-t"></span><div class="sk sk-box" style="height:'+alt+'px"></div></section>'}
+function blocosInicio(d){
+  var b={}, iniOk=!!(d&&d.onde), cardsOk=iniOk&&d._cards!==false, pnOk=!!(d&&d.painel!==undefined);
+  b.topo=titulo('Laboratórios — o que fazer','','Cada cartão mostra quantos itens pedem ação e quanto dinheiro envolve'+(escopoTxt()?' ('+escopoTxt()+')':'')+'. Clique para ver a lista.')+atalhos('lab')+
+    (cardsOk&&pnOk?'':'<p class="sr-only" role="status">Carregando os números…</p>');
+  var av='';
+  if(d&&d.copia&&d.copia.atrasada) av+='<div class="faixa-atencao" role="alert"><span><b>Atenção:</b> A cópia de segurança de '+(d.copia.esperada?dt(d.copia.esperada):'hoje')+' não foi feita. As três tentativas automáticas falharam. A última cópia guardada é de '+(d.copia.ultima?dt(d.copia.ultima):'(nenhuma)')+'. Peça a quem cuida do sistema para conferir.</span></div>';
+  if(cardsOk) av+=avisoLinks(d);
+  b.aviso=av;
+  var h='';
+  if(!cardsOk){[3,8,3,4,2].forEach(function(n){h+='<section class="grupo" aria-hidden="true"><span class="sk sk-t"></span><div class="cards">'+skCards(n)+'</div></section>'})}
+  else defCartoes(d).forEach(function(g){
     if(g.so===false) return;
     // cartão sem permissão chega do servidor com n = null: some da tela (e o grupo some se ficar vazio)
     var vis=g.itens.filter(function(c){return !c.oculto&&c.r&&c.r.n!==null});
@@ -610,30 +620,46 @@ function telaInicio(d){
     h+='<section class="grupo"><h2>'+g.g+'</h2><div class="cards">';
     vis.forEach(function(c){
       var val=c.r.v===null?'':(c.semValor?(typeof c.semValor==='string'?c.semValor:'total ainda não calculado'):R(c.r.v));
-      h+='<button type="button" class="card'+(c.r.n?'':' zero')+'" style="--c:var('+c.c+')" data-card="'+c.ir[0]+':'+c.ir[1]+'">'+
+      // vermelho só quando há o que fazer: cartão zerado fica neutro
+      var cor=c.r.n?c.c:'--gray';
+      h+='<button type="button" class="card'+(c.r.n?'':' zero')+'" style="--c:var('+cor+')" data-card="'+c.ir[0]+':'+c.ir[1]+'">'+
          '<span class="ac">'+esc(c.acao)+'</span><span class="nums"><span class="v">'+c.r.n+'</span><span class="val">'+val+'</span></span>'+
          '<span class="det">'+esc(c.det)+'</span></button>';
     });
     h+='</div></section>';
   });
-  var pnl=d.painel?htmlPainel(d.painel):{kpis:'',graficos:''};
-  h+='<div class="pn-2"><div class="pn-col">';
-  var o=d.onde, ordem=['E','L','C'], max=Math.max(1,o.E,o.L,o.C), cor={E:'--blue',L:'--blue',C:'--amber'};
-  h+='<section class="grupo"><h2>Onde estão os pedidos em aberto</h2><div class="painel"><div class="barras">';
-  ordem.forEach(function(s){
-    h+='<button type="button" class="barra" data-sit="'+s+'" style="--c:var('+cor[s]+')"><span>'+esc(SIT_P[s][0])+'</span><span class="trilho"><span class="ench" style="width:'+(o[s]/max*100)+'%"></span></span><span class="n">'+o[s]+'</span></button>';
-  });
-  h+='</div><p class="nota-rodape">'+o.abertos+' pedidos em aberto, dos quais '+o.atrasados+' já passaram do prazo de entrega. Recebidos: '+o.recebidos+' · Cancelados: '+o.cancelados+'.</p></div></section>';
-  h+=pnl.kpis+'</div>';
-  var etp=o.etapas||[];
-  if(etp.length){
+  b.cards=h;
+  var pnl=pnOk&&d.painel?htmlPainel(d.painel):{kpis:'',graficos:''};
+  if(!iniOk) b.onde=skGrupo(150);
+  else{
+    var o=d.onde, ordem=['E','L','C'], max=Math.max(1,o.E,o.L,o.C), cor={E:'--blue',L:'--blue',C:'--amber'};
+    h='<section class="grupo"><h2>Onde estão os pedidos em aberto</h2><div class="painel"><div class="barras">';
+    ordem.forEach(function(s){
+      h+='<button type="button" class="barra" data-sit="'+s+'" style="--c:var('+cor[s]+')"><span>'+esc(SIT_P[s][0])+'</span><span class="trilho"><span class="ench" style="width:'+(o[s]/max*100)+'%"></span></span><span class="n">'+o[s]+'</span></button>';
+    });
+    b.onde=h+'</div><p class="nota-rodape">'+o.abertos+' pedidos em aberto, dos quais '+o.atrasados+' já passaram do prazo de entrega. Recebidos: '+o.recebidos+' · Cancelados: '+o.cancelados+'.</p></div></section>';
+  }
+  b.kpis=pnOk?pnl.kpis:'<section class="grupo" aria-hidden="true"><span class="sk sk-t"></span><div class="pn-kpis"><div class="sk sk-kpi"></div><div class="sk sk-kpi"></div><div class="sk sk-kpi"></div><div class="sk sk-kpi"></div></div></section>';
+  var etp=iniOk?(d.onde.etapas||[]):null;
+  if(!etp) b.etapa=skGrupo(240);
+  else if(etp.length){
     var mx=Math.max.apply(null,etp.map(function(x){return x.n}).concat([1]));
-    h+='<section class="grupo"><h2>Etapa no laboratório</h2><div class="painel"><div class="barras">'+etp.map(function(x){
+    b.etapa='<section class="grupo"><h2>Etapa no laboratório</h2><div class="painel"><div class="barras">'+etp.map(function(x){
       return '<button type="button" class="barra" data-etapa-ir="'+esc(x.etapa||'sem')+'" style="--c:var(--blue)"><span>'+esc(x.etapa?etapaTxt(x.etapa):'Sem etapa informada')+'</span><span class="trilho"><span class="ench" style="width:'+(x.n/mx*100)+'%"></span></span><span class="n">'+x.n+'</span></button>'}).join('')+
       '</div><p class="nota-rodape">Pedidos que ainda estão no laboratório, pela etapa da planilha. Clique para ver a lista já filtrada.</p></div></section>';
-  }
-  h+='</div>'+pnl.graficos;
-  return h;
+  }else b.etapa='';
+  b.graf=pnOk?pnl.graficos:'<section class="grupo" aria-hidden="true"><span class="sk sk-t"></span><div class="pn-grade"><div class="sk sk-box" style="height:360px"></div><div class="sk sk-box" style="height:360px"></div><div class="sk sk-box larga" style="height:380px"></div></div></section>';
+  return b;
+}
+var IB=function(k){return '<div class="ib" data-ib="'+k+'"></div>'};
+function telaInicio(){return IB('topo')+IB('aviso')+IB('cards')+'<div class="pn-2"><div class="pn-col">'+IB('onde')+IB('kpis')+'</div>'+IB('etapa')+'</div>'+IB('graf')}
+// desenha o Início: na primeira vez monta a casca dos blocos; depois troca só o bloco cujo conteúdo mudou
+function pintaInicio(d){
+  var el=$('#tela'); if(!el||estado.tela!=='inicio') return;
+  if(!el.querySelector(':scope>[data-ib="topo"]')) el.innerHTML=telaInicio();
+  var b=blocosInicio(d);
+  Object.keys(b).forEach(function(k){var x=el.querySelector('[data-ib="'+k+'"]');if(x&&x._ib!==b[k]){x.innerHTML=b[k];x._ib=b[k]}});
+  el.setAttribute('aria-busy',String(!(d&&d.onde&&d._cards!==false&&d.painel!==undefined)));
 }
 
 /* ---------- Pedidos ---------- */
@@ -819,7 +845,7 @@ function telaPedidos(d){
 }
 // colunas da lista de Pedidos entre "Nº DH"/"Unidade" e "O que fazer"
 // (12/12/2026) coluna Pagamento: situação do pagamento do pedido (parcelas da Omie e comprovantes), com a data quando pago
-var SIT_PAG_COL={bonificacao:['Bonificação','n'],pago:['Pago','s'],pago_planilha:['Pago pela planilha','a'],confirmar_pagamento:['Confirmar pagamento','a'],em_dia:['Em dia','i'],atrasado:['Atrasado','d'],sem_parcela:['Sem parcela','n'],cancelado:['Cancelado','n']};
+var SIT_PAG_COL={bonificacao:['Bonificação','n'],pago:['Pago','s'],pago_planilha:['Pago pela planilha','a'],confirmar_pagamento:['Confirmar pagamento','a'],em_dia:['Em dia','s'],atrasado:['Atrasado','d'],sem_parcela:['Sem parcela','n'],cancelado:['Cancelado','n']};
 function sitPagCel(s,em){var t=SIT_PAG_COL[s];if(!t)return '';return tag(t)+((s==='pago'||s==='pago_planilha')&&em?'<span class="entregue">'+dt(em)+'</span>':'')}
 // (0017, item 8) uma forma de pagamento só: "Outra forma" da Omie dá lugar à forma da planilha, com a fonte
 function formaParc(x,p){if(x.forma&&x.forma!=='outro')return ' <span class="fraco">· '+esc(FORMA[x.forma]||x.forma)+'</span>';if(p.pagForma)return ' <span class="fraco">· '+esc(p.pagForma)+' (planilha)</span>';return x.forma?' <span class="fraco">· '+esc(FORMA[x.forma]||x.forma)+'</span>':''}
@@ -1008,7 +1034,8 @@ var API_HIST=SUPA_URL+'/functions/v1/pedidos-historico';
 var API_CON=SUPA_URL+'/functions/v1/conectores';
 // aceita '2026-11-27 01:37:25.123+00' (texto do Postgres) e ISO
 function quando(s){return new Date(String(s||'').trim().replace(' ','T').replace(/([+-]\d{2})$/,'$1:00'))}
-function dtHora(s){if(!s)return '—';var d=quando(s);return isNaN(d)?esc(s):d.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}
+// data e hora sem vírgula: "17/12/2026 02:24"
+function dtHora(s){if(!s)return '—';var d=quando(s);return isNaN(d)?esc(s):d.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).replace(', ',' ')}
 // histórico vem recolhido (pedido do dono, 05/12/2026): quem tiver dúvida abre
 function recolhido(tit,q,corpo){return '<details class="recolhe"><summary><h2>'+esc(tit)+'</h2>'+(q?'<span class="q">'+q+'</span>':'')+'</summary>'+corpo+'</details>'}
 function secao(id,tit,q,ac,corpo){if(tit==='Histórico')return '<section class="sec" id="'+id+'">'+recolhido(tit,q,corpo)+'</section>';return '<section class="sec" id="'+id+'"><div class="sh"><h2>'+esc(tit)+'</h2>'+(q?'<span class="q">'+q+'</span>':'')+(ac||'')+'</div>'+corpo+'</section>'}
@@ -1255,7 +1282,7 @@ function ficha(d,hist){
       else if(x.forma==='boleto') lb.push('<span class="fraco">sem arquivo</span>');
       if(x.bolNum) lb.push('nº '+esc(x.bolNum));
       if(x.bolLinha) lb.push('<button type="button" class="btn" data-copiar="'+esc(x.bolLinha)+'" title="Copiar a linha digitável: '+esc(x.bolLinha)+'">copiar linha</button>');
-      var tg=x.prox7?['Vence em 7 dias','i']:[SIT_PC_CURTA[x.sit]||s[0],s[1]];
+      var tg=x.prox7?['Vence em 7 dias','a']:[SIT_PC_CURTA[x.sit]||s[0],s[1]];
       var sitC='<span title="'+esc(s[0])+'">'+tag(tg)+'</span>'+(x.bSisObs?'<span class="fraco corta2" title="'+esc(x.bSisObs)+'">Obs. da baixa: '+esc(x.bSisObs)+'</span>':'')+(x.cancMot?'<span class="fraco corta2" title="'+esc(x.cancMot)+'">'+esc(x.cancMot)+'</span>':'');
       return '<tr class="'+(x.sit==='X'?'canc':'')+'"><td class="c1"><b>'+esc(rot)+'</b>'+formaParc(x,p)+origemTit(x)+'</td><td class="cl num"><span class="rot-m">Vence </span>'+ver(x.venc)+'</td><td class="c2 r num">'+R(x.valor)+'</td>'+
         '<td class="cl num"><span class="rot-m">Omie </span>'+omie+'</td><td class="cl num"><span class="rot-m">Planilha </span>'+plan+'</td>'+
@@ -1335,6 +1362,7 @@ function ficha(d,hist){
 }
 var seqFicha=0;
 async function abrirFicha(id,semHistorico){
+  $('#tela').removeAttribute('aria-busy');
   if(estado.tela!=='pedido') estado.voltar=({divergencia:'pedidos','novo-pedido':'pedidos',receita:'receitas'})[estado.tela]||estado.tela||'pedidos';
   var mesmo=estado.tela==='pedido'&&estado.fichaId===id, y=window.scrollY;
   estado.menu=GRUPO_TELA[estado.voltar]?'':'pedidos'; // não herda a marcação do menu da tela anterior (ex.: Pessoas)
@@ -1495,7 +1523,7 @@ var nfPedidoAtual=null;
 function enviarNfPedido(e){e.preventDefault();var x=nfPedidoAtual,lig=x.acao==='ligar';
   gravarDlg('f-nfped','nf_pedido',{pedido_id:fichaAtual.pedido.id,acao:x.acao,numero:lig?$('#nf-num').value:x.num,justificativa:$('#nf-just').value},lig?'NF ligada.':'NF desligada.')}
 /* ---------- rastreio da Quality: relatório do robô diário e "rastreio completo" ---------- */
-function dataHora(t){if(!t)return '—';var d=new Date(t);return isNaN(d)?esc(t):d.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}
+function dataHora(t){if(!t)return '—';var d=new Date(t);return isNaN(d)?esc(t):d.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).replace(', ',' ')}
 function blocoRastreio(nome,x){
   if(!x) return '<h3>'+esc(nome)+'</h3><p class="fraco">Ainda não rodou.</p>';
   var st={ok:'concluído',parcial:'concluído com erros',erro:'falhou',rodando:'rodando'}[x.status]||x.status;
@@ -1942,7 +1970,7 @@ function render(){
   if(MOD.telas[t]){MOD.telas[t].render();return}
   if(t==='pedidos'){el.innerHTML=!cache.pedidos&&!el.querySelector('.filtros.extras')?'<p class="vazio">Carregando os pedidos…</p>':telaPedidos(cache.pedidos);marcaOmie();if(window.DH&&window.DH.datas)window.DH.datas.preenche()}
   else if(t==='pagamentos') el.innerHTML=telaPagamentos(cache.pag);
-  else {el.innerHTML=telaInicio(cache.inicio);if(cache.inicio&&window.DH&&window.DH.datas)window.DH.datas.inicio()}
+  else pintaInicio(cache.inicio||(iniAtual&&!iniAtual.onde&&iniUn===estado.unidade?iniAtual:null)); // parcial só da mesma unidade
 }
 async function ir(t,recarregar){
   var pre=preInicio; preInicio=null;
@@ -1953,29 +1981,48 @@ async function ir(t,recarregar){
   if(EU&&itens.length&&itens.every(function(a){return a.hidden})) t='inicio';
   if(EU&&!EU.cadastros&&['unidades','pessoas','fornecedores','precos','pendencias'].indexOf(t)>=0) t='inicio';
   estado.menu=''; estado.tela=t; fichaAtual=null; navega('#'+t);
+  if(t!=='inicio') $('#tela').removeAttribute('aria-busy'); // o aviso de "carregando" é só do Início
   if(MOD.telas[t]){marcaMenu();if(!recarregar)window.scrollTo(0,0);MOD.telas[t].abrir(recarregar);return}
   render(); if(!recarregar) window.scrollTo(0,0);
   // volta à aba Pedidos: mostra na hora a última lista (mesmos filtros) e confere por trás
   if(t==='pedidos'){if(cache.pedidos&&!recarregar&&cache.pedFiltro===JSON.stringify(filtrosPedidos())){if(window.DH.datas)window.DH.datas.preenche();if(window.DH.prePedidos)window.DH.prePedidos.marca();carregarPedidos(false,true)}else{cache.pedidos=null;render();carregarPedidos()}}
   else if(t==='pagamentos'){if(!cache.pag||recarregar)carregarPagamentos();else if(estado.grupo){var g=$('#g-'+estado.grupo);if(g)rolaAte(g)}}
-  else{try{
-    // tudo o que a tela Início mostra é buscado ao mesmo tempo; ela é desenhada uma vez só, completa (limite de 6 s para os extras)
-    var u={unidade_id:estado.unidade}, DD=window.DH||{}, nada=function(){return null};
-    var vePed=EU&&((EU.permissoes||[]).indexOf('ped_solicitar')>=0||(EU.permissoes||[]).indexOf('ped_atender')>=0);
-    var extras=Promise.race([Promise.all([DD.datas&&DD.datas.preparaInicio?DD.datas.preparaInicio():null,DD.alertasTermo?DD.alertasTermo.prepara():null]),new Promise(function(ok){setTimeout(ok,6000)})]);
-    if(pre&&(pre.un!==estado.unidade||pre.vc!==VC)) pre=null;
-    var pIni=pre?pre.ini.catch(function(){return api('inicio',u)}):api('inicio',u);
-    var pPainel=(pre?pre.painel.catch(function(){return api('painel',u,PAINEL_API)}):api('painel',u,PAINEL_API)).catch(nada);
-    var r=await Promise.all([pIni,vePed?api('resumo',u,REC_API).catch(nada):null,pPainel,
-      EU&&!EU.ver_como?api('precos_cobrar',u,SUPA_URL+'/functions/v1/precos-api').catch(function(){return undefined}):undefined,extras,
-      // situação da cópia de segurança diária (só admin e operações; auditoria de 11/12/2026)
-      veAvisoRasc()?sb.rpc('pedidos_copia_situacao').then(function(x){return x&&!x.error?x.data:null},nada):null]);
-    var d=r[0]; d.solic=vePed?r[1]:undefined; d.painel=r[2]; d.copia=r[5]||null; if(r[3]!==undefined&&d.cartoes) d.cartoes.precoAcima=r[3];
-    cache.inicio=d;if(estado.tela==='inicio')render()}catch(x){if(estado.tela==='inicio'&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}}
+  else carregaInicio(pre);
+}
+// Início: as chamadas saem juntas e cada uma preenche o seu bloco quando chega (cartões, painel, cópia de segurança, planilha)
+var iniTok=0, iniAtual=null, iniUn=null;
+function carregaInicio(pre){
+  var tok=++iniTok, vale=function(){return tok===iniTok&&estado.tela==='inicio'};
+  if(iniUn!==estado.unidade){iniAtual=null;iniUn=estado.unidade}
+  var u={unidade_id:estado.unidade}, DD=window.DH||{}, nada=function(){return null};
+  var vePed=EU&&((EU.permissoes||[]).indexOf('ped_solicitar')>=0||(EU.permissoes||[]).indexOf('ped_atender')>=0);
+  var extras=Promise.race([Promise.all([DD.datas&&DD.datas.preparaInicio?DD.datas.preparaInicio():null,DD.alertasTermo?DD.alertasTermo.prepara():null]),new Promise(function(ok){setTimeout(ok,6000)})]);
+  if(pre&&(pre.un!==estado.unidade||pre.vc!==VC)) pre=null;
+  var pIni=pre?pre.ini.catch(function(){return api('inicio',u)}):api('inicio',u);
+  var pPainel=(pre?pre.painel.catch(function(){return api('painel',u,PAINEL_API)}):api('painel',u,PAINEL_API)).catch(nada);
+  var pRes=vePed?api('resumo',u,REC_API).catch(nada):null;
+  var pPreco=EU&&!EU.ver_como?api('precos_cobrar',u,SUPA_URL+'/functions/v1/precos-api').catch(function(){return undefined}):undefined;
+  // situação da cópia de segurança diária (só admin e operações; auditoria de 11/12/2026)
+  var pCopia=veAvisoRasc()?sb.rpc('pedidos_copia_situacao').then(function(x){return x&&!x.error?x.data:null},nada):null;
+  // com dados guardados, o que ainda não chegou continua com o valor guardado (nada volta a ficar cinza)
+  var cur=cache.inicio||{_cards:false}, falhou=false;
+  var pinta=function(){if(tok===iniTok){iniAtual=cur;iniUn=u.unidade_id}if(vale()&&!falhou)pintaInicio(cur)};
+  var pA=Promise.all([pIni,pRes,pPreco]).then(function(r){if(tok!==iniTok)return;
+    var d=r[0]; d.solic=vePed?r[1]:undefined; if(r[2]!==undefined&&d.cartoes) d.cartoes.precoAcima=r[2];
+    d.painel=cur.painel; d.copia=cur.copia||null; d._cards=true;
+    cur=d; cache.inicio=cur; pinta()});
+  pPainel.then(function(x){if(tok!==iniTok)return;cur.painel=x;if(cur.onde)cache.inicio=cur;pinta()});
+  Promise.resolve(pCopia).then(function(x){if(tok!==iniTok)return;cur.copia=x||null;pinta()});
+  pinta();
+  pA.catch(function(x){if(vale()&&!cache.inicio&&x.status!==401&&x.status!==403){falhou=true;$('#tela').removeAttribute('aria-busy');$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}});
+  // "Diferenças com a planilha" entra no fim da página quando os cartões já estão na tela (uma chamada só)
+  // o bloco antigo fica na tela até a resposta nova chegar (a página não pula) e volta aberto se estava aberto
+  Promise.all([pA,extras]).then(function(){if(!vale()||!DD.datas)return;var dp=$('#dif-plan'),ab=!!(dp&&dp.open);if(dp)dp.id='dif-plan-velho';
+    return Promise.resolve(DD.datas.inicio()).then(function(){var nv=$('#dif-plan');if(nv&&ab)nv.open=true;if(dp)dp.remove()},function(){if(dp)dp.id='dif-plan'})}).catch(function(){});
 }
 function rota(){
   var h=(location.hash||'').slice(1), m=/^pedido\/([0-9a-f-]{36})$/i.exec(h);
-  fecharDlg();
+  fecharDlg(); $('#tela').removeAttribute('aria-busy');
   if(m){abrirFicha(m[1],true);return}
   for(var i=0;i<MOD.rotas.length;i++){var mm=MOD.rotas[i][0].exec(h);if(mm){MOD.rotas[i][1](mm,true);return}}
   ir(TELAS.indexOf(h)>=0||MOD.telas[h]?h:'inicio');

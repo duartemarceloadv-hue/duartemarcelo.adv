@@ -3,6 +3,8 @@
    Junto ficam as solicitações de novo termo e os documentos da unidade. Servidor: função receitas-api. */
 (function(){
 "use strict";
+// nome curto do laboratório na lista (o nome completo fica na dica): Centro Paulista vira CP, Injemed fica Injemed
+function labCurto(n){n=String(n||'');return /centro\s+paulista/i.test(n)?'CP':/injemed/i.test(n)?'Injemed':(n||'—')}
 var D=window.DH, M=D.MOD, $=function(s,r){return (r||document).querySelector(s)}, esc=D.esc;
 function api(a,d){return D.api(a,d,D.recApi)}
 function fmtN(v){return Number(v||0).toLocaleString('pt-BR')}
@@ -69,7 +71,7 @@ function telaLista(){
   if(!l.length) h+='<tr><td colspan="10" class="vazio">Nenhuma receita'+(est.so||f.sit||f.lab||f.de||f.ate||f.prod?' com esses filtros':' ainda')+'.</td></tr>';
   l.sort(function(a,b){return (grupo(b)==='pendente'?1:0)-(grupo(a)==='pendente'?1:0)});
   l.forEach(function(x){var st=situacao(x), s=st[0];
-    h+='<tr class="lp" '+(x.estado==='arquivo'?'data-p="':'data-rc="')+esc(x.id)+'" tabindex="0"><td class="c1"><b class="dh">'+esc(x.numero)+'</b></td><td class="cl num">'+D.dt(x.aberta_em)+'</td><td class="cl">'+esc(x.un)+'</td><td class="cl">'+esc(x.por)+'</td><td class="cl">'+esc(x.lab)+'</td>'+
+    h+='<tr class="lp" '+(x.estado==='arquivo'?'data-p="':'data-rc="')+esc(x.id)+'" tabindex="0"><td class="c1"><b class="dh">'+esc(x.numero)+'</b></td><td class="cl num">'+D.dt(x.aberta_em)+'</td><td class="cl">'+esc(x.un)+'</td><td class="cl">'+esc(x.por)+'</td><td class="cl" title="'+esc(x.lab||'')+'">'+esc(labCurto(x.lab))+'</td>'+
       '<td class="cl" title="'+esc((x.produtos||'')+(x.nomes?' | '+x.nomes:''))+'"><span class="rc-corta">'+(x.pacientes?'<b>'+D.plural(x.pacientes,'paciente','pacientes')+'</b> · ':'')+esc(x.produtos||'—')+'</span></td><td class="cl r num">'+fmtN(x.qtd)+'</td><td class="cl">'+D.tag(s)+'</td><td class="cl">'+(x.pedido_id?esc(x.pedido_num||'rascunho'):esc(x.pedido_num||'—'))+'</td><td class="cl">'+esc(st[1])+'</td></tr>'});
   h+='</tbody></table></div>';
   }

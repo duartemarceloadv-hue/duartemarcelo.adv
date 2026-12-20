@@ -8,8 +8,8 @@ var URL_API=D.SUPA_FILTROS.replace('filtros-api','estoque-api');
 function api(a,d){return D.api(a,d,URL_API)}
 var est={mes:'',sit:'',lista:null,ficha:null,estoque:null,un:''};
 var SIT={a_conferir:['A conferir','a'],conferido:['Conferido','s'],descartado:['Descartado','n']};
-var MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
-function mesNome(m){var a=String(m||'').split('-');return a.length>1?MESES[+a[1]-1]+' de '+a[0]:'—'}
+// mês de referência como mm/aaaa (11/2026)
+function mesNome(m){var a=String(m||'').split('-');return a.length>1&&a[1]?('0'+(+a[1])).slice(-2)+'/'+a[0]:'—'}
 function pode(p){var e=D.eu();return !!(e&&(e.permissoes||[]).indexOf(p)>=0)}
 function num(v){return v==null?'—':Number(v).toLocaleString('pt-BR')}
 function erroTela(x){$('#tela').innerHTML='<p class="vazio">'+esc(x.message||x)+'</p>'}
