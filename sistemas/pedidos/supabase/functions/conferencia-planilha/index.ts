@@ -121,8 +121,9 @@ Deno.serve(async (req) => {
     const nl = nfs(g("nf"));
     poe("nf", p.nfs.join(", "), nl.join(", "), nl.every((n) => p.nfs.includes(n)));
     const v = numBR(g("valor"));
-    const nossos = [p.nf_total, p.itens == null ? null : p.itens + p.frete, p.itens, p.vinf].filter((x) => x != null && x > 0) as number[];
-    poe("valor", p.nf_total ?? (p.itens == null ? p.vinf : p.itens + p.frete), v || null, nossos.some((x) => Math.abs(x - v) < 1));
+    // (decisão do dono, 20/12/2026) um valor de referência só (nota; sem nota, itens + frete; sem itens, valor informado), tolerância de 1 centavo
+    const ref = p.nf_total ?? (p.itens == null ? p.vinf : p.itens + p.frete);
+    poe("valor", ref, v || null, ref != null && Math.abs(ref - v) <= 0.011);
     saida.push({ pedido_id: p.id, na_planilha: true, campos });
   }
   await sql.begin(async (tx) => {
