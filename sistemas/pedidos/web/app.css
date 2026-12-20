@@ -1503,3 +1503,22 @@ html:has(.acesso-split){overflow:hidden;scrollbar-gutter:auto}body:has(.acesso-s
 .gm-b:hover{background:var(--surface-2)}
 .gm-b.on{background:var(--primary);color:var(--primary-ink);border-color:var(--primary)}
 .gm-b:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+
+/* C-celular: estoque inicio */
+@media (max-width:860px){
+  .tabela.cartoes.es-c tr{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 14px}
+  .tabela.cartoes.es-c td.c1{grid-column:1 / -1;font-weight:700;font-size:var(--f2);margin-bottom:2px}
+  .tabela.cartoes.es-c td.cl{grid-column:auto;display:flex;justify-content:space-between;gap:8px;border-bottom:1px dotted var(--line);padding:2px 0;text-align:left}
+  .tabela.cartoes.es-c td.cl:last-child{grid-column:1 / -1}
+  .tabela.cartoes.es-c td.cl{min-width:0;align-items:baseline}
+  .tabela.cartoes.es-c td.cl.vz{display:none}
+  .tabela.cartoes.es-c .rot-m{flex:1 1 0;min-width:0;white-space:normal;overflow-wrap:break-word}
+  .tabela.cartoes.es-c td.cl>:not(.rot-m){flex:0 0 auto}
+  .tabela.cartoes.es-c td.c1 a{overflow-wrap:normal;word-break:normal}
+}
+/* C-celular: estoque fim */
+/* C-celular: compras inicio */
+@media (max-width:860px){
+  .sec .cp>.campo,.sec .cp>.campo.chk{flex:0 0 auto}
+}
+/* C-celular: compras fim */

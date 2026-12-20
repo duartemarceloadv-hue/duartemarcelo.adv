@@ -75,8 +75,9 @@ function pintaEstoque(){
     h+='<div class="tabela cartoes"><table data-funil="nao"><thead><tr><th>Item</th><th>Categoria</th><th class="r">Saldo</th></tr></thead><tbody>'+r.itens.map(function(p){var v=s[u.id+'|'+p.id];
       return '<tr><td class="c1">'+esc(p.descricao)+(p.apresentacao?' <small class="fraco">'+esc(p.apresentacao)+'</small>':'')+(p.regularizado?'':' '+D.tag(['Compra bloqueada','d']))+'</td><td class="cl">'+esc(p.categoria||'—')+'</td><td class="cl r num">'+(v==null?'—':num(v))+'</td></tr>'}).join('')+'</tbody></table></div>';
   } else {
-    h+='<div class="tabela"><table data-funil="nao" class="es-t"><thead><tr><th>Unidade</th>'+r.itens.map(function(p){return '<th class="r" title="'+esc(p.descricao+(p.apresentacao?' — '+p.apresentacao:''))+'">'+esc(p.descricao)+'</th>'}).join('')+'<th>Último inventário</th></tr></thead><tbody>'+r.unidades.map(function(u){
-      return '<tr><td class="c1"><a href="#" data-es-un="'+u.id+'">'+esc(u.nome)+'</a></td>'+r.itens.map(function(p){var v=s[u.id+'|'+p.id];return '<td class="r num">'+(v==null?'—':num(v))+'</td>'}).join('')+'<td>'+(ult[u.id]?esc(mesNome(ult[u.id].mes)):'<span class="fraco">nenhum</span>')+'</td></tr>'}).join('')+'</tbody></table></div>';
+    h+='<div class="tabela cartoes es-c"><table data-funil="nao" class="es-t"><thead><tr><th>Unidade</th>'+r.itens.map(function(p){return '<th class="r" title="'+esc(p.descricao+(p.apresentacao?' — '+p.apresentacao:''))+'">'+esc(p.descricao)+'</th>'}).join('')+'<th>Último inventário</th></tr></thead><tbody>'+r.unidades.map(function(u){
+      var vazia=r.itens.every(function(p){return s[u.id+'|'+p.id]==null});
+      return '<tr><td class="c1"><a href="#" data-es-un="'+u.id+'">'+esc(u.nome)+'</a>'+(vazia?'<span class="rot-m"> · sem saldo lançado</span>':'')+'</td>'+r.itens.map(function(p){var v=s[u.id+'|'+p.id];return '<td class="cl r num'+(v==null?' vz':'')+'"><span class="rot-m">'+esc(p.descricao)+' </span>'+(v==null?'—':num(v))+'</td>'}).join('')+'<td class="cl"><span class="rot-m">Último inventário </span>'+(ult[u.id]?esc(mesNome(ult[u.id].mes)):'<span class="fraco">nenhum</span>')+'</td></tr>'}).join('')+'</tbody></table></div>';
   }
   $('#tela').innerHTML=h;
 }
