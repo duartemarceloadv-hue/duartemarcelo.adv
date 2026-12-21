@@ -115,3 +115,9 @@ a partir de `INVENTARIO-TELAS.md`. Protótipo navegável com dados fictícios: A
 
 - Cartões que filtram, como o painel antigo: Unidades, Com documento para conferir, Com obrigatório pendente, Com documento vencido, Enviaram para análise, Nunca acessaram, 100% resolvidas.
 - Linha com responsável e data de envio para análise. Filtro Situação ganhou "Enviaram para análise".
+
+## Consulta revisada (21/12/2026) — aprovada pelo dono
+
+- Ver e Baixar o arquivo mais recente de cada um dos 5 documentos; busca (unidade, cidade, razão social, CNPJ), UF, situação (com pendência, com protocolo, tudo regular), ordem (nome, mais pendências, atualizadas recentemente) e data da última atualização.
+- Quem só tem a Consulta abre apenas os 5 documentos (regra na função).
+- Com isso as 5 telas do módulo estão revisadas e aprovadas.
