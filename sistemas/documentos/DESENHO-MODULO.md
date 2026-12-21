@@ -98,3 +98,10 @@ a partir de `INVENTARIO-TELAS.md`. Protótipo navegável com dados fictícios: A
 - Fila com o campo **Mostrar**: "Esperando decisão" (padrão), "Observação com ATENÇÃO" e "Os dois". Os documentos com ATENÇÃO já revisados não ficam mais travando o topo da fila.
 - Em cada documento, as funções do painel antigo: avisos já mandados (com remover), Salvar datas (com "Vence em / Vencido há"), Enviar só o aviso sem decidir, Salvar observação, Abrir em nova aba e Baixar.
 - A função `documentos-api` (só leitura) passou a trazer os avisos no painel, só para quem confere.
+
+## Ficha da unidade revisada (21/12/2026) — aprovada pelo dono
+
+- Cabeçalho com e-mail, WhatsApp e prazo de envio com "alterar" (o prazo fica na ficha, os demais dados em Cadastros).
+- "Precisa de ação" por prioridade: ATENÇÃO, para conferir, vencidos, não aceitos/incompletos, obrigatórios pendentes, vencem em 30 dias.
+- "Para conferir" mostra ao lado o que a unidade respondeu (protocolo, não possui, informado...).
+- Histórico completo (a função deixou de cortar em 200).
