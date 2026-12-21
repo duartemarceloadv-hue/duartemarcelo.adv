@@ -110,3 +110,8 @@ a partir de `INVENTARIO-TELAS.md`. Protótipo navegável com dados fictícios: A
 
 - Cada cartão filtra só a sua faixa (vencidos, até 30 dias, 31 a 60 dias); clicar de novo volta para todos. "Mostrar" com Todos e as três faixas; "Limpar filtros" volta para Todos.
 - A linha abre o documento (decisão/datas). Corrigido o cartão escolhido que encolhia.
+
+## Unidades revisadas (21/12/2026) — aprovadas pelo dono
+
+- Cartões que filtram, como o painel antigo: Unidades, Com documento para conferir, Com obrigatório pendente, Com documento vencido, Enviaram para análise, Nunca acessaram, 100% resolvidas.
+- Linha com responsável e data de envio para análise. Filtro Situação ganhou "Enviaram para análise".
