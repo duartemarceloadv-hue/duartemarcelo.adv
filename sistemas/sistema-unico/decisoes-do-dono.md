@@ -87,3 +87,4 @@
 | 10/12/2026 | Recebido, não "entregue" | Um termo só: **Recebido** (nota recebida, pedido recebido na unidade) e **Recebimento parcial**; o "entregue" da Quality aparece como "recebido" na tela. |
 | 15/12/2026 | Documentos: login de Operações | **Login individual** (e-mail e senha de cada pessoa, como no Pedidos) no lugar da chave compartilhada do painel de Operações do Documentos. Cada ação passa a registrar quem fez. |
 | 21/12/2026 | Documentos: pessoa com perfil Profissional técnico que usa o Documentos hoje | **Liberar só para ela** (ver e enviar), como ajuste por pessoa; o perfil continua sem acesso. Ajustes assim são feitos por pessoa. |
+| 21/12/2026 | Documentos: acesso com o e-mail pessoal do dono (2 unidades) | É o próprio dono (Operações). Não vai para o sistema novo: ele entra com o login de Superadministrador, que já vê tudo. |
