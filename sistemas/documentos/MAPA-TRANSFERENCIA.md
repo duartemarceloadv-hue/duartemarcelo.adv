@@ -112,3 +112,10 @@ Perfis que já existem: Superadministrador e Administrador com todas; Sócio e G
 - Enquanto as permissões `doc_*` não existem, o módulo só aparece para quem gere os acessos (usr_gerir) e nada grava.
 - Conferido com os dados reais (respostas simuladas a partir da leitura do site atual): Consulta 53 / 27 / 7 / 17 / 22 regulares, igual ao painel do consultor; Painel 57 unidades, 57 com pendência obrigatória, 26 enviaram, 12 não acessaram, igual ao painel de Operações.
 - **Site ainda não publicado** (nem como prévia). Migração `0001_permissoes_documentos.sql` preparada, **não aplicada**.
+
+## Gravações na fase de teste (21/12/2026, aprovado pelo dono)
+
+- Os botões de Operações gravam de verdade, mas o servidor (`documentos-api`) só aceita a **unidade de teste** (`unidades.teste = true`). Nas unidades reais, responde: "Nesta fase de teste, só a unidade de teste grava".
+- Ligados: Aprovar, Incompleto, Não aceitar, Limpar revisão (regra da função `revisao` do site atual), Enviar só o aviso, remover aviso (função `avisos`), Salvar datas, Salvar observação, Renomear e Mover (com justificativa no histórico), Anexar (mesmo caminho e limite de 25 MB do site atual) e prazo da unidade (com justificativa).
+- O histórico grava quem fez: "Operações (e-mail da pessoa)". No modo Ver como nada é gravado.
+- Ainda só avisam: Cobrar, Convite, Cobrança geral, Mensagem geral, Prazo geral, Baixar (ZIP) e o envio pela unidade (a unidade de teste não tem pessoa ligada).

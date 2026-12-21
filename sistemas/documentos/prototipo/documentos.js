@@ -3,7 +3,8 @@
    ficha da unidade (#doc/<id>) e documento (#doc/<id>/<chave>). As telas mudam pelo perfil e pelas unidades da pessoa
    (permissões doc_* na tela Perfis e cargos; "Ver como" do sistema).
    Lê as mesmas tabelas do site atual de documentos pela função documentos-api.
-   VERSÃO DE TESTE: só consulta. Os botões que gravam aparecem, mas avisam que ainda não gravam. */
+   VERSÃO DE TESTE: a leitura vale para todas as unidades; os botões de Operações gravam só na unidade de teste (21/12/2026).
+   Cobrança, convite, mensagens gerais, prazo geral e ZIP ainda só avisam. */
 (function(){
 "use strict";
 var D=window.DH, M=D.MOD, $=function(s){return document.querySelector(s)}, esc=D.esc;
@@ -80,7 +81,7 @@ function linhas(){
   var it={},ar={};
   p.itens.forEach(function(i){(it[i.unidade_id]=it[i.unidade_id]||[]).push(i)});
   p.arquivos.forEach(function(a){(ar[a.unidade_id]=ar[a.unidade_id]||[]).push(a)});
-  var un=D.estado.unidade?p.unidades.filter(function(u){return u.id===D.estado.unidade}):p.unidades;
+  var un=(D.estado.unidade?p.unidades.filter(function(u){return u.id===D.estado.unidade}):p.unidades).filter(function(u){return !u.teste});
   return un.map(function(u){var I=it[u.id]||[],A=ar[u.id]||[];return {u:u,I:I,A:A,R:resumo(I,A,p.hoje)}});
 }
 async function carregaPainel(){
@@ -146,6 +147,8 @@ function telaUnidades(){
   if(!L) return h+'<div class="tabela"><p class="vazio">Carregando…</p></div>';
   var ufs=[];L.forEach(function(l){if(l.u.uf&&ufs.indexOf(l.u.uf)<0)ufs.push(l.u.uf)});ufs.sort();
   var vis=filtraUn(L); est.vis=vis;
+  var ut=op&&est.p.unidades.filter(function(u){return u.teste})[0];
+  if(ut) h+='<div class="doc-teste"><span><b>Fase de teste:</b> os botões só gravam na unidade de teste. As unidades reais continuam no site atual até a troca.</span><button type="button" class="botao sec mini" data-doc-u="'+esc(ut.id)+'">Abrir a unidade de teste</button></div>';
   // cartões que filtram (como o painel antigo: unidades, 100% completas, pendência obrigatória, enviaram, não acessaram)
   var s0=est.sit, conta=function(k){est.sit=k;var n=filtraUn(L).length;est.sit=s0;return n};
   var CS=op?[['','Unidades','--gray'],['conf','Com documento para conferir','--blue'],['pend','Com obrigatório pendente','--red'],['venc','Com documento vencido','--red'],['env','Enviaram para análise','--teal'],['nao','Nunca acessaram','--amber'],['ok','100% resolvidas','--green']]
@@ -199,7 +202,7 @@ function telaConf(){
 function decisao(u,d,it,arqs,avisos,naFila){
   var s=situacao(d,it,arqs.length), sel=est.arqSel[u.id+d.key]||(arqs.length?arqs[arqs.length-1].id:'');
   var vis='<div class="doc-visor"><div class="doc-vcab">'+(arqs.length?arqs.map(function(a){return '<button type="button" class="botao '+(a.id===sel?'':'sec ')+'mini" data-doc-sel="'+esc(a.id)+'" data-doc-k="'+esc(u.id+d.key)+'" title="'+esc(a.nome)+'">'+esc(a.nome.length>34?a.nome.slice(0,32)+'…':a.nome)+'</button>'}).join(' '):'<span class="fraco">Nenhum arquivo enviado.</span>')+
-    '<span class="doc-vac">'+(arqs.length?'<button type="button" class="botao sec mini" data-doc-arq="'+esc(sel)+'">Abrir em nova aba</button> <button type="button" class="botao sec mini" data-doc-baixar="'+esc(sel)+'">Baixar</button> <button type="button" class="botao sec mini" data-doc-t="1">Renomear</button> <button type="button" class="botao sec mini" data-doc-t="1">Mover</button> ':'')+'<button type="button" class="botao sec mini" data-doc-t="1">Anexar</button></span></div>'+
+    '<span class="doc-vac">'+(arqs.length?'<button type="button" class="botao sec mini" data-doc-arq="'+esc(sel)+'">Abrir em nova aba</button> <button type="button" class="botao sec mini" data-doc-baixar="'+esc(sel)+'">Baixar</button> <button type="button" class="botao sec mini" data-doc-g="renomear" data-doc-arqid="'+esc(sel)+'">Renomear</button> <button type="button" class="botao sec mini" data-doc-g="mover" data-doc-arqid="'+esc(sel)+'">Mover</button> ':'')+'<button type="button" class="botao sec mini" data-doc-g="anexar">Anexar</button><input type="file" id="doc-anexo" multiple hidden accept=".pdf,.png,.jpg,.jpeg,image/*,application/pdf"></span></div>'+
     '<div class="doc-vcorpo" id="doc-visor" data-arq="'+esc(sel)+'">'+(sel?'<p class="vazio">Abrindo o arquivo…</p>':'<p class="vazio">'+(d.tipo==='info'?'Documento de texto: veja ao lado.':'Sem arquivo para mostrar.')+'</p>')+'</div></div>';
   var c='<div class="doc-dec"><div><span class="fraco">'+esc(u.nome)+' · '+esc(CAT_DE[d.key]||'')+'</span><h2>'+esc(d.titulo)+'</h2><div>'+D.tag([s.rot,s.c])+'</div></div>';
   if(it.obs_interna) c+='<div class="doc-obs'+(atencao(it)?' at':'')+'"><b>Observação de Operações</b> (a unidade não vê)<p>'+esc(it.obs_interna)+'</p></div>';
@@ -207,12 +210,12 @@ function decisao(u,d,it,arqs,avisos,naFila){
   if(it.status==='nao_possui'&&it.justificativa) c+='<p><b>Justificativa da unidade:</b> '+esc(it.justificativa)+'</p>';
   if(d.tipo==='info') c+=it.texto?'<p class="doc-texto">'+esc(it.texto)+'</p>':'<p class="fraco">Não informado.</p>';
   if(it.revisao==='recusado') c+=ehIncompleto(it)?'<p class="doc-inc"><b>Incompleto:</b> '+esc(obsRev(it.revisao_obs))+'</p>':'<p class="doc-rec"><b>Não aceito:</b> '+esc(it.revisao_obs||'')+'</p>';
-  if(d.tipo!=='info') c+='<div class="doc-g2">'+D.campoD('Emissão','<input class="ent" type="date" value="'+esc(it.emissao||'')+'">')+(d.validade?D.campoD(d.validade,'<input class="ent" type="date" value="'+esc(it.validade||'')+'">'):'')+'</div><div class="doc-lin">'+(d.validade&&it.validade?vencTag(dias(est.p?est.p.hoje:D.hoje(),it.validade)):'')+'<button type="button" class="botao sec mini" data-doc-t="1">Salvar datas</button></div>';
-  if(avisos&&avisos.length) c+='<div class="doc-avisos"><b>Avisos à unidade</b>'+avisos.map(function(a){return '<p><span class="fraco">'+D.dtHora(a.created_at)+'</span> '+esc(a.texto)+' <button type="button" class="link" data-doc-t="1">remover</button></p>'}).join('')+'</div>';
-  c+=D.campoD('Mensagem à unidade','<textarea class="ent" rows="2" placeholder="Obrigatória em Incompleto e Não aceitar; vira aviso neste documento"></textarea>')+'<div class="doc-lin"><button type="button" class="botao sec mini" data-doc-t="1">Enviar só o aviso, sem decidir</button></div>';
-  c+=D.campoD('Observação interna','<textarea class="ent" rows="2">'+esc(it.obs_interna||'')+'</textarea>','a unidade não vê')+'<div class="doc-lin"><button type="button" class="botao sec mini" data-doc-t="1">Salvar observação</button></div>';
-  c+='<div class="doc-acoes"><button type="button" class="botao" data-doc-t="1">'+(naFila?'Aprovar e próximo':'Aprovar')+'</button><button type="button" class="botao sec" data-doc-t="1">Incompleto</button><button type="button" class="botao sec doc-dan" data-doc-t="1">Não aceitar</button>'+(it.revisao?'<button type="button" class="botao sec" data-doc-t="1">Limpar revisão</button>':'')+(naFila?'<button type="button" class="botao sec" id="doc-pular">Pular</button>':'')+'</div></div>';
-  return '<div class="doc-split">'+vis+c+'</div>';
+  if(d.tipo!=='info') c+='<div class="doc-g2">'+D.campoD('Emissão','<input class="ent" type="date" id="doc-em" value="'+esc(it.emissao||'')+'">')+(d.validade?D.campoD(d.validade,'<input class="ent" type="date" id="doc-va" value="'+esc(it.validade||'')+'">'):'')+'</div><div class="doc-lin">'+(d.validade&&it.validade?vencTag(dias(est.p?est.p.hoje:D.hoje(),it.validade)):'')+'<button type="button" class="botao sec mini" data-doc-g="salvar_datas">Salvar datas</button></div>';
+  if(avisos&&avisos.length) c+='<div class="doc-avisos"><b>Avisos à unidade</b>'+avisos.map(function(a){return '<p><span class="fraco">'+D.dtHora(a.created_at)+'</span> '+esc(a.texto)+' <button type="button" class="link" data-doc-g="aviso_remover" data-doc-avid="'+esc(a.id)+'">remover</button></p>'}).join('')+'</div>';
+  c+=D.campoD('Mensagem à unidade','<textarea class="ent" rows="2" id="doc-msg" placeholder="Obrigatória em Incompleto e Não aceitar: a unidade vê no documento. Ao aprovar, vai como aviso."></textarea>')+'<div class="doc-lin"><button type="button" class="botao sec mini" data-doc-g="aviso_enviar">Enviar só o aviso, sem decidir</button></div>';
+  c+=D.campoD('Observação interna','<textarea class="ent" rows="2" id="doc-obsi">'+esc(it.obs_interna||'')+'</textarea>','a unidade não vê')+'<div class="doc-lin"><button type="button" class="botao sec mini" data-doc-g="salvar_obs">Salvar observação</button></div>';
+  c+='<div class="doc-acoes"><button type="button" class="botao" data-doc-g="revisar" data-doc-rev="aprovado">'+(naFila?'Aprovar e próximo':'Aprovar')+'</button><button type="button" class="botao sec" data-doc-g="revisar" data-doc-rev="incompleto">Incompleto</button><button type="button" class="botao sec doc-dan" data-doc-g="revisar" data-doc-rev="recusado">Não aceitar</button>'+(it.revisao?'<button type="button" class="botao sec" data-doc-g="revisar" data-doc-rev="">Limpar revisão</button>':'')+(naFila?'<button type="button" class="botao sec" id="doc-pular">Pular</button>':'')+'</div></div>';
+  return '<div class="doc-split" data-doc-ctx="'+esc(u.id)+'|'+esc(d.key)+'|'+(naFila?'1':'')+'">'+vis+c+'</div>';
 }
 async function pintaVisor(){
   var v=$('#doc-visor'); if(!v||!v.dataset.arq) return; var id=v.dataset.arq;
@@ -298,7 +301,7 @@ function exportarCons(){
 function cabecalho(u,R,P){
   var hoje=est.f.hoje, dp=u.prazo?dias(hoje,u.prazo):null, op=P.conferir;
   return '<dl class="kv kv3">'+D.kvi('Cidade',esc((u.cidade||'')+(u.uf?'/'+u.uf:'')))+D.kvi('CNPJ',esc(cnpj(u.cnpj)))+D.kvi('Responsável',esc(u.responsavel||'—'))+
-    D.kvi('Prazo de envio',(u.prazo?D.dt(u.prazo)+(dp<0&&R.criticos.length+R.recusados.length?' <span class="nd">vencido há '+(-dp)+' dias</span>':''):'—')+(op?' <button type="button" class="link" data-doc-t="1">alterar</button>':''))+D.kvi('Enviado para análise',u.enviado_em?D.dtHora(u.enviado_em):'não')+
+    D.kvi('Prazo de envio',(u.prazo?D.dt(u.prazo)+(dp<0&&R.criticos.length+R.recusados.length?' <span class="nd">vencido há '+(-dp)+' dias</span>':''):'—')+(op?' <button type="button" class="link" data-doc-g="prazo">alterar</button>':''))+D.kvi('Enviado para análise',u.enviado_em?D.dtHora(u.enviado_em):'não')+
     (op?D.kvi('Último acesso',u.ultimo_acesso?D.dtHora(u.ultimo_acesso):'nunca')+D.kvi('E-mail',esc(u.email||'—'))+D.kvi('WhatsApp',esc(u.whatsapp||'—')):'')+D.kvi('Telefone de contato',esc(u.telefone||'—')+(P.enviar&&!op?' <button type="button" class="link" data-doc-t="1">alterar</button>':''))+D.kvi('Resolvido',barraPct(R.pct))+'</dl>';
 }
 function linhaDoc(u,d,R,P,motivo){
@@ -371,6 +374,52 @@ async function abrirFicha(id,item,doEndereco){
   catch(x){$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
 }
 
+// ---------- gravações (nesta fase, o servidor só aceita a unidade de teste) ----------
+function ctx(){var e=$('[data-doc-ctx]'); if(!e) return est.f?{u:est.f.unidade.id}:{}; var p=e.dataset.docCtx.split('|'); return {u:p[0],k:p[1],fila:!!p[2]}}
+function val(id){var e=$('#'+id);return e?e.value.trim():''}
+async function aposGravar(fila){
+  if(D.estado.tela==='doc-conferencia'){est.p=null;await carregaPainel();window.scrollTo(0,0);return}
+  est.p=null; if(est.fid){try{var r=await api('ficha',{unidade_id:est.fid});est.f=r;render()}catch(x){D.avisar(x.message)}}
+}
+async function grava(acao,dados,bt){
+  var t=bt&&bt.textContent; if(bt){bt.disabled=true;bt.textContent='Gravando…'}
+  try{var r=await api(acao,dados);D.avisar(r.mensagem||'Gravado.');await aposGravar();return true}
+  catch(x){D.avisar(x.message);if(bt&&bt.isConnected){bt.disabled=false;bt.textContent=t}return false}
+}
+function dlgGrava(form,acao,dados,okTxt){
+  var bt=$('#'+form+' button[type=submit]'),t=bt.textContent;bt.disabled=true;bt.textContent='Gravando…';
+  api(acao,dados).then(function(r){D.fecharDlg();D.avisar(r.mensagem||okTxt);aposGravar()}).catch(function(x){bt.disabled=false;bt.textContent=t;D.erroDlg(x)});
+}
+var JUST='<textarea class="ent" id="doc-just" maxlength="500" placeholder="Por que esta correção? Vai para o histórico da unidade."></textarea>';
+function gravaClique(b){
+  var g=b.dataset.docG, c=ctx();
+  if(g==='revisar'){var rv=b.dataset.docRev,m=val('doc-msg');
+    if((rv==='incompleto'||rv==='recusado')&&!m){D.avisar(rv==='incompleto'?'Escreva na Mensagem à unidade o que falta.':'Escreva na Mensagem à unidade o motivo.');var e=$('#doc-msg');if(e)e.focus();return}
+    grava('revisar',{unidade_id:c.u,item_key:c.k,revisao:rv,mensagem:m},b);return}
+  if(g==='aviso_enviar'){var t=val('doc-msg');if(!t){D.avisar('Escreva o aviso na Mensagem à unidade.');return}grava('aviso_enviar',{unidade_id:c.u,item_key:c.k,texto:t},b);return}
+  if(g==='aviso_remover'){grava('aviso_remover',{aviso_id:b.dataset.docAvid},b);return}
+  if(g==='salvar_datas'){grava('salvar_datas',{unidade_id:c.u,item_key:c.k,emissao:val('doc-em'),validade:val('doc-va')},b);return}
+  if(g==='salvar_obs'){grava('salvar_obs',{unidade_id:c.u,item_key:c.k,obs:val('doc-obsi')},b);return}
+  if(g==='anexar'){var f=$('#doc-anexo');if(f)f.click();return}
+  if(g==='renomear'){var a=arqPorId(b.dataset.docArqid);if(!a)return;
+    D.abrirDlg('Renomear arquivo','<form id="f-doc-ren" novalidate><div class="dlg-corpo">'+D.campoD('Novo nome','<input class="ent" id="doc-ren" maxlength="200" value="'+esc(a.nome)+'">')+D.campoD('Justificativa',JUST)+D.rodapeDlg('Renomear'));return}
+  if(g==='mover'){var a2=arqPorId(b.dataset.docArqid);if(!a2)return;
+    D.abrirDlg('Mover arquivo','<form id="f-doc-mov" novalidate><div class="dlg-corpo"><p class="nota">'+esc(a2.nome)+'</p>'+D.campoD('Para o documento','<select class="sel" id="doc-mov">'+ITENS.filter(function(d){return d.key!==c.k}).map(function(d){return D.opt(d.key,d.titulo,'')}).join('')+'</select>')+D.campoD('Justificativa',JUST)+D.rodapeDlg('Mover'));return}
+  if(g==='prazo'){var u=est.f&&est.f.unidade;if(!u)return;
+    D.abrirDlg('Prazo de envio','<form id="f-doc-prazo" novalidate><div class="dlg-corpo">'+D.campoD('Novo prazo','<input class="ent" type="date" id="doc-prz" value="'+esc(u.prazo||'')+'">')+D.campoD('Justificativa',JUST)+D.rodapeDlg('Salvar prazo'));return}
+}
+function arqPorId(id){var L=(est.f&&est.f.arquivos)||(est.p&&est.p.arquivos)||[];return L.filter(function(a){return a.id===id})[0]}
+async function anexar(files){
+  var c=ctx(); if(!c.u||!c.k||!files.length) return;
+  for(var i=0;i<files.length;i++){var f=files[i];
+    try{D.avisar('Enviando '+f.name+'…');
+      var r=await api('anexar_url',{unidade_id:c.u,item_key:c.k,nome:f.name,tamanho:f.size});
+      var put=await fetch(r.url,{method:'PUT',headers:{'Content-Type':f.type||'application/octet-stream'},body:f}); if(!put.ok) throw new Error('Falha no envio do arquivo.');
+      await api('anexar_confirmar',{unidade_id:c.u,item_key:c.k,path:r.path,nome:f.name,tamanho:f.size});
+    }catch(x){D.avisar(x.message);return}}
+  D.avisar(files.length>1?'Arquivos anexados.':'Arquivo anexado.'); await aposGravar();
+}
+
 // ---------- registro no sistema ----------
 var TELAS={'doc-inicio':telaInicio,'doc-painel':telaUnidades,'doc-conferencia':telaConf,'doc-vencimentos':telaVenc,'doc-consulta':telaCons,'doc-ficha':telaFicha,'doc-item':telaItem};
 function render(){var t=D.estado.tela,f=TELAS[t];if(!f)return;$('#tela').innerHTML=f();if(t==='doc-conferencia'||t==='doc-item')pintaVisor()}
@@ -391,6 +440,7 @@ M.cliques.push(function(b){
   if(b.id==='doc-todos'){est.todos=true;render();return true}
   if(b.id==='doc-pular'){est.ci++;render();window.scrollTo(0,0);return true}
   if(b.dataset.docT){teste();return true}
+  if(b.dataset.docG){gravaClique(b);return true}
   if(b.dataset.docSitc!==undefined){est.sit=b.dataset.docSitc;render();return true}
   if(b.dataset.docVf!==undefined){est.vFaixa=b.dataset.docVf;render();return true}
   if(b.dataset.docSel){est.arqSel[b.dataset.docK]=b.dataset.docSel;render();return true}
@@ -428,8 +478,15 @@ M.mudancas.push(function(t){
   else if(t.id==='doc-csit'){est.cSit=t.value;render()}
   else if(t.id==='doc-cord'){est.cOrd=t.value;render()}
   else if(t.id==='doc-cf'){est.cf=t.value;est.ci=0;est.todos=false;render()}
+  else if(t.id==='doc-anexo'){anexar([].slice.call(t.files||[]))}
   else if(t.name==='doc-op'){[].forEach.call(document.querySelectorAll('.doc-opts label'),function(l){l.classList.toggle('on',l.contains(t))})}
 });
 var tBusca;
 document.addEventListener('input',function(e){var id=e.target.id;if(id==='doc-busca'||id==='doc-cbusca'){if(id==='doc-busca')est.busca=e.target.value;else est.cBusca=e.target.value;clearTimeout(tBusca);tBusca=setTimeout(function(){var pos=e.target.selectionStart;render();var i=$('#'+id);if(i){i.focus();try{i.setSelectionRange(pos,pos)}catch(x){}}},250)}});
+M.envios.push(function(e){var id=e.target.id,c=ctx();
+  if(id==='f-doc-ren'){e.preventDefault();dlgGrava(id,'renomear',{arquivo_id:$('[data-doc-g=renomear]').dataset.docArqid,nome:val('doc-ren'),justificativa:val('doc-just')},'Arquivo renomeado.');return true}
+  if(id==='f-doc-mov'){e.preventDefault();dlgGrava(id,'mover',{arquivo_id:$('[data-doc-g=mover]').dataset.docArqid,item_key:val('doc-mov'),justificativa:val('doc-just')},'Arquivo movido.');return true}
+  if(id==='f-doc-prazo'){e.preventDefault();dlgGrava(id,'prazo',{unidade_id:est.fid,prazo:val('doc-prz'),justificativa:val('doc-just')},'Prazo alterado.');return true}
+  return false});
 })();
+
