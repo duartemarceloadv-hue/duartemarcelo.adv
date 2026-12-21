@@ -109,7 +109,7 @@ const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     const arquivos = await sql`select id, item_key, nome, tamanho, created_at from public.arquivos where unidade_id = ${id} order by created_at`;
     const avisos = await sql`select id, item_key, texto, created_at from public.avisos where unidade_id = ${id} order by created_at`;
     const historico = c.conferir
-      ? await sql`select autor, acao, detalhe, created_at from public.historico where unidade_id = ${id} order by created_at desc limit 200`
+      ? await sql`select autor, acao, detalhe, created_at from public.historico where unidade_id = ${id} order by created_at desc`
       : [];
     return { unidade: u, itens, arquivos, avisos, historico, conferir: c.conferir, hoje: hoje() };
   },

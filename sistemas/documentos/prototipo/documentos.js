@@ -275,12 +275,12 @@ function exportarCons(){
 function cabecalho(u,R,P){
   var hoje=est.f.hoje, dp=u.prazo?dias(hoje,u.prazo):null, op=P.conferir;
   return '<dl class="kv kv3">'+D.kvi('Cidade',esc((u.cidade||'')+(u.uf?'/'+u.uf:'')))+D.kvi('CNPJ',esc(cnpj(u.cnpj)))+D.kvi('Responsável',esc(u.responsavel||'—'))+
-    D.kvi('Prazo de envio',u.prazo?D.dt(u.prazo)+(dp<0&&R.criticos.length+R.recusados.length?' <span class="nd">vencido há '+(-dp)+' dias</span>':''):'—')+D.kvi('Enviado para análise',u.enviado_em?D.dtHora(u.enviado_em):'não')+
-    (op?D.kvi('Último acesso',u.ultimo_acesso?D.dtHora(u.ultimo_acesso):'nunca'):'')+D.kvi('Telefone de contato',esc(u.telefone||'—')+(P.enviar&&!op?' <button type="button" class="link" data-doc-t="1">alterar</button>':''))+D.kvi('Resolvido',barraPct(R.pct))+'</dl>';
+    D.kvi('Prazo de envio',(u.prazo?D.dt(u.prazo)+(dp<0&&R.criticos.length+R.recusados.length?' <span class="nd">vencido há '+(-dp)+' dias</span>':''):'—')+(op?' <button type="button" class="link" data-doc-t="1">alterar</button>':''))+D.kvi('Enviado para análise',u.enviado_em?D.dtHora(u.enviado_em):'não')+
+    (op?D.kvi('Último acesso',u.ultimo_acesso?D.dtHora(u.ultimo_acesso):'nunca')+D.kvi('E-mail',esc(u.email||'—'))+D.kvi('WhatsApp',esc(u.whatsapp||'—')):'')+D.kvi('Telefone de contato',esc(u.telefone||'—')+(P.enviar&&!op?' <button type="button" class="link" data-doc-t="1">alterar</button>':''))+D.kvi('Resolvido',barraPct(R.pct))+'</dl>';
 }
 function linhaDoc(u,d,R,P,motivo){
   var it=R.by[d.key]||{}, s=R.sits[d.key], n=R.cnt[d.key]||0, op=P.conferir, venc=it.validade&&it.status==='enviado'?dias(est.f.hoje,it.validade):null, cf=R.conferir.indexOf(d)>=0;
-  var st=cf?D.tag([op?'Para conferir':'Em análise','i']):D.tag([s.rot,s.c]), alvo=esc(u.id)+'/'+esc(d.key);
+  var st=cf?D.tag([op?'Para conferir':'Em análise','i'])+(s.rot!=='Enviado'?' <span class="fraco">'+esc(s.rot)+'</span>':''):D.tag([s.rot,s.c]), alvo=esc(u.id)+'/'+esc(d.key);
   var bt=op?'<button type="button" class="botao sec mini" data-doc-abrir="'+alvo+'">'+(cf?'Conferir':'Abrir')+'</button>'
     :P.enviar&&!d.interno?'<button type="button" class="botao '+(motivo?'':'sec ')+'mini" data-doc-abrir="'+alvo+'">'+(motivo?'Enviar':'Abrir')+'</button>':'<button type="button" class="botao sec mini" data-doc-abrir="'+alvo+'">Ver</button>';
   return '<tr class="lp" data-doc-abrir="'+alvo+'" tabindex="0"><td class="c1">'+esc(d.titulo)+(atencao(it)&&op?' '+D.tag(['ATENÇÃO','d']):'')+'</td><td class="cl">'+st+'</td>'+
@@ -297,12 +297,14 @@ function telaFicha(){
   var lista=[];
   ITENS.forEach(function(d){var it=R.by[d.key]||{}, s=R.sits[d.key];if(d.interno)return;
     var v=R.vencidos.concat(R.vencendo).filter(function(x){return x.d===d})[0];
-    if(op&&(R.conferir.indexOf(d)>=0||atencao(it))) lista.push([d,atencao(it)?'Observação com ATENÇÃO: decidir':'Conferir o que a unidade enviou']);
-    else if(s.cod==='recusado'||s.cod==='incompleto') lista.push([d,obsRev(it.revisao_obs)||'Envie de novo.']);
-    else if(v&&v.dias<0) lista.push([d,'Venceu em '+D.dt(v.data)+'. Envie o documento renovado.']);
-    else if(!s.res&&d.obrig) lista.push([d,'Obrigatório, ainda não enviado.']);
-    else if(v&&v.dias<=30) lista.push([d,'Vence em '+D.dt(v.data)+'. Envie a renovação antes do vencimento.']);
+    if(op&&(R.conferir.indexOf(d)>=0||atencao(it))) lista.push([d,atencao(it)?'Observação com ATENÇÃO: decidir':'Conferir o que a unidade enviou',atencao(it)?0:1]);
+    else if(s.cod==='recusado'||s.cod==='incompleto') lista.push([d,obsRev(it.revisao_obs)||'Envie de novo.',3]);
+    else if(v&&v.dias<0) lista.push([d,'Venceu em '+D.dt(v.data)+'. Envie o documento renovado.',2]);
+    else if(!s.res&&d.obrig) lista.push([d,'Obrigatório, ainda não enviado.',4]);
+    else if(v&&v.dias<=30) lista.push([d,'Vence em '+D.dt(v.data)+'. Envie a renovação antes do vencimento.',5]);
   });
+  // ordem: ATENÇÃO, para conferir, vencidos, não aceitos/incompletos, obrigatórios pendentes, vencem em 30 dias
+  lista.sort(function(a,b){return a[2]-b[2]});
   var tit=op?'Precisa de ação':P.enviar?'O que falta fazer':'Pendências';
   h+='<section class="sec doc-acao" id="doc-falta"><div class="sh"><h2>'+tit+'</h2><span class="q">'+D.plural(lista.length,'documento','documentos')+'</span></div>'+(lista.length?'<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Documento</th><th>Situação</th><th>O que fazer</th><th>Validade</th><th class="r">Arquivos</th><th></th></tr></thead><tbody>'+lista.map(function(x){return linhaDoc(u,x[0],R,P,x[1])}).join('')+'</tbody></table></div>':'<p class="vazio">Nada pendente.</p>')+'</section>';
   CAT.forEach(function(c){
