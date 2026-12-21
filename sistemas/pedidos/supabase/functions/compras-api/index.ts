@@ -389,7 +389,16 @@ async function conferir(c: Ctx, b: any) {
     }
     await tx`update compras.pedido set fornecedor_id = ${fornFinal}, fornecedor_livre = ${livreFinal},
       conferido_em = ${final ? tx`now()` : tx`conferido_em`}, conferido_por = ${final ? c.email : p.conferido_por}, atualizado_em = now() where id = ${id}`;
-    return { ok: true, mensagem: final ? `Pedido ${p.num} conferido. Agora vai para aprovação.` : "Conferência salva." };
+    // (decisão do dono, 21/12/2026) o Compras aprova ao concluir a conferência: sem passo do sócio e sem limite de valor
+    let aviso = "";
+    if (final) {
+      await tx`select set_config('nucleo.justificativa', ${"Aprovação direta do Compras ao concluir a conferência"}, true)`;
+      const [v] = await tx`select valor::float8 valor, itens from compras.v_pedido where id = ${id}`;
+      const oe = await orcEscolhido(tx, id, Number(v.valor), Number(v.itens));
+      if (oe.aviso_orcamento) aviso = " Atenção: " + oe.aviso_orcamento;
+      await tx`update compras.pedido set aprovado_em = now(), aprovado_por = ${c.email}, aprovado_como = 'direto', aprovacao_justificativa = null, atualizado_em = now() where id = ${id}`;
+    }
+    return { ok: true, mensagem: final ? `Pedido ${p.num} conferido e aprovado. Pode enviar ao fornecedor.${aviso}` : "Conferência salva." };
   }, txt(b?.justificativa, 500) || undefined);
 }
 
