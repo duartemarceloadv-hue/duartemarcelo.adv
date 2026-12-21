@@ -1336,7 +1336,7 @@ details.val-det>summary .sh2{flex:1;margin:0}
 .doc-cat>summary::before{content:"";width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);margin-right:4px}
 .doc-cat[open]>summary::before{transform:rotate(45deg)}
 .doc-cat:not([open])>summary{border-bottom:0}
-.sec+.sec,.sec+details.sec,details.sec+.sec,details.sec+details.sec{margin-top:10px}
+section.sec+section.sec,section.sec+details.sec,details.sec+section.sec,details.sec+details.sec{margin-top:10px}
 .doc-envio{gap:10px}
 .doc-recusa{border-left:3px solid var(--d);background:var(--d-bg);padding:6px 10px;border-radius:4px}.doc-recusa p{margin:4px 0}
 .doc-opts{display:flex;flex-wrap:wrap;gap:6px}.doc-opts label{display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}
