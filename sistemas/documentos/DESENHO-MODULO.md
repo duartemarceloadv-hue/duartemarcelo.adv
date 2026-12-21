@@ -92,3 +92,9 @@ a partir de `INVENTARIO-TELAS.md`. Protótipo navegável com dados fictícios: A
 - A pedido do dono ("dentro do site de verdade"), a prévia do sistema de operações com o módulo Documentos foi publicada em **https://documentos.operacoes-drhair.pages.dev** (Cloudflare Pages, projeto `operacoes-drhair` criado na conta de Operações com autorização do dono; só o endereço de teste "documentos", nenhum endereço principal publicado).
 - É o mesmo código do sistema (cópia de `sistemas/documentos/prototipo` sem a camada de simulação), com login real e dados reais. O módulo Documentos só lê (função `documentos-api`). **Os Laboratórios nessa prévia gravam de verdade**, como no endereço oficial: na prévia, usar só o módulo Documentos.
 - O endereço oficial (`pedidos-novo-drhair.netlify.app`) e os arquivos `sistemas/pedidos/web` não foram alterados.
+
+## Conferência revisada (21/12/2026) — aprovada pelo dono
+
+- Fila com o campo **Mostrar**: "Esperando decisão" (padrão), "Observação com ATENÇÃO" e "Os dois". Os documentos com ATENÇÃO já revisados não ficam mais travando o topo da fila.
+- Em cada documento, as funções do painel antigo: avisos já mandados (com remover), Salvar datas (com "Vence em / Vencido há"), Enviar só o aviso sem decidir, Salvar observação, Abrir em nova aba e Baixar.
+- A função `documentos-api` (só leitura) passou a trazer os avisos no painel, só para quem confere.
