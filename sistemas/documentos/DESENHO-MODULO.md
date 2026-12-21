@@ -105,3 +105,8 @@ a partir de `INVENTARIO-TELAS.md`. Protótipo navegável com dados fictícios: A
 - "Precisa de ação" por prioridade: ATENÇÃO, para conferir, vencidos, não aceitos/incompletos, obrigatórios pendentes, vencem em 30 dias.
 - "Para conferir" mostra ao lado o que a unidade respondeu (protocolo, não possui, informado...).
 - Histórico completo (a função deixou de cortar em 200).
+
+## Vencimentos revisados (21/12/2026) — aprovados pelo dono
+
+- Cada cartão filtra só a sua faixa (vencidos, até 30 dias, 31 a 60 dias); clicar de novo volta para todos. "Mostrar" com Todos e as três faixas; "Limpar filtros" volta para Todos.
+- A linha abre o documento (decisão/datas). Corrigido o cartão escolhido que encolhia.
