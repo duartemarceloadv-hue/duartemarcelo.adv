@@ -172,7 +172,7 @@ function exportar(){
 function fila(){
   var L=linhas()||[], F=[];
   L.forEach(function(l){ITENS.forEach(function(d){var it=l.R.by[d.key]||{},n=l.R.cnt[d.key]||0;
-    var at=atencao(it), ag=aguarda(d,it,n)&&situacao(d,it,n).res; if((est.cf==='atencao'&&at)||(est.cf!=='atencao'&&(at||ag))) F.push({l:l,d:d,it:it,n:n,at:at})})});
+    var at=atencao(it), ag=aguarda(d,it,n)&&situacao(d,it,n).res; if(est.cf==='atencao'?at:est.cf==='todos'?(at||ag):ag) F.push({l:l,d:d,it:it,n:n,at:at,ag:ag})})});
   F.sort(function(a,b){return (b.at-a.at)||String(a.it.updated_at||'').localeCompare(String(b.it.updated_at||''))});
   return F;
 }
@@ -180,20 +180,21 @@ function telaConf(){
   var h=D.titulo('Conferência','','Documentos que esperam decisão. O documento abre ao lado; ao decidir, o sistema passa para o próximo.');
   if(!est.p) return h+'<p class="vazio">Carregando…</p>';
   var F=fila(); est.fila=F; if(est.ci>=F.length) est.ci=0;
-  if(est.cf==='atencao') h+='<div class="filtros"><span class="fraco">Vindo do início:</span><button type="button" class="botao sec mini" id="doc-cf-tira">Só observação com ATENÇÃO — tirar filtro</button></div>';
-  if(!F.length) return h+'<p class="vazio">Nada esperando conferência.</p>';
+  var cf0=est.cf; est.cf='';var nAg=fila().length; est.cf='atencao';var nAt=fila().length; est.cf='todos';var nTo=fila().length; est.cf=cf0; F=fila(); est.fila=F; if(est.ci>=F.length) est.ci=0;
+  h+='<div class="filtros">'+D.campo('Mostrar','<select class="sel" id="doc-cf">'+D.opt('','Esperando decisão ('+nAg+')',est.cf)+D.opt('atencao','Observação com ATENÇÃO ('+nAt+')',est.cf)+D.opt('todos','Os dois ('+nTo+')',est.cf)+'</select>')+'</div>';
+  if(!F.length) return h+'<p class="vazio">'+(est.cf==='atencao'?'Nenhum documento com observação de ATENÇÃO.':'Nada esperando conferência.')+'</p>';
   var x=F[est.ci];
   h+='<p class="atual">Documento '+(est.ci+1)+' de '+F.length+'</p>';
-  h+=decisao(x.l.u,x.d,x.it,x.l.A.filter(function(a){return a.item_key===x.d.key}),null,true);
-  h+=D.secao('doc-fila','Na fila',D.plural(F.length,'documento','documentos'),'','<div class="tabela sem-borda"><table><thead><tr><th>Unidade</th><th>Documento</th><th>Situação</th><th class="r">Arquivos</th><th>Atualizado em</th><th>Motivo</th></tr></thead><tbody>'+
-    F.slice(0,est.todos?F.length:15).map(function(y,i){var s=situacao(y.d,y.it,y.n);return '<tr class="lp'+(i===est.ci?' sel':'')+'" data-doc-ci="'+i+'" tabindex="0"><td><b>'+esc(y.l.u.nome)+'</b></td><td>'+esc(y.d.titulo)+'</td><td>'+D.tag([s.rot,s.c])+'</td><td class="r num">'+y.n+'</td><td class="num">'+(y.it.updated_at?D.dt(y.it.updated_at):'—')+'</td><td>'+(y.at?D.tag(['Observação com ATENÇÃO','d']):'<span class="fraco">sem revisão</span>')+'</td></tr>'}).join('')+'</tbody></table></div>'+(F.length>15&&!est.todos?'<div class="cp"><button type="button" class="botao sec" id="doc-todos">Mostrar todos ('+F.length+')</button></div>':''));
+  h+=decisao(x.l.u,x.d,x.it,x.l.A.filter(function(a){return a.item_key===x.d.key}),(est.p.avisos||[]).filter(function(a){return a.unidade_id===x.l.u.id&&a.item_key===x.d.key}),true);
+  h+=D.secao('doc-fila','Na fila',D.plural(F.length,'documento','documentos'),'','<div class="tabela sem-borda"><table><thead><tr><th>Unidade</th><th>Documento</th><th>Situação</th><th class="r">Arquivos</th><th>Atualizado em</th><th>Por que está na fila</th></tr></thead><tbody>'+
+    F.slice(0,est.todos?F.length:15).map(function(y,i){var s=situacao(y.d,y.it,y.n);return '<tr class="lp'+(i===est.ci?' sel':'')+'" data-doc-ci="'+i+'" tabindex="0"><td><b>'+esc(y.l.u.nome)+'</b></td><td>'+esc(y.d.titulo)+'</td><td>'+D.tag([s.rot,s.c])+'</td><td class="r num">'+y.n+'</td><td class="num">'+(y.it.updated_at?D.dt(y.it.updated_at):'—')+'</td><td>'+(y.ag?'<span class="fraco">Esperando decisão</span>':'')+(y.at?(y.ag?' ':'')+D.tag(['Observação com ATENÇÃO','d']):'')+'</td></tr>'}).join('')+'</tbody></table></div>'+(F.length>15&&!est.todos?'<div class="cp"><button type="button" class="botao sec" id="doc-todos">Mostrar todos ('+F.length+')</button></div>':''));
   return h;
 }
 // a mesma tela de decisão serve à Conferência e ao documento aberto pela ficha (Operações)
 function decisao(u,d,it,arqs,avisos,naFila){
   var s=situacao(d,it,arqs.length), sel=est.arqSel[u.id+d.key]||(arqs.length?arqs[arqs.length-1].id:'');
   var vis='<div class="doc-visor"><div class="doc-vcab">'+(arqs.length?arqs.map(function(a){return '<button type="button" class="botao '+(a.id===sel?'':'sec ')+'mini" data-doc-sel="'+esc(a.id)+'" data-doc-k="'+esc(u.id+d.key)+'" title="'+esc(a.nome)+'">'+esc(a.nome.length>34?a.nome.slice(0,32)+'…':a.nome)+'</button>'}).join(' '):'<span class="fraco">Nenhum arquivo enviado.</span>')+
-    '<span class="doc-vac">'+(arqs.length?'<button type="button" class="botao sec mini" data-doc-baixar="'+esc(sel)+'">Baixar</button> <button type="button" class="botao sec mini" data-doc-t="1">Renomear</button> <button type="button" class="botao sec mini" data-doc-t="1">Mover</button> ':'')+'<button type="button" class="botao sec mini" data-doc-t="1">Anexar</button></span></div>'+
+    '<span class="doc-vac">'+(arqs.length?'<button type="button" class="botao sec mini" data-doc-arq="'+esc(sel)+'">Abrir em nova aba</button> <button type="button" class="botao sec mini" data-doc-baixar="'+esc(sel)+'">Baixar</button> <button type="button" class="botao sec mini" data-doc-t="1">Renomear</button> <button type="button" class="botao sec mini" data-doc-t="1">Mover</button> ':'')+'<button type="button" class="botao sec mini" data-doc-t="1">Anexar</button></span></div>'+
     '<div class="doc-vcorpo" id="doc-visor" data-arq="'+esc(sel)+'">'+(sel?'<p class="vazio">Abrindo o arquivo…</p>':'<p class="vazio">'+(d.tipo==='info'?'Documento de texto: veja ao lado.':'Sem arquivo para mostrar.')+'</p>')+'</div></div>';
   var c='<div class="doc-dec"><div><span class="fraco">'+esc(u.nome)+' · '+esc(CAT_DE[d.key]||'')+'</span><h2>'+esc(d.titulo)+'</h2><div>'+D.tag([s.rot,s.c])+'</div></div>';
   if(it.obs_interna) c+='<div class="doc-obs'+(atencao(it)?' at':'')+'"><b>Observação de Operações</b> (a unidade não vê)<p>'+esc(it.obs_interna)+'</p></div>';
@@ -201,10 +202,10 @@ function decisao(u,d,it,arqs,avisos,naFila){
   if(it.status==='nao_possui'&&it.justificativa) c+='<p><b>Justificativa da unidade:</b> '+esc(it.justificativa)+'</p>';
   if(d.tipo==='info') c+=it.texto?'<p class="doc-texto">'+esc(it.texto)+'</p>':'<p class="fraco">Não informado.</p>';
   if(it.revisao==='recusado') c+=ehIncompleto(it)?'<p class="doc-inc"><b>Incompleto:</b> '+esc(obsRev(it.revisao_obs))+'</p>':'<p class="doc-rec"><b>Não aceito:</b> '+esc(it.revisao_obs||'')+'</p>';
-  if(d.tipo!=='info') c+='<div class="doc-g2">'+D.campoD('Emissão','<input class="ent" type="date" value="'+esc(it.emissao||'')+'">')+(d.validade?D.campoD(d.validade,'<input class="ent" type="date" value="'+esc(it.validade||'')+'">'):'')+'</div>';
+  if(d.tipo!=='info') c+='<div class="doc-g2">'+D.campoD('Emissão','<input class="ent" type="date" value="'+esc(it.emissao||'')+'">')+(d.validade?D.campoD(d.validade,'<input class="ent" type="date" value="'+esc(it.validade||'')+'">'):'')+'</div><div class="doc-lin">'+(d.validade&&it.validade?vencTag(dias(est.p?est.p.hoje:D.hoje(),it.validade)):'')+'<button type="button" class="botao sec mini" data-doc-t="1">Salvar datas</button></div>';
   if(avisos&&avisos.length) c+='<div class="doc-avisos"><b>Avisos à unidade</b>'+avisos.map(function(a){return '<p><span class="fraco">'+D.dtHora(a.created_at)+'</span> '+esc(a.texto)+' <button type="button" class="link" data-doc-t="1">remover</button></p>'}).join('')+'</div>';
-  c+=D.campoD('Mensagem à unidade','<textarea class="ent" rows="2" placeholder="Obrigatória em Incompleto e Não aceitar; vira aviso neste documento"></textarea>');
-  c+=D.campoD('Observação interna','<textarea class="ent" rows="2">'+esc(it.obs_interna||'')+'</textarea>','a unidade não vê');
+  c+=D.campoD('Mensagem à unidade','<textarea class="ent" rows="2" placeholder="Obrigatória em Incompleto e Não aceitar; vira aviso neste documento"></textarea>')+'<div class="doc-lin"><button type="button" class="botao sec mini" data-doc-t="1">Enviar só o aviso, sem decidir</button></div>';
+  c+=D.campoD('Observação interna','<textarea class="ent" rows="2">'+esc(it.obs_interna||'')+'</textarea>','a unidade não vê')+'<div class="doc-lin"><button type="button" class="botao sec mini" data-doc-t="1">Salvar observação</button></div>';
   c+='<div class="doc-acoes"><button type="button" class="botao" data-doc-t="1">'+(naFila?'Aprovar e próximo':'Aprovar')+'</button><button type="button" class="botao sec" data-doc-t="1">Incompleto</button><button type="button" class="botao sec doc-dan" data-doc-t="1">Não aceitar</button>'+(it.revisao?'<button type="button" class="botao sec" data-doc-t="1">Limpar revisão</button>':'')+(naFila?'<button type="button" class="botao sec" id="doc-pular">Pular</button>':'')+'</div></div>';
   return '<div class="doc-split">'+vis+c+'</div>';
 }
@@ -364,7 +365,6 @@ M.cliques.push(function(b){
   if(b.id==='doc-cons-csv'){exportarCons();return true}
   if(b.id==='doc-todos'){est.todos=true;render();return true}
   if(b.id==='doc-pular'){est.ci++;render();window.scrollTo(0,0);return true}
-  if(b.id==='doc-cf-tira'){est.cf='';render();return true}
   if(b.dataset.docT){teste();return true}
   if(b.dataset.docVf!==undefined){est.vFaixa=b.dataset.docVf;render();return true}
   if(b.dataset.docSel){est.arqSel[b.dataset.docK]=b.dataset.docSel;render();return true}
@@ -379,6 +379,8 @@ M.cliques.push(function(b){
     D.ir(t);return true}
   return false;
 });
+// "Limpar filtros" comum do sistema (datas.js) também volta a fila da Conferência ao normal
+document.addEventListener('click',function(e){if(e.target.closest&&e.target.closest('#limpa-tudo')&&D.estado.tela==='doc-conferencia'&&est.cf){est.cf='';est.ci=0;est.todos=false;setTimeout(render,0)}},true);
 // linhas clicáveis (não são botões)
 document.addEventListener('click',function(e){
   var tr=e.target.closest&&e.target.closest('tr[data-doc-u],tr[data-doc-abrir],tr[data-doc-ci]'); if(!tr||e.target.closest('button,a,input,label')) return;
@@ -392,6 +394,7 @@ M.mudancas.push(function(t){
   else if(t.id==='doc-sit'){est.sit=t.value;render()}
   else if(t.id==='doc-cat'){est.cat=t.value;render()}
   else if(t.id==='doc-vf'){est.vFaixa=t.value;render()}
+  else if(t.id==='doc-cf'){est.cf=t.value;est.ci=0;est.todos=false;render()}
   else if(t.name==='doc-op'){[].forEach.call(document.querySelectorAll('.doc-opts label'),function(l){l.classList.toggle('on',l.contains(t))})}
 });
 var tBusca;

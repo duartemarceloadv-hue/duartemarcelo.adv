@@ -89,7 +89,11 @@ const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
       ? await sql`select unidade_id, item_key, status, protocolo_num, protocolo_data, validade, emissao, justificativa, texto, revisao, revisao_obs, updated_at, obs_interna from public.itens where unidade_id = any(${arr(ids)}::uuid[])`
       : await sql`select unidade_id, item_key, status, protocolo_num, protocolo_data, validade, emissao, justificativa, texto, revisao, revisao_obs, updated_at from public.itens where unidade_id = any(${arr(ids)}::uuid[])`;
     const arquivos = await sql`select id, unidade_id, item_key, nome, tamanho, created_at from public.arquivos where unidade_id = any(${arr(ids)}::uuid[]) order by created_at`;
-    return { unidades: un, itens, arquivos, hoje: hoje() };
+    // avisos já mandados, para a Conferência mostrar ao lado da decisão (só quem confere)
+    const avisos = c.conferir
+      ? await sql`select id, unidade_id, item_key, texto, created_at from public.avisos where unidade_id = any(${arr(ids)}::uuid[]) order by created_at`
+      : [];
+    return { unidades: un, itens, arquivos, avisos, hoje: hoje() };
   },
 
   // Ficha da unidade › Documentos
