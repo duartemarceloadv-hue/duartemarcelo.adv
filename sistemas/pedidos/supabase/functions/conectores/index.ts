@@ -2,10 +2,11 @@
 // conectores — robôs do Sistema de Pedidos Dr. Hair (novo)
 // Chamado 1x/dia pelo pg_cron (pedidos_novo.chamar_conector) com o cabeçalho x-cron.
 // A chave fica no Vault; aqui só existe o SHA-256 dela.
-// acao: "planilha" (planilha do Centro Paulista) | "rastreio" (Quality, diário) | "rastreio_completo" (manual). simular: true = não grava.
+// acao: "planilha" (planilha do Centro Paulista) | "rastreio" (Quality, diário) | "rastreio_completo" (manual) | "pedidos_venda" (pasta do Drive do laboratório). simular: true = não grava.
 // Regras iguais às do sistema atual (automacoes), com registro de execução e de alterações.
 // =====================================================================
 import postgres from "npm:postgres@3.4.4";
+import { pedidosVenda } from "./pedidosvenda.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3, idle_timeout: 20 });
 const KEY_SHA = "b79b93b08c8e00aab9a63a64cbda336c1073a9021a20ef2c9cb59327ad132d71";
@@ -54,6 +55,8 @@ function data(s: unknown): string | null {
   return null;
 }
 // número no formato da planilha: "11.131,00", "R$ 9.231,50", "500"
+// valor em R$ com centavos para os textos do histórico (ex.: R$ 1.234,50)
+const brlTxt = (v: unknown) => v == null || v === "" || !isFinite(Number(v)) ? "—" : Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 function numBR(s: unknown): number {
   const t = String(s ?? "").replace(/R\$|\s/g, "").trim();
   if (!t || !/\d/.test(t)) return 0;
@@ -61,7 +64,8 @@ function numBR(s: unknown): number {
   const n = parseFloat(v); return Number.isFinite(n) && n > 0 ? n : 0;
 }
 function nfs(s: unknown): string[] {
-  const t = String(s ?? "").replace(/(\d)\.(\d{3})(?!\d)/g, "$1$2");
+  // datas na célula ("NF 123456 de 10/12/2026") saem antes: o ano não vira número de NF
+  const t = String(s ?? "").replace(/\b(0?[1-9]|[12]\d|3[01])[\/.-](0?[1-9]|1[0-2])[\/.-](\d{4}|\d{2})\b/g, " ").replace(/(\d)\.(?=\d{3}(?!\d))/g, "$1");
   const out: string[] = [];
   for (let c of t.split(/\D+/)) {
     c = c.replace(/^0+/, "");
@@ -235,7 +239,7 @@ async function planilha(c: Ctx) {
         // valor e quantidade do pedido (colunas "Valor" e "Qtde"): valem só enquanto o pedido NÃO tem itens; com itens ou NF o total calculado prevalece
         const vPl = numBR(g("valor")), qPl = numBR(g("qtde"));
         if (vPl > 0 && Number(p.itens_qtd) === 0 && (vPl !== Number(p.vinf || 0) || (qPl || 0) !== Number(p.qinf || 0))) {
-          mud.push(`valor informado: ${p.vinf ?? "—"} → ${vPl}${qPl ? ` (qtde ${qPl})` : ""}`);
+          mud.push(`valor informado: ${brlTxt(p.vinf)} → ${brlTxt(vPl)}${qPl ? ` (qtde ${qPl})` : ""}`);
           if (!c.simular) await tx`update pedidos_novo.pedido set valor_informado = ${vPl}, qtd_informada = ${qPl || null}, informado_fonte = 'planilha do laboratório' where id = ${p.id}`;
         }
         const prev = data(g("previsao"));
@@ -264,7 +268,7 @@ async function planilha(c: Ctx) {
                    and not exists (select 1 from pedidos_novo.nota_pedido x where x.nota_id = n2.id)
                  order by abs(n2.numero::bigint - ${Number(n) || 0}) limit 1`;
               if (alt) {
-                mud.push(`planilha traz a NF ${n} (${om.total}), mas o valor da linha (${vPl}) é o da NF ${alt.numero}: ligada a NF ${alt.numero}`);
+                mud.push(`planilha traz a NF ${n} (${brlTxt(om.total)}), mas o valor da linha (${brlTxt(vPl)}) é o da NF ${alt.numero}: ligada a NF ${alt.numero}`);
                 if (!c.simular) await tx`insert into pedidos_novo.pedido_aviso (pedido_id, texto, origem)
                   values (${p.id}, ${`A planilha do laboratório traz a NF ${n}, mas o valor da linha é o da NF ${alt.numero} da Omie (mesma unidade, sem pedido): foi ligada a NF ${alt.numero}. Conferir com o laboratório.`}, 'regra')
                   on conflict do nothing`;
@@ -302,14 +306,24 @@ async function planilha(c: Ctx) {
   }
   // (09/12/2026) linha que existia e sumiu da planilha: avisa e registra no histórico do pedido; coluna nova: avisa
   if (!c.simular) {
-    const sumiram = [...guardadas.keys()].filter((n) => !vistos.has(n));
+    // planilha sem nenhuma linha lida, ou com menos da metade dos pedidos da leitura anterior (decisão do dono, 20/12/2026),
+    // é leitura incompleta: não marca nada como retirado e avisa
+    const [{ n: ativas }] = await sql`select count(*)::int n from pedidos_novo.planilha_linha where laboratorio_id = 'CP' and sumiu_em is null`;
+    const incompleta = !lidos || (ativas > 0 && vistos.size < ativas / 2);
+    const sumiram = incompleta ? [] : [...guardadas.keys()].filter((n) => !vistos.has(n));
+    if (incompleta && guardadas.size) c.alertas.push(`Leitura incompleta: a planilha veio com ${vistos.size} pedido(s), menos da metade dos ${ativas} da leitura anterior. Nenhuma linha foi marcada como retirada. Conferir a planilha do laboratório.`);
+    const saiu: string[] = []; // só as que sumiram nesta rodada (as já marcadas não são avisadas de novo)
     for (const n of sumiram) {
-      const [r] = await sql`update pedidos_novo.planilha_linha set sumiu_em = now() where laboratorio_id = 'CP' and num_lab = ${n} and sumiu_em is null returning pedido_id`;
-      if (r) await sql`insert into pedidos_novo.planilha_mudanca (num_lab, pedido_id, coluna, antes, depois) values (${n}, ${r.pedido_id}, 'Linha', 'na planilha', 'retirada da planilha')`;
+      await comAuditoria(POR, async (tx) => {
+        const [r] = await tx`update pedidos_novo.planilha_linha set sumiu_em = now() where laboratorio_id = 'CP' and num_lab = ${n} and sumiu_em is null returning pedido_id`;
+        if (!r) return;
+        saiu.push(n);
+        await tx`insert into pedidos_novo.planilha_mudanca (num_lab, pedido_id, coluna, antes, depois) values (${n}, ${r.pedido_id}, 'Linha', 'na planilha', 'retirada da planilha')`;
+      }, "Linha retirada da planilha pelo laboratório (robô da planilha)");
     }
     const voltaram = [...vistos].filter((n) => guardadas.has(n));
     if (voltaram.length) await sql`update pedidos_novo.planilha_linha set sumiu_em = null where laboratorio_id = 'CP' and num_lab = any(${sql.array(voltaram)}::text[]) and sumiu_em is not null`;
-    if (sumiram.length) c.alertas.push(`Linha(s) que estavam na planilha e foram retiradas pelo laboratório: ${sumiram.slice(0, 30).join(", ")}. Conferir com o laboratório.`);
+    if (saiu.length) c.alertas.push(`Linha(s) que estavam na planilha e foram retiradas pelo laboratório: ${saiu.slice(0, 30).join(", ")}. Conferir com o laboratório.`);
   }
   const colsAntes = new Set<string>(); for (const r of guardadas.values()) for (const k of Object.keys(r.dados || {})) colsAntes.add(k);
   const novas = colsAntes.size ? cab.filter((k) => !colsAntes.has(k)) : [];
@@ -557,7 +571,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function payloadJwt(t: string): Record<string, unknown> {
   try { const p = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(atob(p + "===".slice((p.length + 3) % 4))); } catch { return {}; }
 }
-// mesma regra da pedidos-api: login válido, acesso ativo ao módulo, senha trocada, autenticador quando exigido e permissão ped_ver
+// mesma regra da pedidos-api: login válido, acesso ativo ao módulo, senha trocada, autenticador quando exigido, permissões ped_ver e rastreio
 async function pessoa(req: Request) {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token) throw new Recusa(401, "Entre com seu e-mail e senha.", "sem_sessao");
@@ -569,10 +583,13 @@ async function pessoa(req: Request) {
   const a = usu?.a;
   if (!a?.ver) throw new Recusa(403, "Este e-mail não tem acesso ao Sistema de Pedidos. Peça liberação ao administrador.", "sem_acesso");
   if (u.app_metadata?.trocar_senha === true) throw new Recusa(403, "Antes de continuar, troque a senha temporária.", "trocar_senha");
+  if (a.mfa && payloadJwt(token).aal !== "aal2") throw new Recusa(403, "Confirme o código do aplicativo autenticador para continuar.", "mfa");
   if (!(a.permissoes || []).includes("ped_ver")) throw new Recusa(403, "Você não tem permissão para ver pedidos.", "sem_permissao");
+  if (!(a.permissoes || []).includes("rastreio")) throw new Recusa(403, "Você não tem permissão para o rastreio na Quality.", "sem_permissao");
   if ((req.headers.get("x-ver-como") || "").trim()) throw new Recusa(403, "No modo \"ver como\" não é possível rastrear.", "so_leitura");
   return { email, unidades: a.unidades as string[] | null };
 }
+// (decisão do dono, 19/12/2026) quem tem a permissão "rastreio" vê o número da NF e o link da Quality, mesmo sem a permissão "notas"
 async function rastreioPedido(req: Request, b: any) {
   const quem = await pessoa(req);
   const id = String(b.pedido_id || "");
@@ -597,11 +614,12 @@ async function rastreioPedido(req: Request, b: any) {
   await sql`update pedidos_novo.execucao_conector set fim = now(), status = ${fatal ? "erro" : "ok"}, lidos = 1, aplicados = ${r?.mud.length ? 1 : 0},
       erros = ${sql.json(fatal ? [fatal] : [])}, resumo = ${sql.json(resumo)} where id = ${ex.id}`;
   if (fatal || !r) throw new Recusa(502, "A Quality não respondeu agora. Tente de novo em alguns minutos.", "quality");
-  return {
+  const ret = {
     ok: true, pedido: p.num_interno, situacao: r.sit, mudancas: r.mud,
     nfs: r.res.map((q) => ({ nf: q.nf, situacao: textoNF(q, HOJE), entrada: q.entrada || null, rota: q.rota || null, entrega: q.entrega || null, junto: q.junto || null, link: linkQuality(q.nf, p.cnpj) })),
     mensagem: r.mud.length ? `Rastreio atualizado: ${r.mud.join("; ")}.` : "Rastreio consultado: nada mudou desde a última consulta.",
   };
+  return ret;
 }
 // links da Quality por NF (sem consultar), para abrir o rastreio na página da transportadora
 async function rastreioLinks(req: Request, b: any) {
@@ -642,11 +660,21 @@ Deno.serve(async (req) => {
     }
   }
   if (!(await autorizado(req))) return resp(401, { erro: "Não autorizado." });
-  const robos: Record<string, (c: Ctx) => Promise<{ lidos: number; aplicados: number }>> = { planilha, rastreio: (c) => rastreio(c), rastreio_completo: (c) => rastreio(c, true) };
+  const robos: Record<string, (c: Ctx) => Promise<{ lidos: number; aplicados: number }>> = { planilha, rastreio: (c) => rastreio(c), rastreio_completo: (c) => rastreio(c, true),
+    pedidos_venda: (c) => pedidosVenda(c, { sql, comAuditoria, BUCKET, hexHash }) };
   const f = robos[acao];
   if (!f) return resp(400, { erro: "Ação desconhecida." });
   const c: Ctx = { simular: b.simular === true, mudancas: [], erros: [], alertas: [] };
-  const [ex] = c.simular ? [{ id: null }] : await sql`insert into pedidos_novo.execucao_conector (conector, laboratorio_id) values (${acao}, 'CP') returning id`;
+  // pedidos de venda: uma rodada por vez (botão + horário juntos anexariam o mesmo PDF duas vezes). A trava cobre a checagem e o registro da rodada.
+  const [ex] = c.simular ? [{ id: null }] : await sql.begin(async (tx) => {
+    if (acao === "pedidos_venda") {
+      await tx`select pg_advisory_xact_lock(hashtext('conector:pedidos_venda'))`;
+      const [ab] = await tx`select 1 from pedidos_novo.execucao_conector where conector = 'pedidos_venda' and fim is null and inicio > now() - interval '5 minutes'`;
+      if (ab) return [{ id: null, ocupado: true }];
+    }
+    return await tx`insert into pedidos_novo.execucao_conector (conector, laboratorio_id) values (${acao}, 'CP') returning id`;
+  }) as any[];
+  if ((ex as any).ocupado) return resp(409, { erro: "Os pedidos de venda já estão sendo lidos. Aguarde o fim da rodada." });
   let res = { lidos: 0, aplicados: 0 }; let status = "ok"; let fatal: string | null = null;
   try { res = await f(c); if (c.erros.length) status = "parcial"; }
   catch (e) { status = "erro"; fatal = (e as Error).message; c.erros.unshift(fatal); }

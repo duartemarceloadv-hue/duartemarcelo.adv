@@ -69,7 +69,8 @@ async function sessao(req: Request): Promise<Ctx> {
   }
   const a = acc as { unidades: string[] | null; mfa: boolean; permissoes: string[]; gravar: boolean };
   return { uid: u.id, email: quem, gravar: a.gravar === true, perm: a.permissoes || [], unidades: a.unidades || [], todas: a.unidades === null, receitas: (a.permissoes || []).includes("rec_ver"),
-    precisaMfa: a.mfa, aal: String(jwt.aal || "aal1"), trocar: (u.app_metadata as Record<string, unknown>)?.trocar_senha === true, vc };
+    // autenticador: vale a exigência de quem entrou (usu.a), mesmo no modo "ver como"
+    precisaMfa: usu.a.mfa === true, aal: String(jwt.aal || "aal1"), trocar: (u.app_metadata as Record<string, unknown>)?.trocar_senha === true, vc };
 }
 const escopo = (c: Ctx): string[] | null => (c.todas ? null : c.unidades);
 async function comAuditoria<T>(c: Ctx, fn: (tx: postgres.TransactionSql) => Promise<T>, justificativa?: string): Promise<T> {
@@ -494,7 +495,7 @@ async function recAcao(c: Ctx, b: any) {
       if (!VIVAS.includes(s.estado) && !(s.estado === "pedido_criado" && (tipo === "devolver" || tipo === "mensagem" || tipo === "cancelar")) && !(s.estado === "cancelada" && tipo === "reativar")) throw new Erro(409, "Esta receita já foi encerrada.");
       let pedido: string | null = null, mantemPedido = !!s.pedido_id;
       const nega = () => new Erro(403, "Você não pode fazer esta ação agora.", "sem_permissao");
-      let novo = s.estado, ok = "Mensagem registrada.", t = "mensagem";
+      let pedVolta: string | null = null, novo = s.estado, ok = "Mensagem registrada.", t = "mensagem";
       if (tipo === "assinada") {
         if (!pode(c) || !EDITA.includes(s.estado)) throw nega();
         if (!arqs.length) throw new Erro(400, "Anexe a receita assinada.");
@@ -545,8 +546,8 @@ async function recAcao(c: Ctx, b: any) {
         const volta = await tx`update pedidos_novo.pedido p set cancelado_em = null, cancelado_motivo = null
           where p.cancelado_em is not null and p.cancelado_motivo like 'Receita cancelada:%'
             and (p.id in (select pr.pedido_id from pedidos_novo.pedido_receita pr where pr.receita_id = ${s.receita_id}) or p.id = ${s.pedido_id})
-          returning p.num_interno`;
-        if (volta.length) { novo = "pedido_criado"; ok = "Receita reativada. O pedido " + volta.map((x: any) => x.num_interno).join(", ") + " voltou junto, como era."; }
+          returning p.id, p.num_interno`;
+        if (volta.length) { novo = "pedido_criado"; pedVolta = (volta.find((x: any) => x.id === s.pedido_id) || volta[0]).id; ok = "Receita reativada. O pedido " + volta.map((x: any) => x.num_interno).join(", ") + " voltou junto, como era."; }
       } else if (tipo === "mensagem") {
         if (!pode(c)) throw nega();
         if (!texto && !arqs.length) throw new Erro(400, "Escreva a mensagem ou anexe um arquivo.");
@@ -555,7 +556,7 @@ async function recAcao(c: Ctx, b: any) {
       else if (tipo !== "dispensar") await msg(tx, c, id, t, texto, arqs);
       if (t === "aprovacao") pedido = await gerarPedido(tx, c, { id: s.id, num: s.num, lab: s.lab, unidade_id: s.unidade_id, receita_id: s.receita_id });
       else if (tipo === "dispensar") pedido = await gerarPedido(tx, c, { id: s.id, num: s.num, lab: s.lab, unidade_id: s.unidade_id, receita_id: s.receita_id }, texto || "");
-      else if (tipo === "reativar") await tx`update pedidos_novo.solicitacao set estado = ${novo}, pedido_id = null, cancelada_motivo = null, atualizado_em = now() where id = ${id}`;
+      else if (tipo === "reativar") await tx`update pedidos_novo.solicitacao set estado = ${novo}, pedido_id = ${novo === "pedido_criado" ? pedVolta : null}, cancelada_motivo = null, atualizado_em = now() where id = ${id}`;
       else if (t !== "mensagem") await tx`update pedidos_novo.solicitacao set estado = ${novo}, pedido_id = ${mantemPedido ? s.pedido_id : null}, cancelada_motivo = ${novo === "cancelada" ? texto : null}, atualizado_em = now() where id = ${id}`;
       return { ok: true, mensagem: ok, pedido_id: pedido };
     }, tipo === "reativar" ? "Receita reativada: " + texto : tipo === "dispensar" ? "Pedido gerado pelo Compras sem a receita assinada" + (texto ? ": " + texto : "") : undefined);
@@ -632,7 +633,10 @@ async function recSubstituir(c: Ctx, b: any) {
 async function recDocumento(c: Ctx, b: any) {
   const s = await achar(sql, c, uuid(b.id, "receita"));
   if (!s.receita_id || s.estado === "rascunho" || s.estado === "cancelada") throw new Erro(409, "Gere a receita antes de baixar o documento.");
-  const numP = await numeroDoPedido(sql, s.id, false) || await comAuditoria(c, (tx) => numeroDoPedido(tx, s.id, true));
+  let numP = await numeroDoPedido(sql, s.id, false);
+  // no modo "ver como" nada é gravado: sem número já reservado, não reserva um em nome da pessoa vista
+  if (!numP && c.vc) throw new Erro(403, "Modo “Ver como outra pessoa”: só consulta, nada é gravado. Esta receita ainda não tem número de pedido reservado; o documento sai quando a própria pessoa o baixar.", "so_vercomo");
+  if (!numP) numP = await comAuditoria(c, (tx) => numeroDoPedido(tx, s.id, true));
   const [r] = await sql`select prescritor_id, coalesce(emitida_em, pedidos_novo.hoje())::text data from pedidos_novo.receita where id = ${s.receita_id}`;
   const itens = await itensDe(sql, s.receita_id, r.data);
   const u = await empresa(sql, s.unidade_id, r.data);
@@ -896,6 +900,8 @@ async function recResumo(c: Ctx, b: any) {
     where ${filtro(c)} and ${u}`;
   // cartão "Termos a regularizar": unidades que precisam regularizar, a mesma regra do aviso e da tela de Termos (10/12/2026)
   const al = await termoAlertas(c, { unidade_id: un });
+  // soma em R$ dos pré-pedidos só para quem tem "valores"
+  if (!c.perm.includes("valores")) { r.assinar_v = null; r.conferir_v = null; }
   return { ...r, termos: al.itens.filter((i: any) => i.tipo !== "vencendo").length, atende: atende(c) };
 }
 

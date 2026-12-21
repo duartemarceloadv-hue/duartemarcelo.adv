@@ -10,12 +10,29 @@ import type { Ctx, Dep } from "./index.ts";
 // regra do dono (12/12/2026, C25): só Compras e Operações decidem as diferenças; os demais papéis só consultam
 export const NOTAS_DECIDE = ["operacoes", "compras"];
 
+// regra do dono (19/12/2026, D2): o valor em diferença de uma nota é o que foi cobrado a mais ou a menos em dinheiro:
+// preço acima da tabela (difPrecoTotal) + bonificação cobrada com preço cheio (bonifCheiaTotal) + diferença entre o
+// cobrado pelo laboratório e as notas (venda + bonificação), quando há cobrança registrada e passa da tolerância de
+// R$ 0,50 da conferência. Diferença só de quantidade ou de frete fica sem valor (null; a tela mostra travessão).
+export function valorDifNF(r: any): number | null {
+  if (!r) return null;
+  const semCob = r.cobrado == null || (Array.isArray(r.avisos) && r.avisos.includes("Sem cobrança registrada para esta nota"));
+  const cob = semCob ? 0 : Math.abs(+r.cobrado - ((+r.totalNF || 0) + (+r.bonifValor || 0)));
+  const v = (+r.difPrecoTotal || 0) + (+r.bonifCheiaTotal || 0) + (cob > 0.5 ? cob : 0);
+  return v > 0.005 ? Math.round(v * 100) / 100 : null;
+}
+// mesma regra em SQL (soma dos cartões do Início)
+const VALOR_DIF_NF = (sql: any) => sql`(coalesce((d.dados->>'difPrecoTotal')::numeric, 0) + coalesce((d.dados->>'bonifCheiaTotal')::numeric, 0)
+  + case when d.dados->>'cobrado' is null or coalesce(d.dados->'avisos', '[]'::jsonb) @> '["Sem cobrança registrada para esta nota"]'::jsonb then 0
+         when abs((d.dados->>'cobrado')::numeric - (coalesce((d.dados->>'totalNF')::numeric, 0) + coalesce((d.dados->>'bonifValor')::numeric, 0))) > 0.5
+         then abs((d.dados->>'cobrado')::numeric - (coalesce((d.dados->>'totalNF')::numeric, 0) + coalesce((d.dados->>'bonifValor')::numeric, 0))) else 0 end)`;
+
 // contadores do Início (só itens com dono: abertos e aguardando o laboratório)
 export async function resumoNotas(sql: any, c: Ctx, escopoUn: string[] | null, un: string) {
   const arr = (l: string[]) => "{" + l.join(",") + "}";
   // número do cartão = pedidos distintos (a lista mostra pedidos); o valor continua somando as diferenças (11/12/2026)
   const l = await sql`select d.tipo, d.status, count(distinct d.pedido_id)::int n, array_agg(distinct d.pedido_id::text) peds,
-      coalesce(sum(case when d.tipo = 'nf' then abs(coalesce((d.dados->>'totalNF')::numeric, 0) - coalesce((d.dados->'pedido'->>'total')::numeric, 0)) end), 0)::float8 v
+      coalesce(sum(case when d.tipo = 'nf' then ${VALOR_DIF_NF(sql)} end), 0)::float8 v
     from pedidos_novo.divergencia d join pedidos_novo.pedido p on p.id = d.pedido_id
     where d.status in ('aberta', 'cobrar_lab')
       and ${escopoUn === null ? sql`true` : sql`p.unidade_id = any(${arr(escopoUn)}::uuid[])`}
@@ -73,6 +90,8 @@ export function acoesNotas(D: Dep) {
     const l = await sql`
       select d.id, d.tipo, d.status, d.dono, d.desde::text desde, d.origem, jsonb_array_length(d.itens)::int linhas, d.itens,
         d.dados->>'nfs' nfs, d.dados->>'arquivo' arquivo, (d.dados->>'totalNF')::float8 total_nf, (d.dados->'pedido'->>'total')::float8 total_ped,
+        case when d.tipo = 'nf' then jsonb_build_object('totalNF', d.dados->'totalNF', 'bonifValor', d.dados->'bonifValor', 'cobrado', d.dados->'cobrado',
+          'difPrecoTotal', d.dados->'difPrecoTotal', 'bonifCheiaTotal', d.dados->'bonifCheiaTotal', 'avisos', d.dados->'avisos') end conf,
         d.decidido_em::text decidido_em, p.id pedido_id, p.num_interno num, p.num_lab, p.laboratorio_id lab, u.nome un, p.unidade_id
       from pedidos_novo.divergencia d join pedidos_novo.pedido p on p.id = d.pedido_id join nucleo.unidade u on u.id = p.unidade_id
       where d.status = any(${arr(sts)}::text[]) and ${filtro(c, "p.unidade_id")}
@@ -85,7 +104,7 @@ export function acoesNotas(D: Dep) {
     const itens = l.map((x) => ({
       id: x.id, tipo: x.tipo, status: x.status, dono: x.dono, desde: x.desde, linhas: x.linhas, pedido_id: x.pedido_id, num: x.num,
       numLab: x.num_lab, lab: x.lab, un: x.un, unidade_id: x.unidade_id, nfs: x.tipo === "nf" ? x.nfs : null,
-      dif: x.tipo === "nf" ? (x.total_nf != null && x.total_ped != null ? r2(Math.abs(x.total_nf - x.total_ped)) : null) : valorPv(x.itens || []),
+      dif: x.tipo === "nf" ? valorDifNF(x.conf) : valorPv(x.itens || []),
       decidido_em: x.decidido_em,
     }));
     return { hoje: await hojeBanco(), itens, contagem: cont, recalculado_em: ult?.em || null, pode_decidir: podeDecidir(c), pode_recalcular: podeDecidir(c) && c.todas, ver_pv: c.receitas };
@@ -175,7 +194,7 @@ export function acoesNotas(D: Dep) {
       grupo: outros.map((x) => ({ id: x.id, num: x.num })),
       documentos: { nfs: nfs.map((n) => ({ id: n.id, num: n.numero, emissao: n.emissao, total: n.total, frete: n.frete, canc: n.cancelada, danfe: n.danfe_id ? { id: n.danfe_id, abre: !!n.d_abre } : null, xml: n.xml_id ? { id: n.xml_id, abre: !!n.x_abre } : null })),
         pv: pvs.map((a) => ({ id: a.id, nome: a.nome, abre: a.abre })) },
-      historico: hist, pode_decidir: podeDecidir(c), pode_reabrir: c.admin, pode_aceitar: !(d.tipo === "nf" && acimaDaTabela(d.dados)),
+      historico: hist, pode_decidir: podeDecidir(c), pode_reabrir: c.admin && podeDecidir(c), pode_aceitar: !(d.tipo === "nf" && acimaDaTabela(d.dados)),
     };
   }
 

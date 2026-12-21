@@ -82,6 +82,12 @@ const labDe = async (id: unknown) => {
   if (!l) throw new Erro(404, "Fornecedor não encontrado.", "nao_encontrado");
   return l.id as string;
 };
+// (lote 4) toda mudança no cadastro do fornecedor (dados, anexar ou retirar documento) exige justificativa de 5 letras ou mais
+const justDe = (b: any) => {
+  const j = txt(b?.justificativa, 500);
+  if (!j || j.length < 5) throw new Erro(400, "Escreva a justificativa (pelo menos 5 letras).", "justificativa");
+  return j;
+};
 const dataOpc = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : null);
 
 async function resumo(c: Ctx) {
@@ -107,6 +113,7 @@ async function ficha(c: Ctx, b: any) {
 async function salvarDados(c: Ctx, b: any) {
   exigeEdita(c);
   const lab = await labDe(b.id);
+  const just = justDe(b);
   const v = (k: string) => txt(b[k], 400);
   // Sem a permissão "pagamentos", a condição de pagamento não é alterada (mantém o valor gravado).
   const pag = c.perm.includes("pagamentos");
@@ -116,13 +123,14 @@ async function salvarDados(c: Ctx, b: any) {
       on conflict (laboratorio_id) do update set endereco = excluded.endereco, contato = excluded.contato, email = excluded.email, telefone = excluded.telefone,
         condicao_pagamento = case when ${pag}::boolean then excluded.condicao_pagamento else pedidos_novo.fornecedor_dados.condicao_pagamento end, obs = excluded.obs, atualizado_em = now()`;
     return { ok: true, mensagem: "Dados do fornecedor gravados." };
-  });
+  }, just);
 }
 async function anexar(c: Ctx, b: any) {
   exigeEdita(c);
   const lab = await labDe(b.id);
   const tipo = txt(b.tipo, 120);
   if (!tipo) throw new Erro(400, "Informe o tipo de documento.");
+  const just = justDe(b);
   const a = b.arquivo || {};
   const nome = String(a.nome || "").replace(/[\\/\u0000-\u001f]/g, "_").trim().slice(0, 200);
   const bytes = b64bytes(String(a.base64 || ""));
@@ -140,16 +148,17 @@ async function anexar(c: Ctx, b: any) {
         values (${BUCKET}, ${path}, ${nome}, ${t.mime}, ${bytes.length}, ${sha}, 'outro', ${c.email}) returning id`;
       await tx`insert into pedidos_novo.fornecedor_documento (laboratorio_id, tipo, arquivo_id, emissao, validade) values (${lab}, ${tipo}, ${r.id}, ${dataOpc(b.emissao)}, ${dataOpc(b.validade)})`;
       return { ok: true, mensagem: "Documento anexado." };
-    });
+    }, just);
   } catch (e) { await admin.storage.from(BUCKET).remove([path]).catch(() => {}); throw e; }
 }
 async function retirar(c: Ctx, b: any) {
   exigeEdita(c);
   const id = uuid(b.doc_id, "documento");
+  const just = justDe(b);
   return await comAuditoria(c, async (tx) => {
     await tx`update pedidos_novo.fornecedor_documento set retirado_em = now(), retirado_por = ${c.email} where id = ${id} and retirado_em is null`;
     return { ok: true, mensagem: "Documento retirado da lista (o arquivo continua guardado)." };
-  });
+  }, just);
 }
 async function arquivo(c: Ctx, b: any) {
   exigeVer(c);

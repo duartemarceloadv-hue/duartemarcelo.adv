@@ -6,7 +6,7 @@
 "use strict";
 var D=window.DH, M=D.MOD, $=function(s,r){return (r||document).querySelector(s)}, esc=D.esc;
 var SOL=D.solApi;
-var ST={aberta:['Aguardando o Compras','a'],devolvida:['Devolvida à unidade','i'],assinada_recebida:['Assinada, criar o pedido','a'],pedido_criado:['Pedido criado','s'],cancelada:['Cancelada','n']};
+var ST={aberta:['Aguardando o Compras','a'],devolvida:['Devolvida à unidade','a'],assinada_recebida:['Assinada, criar o pedido','a'],pedido_criado:['Pedido criado','s'],cancelada:['Cancelada','n']};
 var TIPO={abertura:'Abriu a solicitação',devolucao:'Devolveu à unidade',resposta:'Respondeu',assinada:'Enviou a receita assinada',recebida:'Registrou a receita assinada',mensagem:'Mensagem',pedido:'Pedido criado',cancelamento:'Cancelou'};
 var MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 function nomeMes(m){var p=String(m||'').split('-');return p.length<2?'':MESES[+p[1]-1]+'/'+p[0]}

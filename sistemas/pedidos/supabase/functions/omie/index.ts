@@ -9,6 +9,7 @@
 // =====================================================================
 import postgres from "npm:postgres@3.4.4";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3, idle_timeout: 20 });
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -18,7 +19,9 @@ const POR = "integracao-omie";
 const LAB = "CP";
 const BUCKET = "pedidos-novo";
 // cartas de correção (NF -> nº do pedido no laboratório corrigido): ficha do laboratório, lida a cada chamada
-let CC: Record<string, string> = {};
+// simulação, pedidos tocados e cartas de correção valem só para a chamada em curso (chamadas simultâneas não se misturam)
+const CTX = new AsyncLocalStorage<{ simular: boolean; tocados: Set<string>; cc: Record<string, string> }>();
+const C = () => CTX.getStore()!;
 const SIT: Record<string, string> = { "1": "aberto", "2": "pago", "3": "atrasado", "4": "cancelado", "5": "sem cobrança" };
 const PROD: [RegExp, string][] = [[/bFGF|IGF|VEGF|Copper/i, "fator"], [/Dutasterida/i, "dutasterida"], [/Minoxidil\s*2\s*%/i, "minox-2"], [/Minoxidil\s*0,5/i, "minox-05"], [/Pill\s*Food/i, "pillfood"], [/Complexo\s*Vitam/i, "complexo"], [/Lidoca/i, "lidocaina"], [/Luteolina/i, "luteolina"], [/Cafeisilane/i, "cafeisilane"], [/Cloreto/i, "cloreto"], [/Cafe[ií]na/i, "cafeina"], [/Tacrolimus/i, "tacrolimus"], [/Triancinolona/i, "triancinolona"], [/Finasterida/i, "finasterida"]];
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-omie, content-type, apikey", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -55,14 +58,13 @@ const hexHash = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.
 
 type Cob = { lidas: number; semPedido: string[]; abertas: number; vencidas: string[]; renegociadas: string[]; conferir: string[] };
 // pedidos que o robô mexeu nesta execução: a conferência das notas deles é refeita no fim (auditoria 11/12/2026)
-const TOCADOS = new Set<string>();
 type R = { recebidos: number; notas: number; ligadas: string[]; criados: string[]; semPedido: string[]; canceladas: string[]; parcelas: number; baixas: number; novas: string[]; anexados: string[]; erros: string[]; cob: Cob; ignorados: number };
 // refaz a conferência das notas dos pedidos tocados (o cron continua como rede de segurança)
 async function reconfere(res: R) {
-  if (SIMULAR || !TOCADOS.size) { TOCADOS.clear(); return; }
-  try { await sql`select pedidos_novo.recalcular_conferencia_nf(${"{" + [...TOCADOS].join(",") + "}"}::uuid[])`; }
+  if (C().simular || !C().tocados.size) { C().tocados.clear(); return; }
+  try { await sql`select pedidos_novo.recalcular_conferencia_nf(${"{" + [...C().tocados].join(",") + "}"}::uuid[])`; }
   catch (e) { res.erros.push(`conferência das notas: ${(e as Error).message}`); }
-  TOCADOS.clear();
+  C().tocados.clear();
 }
 const novoR = (recebidos: number): R => ({ recebidos, notas: 0, ligadas: [], criados: [], semPedido: [], canceladas: [], parcelas: 0, baixas: 0, novas: [], anexados: [], erros: [],
   cob: { lidas: 0, semPedido: [], abertas: 0, vencidas: [], renegociadas: [], conferir: [] }, ignorados: 0 });
@@ -80,20 +82,20 @@ function separaDocs(lista: any[], res: R) {
   return { nfs, manuais };
 }
 
-let SIMULAR = false;
 class Desfaz extends Error {}
 async function tx<T>(fn: (t: postgres.TransactionSql) => Promise<T>) {
+  const sim = C().simular;
   try {
     return await sql.begin(async (t) => {
       await t`select set_config('request.jwt.claims', ${JSON.stringify({ email: POR, role: "service_role" })}, true)`;
       const r = await fn(t);
-      if (SIMULAR) throw new Desfaz();
+      if (sim) throw new Desfaz();
       return r;
     }) as T;
   } catch (e) { if (e instanceof Desfaz) return undefined as T; throw e; }
 }
 async function pedidoPorNum(t: postgres.TransactionSql, num: string) {
-  const [p] = await t`select id, num_interno from pedidos_novo.pedido where laboratorio_id = ${LAB} and regexp_replace(coalesce(num_lab,''),'\D','','g') = ${num}`;
+  const [p] = await t`select id, num_interno from pedidos_novo.pedido where laboratorio_id = ${LAB} and regexp_replace(coalesce(num_lab,''),'\\D','','g') = ${num}`;
   return p || null;
 }
 async function unidadePorRazao(t: postgres.TransactionSql, razao: string | null) {
@@ -160,7 +162,7 @@ async function processaNF(d: any, mapa: Record<string, string>, res: R) {
     // pedido da NF: carta de correção > mapa manual > já ligada > nº do pedido
     let ped: any = null;
     const ligadas = await t`select p.id, p.num_interno from pedidos_novo.nota_pedido np join pedidos_novo.pedido p on p.id = np.pedido_id where np.nota_id = ${notaId}`;
-    const alvo = CC[nf] || (mapa[nf] ? dig(mapa[nf]) : null);
+    const alvo = C().cc[nf] || (mapa[nf] ? dig(mapa[nf]) : null);
     if (alvo) ped = await pedidoPorNum(t, alvo);
     if (!ped && ligadas.length) ped = ligadas[0];
     // (0014, 12/12/2026) nota da mesma unidade e da mesma data de emissão de um pedido criado pela Omie: mesma compra
@@ -225,7 +227,7 @@ async function processaNF(d: any, mapa: Record<string, string>, res: R) {
       }
       res.parcelas++;
     }
-    TOCADOS.add(String(ped.id));
+    C().tocados.add(String(ped.id));
     if (mexeu) await renumera(t, ped.id);
   });
 }
@@ -307,7 +309,7 @@ async function processaManual(d: any, res: R) {
         await t`insert into pedidos_novo.pedido_aviso (pedido_id, texto, origem) values (${ped.id}, ${txt}, 'regra') on conflict do nothing`;
       }
     }
-    TOCADOS.add(String(ped.id));
+    C().tocados.add(String(ped.id));
     if (mexeu) await renumera(t, ped.id);
   });
 }
@@ -345,7 +347,7 @@ async function anexa(f: any, res: R) {
   await tx(async (t) => {
     const notaId = await upsertNota(t, nf, { emissao: xml?.emissao || null, total: xml?.total || null, frete: xml ? xml.frete : null });
     let ped: any = null;
-    const alvo = CC[nf] || xml?.pedido || (f.ped ? dig(f.ped) : null);
+    const alvo = C().cc[nf] || xml?.pedido || (f.ped ? dig(f.ped) : null);
     if (alvo) ped = await pedidoPorNum(t, alvo);
     if (!ped) [ped] = await t`select p.id, p.num_interno from pedidos_novo.nota_pedido np join pedidos_novo.pedido p on p.id = np.pedido_id where np.nota_id = ${notaId} limit 1`;
     if (!ped) { res.erros.push(`anexo NF ${nf}: pedido não identificado${alvo ? ` (${alvo} não existe no sistema)` : ""}`); return; }
@@ -407,8 +409,8 @@ async function baixa(url: string) {
 }
 async function carregaCC() {
   const [fl] = await sql`select coalesce(ficha->'cartas_correcao', '{}'::jsonb) cc from pedidos_novo.laboratorio where id = ${LAB}`;
-  CC = {};
-  for (const [k, v] of Object.entries(fl?.cc || {})) CC[nfNum(k)] = dig(v);
+  C().cc = {};
+  for (const [k, v] of Object.entries(fl?.cc || {})) C().cc[nfNum(k)] = dig(v);
 }
 
 async function recebeConexao(c: any) {
@@ -575,7 +577,7 @@ class Recusa extends Error { constructor(public status: number, m: string, publi
 function payloadJwt(t: string): Record<string, unknown> {
   try { const p = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(atob(p + "===".slice((p.length + 3) % 4))); } catch { return {}; }
 }
-async function chefe(req: Request) {
+async function chefe(req: Request, acao: string) {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token) throw new Recusa(401, "Entre com seu e-mail e senha.", "sem_sessao");
   const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/auth/v1/user`, { headers: { apikey: Deno.env.get("SUPABASE_ANON_KEY")!, Authorization: `Bearer ${token}` } });
@@ -587,6 +589,10 @@ async function chefe(req: Request) {
   if (u.app_metadata?.trocar_senha === true) throw new Recusa(403, "Antes de continuar, troque a senha temporária.", "trocar_senha");
   if (a.mfa && payloadJwt(token).aal !== "aal2") throw new Recusa(403, "Confirme o código do aplicativo autenticador para continuar.", "mfa");
   if (!(a.permissoes || []).includes("ped_ver") || a.unidades !== null) throw new Recusa(403, "Só quem vê todas as unidades acompanha o Portal Omie.", "sem_permissao");
+  // cada tela pede as permissões do que mostra ou dispara: robôs para rodar; valores, notas e pagamentos para a situação
+  // (baixas, parcelas e cobranças) e para o XML das notas (que traz o bloco de cobrança e duplicatas)
+  const precisa = acao === "omie_rodar" || acao === "auditoria_omie" ? ["robos"] : ["valores", "notas", "pagamentos"];
+  if (!precisa.every((p) => (a.permissoes || []).includes(p))) throw new Recusa(403, "Seu acesso não inclui esta parte do Portal Omie.", "sem_permissao");
 }
 // ---------- auditoria (0006, 11/12/2026): SÓ LEITURA do portal, grava só no esquema auditoria ----------
 // Mesma conta e mesma renovação de acesso do robô. Uma linha por nota, por título (parcela da nota) e por cobrança manual,
@@ -673,7 +679,8 @@ async function auditoriaOmie() {
         }
       } catch (e) { erro = "lista: " + msg(e); }
     }
-    await sql`delete from auditoria.omie_inverso where conta = ${conta}`;
+    // leitura falhou: a foto anterior da conta fica como está
+    if (erro) { out.push({ conta, documentos: vistos.size, linhas: 0, erro: erro + " (dados anteriores mantidos)" }); continue; }
     const linhas: Record<string, unknown>[] = [];
     for (const d of vistos.values()) {
       const lab = d?.data?.fornecedor?.razao_social || d?.data?.emitente?.razao_social || d?.fornecedor?.razao_social || null;
@@ -692,10 +699,13 @@ async function auditoriaOmie() {
         linhas.push({ conta, laboratorio: lab, tipo: "nota", numero: nf, chave: null, emissao: dia(d?.data?.data_emissao), valor: num(d?.data?.valor_total), situacao: sit, dados: d, observacao: `tipo do portal: ${d?.type ?? "?"}` });
       }
     }
-    for (let i = 0; i < linhas.length; i += 200) {
-      const l = linhas.slice(i, i + 200).map((x) => ({ observacao: null, ...x, dados: sql.json(x.dados as any) }));
-      await sql`insert into auditoria.omie_inverso ${sql(l, "conta", "laboratorio", "tipo", "numero", "chave", "emissao", "valor", "situacao", "dados", "observacao")}`;
-    }
+    await sql.begin(async (t) => {
+      await t`delete from auditoria.omie_inverso where conta = ${conta}`;
+      for (let i = 0; i < linhas.length; i += 200) {
+        const l = linhas.slice(i, i + 200).map((x) => ({ observacao: null, ...x, dados: sql.json(x.dados as any) }));
+        await t`insert into auditoria.omie_inverso ${sql(l, "conta", "laboratorio", "tipo", "numero", "chave", "emissao", "valor", "situacao", "dados", "observacao")}`;
+      }
+    });
     out.push({ conta, documentos: vistos.size, linhas: linhas.length, erro });
   }
   return { contas: out };
@@ -724,7 +734,7 @@ async function omieRodar() {
   return { mensagem: `Sincronização iniciada (${l.length} conta${l.length === 1 ? "" : "s"}). Leva até 2 minutos.` };
 }
 
-Deno.serve(async (req) => {
+Deno.serve((req) => CTX.run({ simular: false, tocados: new Set<string>(), cc: {} }, async () => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return J({ erro: "Use POST." }, 405);
   const quem = await autorizado(req);
@@ -733,7 +743,7 @@ Deno.serve(async (req) => {
     const telas: Record<string, (b: any) => Promise<unknown>> = { omie_status: omieStatus, omie_rodar: omieRodar, auditoria_omie: auditoriaOmie, auditoria_xml: auditoriaXml };
     const f = telas[String(b?.acao || "")];
     if (!f) return J({ erro: "não autorizado" }, 403);
-    try { await chefe(req); return J(await f(b)); }
+    try { await chefe(req, String(b?.acao || "")); return J(await f(b)); }
     catch (e) { if (e instanceof Recusa) return J({ erro: e.message, codigo: e.codigo }, e.status); console.error("tela", msg(e)); return J({ erro: "Não foi possível consultar o Portal Omie agora." }, 500); }
   }
   const b = await req.json().catch(() => ({}));
@@ -744,19 +754,19 @@ Deno.serve(async (req) => {
       for (const x of l) await sql`select pedidos_novo.chamar_omie(${x.conta})`;
       return J({ acionadas: l.map((x) => x.conta) });
     }
-    SIMULAR = false;
+    C().simular = false;
     await carregaCC();
     try { return J(await sincronizar(alvo)); } catch (e) { return J({ conta: alvo, status: "erro", erro: msg(e) }, 500); }
   }
   if (quem === "cron") return J({ erro: "x-cron só aciona sincronizar" }, 403);
   if (b.conexao) return J(await recebeConexao(b.conexao));
-  SIMULAR = b.simular === true;
+  C().simular = b.simular === true;
   await carregaCC();
-  if (SIMULAR && Array.isArray(b.anexar) && b.anexar.length) return J({ erro: "simulação não aceita anexos" }, 400);
+  if (C().simular && Array.isArray(b.anexar) && b.anexar.length) return J({ erro: "simulação não aceita anexos" }, 400);
   const res = novoR(0);
   const { nfs: docs, manuais } = separaDocs(Array.isArray(b.docs) ? b.docs : [], res);
   res.recebidos = docs.length + manuais.length;
-  const [ex] = SIMULAR ? [{ id: null }] : await sql`insert into pedidos_novo.execucao_conector (conector, laboratorio_id) values ('omie', ${LAB}) returning id`;
+  const [ex] = C().simular ? [{ id: null }] : await sql`insert into pedidos_novo.execucao_conector (conector, laboratorio_id) values ('omie', ${LAB}) returning id`;
   const mapa: Record<string, string> = {};
   for (const [k, v] of Object.entries(b.mapa || {})) mapa[nfNum(k)] = String(v);
   for (const d of docs) { try { await processaNF(d, mapa, res); } catch (e) { res.erros.push(`NF ${d.data.numero_nota}: ${(e as Error).message}`); } }
@@ -769,7 +779,7 @@ Deno.serve(async (req) => {
         const notaId = await upsertNota(t, nf, { emissao: dia(c.emissao), total: c.total ?? null, frete: c.frete ?? null, cancelada: c.cancelada === true ? true : null });
         await gravaItens(t, notaId, c.itens);
         if (c.ped) { const p = await pedidoPorNum(t, dig(c.ped)); if (p && !c.cancelada && (await ligar(t, notaId, p.id))) res.ligadas.push(`NF ${nf} → ${p.num_interno}`); }
-        for (const x of await t`select pedido_id from pedidos_novo.nota_pedido where nota_id = ${notaId}`) TOCADOS.add(String(x.pedido_id));
+        for (const x of await t`select pedido_id from pedidos_novo.nota_pedido where nota_id = ${notaId}`) C().tocados.add(String(x.pedido_id));
       });
     } catch (e) { res.erros.push(`conferência NF ${c.nf}: ${(e as Error).message}`); }
   }
@@ -778,5 +788,5 @@ Deno.serve(async (req) => {
   const resumo = { lote: b.lote || null, ligadas: res.ligadas.slice(0, 200), criados: res.criados, semPedido: res.semPedido.slice(0, 200), canceladas: res.canceladas, anexados: res.anexados.slice(0, 200), baixas: res.baixas, parcelas: res.parcelas, novas: res.novas.slice(0, 200), cobrancas: res.cob, ignorados: res.ignorados };
   if (ex.id) await sql`update pedidos_novo.execucao_conector set fim = now(), status = ${status}, lidos = ${res.recebidos + (b.anexar?.length || 0) + (b.conf?.length || 0)},
     aplicados = ${res.parcelas + res.anexados.length + res.ligadas.length}, erros = ${sql.json(res.erros.slice(0, 100))}, resumo = ${sql.json(resumo)} where id = ${ex.id}`;
-  return J({ ...res, simulado: SIMULAR });
-});
+  return J({ ...res, simulado: C().simular });
+}));

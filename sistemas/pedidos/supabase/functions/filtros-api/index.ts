@@ -45,7 +45,7 @@ async function listas(un: string[] | null, cadastro: boolean, vis: Visao) {
     from pedidos_novo.pedido p where ${esc === null ? sql`true` : sql`p.unidade_id = any(${esc}::uuid[])`}`;
   const itens: Record<string, unknown> = {};
   for (const x of l) itens[x.num] = {
-    socio: x.socio || [], rt: x.rt || [], prescritor: x.prescritor ? [x.prescritor] : [], produto: x.produto || [],
+    socio: x.socio || [], rt: x.rt || [], prescritor: vis.receitas && x.prescritor ? [x.prescritor] : [], produto: x.produto || [],
     semComprovante: vis.pagamentos && x.sem_comprovante === true,
     // a diferença em si é da nota; os itens trazem valores, então somem sem "valores"
     dif: vis.notas ? (x.dif || []).filter((d: Record<string, unknown>) => vis.receitas || d.tipo !== "pv").map((d: Record<string, unknown>) => vis.valores ? d : { ...d, itens: [] }) : [],

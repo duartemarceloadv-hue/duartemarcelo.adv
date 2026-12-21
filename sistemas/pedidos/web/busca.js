@@ -2,7 +2,7 @@
    e no texto extra do servidor (sócio, responsável, prescritor, produto, arquivos…). Várias palavras juntas restringem. */
 (function(){
 "use strict";
-var D=window.DH, dados={ped:null,cad:null}, pedindo={}, guardado=new WeakMap();
+var D=window.DH, dados={ped:null,cad:null}, pedindo={}, falhou={}, guardado=new WeakMap();
 function limpo(t){return String(t==null?'':t).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\s+/g,' ').trim()}
 function junta(v,l){
   if(v==null||typeof v==='boolean') return l;
@@ -17,9 +17,12 @@ function carrega(tipo){
   if(dados[tipo]||pedindo[tipo]) return;
   pedindo[tipo]=true;
   D.api('busca',tipo==='cad'?{cadastro:true}:{},D.SUPA_BUSCA).then(function(r){
-    dados[tipo]=r; var f=document.activeElement;
+    dados[tipo]=r; falhou[tipo]=false; var f=document.activeElement;
     if(f&&f.type==='search'&&f.id) f.dispatchEvent(new Event('input',{bubbles:true}));
-  }).catch(function(){dados[tipo]={}});
+  }).catch(function(){ // falha passageira: não marca como carregado; tenta de novo na próxima busca, após 10 s
+    if(D.avisar&&!falhou[tipo]) D.avisar('Busca incompleta: não foi possível carregar sócio, responsável, produto e arquivos. Tentando de novo.');
+    falhou[tipo]=true; setTimeout(function(){pedindo[tipo]=false},10000);
+  });
 }
 function casa(q,reg,tipo,chave){
   var alt=String(q||'').split(/;|\s+ou\s+/i).map(limpo).filter(Boolean); if(!alt.length) return true;

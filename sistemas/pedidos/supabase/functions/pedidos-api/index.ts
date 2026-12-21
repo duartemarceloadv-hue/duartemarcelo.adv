@@ -19,7 +19,9 @@ import { acoesNovoPedido } from "./novopedido.ts";
 import { acoesNotas, resumoNotas } from "./notas.ts";
 import { acoesLinkPag, linksDosPedidos } from "./linkpag.ts";
 
-const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3, idle_timeout: 20 });
+// max 5 (era 3, 20/12/2026): a carga do pedido manda até 6 consultas juntas ao banco; o banco aceita 60 conexões e as funções
+// usam 2 ou 3 cada, fechadas após 20 s paradas. Subir mais que isso disputaria conexões com as outras funções.
+const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 5, idle_timeout: 20 });
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
@@ -171,9 +173,31 @@ async function hojeBanco(): Promise<string> {
   const [h] = await sql`select pedidos_novo.hoje()::text h`;
   return h.h;
 }
+// hoje e laboratórios em memória por até 60 s (só para a carga de leitura; as gravações continuam lendo hojeBanco).
+// Edição de prazo ou condição padrão de laboratório (feita em compras-api ou precos-api) pode levar até 60 s para aparecer aqui; o cache é por instância.
+// O dia guardado só vale enquanto o relógio daqui, no fuso de São Paulo, ainda está no mesmo dia (vira à meia-noite).
+const CACHE_MS = 60_000;
+let cacheHoje: { h: string; em: number } | null = null;
+let cacheLabs: { l: Promise<any[]>; em: number } | null = null;
+const diaSP = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" });
+async function hojeCarga(): Promise<string> {
+  const agora = Date.now();
+  if (cacheHoje && agora - cacheHoje.em < CACHE_MS && diaSP.format(agora) === cacheHoje.h) return cacheHoje.h;
+  const h = await hojeBanco();
+  cacheHoje = { h, em: agora };
+  return h;
+}
 async function labs() {
-  const l = await sql`select id, nome, prazo_envio_dias prazo, ficha->>'num_lab_nome' num_nome, ficha->>'condicao_padrao' cond,
-    coalesce(ficha->'baixas', '["omie","planilha"]'::jsonb) ? 'omie' omie from pedidos_novo.laboratorio`;
+  const agora = Date.now();
+  let cl = cacheLabs;
+  if (!cl || agora - cl.em >= CACHE_MS) {
+    const p = sql`select id, nome, prazo_envio_dias prazo, ficha->>'num_lab_nome' num_nome, ficha->>'condicao_padrao' cond,
+    coalesce(ficha->'baixas', '["omie","planilha"]'::jsonb) ? 'omie' omie from pedidos_novo.laboratorio`.then((r: any) => [...r]);
+    cl = cacheLabs = { l: p, em: agora };
+    p.catch(() => { if (cacheLabs?.l === p) cacheLabs = null; });
+  }
+  const l = await cl.l;
+  // objetos novos a cada carga: a máscara da resposta altera o que sai (ex.: lab.cond na ficha) e não pode mexer no que está guardado
   const o: Record<string, any> = {};
   for (const x of l) o[x.id] = { id: x.id, nome: x.id === "CP" ? "Centro Paulista" : x.nome, nomeLongo: x.nome, prazo: x.prazo, numNome: x.num_nome || "Nº no laboratório", cond: x.cond || "—", omie: !!x.omie };
   return o;
@@ -191,35 +215,40 @@ function sitParcela(a: any, hoje: string): string {
 // quem paga: financeiro (PIX e boleto) ou sócio (cartão); nulo quando a forma ainda está a confirmar
 const PAGADOR: Record<string, string> = { financeiro: "financeiro", socio: "sócio" };
 async function carregar(c: Ctx, pedidoId?: string) {
-  const HOJE = await hojeBanco();
-  const h7 = addD(HOJE, 7);
-  const LABS = await labs();
-  const fp = pedidoId ? sql`p.id = ${pedidoId}` : sql`true`;
-  const peds = await sql`
+  // (velocidade, 20/12/2026) as consultas que não dependem umas das outras vão juntas ao banco, em duas levas:
+  // 1ª) hoje, laboratórios, pedidos, parcelas e links; 2ª) o que precisa dos ids dos pedidos. Resultado igual ao de antes.
+  // filtros novos a cada consulta (as consultas rodam ao mesmo tempo)
+  const fp = () => (pedidoId ? sql`p.id = ${pedidoId}` : sql`true`);
+  const fu = () => filtroUn(c, "p.unidade_id");
+  const [HOJE, LABS, peds, parcs, links] = await Promise.all([
+    hojeCarga(),
+    labs(),
+    // as 7 subconsultas em pedidos_novo.pedido (mesma linha do pedido) viraram uma junção só; mesmas colunas, mesma ordem
+    sql`
     select p.id, p.num_interno num, p.num_lab, p.laboratorio_id lab, p.unidade_id, u.nome un,
       p.enviado_em::text env, p.previsao_envio::text prev, p.confirmado_lab_em::text conf, p.expedido_em::text exp,
       p.rastreio rast, p.recebido_em::text rec, p.recebido_por, p.recebido_obs rec_obs, p.frete::float8 frete,
-      p.subtotal::float8 sub, p.total::float8 total, p.situacao, p.dias_atraso::int atraso, p.prazo_dias::int prazo_dias, p.cancelado_motivo canc_mot,
+      p.subtotal::float8 sub, p.total::float8 total, p.situacao, p.dias_atraso::int atraso, p.atraso_lab_dias::int atraso_lab, p.prazo_dias::int prazo_dias, p.cancelado_motivo canc_mot,
       p.obs, p.legado_ref leg, p.tipo, p.origem, e.etapa, e.previsao::text etapa_prev,
-      (select x.teste from pedidos_novo.pedido x where x.id = p.id) teste,
-      (select x.obs_lab from pedidos_novo.pedido x where x.id = p.id) obs_lab,
+      x.teste, x.obs_lab,
       -- entrega parcial (decisão do dono, 10/12/2026): notas do MESMO pedido, uma entregue e outra não, pelo último rastreio
-      (select case when p.recebido_em is null and jsonb_typeof(x.rastreio_detalhe->'nfs') = 'array'
+      case when p.recebido_em is null and jsonb_typeof(x.rastreio_detalhe->'nfs') = 'array'
           and exists (select 1 from jsonb_array_elements(x.rastreio_detalhe->'nfs') e where e->>'entrega' is not null)
           and exists (select 1 from jsonb_array_elements(x.rastreio_detalhe->'nfs') e where e->>'entrega' is null)
         then jsonb_build_object('ent', (select jsonb_agg(jsonb_build_object('nf', e->>'nf', 'em', e->>'entrega') order by e->>'entrega') from jsonb_array_elements(x.rastreio_detalhe->'nfs') e where e->>'entrega' is not null),
-                                'falta', (select jsonb_agg(e->>'nf') from jsonb_array_elements(x.rastreio_detalhe->'nfs') e where e->>'entrega' is null)) end
-        from pedidos_novo.pedido x where x.id = p.id) parcial,
-      (select x.valor_informado::float8 from pedidos_novo.pedido x where x.id = p.id) vinf,
-      (select x.qtd_informada::float8 from pedidos_novo.pedido x where x.id = p.id) qinf,
-      (select coalesce(x.mae_id, x.pedido_mae_id) from pedidos_novo.pedido x where x.id = p.id and x.tipo = 'remessa') mae,
-      (select json_build_object('sit', x.pag_situacao, 'sol', x.pag_solicitado_em, 'pago', x.pag_pago_em, 'forma', x.pag_forma) from pedidos_novo.pedido x where x.id = p.id) pag,
-      (select string_agg(x.anterior, ' ' order by x.em) from pedidos_novo.num_interno_anterior x where x.pedido_id = p.id) ant
+                                'falta', (select jsonb_agg(e->>'nf') from jsonb_array_elements(x.rastreio_detalhe->'nfs') e where e->>'entrega' is null)) end parcial,
+      x.valor_informado::float8 vinf, x.qtd_informada::float8 qinf,
+      case when x.tipo = 'remessa' then coalesce(x.mae_id, x.pedido_mae_id) end mae,
+      case when x.id is not null then json_build_object('sit', x.pag_situacao, 'sol', x.pag_solicitado_em, 'pago', x.pag_pago_em, 'forma', x.pag_forma) end pag,
+      (select string_agg(a.anterior, ' ' order by a.em) from pedidos_novo.num_interno_anterior a where a.pedido_id = p.id) ant
     from pedidos_novo.v_pedido p
     join pedidos_novo.unidade u on u.id = p.unidade_id
-    left join lateral (select etapa, previsao from pedidos_novo.etapa_lab x where x.pedido_id = p.id and x.origem <> 'migracao' order by em desc, id desc limit 1) e on true
-    where ${filtroUn(c, "p.unidade_id")} and ${fp}`;
-  const parcs = await sql`
+    -- sem order by de propósito: a ordem das linhas segue a leitura física de pedido (pe ou x, conforme o plano) e decide os empates
+    -- da ordenação estável em JS (urgência, ações do pedido-mãe, somas de total). Não pôr order by aqui sem conferir que a ordem não muda.
+    left join pedidos_novo.pedido x on x.id = p.id
+    left join lateral (select el.etapa, el.previsao from pedidos_novo.etapa_lab el where el.pedido_id = p.id and el.origem <> 'migracao' order by el.em desc, el.id desc limit 1) e on true
+    where ${fu()} and ${fp()}`,
+    sql`
     select v.id, v.pedido_id, v.n, v.de, v.vencimento::text venc, v.valor::float8 valor, v.forma,
       v.baixa_planilha_em::text b_plan, v.baixa_omie_em::text b_omie, v.situacao, v.pago_por_nos::float8 pago,
       pg.pago_em, v.origem, v.cancelada_motivo canc_mot, v.baixa_sistema_em::text b_sis, v.baixa_sistema_por b_sis_por, v.baixa_sistema_obs b_sis_obs,
@@ -230,31 +259,45 @@ async function carregar(c: Ctx, pedidoId?: string) {
     join pedidos_novo.pedido p on p.id = v.pedido_id
     left join lateral (select min(g.pago_em)::text pago_em from pedidos_novo.pagamento_parcela pp
                        join pedidos_novo.pagamento g on g.id = pp.pagamento_id where pp.parcela_id = v.id) pg on true
-    where ${filtroUn(c, "p.unidade_id")} and ${fp}
-    order by v.vencimento, v.n`;
-  const links = await linksDosPedidos(sql, sql`${filtroUn(c, "p.unidade_id")} and ${fp}`);
-  // situação do pagamento pela regra da auditoria (0008/0009, 11/12/2026): view v_pedido_pagamento
+    where ${fu()} and ${fp()}
+    order by v.vencimento, v.n`,
+    linksDosPedidos(sql, sql`${fu()} and ${fp()}`),
+  ]);
+  const h7 = addD(HOJE, 7);
   const regs: Record<string, any> = {};
   const idsPed = peds.map((a: any) => a.id);
-  if (idsPed.length) for (const r of await sql`select v.pedido_id, v.situacao, v.pago_em::text pago_em, v.informado_pago_em::text inf, x.pag_confirmar_motivo mot
-      from pedidos_novo.v_pedido_pagamento v join pedidos_novo.pedido x on x.id = v.pedido_id where v.pedido_id = any(${idsPed}::uuid[])`) regs[r.pedido_id] = r;
-  // (0012) cobranças avulsas da Omie (boleto sem nota) ligadas ao pedido: aparecem na ficha, não contam como pagamento
   const avs: Record<string, any[]> = {};
-  if (idsPed.length) for (const r of await sql`select c.pedido_id, c.valor::float8 valor, c.emissao::text emissao, c.situacao_omie sit,
-      (select max(e->>'pagoEm') from jsonb_array_elements(case when jsonb_typeof(c.parcelas) = 'array' then c.parcelas else '[]'::jsonb end) e) pago_em,
-      (select min(e->>'venc') from jsonb_array_elements(case when jsonb_typeof(c.parcelas) = 'array' then c.parcelas else '[]'::jsonb end) e) venc
-      from pedidos_novo.cobranca_manual c where c.numero is null and c.pedido_id = any(${idsPed}::uuid[]) order by c.emissao`) (avs[r.pedido_id] ||= []).push(r);
-  // (0013) avisos do pedido (NF de outro pedido, itens preenchidos pela NF ou pela receita, frete pela planilha)
   const avi: Record<string, string[]> = {};
   const temNfP = new Set<string>();
   const nfEmis: Record<string, string> = {};
   // (0017, item 3) pedidos só de bonificação: todas as linhas das notas com CFOP 5910/6910
   const bonifSet = new Set<string>();
+  // pedidos-mãe (tipo 'mae'), na mesma ordem em que eram juntados antes: o saldo já vai junto na 2ª leva
+  const idsMae = peds.filter((a: any) => a.tipo === "mae").map((a: any) => a.id);
+  let salMaes: Record<string, any> = {};
   if (idsPed.length) {
-    for (const r of await sql`select pedido_id, texto from pedidos_novo.pedido_aviso where resolvido_em is null and pedido_id = any(${idsPed}::uuid[]) order by criado_em`) (avi[r.pedido_id] ||= []).push(r.texto);
-    for (const r of await sql`select np.pedido_id, min(n.emissao)::text emis from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id and not n.cancelada where np.pedido_id = any(${idsPed}::uuid[]) group by 1`) { temNfP.add(r.pedido_id); if (r.emis) nfEmis[r.pedido_id] = r.emis; }
-    for (const r of await sql`select np.pedido_id from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id and not n.cancelada
-        join pedidos_novo.nota_item i on i.nota_id = n.id where np.pedido_id = any(${idsPed}::uuid[]) group by 1 having bool_and(coalesce(i.cfop, '') ~ '^[56]910$')`) bonifSet.add(r.pedido_id);
+    const [rRegs, rAvs, rAvi, rNf, rBonif, rSal] = await Promise.all([
+      // situação do pagamento pela regra da auditoria (0008/0009, 11/12/2026): view v_pedido_pagamento
+      sql`select v.pedido_id, v.situacao, v.pago_em::text pago_em, v.informado_pago_em::text inf, x.pag_confirmar_motivo mot
+      from pedidos_novo.v_pedido_pagamento v join pedidos_novo.pedido x on x.id = v.pedido_id where v.pedido_id = any(${idsPed}::uuid[])`,
+      // (0012) cobranças avulsas da Omie (boleto sem nota) ligadas ao pedido: aparecem na ficha, não contam como pagamento
+      sql`select c.pedido_id, c.valor::float8 valor, c.emissao::text emissao, c.situacao_omie sit,
+      (select max(e->>'pagoEm') from jsonb_array_elements(case when jsonb_typeof(c.parcelas) = 'array' then c.parcelas else '[]'::jsonb end) e) pago_em,
+      (select min(e->>'venc') from jsonb_array_elements(case when jsonb_typeof(c.parcelas) = 'array' then c.parcelas else '[]'::jsonb end) e) venc
+      from pedidos_novo.cobranca_manual c where c.numero is null and c.pedido_id = any(${idsPed}::uuid[]) order by c.emissao`,
+      // (0013) avisos do pedido (NF de outro pedido, itens preenchidos pela NF ou pela receita, frete pela planilha)
+      sql`select pedido_id, texto from pedidos_novo.pedido_aviso where resolvido_em is null and pedido_id = any(${idsPed}::uuid[]) order by criado_em`,
+      sql`select np.pedido_id, min(n.emissao)::text emis from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id and not n.cancelada where np.pedido_id = any(${idsPed}::uuid[]) group by 1`,
+      sql`select np.pedido_id from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id and not n.cancelada
+        join pedidos_novo.nota_item i on i.nota_id = n.id where np.pedido_id = any(${idsPed}::uuid[]) group by 1 having bool_and(coalesce(i.cfop, '') ~ '^[56]910$')`,
+      idsMae.length ? saldoMaes(idsMae) : null,
+    ]);
+    for (const r of rRegs) regs[r.pedido_id] = r;
+    for (const r of rAvs) (avs[r.pedido_id] ||= []).push(r);
+    for (const r of rAvi) (avi[r.pedido_id] ||= []).push(r.texto);
+    for (const r of rNf) { temNfP.add(r.pedido_id); if (r.emis) nfEmis[r.pedido_id] = r.emis; }
+    for (const r of rBonif) bonifSet.add(r.pedido_id);
+    if (rSal) salMaes = rSal;
   }
   const porId: Record<string, Ped> = {};
   const PED: Ped[] = peds.map((a) => {
@@ -262,7 +305,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
     const o: Ped = {
       id: a.id, num: a.num || "(rascunho)", numLab: a.num_lab, lab: a.lab, labNome: lab?.nome || a.lab, unidade_id: a.unidade_id, un: a.un,
       env: a.env, prev: a.prev, conf: a.conf, exp: a.exp, rast: a.rast, rec: a.rec, parcial: a.parcial || null, recPor: a.recebido_por, recObs: a.rec_obs,
-      frete: a.frete, sub: a.sub, total: (a.sub === 0 && a.vinf) ? a.vinf : a.total, inf: (a.sub === 0 && a.vinf) ? { valor: a.vinf, qtd: a.qinf || null } : null, sit: SIT_P[a.situacao] || "E", atraso: a.atraso || 0, prazo_dias: a.prazo_dias ?? null, cancMot: a.canc_mot, bonif: bonifSet.has(a.id),
+      frete: a.frete, sub: a.sub, total: (a.sub === 0 && a.vinf) ? a.vinf : a.total, inf: (a.sub === 0 && a.vinf) ? { valor: a.vinf, qtd: a.qinf || null } : null, sit: SIT_P[a.situacao] || "E", atraso: a.atraso || 0, atrasoLab: a.atraso_lab || 0, prazo_dias: a.prazo_dias ?? null, cancMot: a.canc_mot, bonif: bonifSet.has(a.id),
       obs: a.obs, leg: a.leg, tipo: a.tipo === "normal" ? null : a.tipo, origem: a.origem, etapa: a.etapa, etapaPrev: a.etapa_prev, parc: [] as Parc[], teste: !!a.teste, ant: a.ant || null, obsLab: a.obs_lab || null, maeId: a.mae || null, pagSit: a.pag?.sit || null, pagSol: a.pag?.sol || null, pagPago: a.pag?.pago || null, pagForma: a.pag?.forma || null,
     };
     porId[o.id] = o;
@@ -275,6 +318,8 @@ async function carregar(c: Ctx, pedidoId?: string) {
     const o: Parc = {
       id: a.id, pedido_id: a.pedido_id, n: a.n, de: a.de, venc: a.venc, valor: a.valor, liq: a.liq ?? a.valor, forma: a.forma, bPlan: a.b_plan, bOmie: a.b_omie,
       sit: sitParcela(a, HOJE), pago: a.pago, pagoEm: a.pago_em, orig: origemParcela(a.origem), cancMot: a.canc_mot,
+      // calculados aqui, antes da máscara (sem "valores" pago e valor viram null): a tela ainda sabe se há comprovante e se foi pago em parte
+      comComp: (a.pago ?? 0) >= (a.valor ?? 0) - 0.01, pagoParcial: (a.pago ?? 0) > 0,
       bSis: a.b_sis, bSisPor: a.b_sis_por, bSisObs: a.b_sis_obs, nossa: a.nossa, exOmie: a.exige_omie, exPlan: a.exige_planilha, pagador: a.pagador || null,
       nf: a.nf_num || null, chave: a.chave || null,
     };
@@ -350,7 +395,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
     p.temNf = temNfP.has(p.id);
     p.acoes = acoesDo(p);
     // sem a permissão "pagamentos", a pessoa não vê as ações de pagamento (pagar, solicitar, aguardar, cobrar baixa)
-    if (!c.perm.includes("pagamentos")) p.acoes = p.acoes.filter((x) => !ACAO_PAG.test(x.txt));
+    if (!c.perm.includes("pagamentos")) p.acoes = p.acoes.filter((x) => !ACAO_PAG_MASC.test(x.txt));
     p.urg = p.acoes.length ? p.acoes[0].peso : 0;
   }
   // (0010, 11/12/2026) pedido-mãe: as remessas são entregas do mãe. Lista, filas e contadores só com o mãe; pagamento só no mãe;
@@ -359,7 +404,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
   for (const p of PED) if (p.tipo === "mae") { maes[p.id] = p; p.entregas = []; }
   const remessas = PED.filter((p) => p.tipo === "remessa" && p.maeId && maes[p.maeId]);
   if (Object.keys(maes).length) {
-    const sal = await saldoMaes(Object.keys(maes));
+    const sal = salMaes;
     for (const r of remessas) {
       const m = maes[r.maeId];
       m.entregas.push({ id: r.id, num: r.num, numLab: r.numLab, env: r.env, exp: r.exp, rec: r.rec, rast: r.rast, sit: r.sit, total: r.total, etapa: r.etapa, diasCaminho: r.diasCaminho, parcial: r.parcial });
@@ -424,15 +469,15 @@ function acoesDo(p: Ped) {
   if (p.pagEf === "confirmar" && !p.parc.some((x: Parc) => x.sit !== "X"))
     a.push({ peso: 46, cor: "--amber", txt: "Confirmar pagamento — " + (p.pagAntigo?.aviso || "sem comprovante e sem data de pagamento na planilha") });
   for (const t of p.avisosAvulsa || []) a.push({ peso: 44, cor: "--amber", txt: "Confirmar com o laboratório — " + t });
-  if (p.pagEspera) a.push({ peso: 22, cor: "--gray", txt: (p.pagEf === "solicitado" ? "Aguardando o financeiro pagar — solicitado" + (p.pagSol ? " em " + dt(p.pagSol) : "") : "Aguardando o pagamento pelo link enviado") });
+  if (p.pagEspera) a.push({ peso: 22, cor: "--gray", txt: (p.pagEf === "solicitado" ? "Aguardando o financeiro pagar — solicitado" + (p.pagSol ? " em " + dt(p.pagSol) : "") : (p.linkPag && p.linkPag.meio !== "link" ? "Aguardando o sócio pagar (" + (p.linkPag.meio === "pix" ? "PIX" : "máquina do laboratório") + ")" : "Aguardando o pagamento pelo link enviado")) });
   if (p.pedirPag) a.push({ peso: 56, cor: "--blue", txt: "Solicitar pagamento ao " + p.pagador + " — laboratório em " + p.etapa.toLowerCase() });
   if (p.diasCaminho > 7) a.push({ peso: 50, cor: "--amber", txt: "Confirmar recebimento — a caminho há " + p.diasCaminho + " dias" });
   if (p.labDizEnviou) a.push({ peso: 45, cor: "--amber", txt: "Confirmar recebimento — o laboratório marcou “" + p.etapa.toLowerCase() + "”, mas não temos a data de envio" });
   const pb = p.parc.filter((x: Parc) => x.sit === "P");
   if (pb.length) a.push({ peso: 40, cor: "--amber", txt: "Cobrar baixa na Omie ao laboratório — " + plural(pb.length, "parcela quitada", "parcelas quitadas") + " com comprovante, " + R(r2(pb.reduce((t: number, x: Parc) => t + x.valor, 0))) });
   if (p.linkPag?.pagoEm && !p.linkPag.lancado) {
-    if (p.parc.some((x: Parc) => x.livre > 0)) a.push({ peso: 70, cor: "--amber", txt: "Lançar nas parcelas o comprovante do cartão enviado pelo sócio" });
-    else a.push({ peso: 24, cor: "--gray", txt: "Cartão pago, com comprovante — aguardando a nota para lançar" });
+    if (p.parc.some((x: Parc) => x.livre > 0)) a.push({ peso: 70, cor: "--amber", txt: "Lançar nas parcelas o comprovante " + (p.linkPag.meio === "pix" ? "do PIX" : "do cartão") + " enviado pelo sócio" });
+    else a.push({ peso: 24, cor: "--gray", txt: (p.linkPag.meio === "pix" ? "PIX pago" : "Cartão pago") + ", com comprovante — aguardando a nota para lançar" });
   }
   if (p.sub === 0) a.push({ peso: 25, cor: "--gray", txt: p.temNf ? "Completar itens — completar pelos itens da nota" : "Pedido sem itens — falta a receita" });
   for (const t of p.avisos || []) a.push({ peso: 30, cor: "--amber", txt: "Conferir — " + t });
@@ -466,7 +511,9 @@ async function aInicio(c: Ctx, b: any) {
   return {
     hoje: HOJE, h7,
     // links de pagamento no cartão aguardando o sócio (aviso no Início)
-    links: c.perm.includes("pagamentos") ? PED.filter(FILTRO.linkAguarda).map((p) => ({ pedido_id: p.id, num: p.num, un: p.un, valor: p.linkPag.valor, vezes: p.linkPag.vezes, validade: p.linkPag.validade }))
+    links: c.perm.includes("pagamentos") ? PED.filter(FILTRO.linkAguarda).map((p) => ({ pedido_id: p.id, num: p.num, un: p.un, valor: p.linkPag.valor, vezes: p.linkPag.vezes, validade: p.linkPag.validade, meio: p.linkPag.meio,
+      // (18/12) pedido de pagamento só da entrada: o restante ainda não tem parcela (aguarda a nota ou o boleto)
+      restante: !(p.parc || []).some((x: Parc) => x.sit !== "X") && p.total - p.linkPag.valor > 0.5 ? r2(p.total - p.linkPag.valor) : 0 }))
       .sort((x, y) => String(x.validade || "9999").localeCompare(String(y.validade || "9999"))) : [],
     cartoes: {
       nfDiv: nt.nfDiv, pvDiv: nt.pvDiv, labDiv: nt.labDiv, rasc: pd((p) => p.sit === "D"),
@@ -530,11 +577,17 @@ const ORDEM: Record<string, (x: Ped, y: Ped) => number> = {
 async function aRastreioRelatorio(c: Ctx) {
   exigeEscrita(c);
   const l = await sql`select distinct on (conector) conector, inicio::text inicio, fim::text fim, status, lidos, aplicados, erros, resumo
-      from pedidos_novo.execucao_conector where conector in ('rastreio', 'rastreio_completo', 'planilha') order by conector, inicio desc`;
+      from pedidos_novo.execucao_conector where conector in ('rastreio', 'rastreio_completo', 'planilha', 'pedidos_venda') order by conector, inicio desc`;
   const o: Record<string, any> = {};
+  // quem não vê todas as unidades só recebe as linhas que citam apenas pedidos das suas unidades (o resto é de outras unidades)
+  let meu = (_t: unknown) => true;
+  if (escopo(c) !== null) {
+    const nums = new Set((await sql`select p.num_interno n from pedidos_novo.pedido p where ${filtroUn(c, "p.unidade_id")}`).map((r: any) => r.n));
+    meu = (t: unknown) => { const m = JSON.stringify(t ?? "").match(/DH-\d{4}-\d+/g); return !!m && m.every((n) => nums.has(n)); };
+  }
   for (const x of l) o[x.conector] = { inicio: x.inicio, fim: x.fim, status: x.status, lidos: x.lidos, aplicados: x.aplicados,
-    erros: (x.erros || []).slice(0, 30), mudancas: (x.resumo?.mudancas || []).slice(0, 200), alertas: (x.resumo?.alertas || []).slice(0, 60) };
-  return { diario: o.rastreio || null, completo: o.rastreio_completo || null, planilha: o.planilha || null };
+    erros: (x.erros || []).filter(meu).slice(0, 30), mudancas: (x.resumo?.mudancas || []).filter(meu).slice(0, 200), alertas: (x.resumo?.alertas || []).filter(meu).slice(0, 60) };
+  return { diario: o.rastreio || null, completo: o.rastreio_completo || null, planilha: o.planilha || null, pv: o.pedidos_venda || null };
 }
 // planilha do Centro Paulista: o robô lê todo dia às 07:00; aqui o botão dispara a leitura na hora (mesma rotina, roda no servidor)
 async function aPlanilhaRodar(c: Ctx) {
@@ -542,7 +595,9 @@ async function aPlanilhaRodar(c: Ctx) {
   const [r] = await sql`select count(*)::int n from pedidos_novo.execucao_conector where conector = 'planilha' and fim is null and inicio > now() - interval '3 minutes'`;
   if (r.n) throw new Erro(409, "A planilha já está sendo lida. Aguarde alguns segundos e veja o resultado.");
   await sql`select pedidos_novo.chamar_conector('planilha')`;
-  return { mensagem: "Leitura da planilha iniciada. Leva alguns segundos." };
+  // (0123) junto com a planilha, a pasta dos pedidos de venda do laboratório
+  await sql`select pedidos_novo.chamar_conector('pedidos_venda')`;
+  return { mensagem: "Leitura da planilha e da pasta dos pedidos de venda iniciada. Leva alguns segundos." };
 }
 // ---------- planilha do laboratório: linhas sem pedido no sistema (decisão do dono, 09/12/2026) ----------
 // O robô nunca cria pedido: a linha que não liga a nenhum pedido fica "validar". Operações liga a um pedido existente
@@ -565,8 +620,9 @@ async function aPlanilhaValidar(c: Ctx) {
     linhas.push({
       num_lab: r.num_lab, motivo: r.motivo, sugestoes: r.sugestoes, desde: r.primeira_em,
       unidade: clin, unidade_id: un?.id || null, data_pedido: dataPl(colDe(d, "data pedido")),
-      dh: colDe(d, "n pedido dr hair", "no pedido dr hair"), qtde: colDe(d, "qtde"), valor: colDe(d, "valor"),
-      forma: colDe(d, "modalidade pagamento"), status: colDe(d, "status"), obs: colDe(d, "status ou observacao"), socio: colDe(d, "socio"),
+      dh: colDe(d, "n pedido dr hair", "no pedido dr hair"), qtde: colDe(d, "qtde"), valor: c.perm.includes("valores") ? colDe(d, "valor") : "",
+      forma: c.perm.includes("pagamentos") ? colDe(d, "modalidade pagamento") : "", status: colDe(d, "status"), obs: colDe(d, "status ou observacao"),
+      socio: c.perm.includes("pagamentos") ? colDe(d, "socio") : "",
     });
   }
   return { linhas, unidades: uns };
@@ -584,6 +640,7 @@ async function aPlanilhaLigar(c: Ctx, b: any) {
   const num = String(b.num_lab || "").replace(/\D/g, "").slice(0, 9);
   const id = uuid(b.pedido_id);
   const just = exigeJust(b.justificativa);
+  const HOJE = await hojeBanco();
   const r = await comAuditoria(c, async (tx) => {
     const l = await linhaValidar(tx, num);
     const [p] = await tx`select id, num_interno, num_lab, cancelado_em, laboratorio_id, enviado_em::text env from pedidos_novo.pedido where id = ${id} for update`;
@@ -591,6 +648,7 @@ async function aPlanilhaLigar(c: Ctx, b: any) {
     if (p.cancelado_em) throw new Erro(409, `O pedido ${p.num_interno} está cancelado.`);
     if (p.num_lab) throw new Erro(409, `O pedido ${p.num_interno} já tem o nº ${p.num_lab} do laboratório.`);
     const dPed = dataPl(colDe(l.dados, "data pedido"));
+    if (dPed && dPed > HOJE) throw new Erro(400, "A data do pedido na planilha está no futuro; pedir a correção ao laboratório.");
     await tx`update pedidos_novo.pedido set num_lab = ${num}, rascunho = false, enviado_em = coalesce(enviado_em, ${dPed}) where id = ${id}`;
     await tx`update pedidos_novo.planilha_linha set pedido_id = ${id}, situacao = 'ligada', motivo = null, sugestoes = null,
       decidido_por = ${c.email}, decidido_em = now(), justificativa = ${just} where laboratorio_id = 'CP' and num_lab = ${num}`;
@@ -630,6 +688,23 @@ async function aRastreioCompleto(c: Ctx) {
   await sql`select pedidos_novo.chamar_conector('rastreio_completo')`;
   return { mensagem: "Rastreio completo iniciado. Leva uns 2 minutos; depois abra o relatório." };
 }
+// (validação) sem "notas" ou sem "pagamentos", os textos das verificações que falam desses assuntos não saem do servidor
+// (números de NF da planilha, forma e situação do pagamento, parcelas). A verificação que fica sem nenhum texto e não batia
+// passa a "não se aplica" com um aviso, e não conta no "não bate" nem no filtro da lista. Com as duas permissões, nada muda.
+const VAL_NF = /\bNF\b|\bnotas?\b|DANFE|XML/i;
+const VAL_PAG = /pagamento|parcela|\bforma\b|baixa|cobrad[oa] (?:na|da) Omie|t[ií]tulo|\bpag[oa]s?\b/i;
+function validacaoVisivel(checks: any[], perm: string[]): any[] {
+  const n = perm.includes("notas"), pg = perm.includes("pagamentos");
+  if (n && pg) return checks;
+  return checks.map((k: any) => {
+    if (!k || !Array.isArray(k.det)) return k;
+    // 2 (pedido × nota) e 3 (nota × Omie) são inteiras sobre a nota fiscal
+    const det = !n && (Number(k.n) === 2 || Number(k.n) === 3) ? []
+      : k.det.filter((d: any) => !((!n && VAL_NF.test(String(d))) || (!pg && VAL_PAG.test(String(d)))));
+    if (det.length === k.det.length) return k;
+    return det.length || k.ok !== false ? { ...k, det } : { ...k, ok: null, det: ["Sem permissão para ver este detalhe"] };
+  });
+}
 async function aPedidos(c: Ctx, b: any) {
   const { HOJE, PED } = await carregar(c);
   const busca = String(b.busca || "").trim().toLowerCase().slice(0, 80);
@@ -644,9 +719,17 @@ async function aPedidos(c: Ctx, b: any) {
   if (esp && !FILTRO[esp]) throw new Erro(400, "Filtro desconhecido.");
   const uns: Record<string, string> = {};
   PED.forEach((p) => (uns[p.unidade_id] = p.un));
+  // (velocidade, 20/12/2026) quantos rascunhos/pré-pedidos há no escopo, com o valor: o mesmo que a tela obtinha chamando
+  // 'pedidos' com sit 'D' e limite 1 (qtd e total), agora junto com a lista. Só a situação e a unidade entram, como lá.
+  const rasc = PED.filter((p) => p.sit === "D" && (!un || p.unidade_id === un)).sort(ORDEM.urgencia);
   // (0016) validação: pedidos com alguma verificação que não bate
   const vmap: Record<string, { nao_bate: number; checks: any[] }> = {};
-  for (const x of await sql`select pedido_id, nao_bate, checks from pedidos_novo.pedido_validacao where nao_bate > 0`) vmap[x.pedido_id] = x as any;
+  // sem "notas", a 8ª verificação (pedido de venda do laboratório) não conta nem filtra
+  for (const x of await sql`select pedido_id, nao_bate, checks from pedidos_novo.pedido_validacao where nao_bate > 0`) {
+    const checks = validacaoVisivel(c.perm.includes("notas") ? x.checks || [] : (x.checks || []).filter((k: any) => Number(k.n) !== 8), c.perm);
+    const nao_bate = checks.filter((k: any) => k.ok === false).length;
+    if (nao_bate) vmap[x.pedido_id] = { nao_bate, checks };
+  }
   const verif = Number(b.verif || 0);
   let temNf: Set<string> | null = null;
   if (comNf === "com" || comNf === "sem") {
@@ -703,6 +786,7 @@ async function aPedidos(c: Ctx, b: any) {
   }
   return {
     hoje: HOJE, qtd: l.length, total: r2(l.reduce((t, p) => t + p.total, 0)), etapas,
+    rascunhos: rasc.length, rascunhos_total: r2(rasc.reduce((t, p) => t + p.total, 0)),
     unidades: Object.entries(uns).map(([id, nome]) => ({ id, nome })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
     itens: pagina.map((p) => {
       const o: any = linhaPedido(p, nfs, nfDet);
@@ -762,6 +846,8 @@ async function aPedido(c: Ctx, b: any) {
   p.rastSit = rq?.rastreio_situacao || null;
   p.rastEm = rq?.rastreio_em || null;
   p.itens = itens; p.nf = nf;
+  // há NF ativa (para os botões de rastreio da Quality, que seguem a permissão "rastreio", não a "notas")
+  p.nfAtiva = nf.some((n: any) => !n.canc);
   p.arq = arq.map((a) => ({ id: a.id, nome: a.nome, cod: a.categoria, cat: CAT[a.categoria] || a.categoria, subst: a.subst, abre: a.abre, em: a.enviado_em, por: a.enviado_por }));
   p.obsLonga = p.obs;
   const e = escopo(c);
@@ -783,6 +869,25 @@ async function aPedido(c: Ctx, b: any) {
             from jsonb_array_elements(q.itens) i join pedidos_novo.produto pr on pr.id = (i->>'id')::uuid), '[]') itens
         from pedidos_novo.receita_paciente q where q.receita_id = ${rc.id} order by q.ordem`;
     }
+    // regra do dono (19/12/2026, D1): receita do mês ajustada DEPOIS que o pedido foi criado (ou ligado a ela) não muda o
+    // pedido; a ficha só avisa. O ajuste vem da auditoria de receita_item (evento): mudança de quantidade, produto que
+    // entrou ou saiu; a regravação com as mesmas quantidades (apaga e insere igual) e a importação do sistema antigo não contam.
+    if (rc && rc.tipo === "mensal") {
+      const [aj] = await sql`with ref as (
+          select greatest(pe.criado_em, r.criado_em, coalesce((select max(l.em) from pedidos_novo.evento l where l.tabela = 'pedido_receita' and l.acao = 'insert'
+            and l.registro_id = ${id}::text and l.depois->>'receita_id' = ${rc.id}::text), pe.criado_em)) em
+          from pedidos_novo.pedido pe join pedidos_novo.receita r on r.id = ${rc.id} where pe.id = ${id})
+        select to_char(max(e.em) at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') em
+        from pedidos_novo.evento e, ref
+        where e.tabela = 'receita_item' and coalesce(e.depois, e.antes)->>'receita_id' = ${rc.id}::text and e.em > ref.em
+          and e.por <> 'importacao-sistema-antigo'
+          and not (e.acao = 'update' and (e.antes->>'qtd')::numeric is not distinct from (e.depois->>'qtd')::numeric)
+          and not (e.acao in ('insert', 'delete') and exists (select 1 from pedidos_novo.evento f where f.tabela = 'receita_item' and f.em = e.em
+            and f.acao in ('insert', 'delete') and f.acao <> e.acao and coalesce(f.depois, f.antes)->>'receita_id' = ${rc.id}::text
+            and coalesce(f.depois, f.antes)->>'produto_id' = coalesce(e.depois, e.antes)->>'produto_id'
+            and (coalesce(f.depois, f.antes)->>'qtd')::numeric = (coalesce(e.depois, e.antes)->>'qtd')::numeric))`;
+      rc.ajustada_em = aj?.em || null;
+    }
     p.receita = rc || null;
   }
   // conferência pedido × NF do sistema novo e itens abertos na fila Notas e PV
@@ -795,8 +900,10 @@ async function aPedido(c: Ctx, b: any) {
     if (lv?.r) p.confNova = { ok: lv.r.ok, em: null, nfs: lv.r.nfs, diverg: lv.r.diverg, avisos: lv.r.avisos, grupo: lv.r.grupo, semItens: !!lv.r.semItens, falhou: false };
   }
   // (0016) quadro de validação: 7 verificações bate / não bate, calculadas na hora
-  const [vd] = await sql`select pedidos_novo.validar_pedido(${id}) v`;
-  p.validacao = vd?.v || null;
+  const [vd] = await sql`select pedidos_novo.validar_pedido(${id}) v, pedidos_novo.conferir_pv(${id}) pv`;
+  p.validacao = Array.isArray(vd?.v) ? validacaoVisivel(vd.v, c.perm) : vd?.v || null;
+  // (0123, 18/12/2026) 8ª verificação: pedido de venda lido da pasta do laboratório × pedido (fora de pedido cancelado ou rascunho)
+  if (Array.isArray(p.validacao) && p.validacao[0]?.n > 0 && vd?.pv && c.perm.includes("notas")) p.validacao.push(vd.pv);
   p.divergencias = await sql`select id, tipo, status, coalesce(itens, '[]'::jsonb) itens from pedidos_novo.divergencia where pedido_id = ${id} and status in ('aberta', 'cobrar_lab')
     and ${c.receitas ? sql`true` : sql`tipo = 'nf'`} order by tipo`;
   const [pvf] = await sql`select exists (select 1 from pedidos_novo.divergencia where pedido_id = ${id} and tipo = 'pv') x`;
@@ -834,7 +941,7 @@ async function aPagamentos(c: Ctx, b: any) {
   PARC.forEach((x) => (uns[porId[x.pedido_id].unidade_id] = porId[x.pedido_id].un));
   const lista = PARC.filter((x) => !un || porId[x.pedido_id].unidade_id === un).map((x) => {
     const p = porId[x.pedido_id];
-    return { id: x.id, pedido_id: p.id, num: p.num, ant: p.ant, numLab: p.numLab, lab: p.lab, labNome: p.labNome, un: p.un, unidade_id: p.unidade_id, n: x.n, de: x.de, venc: x.venc, valor: x.valor, forma: x.forma, sit: x.sit, prox7: x.prox7, livre: x.livre, pago: x.pago, pagoEm: x.pagoEm, bPlan: x.bPlan, bOmie: x.bOmie, bSis: x.bSis, nossa: x.nossa, exOmie: x.exOmie, exPlan: x.exPlan, quem: x.quem, atrasoDias: x.sit === "V" ? dias(x.venc, HOJE) : 0 };
+    return { id: x.id, pedido_id: p.id, num: p.num, ant: p.ant, numLab: p.numLab, lab: p.lab, labNome: p.labNome, un: p.un, unidade_id: p.unidade_id, n: x.n, de: x.de, venc: x.venc, valor: x.valor, forma: x.forma, sit: x.sit, prox7: x.prox7, livre: x.livre, pago: x.pago, comComp: x.comComp, pagoParcial: x.pagoParcial, pagoEm: x.pagoEm, bPlan: x.bPlan, bOmie: x.bOmie, bSis: x.bSis, nossa: x.nossa, exOmie: x.exOmie, exPlan: x.exPlan, quem: x.quem, atrasoDias: x.sit === "V" ? dias(x.venc, HOJE) : 0 };
   });
   return {
     hoje: HOJE, h7,
@@ -924,12 +1031,14 @@ async function aAnexarComprovante(c: Ctx, b: any) {
     return l;
   };
   await confere(sql, false);
+  // repetido de qualquer unidade conta, mas nome, data, quem enviou e pedidos só aparecem para arquivo ligado a pedido das unidades da pessoa ou enviado por ela
   const rep = await sql`select a.nome, a.enviado_em::text em, a.enviado_por,
-      (select string_agg(distinct pe.num_interno, ', ') from pedidos_novo.pedido_arquivo x join pedidos_novo.pedido pe on pe.id = x.pedido_id where x.arquivo_id = a.id) pedidos
+      (select string_agg(distinct pe.num_interno, ', ') from pedidos_novo.pedido_arquivo x join pedidos_novo.pedido pe on pe.id = x.pedido_id where x.arquivo_id = a.id and ${filtroUn(c, "pe.unidade_id")}) pedidos,
+      (a.enviado_por = ${c.email} or exists (select 1 from pedidos_novo.pedido_arquivo x join pedidos_novo.pedido pe on pe.id = x.pedido_id where x.arquivo_id = a.id and ${filtroUn(c, "pe.unidade_id")})) meu
     from pedidos_novo.arquivo a where a.sha256 = ${sha} limit 5`;
   if (rep.length && b.confirmar_repetido !== true) {
     throw new Erro(409, "Este mesmo arquivo já foi enviado antes. Confira para não registrar o mesmo pagamento duas vezes.", "repetido", {
-      repetidos: rep.map((x) => ({ nome: x.nome, em: x.em, por: x.enviado_por, pedidos: x.pedidos })),
+      repetidos: rep.filter((x) => x.meu || c.todas).map((x) => ({ nome: x.nome, em: x.em, por: x.enviado_por, pedidos: x.pedidos })),
     });
   }
   const agora = new Date();
@@ -1117,7 +1226,8 @@ async function aEditarPedido(c: Ctx, b: any) {
   if ("num_lab" in d) upd.num_lab = txt(d.num_lab, 40);
   if ("rastreio" in d) upd.rastreio = txt(d.rastreio, 80);
   if ("obs" in d) upd.obs = txt(d.obs, 1000);
-  if ("frete" in d) {
+  // sem a permissão "valores" a pessoa não vê o frete, então também não pode alterá-lo (a tela já não manda)
+  if ("frete" in d && c.perm.includes("valores")) {
     const f = r2(numero(d.frete ?? 0));
     if (!isFinite(f) || f < 0) throw new Erro(400, "Frete inválido.");
     upd.frete = f;
@@ -1184,7 +1294,7 @@ async function aExcluirPedido(c: Ctx, b: any) {
   const id = uuid(b.pedido_id);
   const motivo = txt(b.motivo, 500);
   if (!motivo || motivo.length < 5) throw new Erro(400, "Escreva a justificativa da exclusão (pelo menos 5 letras).");
-  return await comAuditoria(c, async (tx) => {
+  try { return await comAuditoria(c, async (tx) => {
     const p = await travaPedido(tx, c, id);
     if (!p.cancelado_em) throw new Erro(409, "Só dá para excluir um pedido que já foi cancelado. Cancele primeiro, com o motivo.");
     if (p.enviado_em) throw new Erro(409, "Este pedido já foi enviado ao laboratório: ele não é excluído. Edite o pedido (o número continua o mesmo) ou deixe cancelado.");
@@ -1199,18 +1309,34 @@ async function aExcluirPedido(c: Ctx, b: any) {
     await tx`delete from pedidos_novo.pedido_receita where pedido_id = ${id}`;
     await tx`delete from pedidos_novo.pedido where id = ${id}`;
     return { ok: true, mensagem: `Pedido ${p.num_interno || ""} excluído. O número não é reaproveitado.` };
-  }, motivo);
+  }, motivo); } catch (e: any) {
+    // outra tabela ainda aponta para o pedido (linha da planilha, solicitação, aviso...): nada foi apagado
+    if (e?.code === "23503") {
+      // parcelas, notas e arquivos já foram conferidos antes; aqui é outra tabela que ainda aponta para o pedido
+      const onde: Record<string, string> = {
+        planilha_linha: "uma linha da planilha do laboratório", solicitacao: "uma solicitação",
+        cobranca_manual: "uma cobrança manual", planilha_mudanca: "uma mudança registrada da planilha",
+        pedido_aviso: "um aviso do pedido", pv_drive: "um arquivo do Drive (PV)",
+      };
+      const t = String(e?.table_name ?? "");
+      const qual = onde[t] ?? (t ? `a tabela ${t}` : "outro registro (linha da planilha, solicitação, aviso...)");
+      throw new Erro(409, `Este pedido ainda está ligado a ${qual}: não dá para excluir. Deixe cancelado.`);
+    }
+    throw e;
+  }
 }
 async function aReabrirPedido(c: Ctx, b: any) {
   exigeEscrita(c);
   if (!c.admin) throw new Erro(403, "Só o administrador pode reabrir um pedido cancelado.");
   const id = uuid(b.pedido_id);
+  const motivo = txt(b.motivo, 500);
+  if (!motivo || motivo.length < 5) throw new Erro(400, "Escreva o motivo da reabertura (pelo menos 5 letras).");
   return await comAuditoria(c, async (tx) => {
     const p = await travaPedido(tx, c, id);
     if (!p.cancelado_em) throw new Erro(409, "Este pedido não está cancelado.");
     await tx`update pedidos_novo.pedido set cancelado_em = null, cancelado_motivo = null where id = ${id}`;
     return { ok: true, mensagem: `Pedido ${p.num_interno || ""} reaberto.` };
-  }, "Reaberto pelo administrador");
+  }, "Reaberto pelo administrador: " + motivo);
 }
 async function aSalvarParcela(c: Ctx, b: any) {
   exigeEscrita(c);
@@ -1246,6 +1372,7 @@ async function aSalvarParcela(c: Ctx, b: any) {
         return { ok: true, mensagem: `Parcela ${n}/${de} atualizada.` };
       }
       await tx`insert into pedidos_novo.parcela ${tx({ ...dados, pedido_id: pedidoId, origem: "digitado" })}`;
+      await recalcula(tx, pedidoId);
       return { ok: true, mensagem: `Parcela ${n}/${de} lançada.` };
     }, just || undefined);
   } catch (e) { if (e instanceof Erro) throw e; traduzErroBanco(e); }
@@ -1352,6 +1479,7 @@ async function aAbrirArquivo(c: Ctx, b: any) {
       exists (select 1 from pedidos_novo.pagamento pg where pg.comprovante_id = a.id) pag
     from pedidos_novo.arquivo a where a.id = ${id}`;
   if (u && ((!c.perm.includes("notas") && (u.nota || CAT_NOTAS.includes(u.cat)))
+    || (!c.perm.includes("rec_ver") && CAT_REC.includes(u.cat))
     || (!c.perm.includes("pagamentos") && (u.bol || u.pag || CAT_PAG.includes(u.cat)))
     || (!c.perm.includes("valores") && u.cat === "espelho"))) {
     throw new Erro(403, "Você não tem permissão para abrir este arquivo.", "sem_permissao");
@@ -1409,23 +1537,31 @@ const PERM_ASSUNTO: Record<string, string> = {
 // ---------- máscara da resposta (permissões valores, notas e pagamentos) ----------
 // Quem não tem a permissão recebe a resposta sem aqueles dados: valores em R$ viram null, dados de pagamento somem,
 // números de NF viram só "NF". Vale para as ações abaixo; os textos (strings) são limpos em qualquer ação.
-const ACOES_MASCARA = new Set(["inicio", "pedidos", "pedido", "pagamentos", "produtos", "np_rascunho", "np_salvar", "np_enviar", "notas_lista", "notas_item", "notas_decidir"]);
+const ACOES_MASCARA = new Set(["inicio", "pedidos", "pedido", "pagamentos", "produtos", "np_rascunho", "np_salvar", "np_enviar", "notas_lista", "notas_item", "notas_decidir", "cobranca_baixa"]);
 // campos numéricos de dinheiro (sem "valores" viram null)
-const CAMPOS_VALOR = new Set(["frete", "sub", "total", "valor", "falta", "preco", "pago", "livre", "v", "dif", "difPrecoTotal", "subtotal", "valor_espelho", "liq"]);
+const CAMPOS_VALOR = new Set(["frete", "sub", "total", "valor", "falta", "preco", "pago", "livre", "v", "dif", "difPrecoTotal", "subtotal", "valor_espelho", "liq",
+  "totalNF", "bonifValor", "unit", "tabela", "pelaTabela", "restante", "rascunhos_total"]);
 // número de nota fiscal dentro de um texto ("NF 1234", "NF nº 12.345/1")
 const NF_NUM = /\bNF[\s-]*(?:n[ºo°.]*\s*)?\d[\d./-]*/gi;
 // categorias de arquivo de nota (pedem "notas") e de pagamento (pedem "pagamentos")
 const CAT_NOTAS = ["nota_fiscal", "xml_nf", "pedido_venda"];
 const CAT_PAG = ["comprovante", "boleto"];
+// receita e termo pedem "rec_ver" (o Financeiro não vê receitas)
+const CAT_REC = ["receita", "termo"];
 // ações (lista "o que fazer") que falam de pagamento
 const ACAO_PAG = /^(Lançar nas parcelas|Cartão pago|Pagar|Informar pagamento|Pedir pagamento|Pedir ao (financeiro|sócio)|Confirmar (pagamento|a forma)|Aguardando o (financeiro|pagamento)|Solicitar pagamento|Cobrar baixa)/;
+// só para a máscara: inclui também o aviso de boleto avulso (pode ter sido pago duas vezes), que fala de pagamento;
+// a ACAO_PAG acima continua decidindo, para todos, quais ações das remessas sobem para o pedido-mãe
+const ACAO_PAG_MASC = /^(Lançar nas parcelas|Cartão pago|Pagar|Informar pagamento|Pedir pagamento|Pedir ao (financeiro|sócio)|Confirmar (pagamento|a forma)|Aguardando o (financeiro|pagamento)|Solicitar pagamento|Cobrar baixa|Confirmar com o laboratório)/;
 // campos do pedido sobre a situação do pagamento (sem "pagamentos" viram null)
-const CAMPOS_PAG = ["pagEf", "pagAntigo", "pagSol", "pagPago", "pagForma", "pagSit", "linkPag"];
+const CAMPOS_PAG = ["pagEf", "pagAntigo", "pagSol", "pagPago", "pagForma", "pagSit", "linkPag", "pagSitEm", "pagReg", "avulsas", "avisosAvulsa", "pagador"];
 
-// o que a pessoa pode ver: v = valores, n = notas, p = pagamentos
-type Pode = { v: boolean; n: boolean; p: boolean };
+// o que a pessoa pode ver: v = valores, n = notas, p = pagamentos, r = receitas e termos
+type Pode = { v: boolean; n: boolean; p: boolean; r: boolean };
+// colunas da linha da planilha do laboratório que seguem a permissão do assunto (nomes normalizados por nrmK)
+const PLAN_VALOR = /^valor/, PLAN_PAG = /^(modalidade|data pag|socio|forma)/, PLAN_NF = /^(nota fiscal|nf\b)/;
 function mascara(d: any, acao: string, pode: Pode) {
-  if (pode.v && pode.n && pode.p) return d;
+  if (pode.v && pode.n && pode.p && pode.r) return d;
   const daAcao = ACOES_MASCARA.has(acao);
   const texto = (t: string) => {
     if (!pode.n) t = t.replace(NF_NUM, "NF");
@@ -1439,8 +1575,13 @@ function mascara(d: any, acao: string, pode: Pode) {
     if (Array.isArray(x)) {
       if (daAcao && !pode.p && (pai === "parc" || pai === "pagamentos")) return [];
       if (daAcao && !pode.n && (pai === "nf" || pai === "divergencias")) return [];
-      const l = daAcao && pai === "arq"
-        ? x.filter((a) => !((!pode.n && CAT_NOTAS.includes(a?.cod)) || (!pode.p && CAT_PAG.includes(a?.cod)) || (!pode.v && a?.cod === "espelho")))
+      const l = daAcao && (pai === "arq" || pai === "docs")
+        ? x.filter((a) => { const cat = pai === "arq" ? a?.cod : a?.cat;
+          return !((!pode.n && CAT_NOTAS.includes(cat)) || (!pode.p && CAT_PAG.includes(cat)) || (!pode.v && cat === "espelho") || (!pode.r && CAT_REC.includes(cat) && pai === "docs")); })
+          // sem "rec_ver", a receita e o termo continuam contando como anexados (a ficha não pede de novo), mas sem o nome do arquivo
+          // nem quem enviou, e sem o id do arquivo (a tela mostra como texto; abrir continua bloqueado no servidor, aAbrirArquivo)
+          .map((a, k) => (pai === "arq" && !pode.r && CAT_REC.includes(a?.cod)
+            ? { ...a, id: `sem-acesso-${k}`, abre: false, nome: a.cod === "termo" ? "Termo anexado" : "Receita anexada", por: null, oculto: true } : a))
         : x;
       return l.map((y) => anda(y, pai));
     }
@@ -1456,10 +1597,17 @@ function mascara(d: any, acao: string, pode: Pode) {
         else if (daAcao && !pode.p && k === "pagQtd") y = { pagas: 0, total: 0, cobrar: 0 };
         else if (daAcao && !pode.p && k === "parc" && y && typeof y === "object" && !Array.isArray(y)) {
           y = { n: 0, ok: 0, pend: 0, venc: 0, semComp: 0, valor: null, falta: null, prox: null };
-        } else if (daAcao && !pode.p && pai === "cartoes" && ["B", "P", "N", "V", "A7"].includes(k)) y = { n: null, v: null };
+        } else if (daAcao && !pode.p && pai === "cartoes" && ["B", "P", "N", "V", "A7", "C", "F", "Vfin", "Vsoc", "A7fin", "A7soc"].includes(k)) y = { n: null, v: null };
         else if (daAcao && !pode.p && pai === "lab" && k === "cond") y = null;
         else if (daAcao && !pode.n && pai === "cartoes" && ["nfDiv", "pvDiv", "labDiv"].includes(k)) y = { n: null, v: null };
         else if (daAcao && !pode.n && k === "confNova") y = null;
+        else if (daAcao && !pode.n && (k === "nfDet" || (pai === "entregas" && k === "nfs"))) y = null;
+        else if (daAcao && !pode.n && k === "parcial" && y && typeof y === "object") {
+          y = { ent: (y.ent || []).map((e: any) => ({ nf: "", em: e?.em ?? null })), falta: (y.falta || []).map(() => "") };
+        } else if (daAcao && pai === "planilha" && k === "dados" && y && typeof y === "object") {
+          y = Object.fromEntries(Object.entries(y).filter(([ch]) => { const n = nrmK(ch);
+            return !((!pode.v && PLAN_VALOR.test(n)) || (!pode.p && PLAN_PAG.test(n)) || (!pode.n && PLAN_NF.test(n))); }).map(([ch, val]) => [ch, anda(val, ch)]));
+        }
         else if (daAcao && !pode.n && k === "pvNaFila") y = false;
         else y = anda(y, k);
         x[k] = y;
@@ -1525,7 +1673,7 @@ Deno.serve(async (req) => {
     if (c.vc && !["ped_ver", "rec_ver", "cad_ver"].includes(exigida || "")) throw new Erro(403, "Modo “Ver como outra pessoa”: só consulta, nada é gravado.", "so_vercomo");
     const assunto = PERM_ASSUNTO[acao];
     if (assunto && !c.perm.includes(assunto)) throw new Erro(403, "Você não tem permissão para esta ação.", "sem_permissao", { permissao: assunto });
-    const pode: Pode = { v: c.perm.includes("valores"), n: c.perm.includes("notas"), p: c.perm.includes("pagamentos") };
+    const pode: Pode = { v: c.perm.includes("valores"), n: c.perm.includes("notas"), p: c.perm.includes("pagamentos"), r: c.perm.includes("rec_ver") };
     limpaFiltros(b, pode);
     return resp(200, mascara(await f(c, b), acao, pode));
   } catch (e) {

@@ -164,6 +164,7 @@ export function acoesReceitas(D: Dep) {
     const itens = lista.map((x: any, i: number) => {
       const q = numero(x.qtd);
       if (!isFinite(q) || q < 0 || q > 1e6) throw new Erro(400, `Linha ${i + 1}: quantidade inválida.`);
+      if (!Number.isInteger(q)) throw new Erro(400, `Linha ${i + 1}: a quantidade deve ser um número inteiro.`);
       return { produto_id: uuid(x.produto_id, "produto"), qtd: q };
     });
     return await comAuditoria(c, async (tx) => {

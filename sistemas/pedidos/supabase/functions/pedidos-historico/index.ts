@@ -14,7 +14,8 @@
 import postgres from "npm:postgres@3.4.4";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
-const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2, idle_timeout: 20 });
+// max 4 (era 2, 20/12/2026): as consultas independentes agora vão juntas ao banco (até 5 de uma vez)
+const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 4, idle_timeout: 20 });
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
 const ORIGENS = [/^https:\/\/pedidos-novo-drhair\.netlify\.app$/, /^https:\/\/[a-z0-9-]+--pedidos-novo-drhair\.netlify\.app$/, /^https:\/\/operacoes-drhair\.pages\.dev$/, /^https:\/\/[a-z0-9-]+\.operacoes-drhair\.pages\.dev$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -75,9 +76,17 @@ function difs(tab: string, a: any, d: any, uns: Record<string, string>): string[
   return out;
 }
 
-async function eventosNovos(pid: string) {
-  const parcs = await sql`select id::text id, n, de from pedidos_novo.parcela where pedido_id = ${pid}`;
-  const notas = await sql`select n.id::text id, n.numero from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id where np.pedido_id = ${pid}`;
+async function eventosNovos(pid: string, pode: Perm) {
+  // (velocidade, 20/12/2026) o que não depende dos eventos vai junto: parcelas, notas, planilha e nomes das unidades
+  const [parcs, notas, pl, unN, unR] = await Promise.all([
+    sql`select id::text id, n, de from pedidos_novo.parcela where pedido_id = ${pid}`,
+    sql`select n.id::text id, n.numero from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id where np.pedido_id = ${pid}`,
+    // (09/12/2026) alterações da planilha do laboratório, coluna por coluna (gravadas pelo robô da planilha)
+    sql`select coluna, antes, depois, em::text em from pedidos_novo.planilha_mudanca where pedido_id = ${pid} order by em desc, id desc limit 300`,
+    sql`select id::text id, nome from nucleo.unidade`,
+    // registros antigos guardam o id da unidade de antes do núcleo (equivalência em nucleo.unidade_ref)
+    sql`select r.ref id, u.nome from nucleo.unidade_ref r join nucleo.unidade u on u.id = r.unidade_id where r.sistema = 'pedidos_novo.unidade'`,
+  ]);
   const pids = parcs.map((x) => x.id), nids = notas.map((x) => x.id);
   const ev = await sql`select tabela, acao, antes, depois, por, em::text em, justificativa from pedidos_novo.evento
     where por <> 'postgres' and (
@@ -87,23 +96,24 @@ async function eventosNovos(pid: string) {
       or (tabela in ('pedido_item', 'pedido_arquivo', 'nota_pedido', 'pedido_receita', 'divergencia') and coalesce(depois, antes)->>'pedido_id' = ${pid})
       or (tabela = 'pagamento_parcela' and coalesce(depois, antes)->>'parcela_id' = any(${arr(pids)}::text[]))
     ) order by em desc, id desc limit 300`;
-  // (09/12/2026) alterações da planilha do laboratório, coluna por coluna (gravadas pelo robô da planilha)
-  const pl = await sql`select coluna, antes, depois, em::text em from pedidos_novo.planilha_mudanca where pedido_id = ${pid} order by em desc, id desc limit 300`;
   const doPl = pl.map((m: any) => ({ em: m.em, por: "planilha do laboratório", texto: `Planilha do laboratório — ${m.coluna}: ${m.antes || "vazio"} → ${m.depois || "vazio"}` }));
   if (!ev.length) return doPl;
   const uns: Record<string, string> = {};
-  for (const u of await sql`select id::text id, nome from nucleo.unidade`) uns[u.id] = u.nome;
-  // registros antigos guardam o id da unidade de antes do núcleo (equivalência em nucleo.unidade_ref)
-  for (const u of await sql`select r.ref id, u.nome from nucleo.unidade_ref r join nucleo.unidade u on u.id = r.unidade_id where r.sistema = 'pedidos_novo.unidade'`) uns[u.id] = u.nome;
+  for (const u of unN) uns[u.id] = u.nome;
+  for (const u of unR) uns[u.id] = u.nome;
   const prodIds = new Set<string>(), arqIds = new Set<string>();
   for (const e of ev) {
     const r = e.depois || e.antes || {};
     if (e.tabela === "pedido_item" && r.produto_id) prodIds.add(r.produto_id);
     if (e.tabela === "pedido_arquivo" && r.arquivo_id) arqIds.add(r.arquivo_id);
   }
-  const prod: Record<string, string> = {}, arq: Record<string, string> = {};
-  if (prodIds.size) for (const x of await sql`select id::text id, descricao from pedidos_novo.produto where id = any(${arr([...prodIds])}::uuid[])`) prod[x.id] = x.descricao;
-  if (arqIds.size) for (const x of await sql`select id::text id, nome from pedidos_novo.arquivo where id = any(${arr([...arqIds])}::uuid[])`) arq[x.id] = x.nome;
+  const prod: Record<string, string> = {}, arq: Record<string, { nome: string; cat: string }> = {};
+  const [rProd, rArq] = await Promise.all([
+    prodIds.size ? sql`select id::text id, descricao from pedidos_novo.produto where id = any(${arr([...prodIds])}::uuid[])` : [],
+    arqIds.size ? sql`select id::text id, nome, categoria from pedidos_novo.arquivo where id = any(${arr([...arqIds])}::uuid[])` : [],
+  ]);
+  for (const x of rProd) prod[x.id] = x.descricao;
+  for (const x of rArq) arq[x.id] = { nome: x.nome, cat: x.categoria };
   const parc: Record<string, string> = {}; for (const x of parcs) parc[x.id] = `Parcela ${x.n}/${x.de}`;
   const nota: Record<string, string> = {}; for (const x of notas) nota[x.id] = `NF ${x.numero}`;
   const out: { em: string; por: string; texto: string }[] = [];
@@ -127,7 +137,11 @@ async function eventosNovos(pid: string) {
     } else if (e.tabela === "pagamento_parcela") {
       t = `${parc[r.parcela_id] || "Parcela"}: pagamento ${e.acao === "delete" ? "removido" : "registrado"} (${R(r.valor)})`;
     } else if (e.tabela === "pedido_arquivo") {
-      t = `Arquivo ${e.acao === "delete" ? "removido" : "anexado"}: ${arq[r.arquivo_id] || "arquivo"}`;
+      // sem a permissão do assunto, o nome do arquivo não sai: fica só o tipo (receita, termo, boleto, nota fiscal...);
+      // as linhas de nota e de pagamento ainda somem inteiras em filtraTexto
+      const f = arq[r.arquivo_id];
+      const restrito = f && ((!pode.r && CAT_REC.includes(f.cat)) || (!pode.p && CAT_PAG.includes(f.cat)) || (!pode.n && CAT_NOTA.includes(f.cat)) || (!pode.v && f.cat === "espelho"));
+      t = `Arquivo ${e.acao === "delete" ? "removido" : "anexado"}: ${restrito ? CAT_NOME[f.cat] : f?.nome || "arquivo"}`;
     } else if (e.tabela === "pedido_item") {
       const nm = prod[r.produto_id] || "produto";
       t = e.acao === "delete" ? `Item removido: ${nm}` : `Item ${e.acao === "insert" ? "incluído" : "alterado"}: ${nm} — ${Number(r.qtd).toLocaleString("pt-BR")} × ${R(r.preco_unit)}`;
@@ -147,8 +161,13 @@ async function eventosNovos(pid: string) {
 }
 
 // ---------- o que cada permissão esconde ----------
-// p = "pagamentos", n = "notas" (NF, pedido de venda, conferência), v = "valores" (R$)
-type Perm = { v: boolean; n: boolean; p: boolean };
+// p = "pagamentos", n = "notas" (NF, pedido de venda, conferência), v = "valores" (R$), r = "rec_ver" (prescritor, CRBM, data da receita)
+type Perm = { v: boolean; n: boolean; p: boolean; r: boolean };
+// categorias de arquivo por permissão (as mesmas da ficha, pedidos-api) e o nome que aparece no lugar do nome do arquivo
+const CAT_REC = ["receita", "termo"], CAT_PAG = ["comprovante", "boleto"], CAT_NOTA = ["nota_fiscal", "xml_nf", "pedido_venda"];
+const CAT_NOME: Record<string, string> = { receita: "receita", termo: "termo", comprovante: "comprovante", boleto: "boleto",
+  nota_fiscal: "nota fiscal", xml_nf: "XML da nota fiscal", pedido_venda: "pedido de venda", espelho: "espelho" };
+const RE_REC = /prescri|pres ?receita|crbm|data ?da ?receita|dataReceita/i;
 const RE_PAG = /parcela|pagament|pagto|modalidade|boleto|comprovante|baix|vencimento|quitad|cobran[cç]a/i;
 const RE_NOTA = /nota fiscal|danfe|xml|pedido de venda|diverg|confer[eê]ncia|\bPV\b|chave/i;
 const RE_NUM_NF = /\bNF[\s-]*(?:n[ºo°.]*\s*)?\d[\d./-]*/gi; // "NF 1234", "NF nº 12.345"...
@@ -157,6 +176,7 @@ const RE_VALOR = /frete|subtotal|valor|total|pre[cç]o|R\$/i;
 function filtraTexto(texto: unknown, p: Perm): string | null {
   let s = String(texto ?? "");
   if (!p.p && RE_PAG.test(s)) return null;
+  if (!p.r && RE_REC.test(s)) return null;
   if (!p.n && RE_NOTA.test(s)) return null;
   if (!p.n) s = s.replace(RE_NUM_NF, "NF"); // tira o número da NF
   if (!p.v) {
@@ -182,6 +202,10 @@ function redige(r: any, p: Perm) {
     limpa(o.dados, ["Pedido de venda", "Pendência no pedido de venda"]);
     limpa(o.campos, ["pedidoVenda", "pendPV"]);
   }
+  if (!p.r) {
+    limpa(o.dados, ["Prescritor", "CRBM", "Data da receita", "Prescritor (receita)", "CRBM (receita)"]);
+    limpa(o.campos, ["prescritor", "crbm", "dataReceita", "presReceita", "crbmReceita"]);
+  }
   for (const obj of [o.dados, o.campos]) if (obj) for (const k of Object.keys(obj)) if (typeof obj[k] === "string") obj[k] = obj[k].replace(RE_NUM_NF, p.n ? "$&" : "NF");
   return o;
 }
@@ -205,19 +229,25 @@ Deno.serve(async (req) => {
     const b = await req.json().catch(() => ({}));
     if (typeof b.pedido_id !== "string" || !UUID.test(b.pedido_id)) return resp(400, { erro: "Pedido inválido." });
     const pe: string[] = usu.a.permissoes || [];
-    const perm: Perm = { v: pe.includes("valores"), n: pe.includes("notas"), p: pe.includes("pagamentos") };
-    // resposta 200 já filtrada pelas permissões (quem tem as três vê tudo)
-    const ok = (r: unknown) => resp(200, perm.v && perm.n && perm.p ? r : redige(r, perm));
+    const perm: Perm = { v: pe.includes("valores"), n: pe.includes("notas"), p: pe.includes("pagamentos"), r: pe.includes("rec_ver") };
+    // resposta 200 já filtrada pelas permissões (quem tem as quatro vê tudo)
+    const ok = (r: unknown) => resp(200, perm.v && perm.n && perm.p && perm.r ? r : redige(r, perm));
     const un: string[] | null = usu.a.unidades === null ? null : (usu.a.unidades as string[]);
+    // (velocidade, 20/12/2026) os eventos do pedido começam junto com a conferência de acesso; só saem se a pessoa
+    // enxerga o pedido (senão a resposta continua 404 e o que foi lido é descartado, sem erro)
+    const pNovos = eventosNovos(b.pedido_id, perm);
+    pNovos.catch(() => {});
     const [p] = await sql`select legado_ref from pedidos_novo.pedido where id = ${b.pedido_id}
       and ${un === null ? sql`true` : sql`unidade_id = any(${arr(un)}::uuid[])`}`;
     if (!p) return resp(404, { erro: "Pedido não encontrado." });
-    const novos = await eventosNovos(b.pedido_id);
     const ref = String(p.legado_ref || "");
-    if (!ref.startsWith("cp:")) return ok({ tem: false, novos });
+    if (!ref.startsWith("cp:")) return ok({ tem: false, novos: await pNovos });
     const id = ref.slice(3);
-    const [d] = await sql`select data, updated_at::text em from pedidos_novo.legado_doc where col = 'pedidos' and id = ${id}`;
-    const logs = await sql`select created_at::text em, por, entry from pedidos_novo.legado_log where col = 'pedidos' and doc_id = ${id} order by id desc`;
+    const [novos, [d], logs] = await Promise.all([
+      pNovos,
+      sql`select data, updated_at::text em from pedidos_novo.legado_doc where col = 'pedidos' and id = ${id}`,
+      sql`select created_at::text em, por, entry from pedidos_novo.legado_log where col = 'pedidos' and doc_id = ${id} order by id desc`,
+    ]);
     if (!d) return ok({ tem: false, novos });
     const x = d.data || {};
     const conf = x.confNF ? { ok: !!x.confNF.ok, em: x.confNF.em, nfs: x.confNF.nfs, diverg: x.confNF.diverg || [], avisos: x.confNF.avisos || [], difPrecoTotal: x.confNF.difPrecoTotal || 0 } : null;

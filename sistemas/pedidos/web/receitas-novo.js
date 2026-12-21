@@ -3,6 +3,8 @@
    Junto ficam as solicitações de novo termo e os documentos da unidade. Servidor: função receitas-api. */
 (function(){
 "use strict";
+// nome curto do laboratório na lista (o nome completo fica na dica): Centro Paulista vira CP, Injemed fica Injemed
+function labCurto(n){return String(n||'—')}
 var D=window.DH, M=D.MOD, $=function(s,r){return (r||document).querySelector(s)}, esc=D.esc;
 function api(a,d){return D.api(a,d,D.recApi)}
 function fmtN(v){return Number(v||0).toLocaleString('pt-BR')}
@@ -69,7 +71,7 @@ function telaLista(){
   if(!l.length) h+='<tr><td colspan="10" class="vazio">Nenhuma receita'+(est.so||f.sit||f.lab||f.de||f.ate||f.prod?' com esses filtros':' ainda')+'.</td></tr>';
   l.sort(function(a,b){return (grupo(b)==='pendente'?1:0)-(grupo(a)==='pendente'?1:0)});
   l.forEach(function(x){var st=situacao(x), s=st[0];
-    h+='<tr class="lp" '+(x.estado==='arquivo'?'data-p="':'data-rc="')+esc(x.id)+'" tabindex="0"><td class="c1"><b class="dh">'+esc(x.numero)+'</b></td><td class="cl num">'+D.dt(x.aberta_em)+'</td><td class="cl">'+esc(x.un)+'</td><td class="cl">'+esc(x.por)+'</td><td class="cl">'+esc(x.lab)+'</td>'+
+    h+='<tr class="lp" '+(x.estado==='arquivo'?'data-p="':'data-rc="')+esc(x.id)+'" tabindex="0"><td class="c1"><b class="dh">'+esc(x.numero)+'</b></td><td class="cl num">'+D.dt(x.aberta_em)+'</td><td class="cl">'+esc(x.un)+'</td><td class="cl">'+esc(x.por)+'</td><td class="cl" title="'+esc(x.lab||'')+'">'+esc(labCurto(x.lab))+'</td>'+
       '<td class="cl" title="'+esc((x.produtos||'')+(x.nomes?' | '+x.nomes:''))+'"><span class="rc-corta">'+(x.pacientes?'<b>'+D.plural(x.pacientes,'paciente','pacientes')+'</b> · ':'')+esc(x.produtos||'—')+'</span></td><td class="cl r num">'+fmtN(x.qtd)+'</td><td class="cl">'+D.tag(s)+'</td><td class="cl">'+(x.pedido_id?esc(x.pedido_num||'rascunho'):esc(x.pedido_num||'—'))+'</td><td class="cl">'+esc(st[1])+'</td></tr>'});
   h+='</tbody></table></div>';
   }
@@ -133,6 +135,7 @@ function formPacientes(){
 function totalForm(){
   var f=est.form,n=0,v=0;
   f.o.produtos.forEach(function(p){if(p.lab!==f.lab)return;var q=quantidade(p);if(q>0){n+=q;v+=q*(p.preco||0)}});
+  if(semValores()) v=null;
   var e=$('#rc-total'); if(e) e.textContent=(f.tipo==='pac'?D.plural(f.pac.length,'paciente','pacientes')+(lotes()>1?' em '+lotes()+' lotes':'')+' · ':'')+fmtN(n)+' unidades · '+D.R(v);
   if(f.tipo==='pac') [].forEach.call(document.querySelectorAll('.rc-pac'),function(d){var x=f.pac[+d.dataset.pac];if(x)$('.rc-pac-res',d).textContent=resumoPac(x)});
 }
@@ -211,6 +214,7 @@ function conferir(){
   var tab=function(linhas){return '<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Produto</th><th class="r">Quantidade</th></tr></thead><tbody>'+linhas+'</tbody></table></div>'};
   var linha=function(nm,q){return '<tr><td>'+esc(nm)+'</td><td class="r num">'+fmtN(q)+'</td></tr>'};
   var soma=itens.map(function(p){var q=quantidade(p);n+=q;v+=q*(p.preco||0);return linha(p.nome,q)}).join('');
+  if(semValores()) v=null;
   var pac=f.tipo!=='pac'?'':f.pac.map(function(x,k){return '<p><b>'+(k+1)+'. '+esc(x.nome.trim())+'</b> · '+(+x.sessoes)+' sessão(ões)</p>'+tab(prods.filter(function(p){return +x.q[p.id]>0}).map(function(p){return linha(p.nome,+x.q[p.id])}).join(''))}).join('');
   D.abrirDlg('Conferir antes de gerar','<form id="f-rc-conf" novalidate><div class="dlg-corpo"><dl class="kv">'+D.kvi('Unidade',esc(nome(o.unidades,f.un)))+D.kvi('CNPJ',esc(u.cnpj||'não cadastrado'))+D.kvi('Laboratório',esc(prods[0].lab_nome))+D.kvi('Quem assina',esc(nome(u.rts,f.rt)))+D.kvi('Data',D.dt(o.hoje))+'</dl>'+
     (pac?pac+'<p><b>Soma do'+(lotes()>1?'s '+lotes()+' lotes':' lote')+'</b></p>':'')+tab(soma)+'<p class="rc-tot">Total: <b>'+fmtN(n)+' unidades · '+D.R(v)+'</b></p><p class="nota">Nada foi gravado ainda. Para corrigir, feche esta janela.</p>'+D.rodapeDlg('Confirmar e gerar'));
@@ -248,6 +252,7 @@ function pintaFicha(){
   h+=caixa('Situação',topo+'<div class="acoes-f">'+ac+'</div>');
   var tot=0,n=0;
   var linhas=f.itens.map(function(i){tot+=i.qtd*(i.preco||0);n+=i.qtd;return '<tr><td>'+esc(i.nome)+'</td><td class="r num">'+fmtN(i.qtd)+'</td></tr>'}).join('');
+  if(semValores()) tot=null;
   if(f.qtd_pacientes){
     var nomes={};f.itens.forEach(function(i){nomes[i.id]=i.nome});
     h+=caixa('Pacientes ('+f.qtd_pacientes+')',f.pacientes.length?'<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Paciente</th><th class="r">Sessões</th><th>Produtos</th></tr></thead><tbody>'+f.pacientes.map(function(x){return '<tr><td>'+esc(x.nome)+'</td><td class="r num">'+x.sessoes+'</td><td>'+x.itens.map(function(i){return '<div>'+esc(nomes[i.id]||'')+': '+fmtN(i.por)+'</div>'}).join('')+'</td></tr>'}).join('')+'</tbody></table></div>':'<p class="fraco">Os nomes são visíveis só para a unidade e o Compras.</p>');
@@ -397,6 +402,9 @@ function enviaTermoNovo(){
 var pre=null, preEm=0, preBusca=false;
 // pré-pedido: receita viva sem pedido no banco (a dispensada já tem pedido e aparece como pedido)
 function ehPre(x){return !x.substitui&&!x.pedido_id&&(x.estado==='aguardando_assinatura'||x.estado==='devolvida'||x.estado==='conferencia')}
+// (C-celular) nomes dos campos no cartão do pré-pedido (celular), os mesmos do cartão do pedido
+var ROT_PRE={'Nº lab.':'Nº do laboratório','Parcelas':'Parcelas pagas','Próx. venc.':'Próximo vencimento','Pedido':'Pedido em','Nova prev.':'Nova previsão','Atraso':'Dias de atraso','Etapa no lab.':'Etapa no laboratório','Obs. do lab.':'Observação do laboratório'};
+function celular(){return !!(window.matchMedia&&window.matchMedia('(max-width:860px)').matches)}
 function marcaPre(){
   if(D.estado.tela!=='pedidos') return;
   var t=$('#tela .tabela.lped table'); if(!t||!t.tHead||!t.tBodies[0]||t.querySelector('tr.pre-ped')) return;
@@ -411,7 +419,17 @@ function marcaPre(){
   pre.filter(function(x){return !D.estado.unidade||x.un===(D.nomeUnidade?D.nomeUnidade(D.estado.unidade):x.un)}).reverse().forEach(function(x){
     var v={'Nº DH':x.pedido_num||x.numero,'Unidade':x.un,'Valor total':D.R(x.valor),'Pedido':D.dt(x.aberta_em),'Situação':x.estado==='conferencia'?'Pré-pedido em conferência':'Pré-pedido','O que fazer':x.estado==='conferencia'?'Compras: conferir a receita assinada':'Anexar a receita assinada ou cancelar'};
     var tr=document.createElement('tr'); tr.className='lp pre-ped'; tr.tabIndex=0; tr.dataset.rc=x.id; tr.title='Pré-pedido: não entra em totais nem pendências';
-    tr.innerHTML=nomes.map(function(n){return '<td class="cl">'+(v[n]?'<span class="c2l">'+esc(v[n])+'</span>':'—')+'</td>'}).join('');
+    // lista agrupada (11 colunas): cada campo vai para o seu lugar, pela posição que tem na visão de 23 colunas
+    if(t.dataset.grp&&D.tdsGrp){var F=[];[['Nº DH',0],['Unidade',1],['Valor total',4],['Pedido',12],['Situação',18],['O que fazer',22]].forEach(function(z){if(v[z[0]])F[z[1]]=esc(v[z[0]])});tr.innerHTML=D.tdsGrp(F)}
+    // (C-celular) no celular, o cartão do pré-pedido tem o mesmo desenho do pedido: nome de cada campo, selo da situação,
+    // "o que fazer" como aviso, e campo vazio não aparece (no computador continua igual, com o traço)
+    else if(celular()) tr.innerHTML=nomes.map(function(n,k){var x=v[n], rot='<span class="rot-m">'+esc(ROT_PRE[n]||n)+' </span>';
+      if(!x) return '<td class="cl vz">'+rot+'<span class="fraco">—</span></td>';
+      if(k===0) return '<td class="c1">'+rot+'<b class="dh">'+esc(x)+'</b></td>';
+      if(n==='Situação') return '<td class="cl">'+rot+D.tag([x,'a'])+'</td>';
+      if(n==='O que fazer') return '<td class="cl acao">'+rot+'<span class="acoes3"><span style="--c:var(--a)"><b style="--c:var(--a)">'+esc(x)+'</b></span></span></td>';
+      return '<td class="cl">'+rot+esc(x)+'</td>'}).join('');
+    else tr.innerHTML=nomes.map(function(n){return '<td class="cl">'+(v[n]?'<span class="c2l">'+esc(v[n])+'</span>':'—')+'</td>'}).join('');
     t.tBodies[0].insertBefore(tr,t.tBodies[0].firstChild);
   });
   if(pre.length&&D.datas&&D.datas.filtra) D.datas.filtra();
@@ -423,7 +441,7 @@ var editando=null;
 D.editarReceita=function(id){editando=id;D.abrirDlg('Editar receita','<form id="f-rc-reabrir" novalidate><div class="dlg-corpo"><p class="nota">Você pode mudar unidade, quem assina, pacientes, produtos e quantidades. Se o pedido ainda não foi enviado, depois de aprovada a receita os produtos dele passam a ser os dela: confira as quantidades. Pedido já enviado não muda.</p>'+D.campoD('Motivo da edição','<textarea class="ent" id="rc-reab-mot" maxlength="500"></textarea>')+D.rodapeDlg('Editar'))};
 // resumo para a faixa de atenção da lista de Pedidos (só a unidade escolhida)
 function resumoPre(){if(!pre)return null;var l=pre.filter(function(x){return !D.estado.unidade||x.un===(D.nomeUnidade?D.nomeUnidade(D.estado.unidade):x.un)}),v=0,c=0;
-  l.forEach(function(x){v+=+x.valor||0;if(x.estado==='conferencia')c++});return {n:l.length,v:Math.round(v*100)/100,conf:c,ass:l.length-c}}
+  l.forEach(function(x){v+=+x.valor||0;if(x.estado==='conferencia')c++});return {n:l.length,v:semValores()?null:Math.round(v*100)/100,conf:c,ass:l.length-c}}
 D.prePedidos={resumo:resumoPre,prepara:function(){if(pre&&Date.now()-preEm<15000) return Promise.resolve(); preBusca=true; return api('lista',{}).then(function(r){pre=r.itens.filter(ehPre);preEm=Date.now();preBusca=false}).catch(function(){pre=[];preEm=Date.now();preBusca=false})},marca:marcaPre};
 var tPre; new MutationObserver(function(){clearTimeout(tPre);tPre=setTimeout(marcaPre,200)}).observe($('#tela'),{childList:true,subtree:true});
 
@@ -515,6 +533,8 @@ function htmlAlertas(){
   if(l.length<=3) return '<div id="aviso-termos" class="'+cls+'"><strong>'+(urg?'URGENTE: regularizar o termo':'Termo: atenção')+'</strong><ul>'+linhas+'</ul></div>';
   return '<details id="aviso-termos" class="'+cls+'"'+(alertas.aberto?' open':'')+'><summary><strong>'+(reg.length?(urg?'URGENTE: ':'')+D.plural(reg.length,'unidade precisa','unidades precisam')+' regularizar o termo':'Termos em acompanhamento')+'</strong>'+(andam?' <span>· '+D.plural(andam,'já com solicitação aberta','já com solicitação aberta')+'</span>':'')+(venc?' <span>· '+D.plural(venc,'termo vence','termos vencem')+' em 30 dias</span>':'')+'</summary><ul>'+linhas+'</ul></details>';
 }
+// sem a permissão valores o preço chega oculto: o total aparece como — (nunca R$ 0,00)
+function semValores(){var e=D.eu();return !e||(e.permissoes||[]).indexOf('valores')<0}
 function podeVerAlerta(){var e=D.eu();return !!e&&((e.permissoes||[]).indexOf('ped_solicitar')>=0||(e.permissoes||[]).indexOf('ped_atender')>=0)}
 // busca os alertas de termo da unidade escolhida; a tela Início espera por ela e desenha tudo de uma vez
 function buscaAlertas(){
@@ -528,7 +548,10 @@ function buscaAlertas(){
   return alertas.p;
 }
 D.alertasTermo={prepara:buscaAlertas};
+var SEM_FAIXA_TERMO=true;
 function marcaAlertas(){
+  // (18/12/2026, pedido do dono) a faixa de aviso de termo saiu do Início e de Receitas: o aviso fica só nos cartões
+  if(SEM_FAIXA_TERMO) return;
   var t=D.estado.tela; if((t!=='inicio'&&t!=='receitas')||!podeVerAlerta()) return;
   var alvo=$('#tela'), chave=D.estado.unidade||'';
   if(!alvo||!alvo.querySelector('h1')) return;

@@ -9,6 +9,8 @@ import type { Ctx } from "./index.ts";
 
 // endereço do link: só https, com domínio de verdade e sem usuário/senha embutidos (engana quem lê)
 export const MAX_VEZES = 6;
+// como o sócio paga (18/12/2026): link do cartão, máquina do laboratório (cartão, sem link) ou PIX (sem link)
+export const MEIOS: Record<string, string> = { link: "link do cartão", maquina: "máquina do laboratório", pix: "PIX" };
 
 export function linkValido(v: unknown): { url: string; dominio: string } | null {
   const t = String(v ?? "").trim();
@@ -36,7 +38,7 @@ export function distribui(parcelas: { id: string; valor: number; pago: number }[
 // um link por pedido para a tela: o que aguarda pagamento; sem ele, o último pago
 export async function linksDosPedidos(sql: any, filtro: any) {
   const l = await sql`select distinct on (k.pedido_id) k.id, k.pedido_id, k.url, k.valor::float8 valor, k.vezes, k.condicoes, k.validade::text validade,
-      k.criado_por, k.criado_em::text criado_em, k.pago_em::text pago_em, k.pago_vezes, k.pago_por, k.comprovante_id, a.nome arquivo, k.pagamento_id
+      k.meio, k.criado_por, k.criado_em::text criado_em, k.pago_em::text pago_em, k.pago_vezes, k.pago_por, k.comprovante_id, a.nome arquivo, k.pagamento_id
     from pedidos_novo.link_pagamento k join pedidos_novo.pedido p on p.id = k.pedido_id
     left join pedidos_novo.arquivo a on a.id = k.comprovante_id
     where k.cancelado_em is null and ${filtro}
@@ -44,7 +46,7 @@ export async function linksDosPedidos(sql: any, filtro: any) {
   const m: Record<string, any> = {};
   for (const k of l) {
     m[k.pedido_id] = {
-      id: k.id, url: k.url, dominio: linkValido(k.url)?.dominio || "", valor: k.valor, vezes: k.vezes, condicoes: k.condicoes, validade: k.validade,
+      id: k.id, meio: k.meio || "link", url: k.url, dominio: k.url ? linkValido(k.url)?.dominio || "" : "", valor: k.valor, vezes: k.vezes, condicoes: k.condicoes, validade: k.validade,
       criadoPor: k.criado_por, criadoEm: k.criado_em, pagoEm: k.pago_em, pagoVezes: k.pago_vezes, pagoPor: k.pago_por,
       arquivo_id: k.comprovante_id, arquivo: k.arquivo, lancado: !!k.pagamento_id,
     };
@@ -83,17 +85,22 @@ export function acoesLinkPag(d: any) {
     const { dist, total } = distribui(abertas, k.t_valor);
     if (!dist.length) return null;
     const [pag] = await tx`insert into pedidos_novo.pagamento (unidade_id, pago_em, valor, forma, comprovante_id, obs, registrado_por)
-      values (${k.unidade_id}, ${pagoEm}, ${total}, 'cartao', ${arquivoId}, ${`Pago pelo link de pagamento, em ${vezes}x no cartão`}, ${c.email}) returning id`;
+      values (${k.unidade_id}, ${pagoEm}, ${r2(Math.max(total, k.t_valor))}, ${k.meio === "pix" ? "pix" : "cartao"}, ${arquivoId},
+        ${k.meio === "pix" ? "Pago por PIX (pedido de pagamento sem link)" : k.meio === "maquina" ? `Pago na máquina do laboratório, em ${vezes}x no cartão` : `Pago pelo link de pagamento, em ${vezes}x no cartão`}, ${c.email}) returning id`;
     for (const x of dist) await tx`insert into pedidos_novo.pagamento_parcela (pagamento_id, parcela_id, valor) values (${pag.id}, ${x.id}, ${x.valor})`;
     await tx`update pedidos_novo.link_pagamento set pagamento_id = ${pag.id} where id = ${k.id}`;
-    return { parcelas: dist.length, total };
+    // (lote 2, regra R83) o que passar do que falta nas parcelas fica no pagamento como crédito com o laboratório (v_credito)
+    return { parcelas: dist.length, total, sobra: r2(k.t_valor - total) };
   }
+  const txSobra = (l: any) => l.sobra > 0.005 ? ` ${R(l.sobra)} ficaram como crédito com o laboratório (passou do que falta nas parcelas).` : "";
 
   async function salvar(c: Ctx, b: any) {
     exigeEscrita(c);
     const pid = uuid(b.pedido_id);
-    const link = linkValido(b.url);
-    if (!link) throw new Erro(400, "Cole o link completo, começando por https://");
+    const meio = String(b.meio || "link");
+    if (!MEIOS[meio]) throw new Erro(400, "Forma de pagamento inválida.");
+    const link = meio === "link" ? linkValido(b.url) : null;
+    if (meio === "link" && !link) throw new Erro(400, "Cole o link completo, começando por https://");
     const valor = r2(numero(b.valor));
     if (!isFinite(valor) || valor <= 0) throw new Erro(400, "Informe o valor do pagamento (maior que zero).");
     const vezes = b.vezes ? vezesDe(b.vezes) : MAX_VEZES; // opcional: o sócio é quem escolhe
@@ -105,11 +112,14 @@ export function acoesLinkPag(d: any) {
       const p = await travaPedido(tx, c, pid);
       if (p.cancelado_em) throw new Erro(409, "Pedido cancelado não recebe link de pagamento.");
       const antigos = await tx`update pedidos_novo.link_pagamento set cancelado_em = now(), cancelado_por = ${c.email}, cancelado_motivo = 'Substituído por um link novo'
-        where pedido_id = ${pid} and cancelado_em is null and comprovante_id is null returning id`;
-      await tx`insert into pedidos_novo.link_pagamento (pedido_id, url, valor, vezes, condicoes, validade, criado_por)
-        values (${pid}, ${link.url}, ${valor}, ${vezes}, ${condicoes}, ${validade}, ${c.email})`;
+        where pedido_id = ${pid} and cancelado_em is null and comprovante_id is null returning id, situacao_anterior`;
+      // (decisão do dono, 20/12/2026) guarda a situação de pagamento de antes do pedido ao sócio, para voltar a ela se for cancelado
+      const [sa] = await tx`select pag_situacao s from pedidos_novo.pedido where id = ${pid}`;
+      const anterior = sa?.s === "link_enviado" ? (antigos.find((a: any) => a.situacao_anterior)?.situacao_anterior ?? null) : (sa?.s ?? null);
+      await tx`insert into pedidos_novo.link_pagamento (pedido_id, meio, url, valor, vezes, condicoes, validade, criado_por, situacao_anterior)
+        values (${pid}, ${meio}, ${link ? link.url : null}, ${valor}, ${meio === "pix" ? 1 : vezes}, ${condicoes}, ${validade}, ${c.email}, ${anterior})`;
       await tx`update pedidos_novo.pedido set pag_situacao = 'link_enviado' where id = ${pid}`;
-      return { ok: true, mensagem: `${p.num_interno || "Pedido"}: link de pagamento ${antigos.length ? "trocado" : "gravado"}. Avise o sócio pelo WhatsApp.` };
+      return { ok: true, mensagem: `${p.num_interno || "Pedido"}: ${meio === "link" ? "link de pagamento" : "pedido de pagamento (" + MEIOS[meio] + ")"} ${antigos.length ? "trocado" : "gravado"}. Avise o sócio pelo WhatsApp.` };
     });
   }
 
@@ -122,7 +132,10 @@ export function acoesLinkPag(d: any) {
       const k = await travaLink(tx, c, id);
       if (k.comprovante_id) throw new Erro(409, "Este link já foi pago (tem comprovante); não pode ser cancelado.");
       await tx`update pedidos_novo.link_pagamento set cancelado_em = now(), cancelado_por = ${c.email}, cancelado_motivo = ${motivo} where id = ${id}`;
-      await tx`update pedidos_novo.pedido set pag_situacao = 'pendente' where id = ${k.pedido_id} and pag_situacao = 'link_enviado'`;
+      // volta à situação guardada ao criar o pedido ao sócio; links antigos, sem ela: "solicitado" se havia a solicitação gravada, senão pendente
+      const [la] = await tx`select situacao_anterior from pedidos_novo.link_pagamento where id = ${id}`;
+      await tx`update pedidos_novo.pedido set pag_situacao = coalesce(${la?.situacao_anterior ?? null}::text, case when pag_solicitado_em is not null then 'solicitado' else 'pendente' end)
+        where id = ${k.pedido_id} and pag_situacao = 'link_enviado'`;
       return { ok: true, mensagem: "Link de pagamento cancelado." };
     }, motivo);
   }
@@ -149,12 +162,14 @@ export function acoesLinkPag(d: any) {
       return k;
     };
     await sql.begin(confere); // antes de subir o arquivo
+    // repetido de qualquer unidade conta, mas nome, data, quem enviou e pedidos só aparecem para arquivo ligado a pedido das unidades da pessoa ou enviado por ela
     const rep = await sql`select a.nome, a.enviado_em::text em, a.enviado_por,
-        (select string_agg(distinct pe.num_interno, ', ') from pedidos_novo.pedido_arquivo x join pedidos_novo.pedido pe on pe.id = x.pedido_id where x.arquivo_id = a.id) pedidos
+        (select string_agg(distinct pe.num_interno, ', ') from pedidos_novo.pedido_arquivo x join pedidos_novo.pedido pe on pe.id = x.pedido_id where x.arquivo_id = a.id and ${filtroUn(c, "pe.unidade_id")}) pedidos,
+        (a.enviado_por = ${c.email} or exists (select 1 from pedidos_novo.pedido_arquivo x join pedidos_novo.pedido pe on pe.id = x.pedido_id where x.arquivo_id = a.id and ${filtroUn(c, "pe.unidade_id")})) meu
       from pedidos_novo.arquivo a where a.sha256 = ${sha} limit 5`;
     if (rep.length && b.confirmar_repetido !== true) {
       throw new Erro(409, "Este mesmo arquivo já foi enviado antes. Confira para não registrar o mesmo pagamento duas vezes.", "repetido", {
-        repetidos: rep.map((x: any) => ({ nome: x.nome, em: x.em, por: x.enviado_por, pedidos: x.pedidos })),
+        repetidos: rep.filter((x: any) => x.meu || c.todas).map((x: any) => ({ nome: x.nome, em: x.em, por: x.enviado_por, pedidos: x.pedidos })),
       });
     }
     const agora = new Date();
@@ -173,7 +188,7 @@ export function acoesLinkPag(d: any) {
         return {
           ok: true,
           mensagem: `Comprovante de ${R(k.t_valor)} em ${vezes}x recebido (pago em ${dt(pagoEm)}).` +
-            (l ? ` Lançado em ${plural(l.parcelas, "parcela", "parcelas")}.` : " O Compras lança na parcela quando a nota chegar."),
+            (l ? ` Lançado em ${plural(l.parcelas, "parcela", "parcelas")}.` + txSobra(l) : " O Compras lança na parcela quando a nota chegar."),
         };
       });
     } catch (e) {
@@ -192,7 +207,7 @@ export function acoesLinkPag(d: any) {
       const [x] = await tx`select pago_em::text pago_em, pago_vezes from pedidos_novo.link_pagamento where id = ${id}`;
       const l = await lanca(tx, c, k, k.comprovante_id, x.pago_em, x.pago_vezes);
       if (!l) throw new Erro(409, "Este pedido ainda não tem parcela em aberto para receber o comprovante.");
-      return { ok: true, mensagem: `Comprovante lançado em ${plural(l.parcelas, "parcela", "parcelas")}: ${R(l.total)}.` };
+      return { ok: true, mensagem: `Comprovante lançado em ${plural(l.parcelas, "parcela", "parcelas")}: ${R(l.total)}.` + txSobra(l) };
     });
   }
 

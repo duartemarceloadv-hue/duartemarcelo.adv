@@ -12,7 +12,7 @@ function abreUsuarioOuPessoa(email){
   var u=((est.lista&&est.lista.usuarios)||[]).filter(function(x){return x.email===email})[0];
   if(u&&u.pessoa_id&&D.abrirPessoa) D.abrirPessoa(u.pessoa_id); else abrirUsuario(email);
 }
-var EXPLICA={"usr_ver":"Ver a lista de pessoas com acesso, os perfis e os cargos. Não deixa alterar nada.","usr_gerir":"Dar e tirar acesso, mudar perfil, cargo, unidades e ajustes de qualquer pessoa, redefinir senha e liberar os pedidos de acesso.","usr_vercomo":"Entrar no sistema “como” outra pessoa, só para olhar o que ela vê. Nada é gravado nesse modo.","cad_ver":"Ver os cadastros de unidades, pessoas, fornecedores e termos.","cad_editar":"Alterar os dados de unidades, pessoas e fornecedores e anexar documentos de cadastro.","cad_juntar":"Juntar duas fichas da mesma pessoa em uma só.","ped_ver":"Ver a lista e a ficha dos pedidos, com notas fiscais, boletos, pagamentos, termos e anexos. Sem isto a pessoa não vê pedido nenhum. Hoje isto inclui os valores e as notas.","ped_criar":"Criar pedido novo e enviar ao laboratório, ou criar o pedido a partir de uma receita assinada.","ped_editar":"Alterar um pedido: itens, datas, observações, recebimento, situação de pagamento e número da nota. Também reabrir pedido.","ped_excluir":"Cancelar ou excluir um pedido.","anexar":"Anexar arquivos: comprovante de pagamento, receita assinada e outros documentos.","baixa":"Corrigir parcelas: desfazer o pagamento informado, editar ou cancelar parcela. (Pagamento só é informado com comprovante; a baixa de verdade é feita pela Omie.)","cobrar":"Registrar a cobrança ao laboratório e gerar a mensagem de cobrança.","exportar":"Baixar relatórios em planilha. AINDA NÃO FUNCIONA: marcar ou desmarcar não muda nada hoje.","ped_atender":"Ser o Compras nas solicitações de receita: enviar para assinar, devolver e criar o pedido.","ped_solicitar":"Abrir uma solicitação de receita para o Compras (a unidade pede os produtos do mês).","rec_ver":"Ver as receitas e os termos.","rec_gerar":"Gerar a receita (do mês ou por paciente), ajustar as quantidades e baixar o documento.","rec_excluir":"Excluir uma receita que ainda está em rascunho.","robos":"Atualizar à mão a planilha do laboratório e o rastreio das entregas.","notas":"Ver as notas fiscais e os pedidos de venda do pedido (números, arquivos e diferenças). Sem esta permissão somem as notas, os arquivos delas e as diferenças.","pagamentos":"Ver os pagamentos, parcelas, boletos e comprovantes do pedido. Sem esta permissão somem os pagamentos, as parcelas, os boletos e os comprovantes.","valores":"Ver os valores em R$. Sem esta permissão os valores aparecem como “—”, e a tabela de preços fica fechada."};
+var EXPLICA={"usr_ver":"Ver a lista de pessoas com acesso, os perfis e os cargos. Não deixa alterar nada.","usr_gerir":"Dar e tirar acesso, mudar perfil, cargo, unidades e ajustes de qualquer pessoa, redefinir senha e liberar os pedidos de acesso.","usr_vercomo":"Entrar no sistema “como” outra pessoa, só para olhar o que ela vê. Nada é gravado nesse modo.","cad_ver":"Ver os cadastros de unidades, pessoas, fornecedores e termos.","cad_editar":"Alterar os dados de unidades, pessoas e fornecedores e anexar documentos de cadastro.","cad_juntar":"Juntar duas fichas da mesma pessoa em uma só.","ped_ver":"Ver a lista e a ficha dos pedidos, com notas fiscais, boletos, pagamentos, termos e anexos. Sem isto a pessoa não vê pedido nenhum. Hoje isto inclui os valores e as notas.","ped_criar":"Criar pedido novo e enviar ao laboratório, ou criar o pedido a partir de uma receita assinada.","ped_editar":"Alterar um pedido: itens, datas, observações, recebimento, situação de pagamento e número da nota. Também reabrir pedido.","ped_excluir":"Cancelar ou excluir um pedido.","anexar":"Anexar arquivos: comprovante de pagamento, receita assinada e outros documentos.","baixa":"Corrigir parcelas: desfazer o pagamento informado, editar ou cancelar parcela. (Pagamento só é informado com comprovante; a baixa de verdade é feita pela Omie.)","cobrar":"Registrar a cobrança ao laboratório e gerar a mensagem de cobrança.","exportar":"Baixar relatórios em planilha. AINDA NÃO FUNCIONA: marcar ou desmarcar não muda nada hoje.","ped_atender":"Ser o Compras nas solicitações de receita: enviar para assinar, devolver e criar o pedido.","ped_solicitar":"Abrir uma solicitação de receita para o Compras (a unidade pede os produtos do mês).","rec_ver":"Ver as receitas e os termos.","rec_gerar":"Gerar a receita (do mês ou por paciente), ajustar as quantidades e baixar o documento.","rec_excluir":"Excluir uma receita que ainda está em rascunho.","robos":"Atualizar à mão a planilha do laboratório e o rastreio das entregas.","notas":"Ver as notas fiscais e os pedidos de venda do pedido (números, arquivos e diferenças). Sem esta permissão somem as notas, os arquivos delas e as diferenças.","pagamentos":"Ver os pagamentos, parcelas, boletos e comprovantes do pedido. Sem esta permissão somem os pagamentos, as parcelas, os boletos e os comprovantes.","rastreio":"Usar os botões Rastrear agora e Abrir na Quality na ficha do pedido do Centro Paulista com nota fiscal. A situação da entrega aparece para todos, com ou sem esta permissão.","valores":"Ver os valores em R$. Sem esta permissão os valores aparecem como “—”, e a tabela de preços fica fechada."};
 function explica(k){return EXPLICA[k]?'<br><em class="exp">'+esc(EXPLICA[k])+'</em>':''}
 // o perfil Superadministrador só aparece para escolher se quem está mexendo também é superadministrador (ou já é o perfil atual)
 function ehSuper(){var e=D.eu();return !!(e&&(e.papeis||[e.papel]).indexOf('operacoes')>=0)}
@@ -21,7 +21,7 @@ function pode(p){var e=D.eu();return !!(e&&(e.permissoes||[]).indexOf(p)>=0)}
 function perfilPor(id){var l=(est.cat&&est.cat.perfis)||[];return l.filter(function(p){return p.id===id})[0]}
 function setDe(l){var s={};(l||[]).forEach(function(k){s[k]=1});return s}
 var ORG=[
-  {g:'Pedidos',blocos:[{t:'',itens:[['ped_ver',['valores','notas','pagamentos']],['ped_criar'],['ped_editar'],['ped_excluir'],['anexar']]}]},
+  {g:'Pedidos',blocos:[{t:'',itens:[['ped_ver',['valores','notas','pagamentos','rastreio']],['ped_criar'],['ped_editar'],['ped_excluir'],['anexar']]}]},
   {g:'Pagamento',blocos:[{t:'',itens:[['baixa']]}]},
   {g:'Cobrança',blocos:[{t:'',itens:[['cobrar']]}]},
   {g:'Receitas e solicitações',blocos:[{t:'',itens:[['rec_ver',['rec_gerar','rec_excluir']],['ped_solicitar'],['ped_atender']]}]},
@@ -46,7 +46,9 @@ function grupos(){
   return g;
 }
 function nPerm(s){return Object.keys(s).length}
-async function carregaCat(){est.cat=await api('acesso_catalogo')}
+async function carregaCat(p){est.cat=await (p||api('acesso_catalogo'))}
+// dispara junto (as chamadas não dependem umas das outras) e espera na mesma ordem de antes: o primeiro erro continua sendo o mesmo
+function jaPede(p){p.catch(function(){});return p}
 function erroTela(x,tela){if(D.estado.tela===tela&&x.status!==401&&x.status!==403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>';else if(x.status===403)$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
 function nomeUn(id){var u=(est.cat.unidades||[]).filter(function(x){return x.id===id})[0];return u?u.nome:''}
 function lblPerm(){return '<span class="fraco">marque para liberar, desmarque para bloquear</span>'}
@@ -122,7 +124,8 @@ function telaLista(){
 }
 async function carregaLista(){
   est.lista=null; if(D.estado.tela==='usuarios') $('#tela').innerHTML=telaLista();
-  try{await carregaCat();est.lista=await api('usuarios_lista');if(pode('usr_gerir')){try{est.pend=(await apiLib('listar',{})).itens}catch(y){est.pend=null}}if(D.estado.tela==='usuarios')$('#tela').innerHTML=telaLista()}catch(x){erroTela(x,'usuarios')}
+  var pCat=jaPede(api('acesso_catalogo')), pLista=jaPede(api('usuarios_lista')), pPend=pode('usr_gerir')?jaPede(apiLib('listar',{})):null;
+  try{await carregaCat(pCat);est.lista=await pLista;if(pPend){try{est.pend=(await pPend).itens}catch(y){est.pend=null}}if(D.estado.tela==='usuarios')$('#tela').innerHTML=telaLista()}catch(x){erroTela(x,'usuarios')}
 }
 
 /* ---------- ficha do usuário ---------- */
@@ -177,7 +180,8 @@ function blocoAcesso(){
 async function abrirUsuario(email,sem){
   D.estado.tela='usuario'; D.estado.menu='usuarios'; D.marcaMenu(); if(!sem) D.navega('#usuario/'+encodeURIComponent(email));
   $('#tela').innerHTML='<p class="vazio">Carregando o usuário…</p>'; window.scrollTo(0,0);
-  try{if(!est.cat) await carregaCat(); est.f=await api('usuario_ficha',{email:email}); iniciaEdicao(); if(D.estado.tela==='usuario')$('#tela').innerHTML=fichaUsuario()}catch(x){erroTela(x,'usuario')}
+  var pCat=est.cat?null:jaPede(api('acesso_catalogo')), pF=jaPede(api('usuario_ficha',{email:email}));
+  try{if(pCat) await carregaCat(pCat); est.f=await pF; iniciaEdicao(); if(D.estado.tela==='usuario')$('#tela').innerHTML=fichaUsuario()}catch(x){erroTela(x,'usuario')}
 }
 function pintaPerm(){var a=$('#us-perm'),b=$('#us-resumo');if(a)a.innerHTML=htmlPerm();if(b)b.innerHTML=htmlResumo()}
 async function salvarAcesso(){
@@ -220,7 +224,8 @@ function telaPerfis(){
 }
 async function carregaPerfis(){
   if(D.estado.tela==='perfis') $('#tela').innerHTML=telaPerfis();
-  try{await carregaCat();try{est.lista=await api('usuarios_lista')}catch(y){}if(D.estado.tela==='perfis')$('#tela').innerHTML=telaPerfis()}catch(x){erroTela(x,'perfis')}
+  var pCat=jaPede(api('acesso_catalogo')), pLista=jaPede(api('usuarios_lista'));
+  try{await carregaCat(pCat);try{est.lista=await pLista}catch(y){}if(D.estado.tela==='perfis')$('#tela').innerHTML=telaPerfis()}catch(x){erroTela(x,'perfis')}
 }
 async function salvarPerfil(){
   var e=est.ped,j=($('#pf-just').value||'').trim(),m=$('#pf-msg');
@@ -268,14 +273,16 @@ D.acessoPessoa=async function(p){
   var box=$('#pes-acesso'); if(!box||p.juntada_em||!pode('usr_ver')) return;
   est.emb=p; est.dar=false; est.f=null;
   try{
-    await carregaCat(); est.pa=await api('pessoa_acesso',{pessoa_id:p.id});
+    var pCat=jaPede(api('acesso_catalogo')), pPa=jaPede(api('pessoa_acesso',{pessoa_id:p.id}));
+    await carregaCat(pCat); est.pa=await pPa;
     if(est.pa.usuario_email){est.f=await api('usuario_ficha',{email:est.pa.usuario_email});iniciaEdicao()}
     box=$('#pes-acesso'); if(box&&D.estado.tela==='pessoa') box.innerHTML=htmlAcessoPessoa();
   }catch(x){box=$('#pes-acesso');if(box)box.innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
 };
 D.carregaAcessos=async function(){
   if(!pode('usr_ver')){est.mapa=null;return}
-  try{var r=await api('usuarios_lista');est.lista=r;est.mapa={};r.usuarios.forEach(function(u){if(u.pessoa_id)est.mapa[u.pessoa_id]={perfil:u.perfis.join(', '),cargo:u.cargo||'',ativo:u.ativo,email:u.email}});if(pode('usr_gerir')){try{est.pend=(await apiLib('listar',{})).itens}catch(y){est.pend=null}}}catch(x){est.mapa=null}
+  var pLista=jaPede(api('usuarios_lista')), pPend=pode('usr_gerir')?jaPede(apiLib('listar',{})):null;
+  try{var r=await pLista;est.lista=r;est.mapa={};r.usuarios.forEach(function(u){if(u.pessoa_id)est.mapa[u.pessoa_id]={perfil:u.perfis.join(', '),cargo:u.cargo||'',ativo:u.ativo,email:u.email}});if(pPend){try{est.pend=(await pPend).itens}catch(y){est.pend=null}}}catch(x){est.mapa=null}
 };
 D.acessoMapa=function(){return est.mapa||null};
 function pintaAcessoPessoa(){var b=$('#pes-acesso');if(b)b.innerHTML=htmlAcessoPessoa()}
