@@ -136,7 +136,7 @@ function filtraUn(L){
     if(est.uf&&u.uf!==est.uf) return false;
     if(est.cat&&!CAT.filter(function(c){return c[0]===est.cat})[0][1].some(function(k){return !R.sits[k].res})) return false;
     switch(est.sit){case 'pend':return R.criticos.length+R.recusados.length>0;case 'ok':return R.pct===100;case 'nao':return !u.ultimo_acesso;
-      case 'conf':return R.conferir.length>0;case 'venc':return R.vencidos.length>0;case 'prazo':return !!(u.prazo&&dias(hoje,u.prazo)<0&&R.criticos.length+R.recusados.length>0)}
+      case 'conf':return R.conferir.length>0;case 'env':return !!u.enviado_em;case 'venc':return R.vencidos.length>0;case 'prazo':return !!(u.prazo&&dias(hoje,u.prazo)<0&&R.criticos.length+R.recusados.length>0)}
     return true});
 }
 function telaUnidades(){
@@ -146,14 +146,19 @@ function telaUnidades(){
   if(!L) return h+'<div class="tabela"><p class="vazio">Carregando…</p></div>';
   var ufs=[];L.forEach(function(l){if(l.u.uf&&ufs.indexOf(l.u.uf)<0)ufs.push(l.u.uf)});ufs.sort();
   var vis=filtraUn(L); est.vis=vis;
+  // cartões que filtram (como o painel antigo: unidades, 100% completas, pendência obrigatória, enviaram, não acessaram)
+  var s0=est.sit, conta=function(k){est.sit=k;var n=filtraUn(L).length;est.sit=s0;return n};
+  var CS=op?[['','Unidades','--gray'],['conf','Com documento para conferir','--blue'],['pend','Com obrigatório pendente','--red'],['venc','Com documento vencido','--red'],['env','Enviaram para análise','--teal'],['nao','Nunca acessaram','--amber'],['ok','100% resolvidas','--green']]
+    :[['','Unidades','--gray'],['conf','Com documento em análise','--blue'],['pend','Com obrigatório pendente','--red'],['venc','Com documento vencido','--red'],['ok','100% resolvidas','--green']];
+  h+='<div class="cards">'+CS.map(function(k){var n=conta(k[0]),on=k[0]&&est.sit===k[0];return '<button type="button" class="card'+(n?'':' zero')+(on?' doc-on':'')+'" aria-pressed="'+!!on+'" style="--c:var('+k[2]+')" data-doc-sitc="'+(on?'':k[0])+'"><span class="ac">'+k[1]+'</span><span class="nums"><span class="v">'+n+'</span><span class="val">'+(n===1?'unidade':'unidades')+'</span></span></button>'}).join('')+'</div>';
   h+='<div class="filtros"><label class="campo c-busca"><span>Buscar</span><input class="busca" id="doc-busca" type="search" placeholder="Unidade, cidade, responsável" value="'+esc(est.busca)+'"></label>'+
     (ufs.length>1?D.campo('UF','<select class="sel" id="doc-uf">'+D.opt('','Todas',est.uf)+ufs.map(function(u){return D.opt(u,u,est.uf)}).join('')+'</select>'):'')+
-    D.campo('Situação','<select class="sel" id="doc-sit">'+D.opt('','Todas',est.sit)+D.opt('pend','Com obrigatório pendente',est.sit)+D.opt('conf',op?'Com documento para conferir':'Com documento em análise',est.sit)+D.opt('venc','Com documento vencido',est.sit)+(op?D.opt('prazo','Prazo de envio vencido',est.sit)+D.opt('nao','Nunca acessaram',est.sit):'')+D.opt('ok','100% resolvidas',est.sit)+'</select>')+
+    D.campo('Situação','<select class="sel" id="doc-sit">'+D.opt('','Todas',est.sit)+D.opt('pend','Com obrigatório pendente',est.sit)+D.opt('conf',op?'Com documento para conferir':'Com documento em análise',est.sit)+(op?D.opt('env','Enviaram para análise',est.sit):'')+D.opt('venc','Com documento vencido',est.sit)+(op?D.opt('prazo','Prazo de envio vencido',est.sit)+D.opt('nao','Nunca acessaram',est.sit):'')+D.opt('ok','100% resolvidas',est.sit)+'</select>')+
     D.campo('Categoria','<select class="sel" id="doc-cat">'+D.opt('','Todas',est.cat)+CAT.map(function(c){return D.opt(c[0],c[0],est.cat)}).join('')+'</select>')+'<span class="contagem">'+D.plural(vis.length,'unidade','unidades')+'</span></div>';
   h+='<div class="tabela cartoes"><table><thead><tr><th>Unidade</th><th>Progresso</th><th class="r">'+(op?'Para conferir':'Em análise')+'</th><th class="r">Pendentes</th><th class="r">Vencidos</th><th class="r">Vencem em 60 dias</th><th>Prazo</th><th>'+(op?'Último acesso':'Enviado para análise')+'</th>'+(op?'<th></th>':'')+'</tr></thead><tbody>'+
     vis.map(function(l){var u=l.u,R=l.R,hoje=est.p.hoje,dp=u.prazo?dias(hoje,u.prazo):null;
-      return '<tr class="lp" data-doc-u="'+esc(u.id)+'" tabindex="0"><td class="c1"><b>'+esc(u.nome)+'</b><span class="fraco doc-sub">'+esc((u.cidade||'')+(u.uf?'/'+u.uf:''))+'</span></td>'+
-      '<td class="cl">'+barraPct(R.pct)+'</td><td class="cl r num">'+n0(R.conferir.length,'na')+'</td><td class="cl r num">'+n0(R.criticos.length+R.recusados.length,'nd')+'</td><td class="cl r num">'+n0(R.vencidos.length,'nd')+'</td><td class="cl r num">'+n0(R.vencendo.length,'na')+'</td>'+
+      return '<tr class="lp" data-doc-u="'+esc(u.id)+'" tabindex="0"><td class="c1"><b>'+esc(u.nome)+'</b><span class="fraco doc-sub">'+esc((u.cidade||'')+(u.uf?'/'+u.uf:''))+(u.responsavel?' · '+esc(u.responsavel):'')+'</span></td>'+
+      '<td class="cl">'+barraPct(R.pct)+(op?'<span class="fraco doc-sub">'+(u.enviado_em?'enviado em '+D.dt(u.enviado_em):'não enviado')+'</span>':'')+'</td><td class="cl r num">'+n0(R.conferir.length,'na')+'</td><td class="cl r num">'+n0(R.criticos.length+R.recusados.length,'nd')+'</td><td class="cl r num">'+n0(R.vencidos.length,'nd')+'</td><td class="cl r num">'+n0(R.vencendo.length,'na')+'</td>'+
       '<td class="cl num">'+(u.prazo?D.dt(u.prazo)+(dp<0&&R.criticos.length+R.recusados.length?' <span class="nd">vencido</span>':''):'—')+'</td>'+
       '<td class="cl num">'+(op?(u.ultimo_acesso?D.dt(u.ultimo_acesso):'<span class="fraco">nunca</span>'):(u.enviado_em?D.dt(u.enviado_em):'—'))+'</td>'+
       (op?'<td class="cl r"><button type="button" class="botao sec mini" data-doc-t="1">Cobrar</button></td>':'')+'</tr>'}).join('')+
@@ -368,6 +373,7 @@ M.cliques.push(function(b){
   if(b.id==='doc-todos'){est.todos=true;render();return true}
   if(b.id==='doc-pular'){est.ci++;render();window.scrollTo(0,0);return true}
   if(b.dataset.docT){teste();return true}
+  if(b.dataset.docSitc!==undefined){est.sit=b.dataset.docSitc;render();return true}
   if(b.dataset.docVf!==undefined){est.vFaixa=b.dataset.docVf;render();return true}
   if(b.dataset.docSel){est.arqSel[b.dataset.docK]=b.dataset.docSel;render();return true}
   if(b.dataset.docArq){D.abrirArquivo(b.dataset.docArq,function(i){return api('arquivo',{arquivo_id:i})});return true}
@@ -384,7 +390,8 @@ M.cliques.push(function(b){
 // "Limpar filtros" comum do sistema (datas.js) também volta a Conferência e os Vencimentos ao normal
 document.addEventListener('click',function(e){if(!(e.target.closest&&e.target.closest('#limpa-tudo')))return;
   if(D.estado.tela==='doc-conferencia'&&est.cf){est.cf='';est.ci=0;est.todos=false;setTimeout(render,0)}
-  if(D.estado.tela==='doc-vencimentos'&&est.vFaixa){est.vFaixa='';setTimeout(render,0)}},true);
+  if(D.estado.tela==='doc-vencimentos'&&est.vFaixa){est.vFaixa='';setTimeout(render,0)}
+  if(D.estado.tela==='doc-painel'&&(est.sit||est.uf||est.cat)){est.sit='';est.uf='';est.cat='';setTimeout(render,0)}},true);
 // linhas clicáveis (não são botões)
 document.addEventListener('click',function(e){
   var tr=e.target.closest&&e.target.closest('tr[data-doc-u],tr[data-doc-abrir],tr[data-doc-ci]'); if(!tr||e.target.closest('button,a,input,label')) return;
