@@ -89,7 +89,11 @@ const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
       ? await sql`select unidade_id, item_key, status, protocolo_num, protocolo_data, validade, emissao, justificativa, texto, revisao, revisao_obs, updated_at, obs_interna from public.itens where unidade_id = any(${arr(ids)}::uuid[])`
       : await sql`select unidade_id, item_key, status, protocolo_num, protocolo_data, validade, emissao, justificativa, texto, revisao, revisao_obs, updated_at from public.itens where unidade_id = any(${arr(ids)}::uuid[])`;
     const arquivos = await sql`select id, unidade_id, item_key, nome, tamanho, created_at from public.arquivos where unidade_id = any(${arr(ids)}::uuid[]) order by created_at`;
-    return { unidades: un, itens, arquivos, hoje: hoje() };
+    // avisos já mandados, para a Conferência mostrar ao lado da decisão (só quem confere)
+    const avisos = c.conferir
+      ? await sql`select id, unidade_id, item_key, texto, created_at from public.avisos where unidade_id = any(${arr(ids)}::uuid[]) order by created_at`
+      : [];
+    return { unidades: un, itens, arquivos, avisos, hoje: hoje() };
   },
 
   // Ficha da unidade › Documentos
@@ -105,7 +109,7 @@ const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     const arquivos = await sql`select id, item_key, nome, tamanho, created_at from public.arquivos where unidade_id = ${id} order by created_at`;
     const avisos = await sql`select id, item_key, texto, created_at from public.avisos where unidade_id = ${id} order by created_at`;
     const historico = c.conferir
-      ? await sql`select autor, acao, detalhe, created_at from public.historico where unidade_id = ${id} order by created_at desc limit 200`
+      ? await sql`select autor, acao, detalhe, created_at from public.historico where unidade_id = ${id} order by created_at desc`
       : [];
     return { unidade: u, itens, arquivos, avisos, historico, conferir: c.conferir, hoje: hoje() };
   },
@@ -117,6 +121,9 @@ const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     const [f] = await sql`select a.unidade_id, a.item_key, a.path, a.nome from public.arquivos a join public.unidades u on u.id = a.unidade_id and not u.teste where a.id = ${id}`;
     if (!f) throw new Erro(404, "Arquivo não encontrado.");
     noEscopo(c, f.unidade_id);
+    // quem só tem a consulta abre apenas os 5 documentos dela
+    const soConsulta = !c.conferir && !c.perm.includes("doc_ver") && c.perm.includes("doc_consulta");
+    if (soConsulta && !CONSULTA.includes(f.item_key)) throw new Erro(403, "Seu acesso não inclui este documento.", "sem_permissao");
     const { data, error } = await admin.storage.from(BUCKET).createSignedUrl(f.path, 300, { download: f.nome });
     if (error || !data) throw new Erro(500, "Não foi possível abrir o arquivo.");
     return { url: data.signedUrl, nome: f.nome };
@@ -127,7 +134,7 @@ const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     if (!c.consulta) throw new Erro(403, "Seu acesso não inclui a consulta.", "sem_permissao");
     const un = await unidadesDe(c);
     const ids = un.map((u: any) => u.id);
-    const itens = ids.length ? await sql`select unidade_id, item_key, status, protocolo_data, validade, revisao, revisao_obs from public.itens where unidade_id = any(${arr(ids)}::uuid[]) and item_key = any(${arr(CONSULTA)}::text[])` : [];
+    const itens = ids.length ? await sql`select unidade_id, item_key, status, protocolo_data, validade, revisao, revisao_obs, updated_at from public.itens where unidade_id = any(${arr(ids)}::uuid[]) and item_key = any(${arr(CONSULTA)}::text[])` : [];
     const arquivos = ids.length ? await sql`select id, unidade_id, item_key, nome, created_at from public.arquivos where unidade_id = any(${arr(ids)}::uuid[]) and item_key = any(${arr(CONSULTA)}::text[]) order by created_at` : [];
     return { unidades: un.map((u: any) => ({ id: u.id, nome: u.nome, cidade: u.cidade, uf: u.uf, razao_social: u.razao_social, cnpj: u.cnpj })), itens, arquivos, hoje: hoje() };
   },

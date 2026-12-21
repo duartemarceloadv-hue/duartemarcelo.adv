@@ -98,7 +98,7 @@ function responde(fn,b){
   if(fn==='documentos-api'){
     var ver=p.perm.indexOf('doc_ver')>=0||p.perm.indexOf('doc_consulta')>=0;
     if(!ver) return [403,{erro:'Seu acesso não inclui o módulo Documentos regulatórios.'}];
-    if(b.acao==='painel') return {unidades:un.map(pubU),itens:itens.filter(function(i){return ids[i.unidade_id]}).map(function(i){return conf?i:semObs(i)}),arquivos:arquivos.filter(function(a){return ids[a.unidade_id]}),hoje:HOJE};
+    if(b.acao==='painel') return {unidades:un.map(pubU),itens:itens.filter(function(i){return ids[i.unidade_id]}).map(function(i){return conf?i:semObs(i)}),arquivos:arquivos.filter(function(a){return ids[a.unidade_id]}),avisos:conf?avisos.filter(function(a){return ids[a.unidade_id]}):[],hoje:HOJE};
     if(b.acao==='ficha'){if(!ids[b.unidade_id])return [403,{erro:'Você não tem acesso a esta unidade.'}];var u=UN.filter(function(x){return x.id===b.unidade_id})[0];
       return {unidade:u,itens:itens.filter(function(i){return i.unidade_id===u.id}).map(function(i){return conf?i:semObs(i)}),arquivos:arquivos.filter(function(a){return a.unidade_id===u.id}),avisos:avisos.filter(function(a){return a.unidade_id===u.id}),historico:conf?hist.filter(function(h){return h.unidade_id===u.id}):[],conferir:conf,hoje:HOJE}}
     if(b.acao==='consulta'){var K=['contrato_social','alvara_func','inscricao_municipal','licenca_sanitaria','contrato'];return {unidades:un.map(pubU),itens:itens.filter(function(i){return ids[i.unidade_id]&&K.indexOf(i.item_key)>=0}).map(semObs),arquivos:arquivos.filter(function(a){return ids[a.unidade_id]&&K.indexOf(a.item_key)>=0}),hoje:HOJE}}

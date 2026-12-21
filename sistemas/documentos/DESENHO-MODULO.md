@@ -92,3 +92,32 @@ a partir de `INVENTARIO-TELAS.md`. Protótipo navegável com dados fictícios: A
 - A pedido do dono ("dentro do site de verdade"), a prévia do sistema de operações com o módulo Documentos foi publicada em **https://documentos.operacoes-drhair.pages.dev** (Cloudflare Pages, projeto `operacoes-drhair` criado na conta de Operações com autorização do dono; só o endereço de teste "documentos", nenhum endereço principal publicado).
 - É o mesmo código do sistema (cópia de `sistemas/documentos/prototipo` sem a camada de simulação), com login real e dados reais. O módulo Documentos só lê (função `documentos-api`). **Os Laboratórios nessa prévia gravam de verdade**, como no endereço oficial: na prévia, usar só o módulo Documentos.
 - O endereço oficial (`pedidos-novo-drhair.netlify.app`) e os arquivos `sistemas/pedidos/web` não foram alterados.
+
+## Conferência revisada (21/12/2026) — aprovada pelo dono
+
+- Fila com o campo **Mostrar**: "Esperando decisão" (padrão), "Observação com ATENÇÃO" e "Os dois". Os documentos com ATENÇÃO já revisados não ficam mais travando o topo da fila.
+- Em cada documento, as funções do painel antigo: avisos já mandados (com remover), Salvar datas (com "Vence em / Vencido há"), Enviar só o aviso sem decidir, Salvar observação, Abrir em nova aba e Baixar.
+- A função `documentos-api` (só leitura) passou a trazer os avisos no painel, só para quem confere.
+
+## Ficha da unidade revisada (21/12/2026) — aprovada pelo dono
+
+- Cabeçalho com e-mail, WhatsApp e prazo de envio com "alterar" (o prazo fica na ficha, os demais dados em Cadastros).
+- "Precisa de ação" por prioridade: ATENÇÃO, para conferir, vencidos, não aceitos/incompletos, obrigatórios pendentes, vencem em 30 dias.
+- "Para conferir" mostra ao lado o que a unidade respondeu (protocolo, não possui, informado...).
+- Histórico completo (a função deixou de cortar em 200).
+
+## Vencimentos revisados (21/12/2026) — aprovados pelo dono
+
+- Cada cartão filtra só a sua faixa (vencidos, até 30 dias, 31 a 60 dias); clicar de novo volta para todos. "Mostrar" com Todos e as três faixas; "Limpar filtros" volta para Todos.
+- A linha abre o documento (decisão/datas). Corrigido o cartão escolhido que encolhia.
+
+## Unidades revisadas (21/12/2026) — aprovadas pelo dono
+
+- Cartões que filtram, como o painel antigo: Unidades, Com documento para conferir, Com obrigatório pendente, Com documento vencido, Enviaram para análise, Nunca acessaram, 100% resolvidas.
+- Linha com responsável e data de envio para análise. Filtro Situação ganhou "Enviaram para análise".
+
+## Consulta revisada (21/12/2026) — aprovada pelo dono
+
+- Ver e Baixar o arquivo mais recente de cada um dos 5 documentos; busca (unidade, cidade, razão social, CNPJ), UF, situação (com pendência, com protocolo, tudo regular), ordem (nome, mais pendências, atualizadas recentemente) e data da última atualização.
+- Quem só tem a Consulta abre apenas os 5 documentos (regra na função).
+- Com isso as 5 telas do módulo estão revisadas e aprovadas.

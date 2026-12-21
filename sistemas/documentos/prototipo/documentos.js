@@ -18,7 +18,7 @@ var CAT=[['Imóvel',['contrato','seguro_imovel','iptu','habite_se','viabilidade'
   ['Empresa',['cartao_cnpj','contrato_social','outros']]];
 var CAT_DE={};CAT.forEach(function(c){c[1].forEach(function(k){CAT_DE[k]=c[0]})});
 var CONSULTA=[['contrato_social','Contrato social e alterações'],['alvara_func','Alvará de funcionamento'],['inscricao_municipal','Inscrição municipal'],['licenca_sanitaria','Alvará / licença sanitária'],['contrato','Contrato de locação']];
-var est={p:null,cons:null,f:null,fid:null,item:'',busca:'',uf:'',sit:'',cat:'',vFaixa:'60',ci:0,cf:'',carregando:false,arqSel:{}};
+var est={p:null,cons:null,f:null,fid:null,item:'',busca:'',uf:'',sit:'',cat:'',vFaixa:'',cBusca:'',cUf:'',cSit:'',cOrd:'',ci:0,cf:'',carregando:false,arqSel:{}};
 var TESTE_MSG='Protótipo: nada é gravado.';
 
 // ---------- permissões (as do catálogo do sistema; na versão de teste, sem doc_*, quem gere os acessos vê tudo) ----------
@@ -136,7 +136,7 @@ function filtraUn(L){
     if(est.uf&&u.uf!==est.uf) return false;
     if(est.cat&&!CAT.filter(function(c){return c[0]===est.cat})[0][1].some(function(k){return !R.sits[k].res})) return false;
     switch(est.sit){case 'pend':return R.criticos.length+R.recusados.length>0;case 'ok':return R.pct===100;case 'nao':return !u.ultimo_acesso;
-      case 'conf':return R.conferir.length>0;case 'venc':return R.vencidos.length>0;case 'prazo':return !!(u.prazo&&dias(hoje,u.prazo)<0&&R.criticos.length+R.recusados.length>0)}
+      case 'conf':return R.conferir.length>0;case 'env':return !!u.enviado_em;case 'venc':return R.vencidos.length>0;case 'prazo':return !!(u.prazo&&dias(hoje,u.prazo)<0&&R.criticos.length+R.recusados.length>0)}
     return true});
 }
 function telaUnidades(){
@@ -146,14 +146,19 @@ function telaUnidades(){
   if(!L) return h+'<div class="tabela"><p class="vazio">Carregando…</p></div>';
   var ufs=[];L.forEach(function(l){if(l.u.uf&&ufs.indexOf(l.u.uf)<0)ufs.push(l.u.uf)});ufs.sort();
   var vis=filtraUn(L); est.vis=vis;
+  // cartões que filtram (como o painel antigo: unidades, 100% completas, pendência obrigatória, enviaram, não acessaram)
+  var s0=est.sit, conta=function(k){est.sit=k;var n=filtraUn(L).length;est.sit=s0;return n};
+  var CS=op?[['','Unidades','--gray'],['conf','Com documento para conferir','--blue'],['pend','Com obrigatório pendente','--red'],['venc','Com documento vencido','--red'],['env','Enviaram para análise','--teal'],['nao','Nunca acessaram','--amber'],['ok','100% resolvidas','--green']]
+    :[['','Unidades','--gray'],['conf','Com documento em análise','--blue'],['pend','Com obrigatório pendente','--red'],['venc','Com documento vencido','--red'],['ok','100% resolvidas','--green']];
+  h+='<div class="cards">'+CS.map(function(k){var n=conta(k[0]),on=k[0]&&est.sit===k[0];return '<button type="button" class="card'+(n?'':' zero')+(on?' doc-on':'')+'" aria-pressed="'+!!on+'" style="--c:var('+k[2]+')" data-doc-sitc="'+(on?'':k[0])+'"><span class="ac">'+k[1]+'</span><span class="nums"><span class="v">'+n+'</span><span class="val">'+(n===1?'unidade':'unidades')+'</span></span></button>'}).join('')+'</div>';
   h+='<div class="filtros"><label class="campo c-busca"><span>Buscar</span><input class="busca" id="doc-busca" type="search" placeholder="Unidade, cidade, responsável" value="'+esc(est.busca)+'"></label>'+
     (ufs.length>1?D.campo('UF','<select class="sel" id="doc-uf">'+D.opt('','Todas',est.uf)+ufs.map(function(u){return D.opt(u,u,est.uf)}).join('')+'</select>'):'')+
-    D.campo('Situação','<select class="sel" id="doc-sit">'+D.opt('','Todas',est.sit)+D.opt('pend','Com obrigatório pendente',est.sit)+D.opt('conf',op?'Com documento para conferir':'Com documento em análise',est.sit)+D.opt('venc','Com documento vencido',est.sit)+(op?D.opt('prazo','Prazo de envio vencido',est.sit)+D.opt('nao','Nunca acessaram',est.sit):'')+D.opt('ok','100% resolvidas',est.sit)+'</select>')+
+    D.campo('Situação','<select class="sel" id="doc-sit">'+D.opt('','Todas',est.sit)+D.opt('pend','Com obrigatório pendente',est.sit)+D.opt('conf',op?'Com documento para conferir':'Com documento em análise',est.sit)+(op?D.opt('env','Enviaram para análise',est.sit):'')+D.opt('venc','Com documento vencido',est.sit)+(op?D.opt('prazo','Prazo de envio vencido',est.sit)+D.opt('nao','Nunca acessaram',est.sit):'')+D.opt('ok','100% resolvidas',est.sit)+'</select>')+
     D.campo('Categoria','<select class="sel" id="doc-cat">'+D.opt('','Todas',est.cat)+CAT.map(function(c){return D.opt(c[0],c[0],est.cat)}).join('')+'</select>')+'<span class="contagem">'+D.plural(vis.length,'unidade','unidades')+'</span></div>';
   h+='<div class="tabela cartoes"><table><thead><tr><th>Unidade</th><th>Progresso</th><th class="r">'+(op?'Para conferir':'Em análise')+'</th><th class="r">Pendentes</th><th class="r">Vencidos</th><th class="r">Vencem em 60 dias</th><th>Prazo</th><th>'+(op?'Último acesso':'Enviado para análise')+'</th>'+(op?'<th></th>':'')+'</tr></thead><tbody>'+
     vis.map(function(l){var u=l.u,R=l.R,hoje=est.p.hoje,dp=u.prazo?dias(hoje,u.prazo):null;
-      return '<tr class="lp" data-doc-u="'+esc(u.id)+'" tabindex="0"><td class="c1"><b>'+esc(u.nome)+'</b><span class="fraco doc-sub">'+esc((u.cidade||'')+(u.uf?'/'+u.uf:''))+'</span></td>'+
-      '<td class="cl">'+barraPct(R.pct)+'</td><td class="cl r num">'+n0(R.conferir.length,'na')+'</td><td class="cl r num">'+n0(R.criticos.length+R.recusados.length,'nd')+'</td><td class="cl r num">'+n0(R.vencidos.length,'nd')+'</td><td class="cl r num">'+n0(R.vencendo.length,'na')+'</td>'+
+      return '<tr class="lp" data-doc-u="'+esc(u.id)+'" tabindex="0"><td class="c1"><b>'+esc(u.nome)+'</b><span class="fraco doc-sub">'+esc((u.cidade||'')+(u.uf?'/'+u.uf:''))+(u.responsavel?' · '+esc(u.responsavel):'')+'</span></td>'+
+      '<td class="cl">'+barraPct(R.pct)+(op?'<span class="fraco doc-sub">'+(u.enviado_em?'enviado em '+D.dt(u.enviado_em):'não enviado')+'</span>':'')+'</td><td class="cl r num">'+n0(R.conferir.length,'na')+'</td><td class="cl r num">'+n0(R.criticos.length+R.recusados.length,'nd')+'</td><td class="cl r num">'+n0(R.vencidos.length,'nd')+'</td><td class="cl r num">'+n0(R.vencendo.length,'na')+'</td>'+
       '<td class="cl num">'+(u.prazo?D.dt(u.prazo)+(dp<0&&R.criticos.length+R.recusados.length?' <span class="nd">vencido</span>':''):'—')+'</td>'+
       '<td class="cl num">'+(op?(u.ultimo_acesso?D.dt(u.ultimo_acesso):'<span class="fraco">nunca</span>'):(u.enviado_em?D.dt(u.enviado_em):'—'))+'</td>'+
       (op?'<td class="cl r"><button type="button" class="botao sec mini" data-doc-t="1">Cobrar</button></td>':'')+'</tr>'}).join('')+
@@ -172,7 +177,7 @@ function exportar(){
 function fila(){
   var L=linhas()||[], F=[];
   L.forEach(function(l){ITENS.forEach(function(d){var it=l.R.by[d.key]||{},n=l.R.cnt[d.key]||0;
-    var at=atencao(it), ag=aguarda(d,it,n)&&situacao(d,it,n).res; if((est.cf==='atencao'&&at)||(est.cf!=='atencao'&&(at||ag))) F.push({l:l,d:d,it:it,n:n,at:at})})});
+    var at=atencao(it), ag=aguarda(d,it,n)&&situacao(d,it,n).res; if(est.cf==='atencao'?at:est.cf==='todos'?(at||ag):ag) F.push({l:l,d:d,it:it,n:n,at:at,ag:ag})})});
   F.sort(function(a,b){return (b.at-a.at)||String(a.it.updated_at||'').localeCompare(String(b.it.updated_at||''))});
   return F;
 }
@@ -180,20 +185,21 @@ function telaConf(){
   var h=D.titulo('Conferência','','Documentos que esperam decisão. O documento abre ao lado; ao decidir, o sistema passa para o próximo.');
   if(!est.p) return h+'<p class="vazio">Carregando…</p>';
   var F=fila(); est.fila=F; if(est.ci>=F.length) est.ci=0;
-  if(est.cf==='atencao') h+='<div class="filtros"><span class="fraco">Vindo do início:</span><button type="button" class="botao sec mini" id="doc-cf-tira">Só observação com ATENÇÃO — tirar filtro</button></div>';
-  if(!F.length) return h+'<p class="vazio">Nada esperando conferência.</p>';
+  var cf0=est.cf; est.cf='';var nAg=fila().length; est.cf='atencao';var nAt=fila().length; est.cf='todos';var nTo=fila().length; est.cf=cf0; F=fila(); est.fila=F; if(est.ci>=F.length) est.ci=0;
+  h+='<div class="filtros">'+D.campo('Mostrar','<select class="sel" id="doc-cf">'+D.opt('','Esperando decisão ('+nAg+')',est.cf)+D.opt('atencao','Observação com ATENÇÃO ('+nAt+')',est.cf)+D.opt('todos','Os dois ('+nTo+')',est.cf)+'</select>')+'</div>';
+  if(!F.length) return h+'<p class="vazio">'+(est.cf==='atencao'?'Nenhum documento com observação de ATENÇÃO.':'Nada esperando conferência.')+'</p>';
   var x=F[est.ci];
   h+='<p class="atual">Documento '+(est.ci+1)+' de '+F.length+'</p>';
-  h+=decisao(x.l.u,x.d,x.it,x.l.A.filter(function(a){return a.item_key===x.d.key}),null,true);
-  h+=D.secao('doc-fila','Na fila',D.plural(F.length,'documento','documentos'),'','<div class="tabela sem-borda"><table><thead><tr><th>Unidade</th><th>Documento</th><th>Situação</th><th class="r">Arquivos</th><th>Atualizado em</th><th>Motivo</th></tr></thead><tbody>'+
-    F.slice(0,est.todos?F.length:15).map(function(y,i){var s=situacao(y.d,y.it,y.n);return '<tr class="lp'+(i===est.ci?' sel':'')+'" data-doc-ci="'+i+'" tabindex="0"><td><b>'+esc(y.l.u.nome)+'</b></td><td>'+esc(y.d.titulo)+'</td><td>'+D.tag([s.rot,s.c])+'</td><td class="r num">'+y.n+'</td><td class="num">'+(y.it.updated_at?D.dt(y.it.updated_at):'—')+'</td><td>'+(y.at?D.tag(['Observação com ATENÇÃO','d']):'<span class="fraco">sem revisão</span>')+'</td></tr>'}).join('')+'</tbody></table></div>'+(F.length>15&&!est.todos?'<div class="cp"><button type="button" class="botao sec" id="doc-todos">Mostrar todos ('+F.length+')</button></div>':''));
+  h+=decisao(x.l.u,x.d,x.it,x.l.A.filter(function(a){return a.item_key===x.d.key}),(est.p.avisos||[]).filter(function(a){return a.unidade_id===x.l.u.id&&a.item_key===x.d.key}),true);
+  h+=D.secao('doc-fila','Na fila',D.plural(F.length,'documento','documentos'),'','<div class="tabela sem-borda"><table><thead><tr><th>Unidade</th><th>Documento</th><th>Situação</th><th class="r">Arquivos</th><th>Atualizado em</th><th>Por que está na fila</th></tr></thead><tbody>'+
+    F.slice(0,est.todos?F.length:15).map(function(y,i){var s=situacao(y.d,y.it,y.n);return '<tr class="lp'+(i===est.ci?' sel':'')+'" data-doc-ci="'+i+'" tabindex="0"><td><b>'+esc(y.l.u.nome)+'</b></td><td>'+esc(y.d.titulo)+'</td><td>'+D.tag([s.rot,s.c])+'</td><td class="r num">'+y.n+'</td><td class="num">'+(y.it.updated_at?D.dt(y.it.updated_at):'—')+'</td><td>'+(y.ag?'<span class="fraco">Esperando decisão</span>':'')+(y.at?(y.ag?' ':'')+D.tag(['Observação com ATENÇÃO','d']):'')+'</td></tr>'}).join('')+'</tbody></table></div>'+(F.length>15&&!est.todos?'<div class="cp"><button type="button" class="botao sec" id="doc-todos">Mostrar todos ('+F.length+')</button></div>':''));
   return h;
 }
 // a mesma tela de decisão serve à Conferência e ao documento aberto pela ficha (Operações)
 function decisao(u,d,it,arqs,avisos,naFila){
   var s=situacao(d,it,arqs.length), sel=est.arqSel[u.id+d.key]||(arqs.length?arqs[arqs.length-1].id:'');
   var vis='<div class="doc-visor"><div class="doc-vcab">'+(arqs.length?arqs.map(function(a){return '<button type="button" class="botao '+(a.id===sel?'':'sec ')+'mini" data-doc-sel="'+esc(a.id)+'" data-doc-k="'+esc(u.id+d.key)+'" title="'+esc(a.nome)+'">'+esc(a.nome.length>34?a.nome.slice(0,32)+'…':a.nome)+'</button>'}).join(' '):'<span class="fraco">Nenhum arquivo enviado.</span>')+
-    '<span class="doc-vac">'+(arqs.length?'<button type="button" class="botao sec mini" data-doc-baixar="'+esc(sel)+'">Baixar</button> <button type="button" class="botao sec mini" data-doc-t="1">Renomear</button> <button type="button" class="botao sec mini" data-doc-t="1">Mover</button> ':'')+'<button type="button" class="botao sec mini" data-doc-t="1">Anexar</button></span></div>'+
+    '<span class="doc-vac">'+(arqs.length?'<button type="button" class="botao sec mini" data-doc-arq="'+esc(sel)+'">Abrir em nova aba</button> <button type="button" class="botao sec mini" data-doc-baixar="'+esc(sel)+'">Baixar</button> <button type="button" class="botao sec mini" data-doc-t="1">Renomear</button> <button type="button" class="botao sec mini" data-doc-t="1">Mover</button> ':'')+'<button type="button" class="botao sec mini" data-doc-t="1">Anexar</button></span></div>'+
     '<div class="doc-vcorpo" id="doc-visor" data-arq="'+esc(sel)+'">'+(sel?'<p class="vazio">Abrindo o arquivo…</p>':'<p class="vazio">'+(d.tipo==='info'?'Documento de texto: veja ao lado.':'Sem arquivo para mostrar.')+'</p>')+'</div></div>';
   var c='<div class="doc-dec"><div><span class="fraco">'+esc(u.nome)+' · '+esc(CAT_DE[d.key]||'')+'</span><h2>'+esc(d.titulo)+'</h2><div>'+D.tag([s.rot,s.c])+'</div></div>';
   if(it.obs_interna) c+='<div class="doc-obs'+(atencao(it)?' at':'')+'"><b>Observação de Operações</b> (a unidade não vê)<p>'+esc(it.obs_interna)+'</p></div>';
@@ -201,10 +207,10 @@ function decisao(u,d,it,arqs,avisos,naFila){
   if(it.status==='nao_possui'&&it.justificativa) c+='<p><b>Justificativa da unidade:</b> '+esc(it.justificativa)+'</p>';
   if(d.tipo==='info') c+=it.texto?'<p class="doc-texto">'+esc(it.texto)+'</p>':'<p class="fraco">Não informado.</p>';
   if(it.revisao==='recusado') c+=ehIncompleto(it)?'<p class="doc-inc"><b>Incompleto:</b> '+esc(obsRev(it.revisao_obs))+'</p>':'<p class="doc-rec"><b>Não aceito:</b> '+esc(it.revisao_obs||'')+'</p>';
-  if(d.tipo!=='info') c+='<div class="doc-g2">'+D.campoD('Emissão','<input class="ent" type="date" value="'+esc(it.emissao||'')+'">')+(d.validade?D.campoD(d.validade,'<input class="ent" type="date" value="'+esc(it.validade||'')+'">'):'')+'</div>';
+  if(d.tipo!=='info') c+='<div class="doc-g2">'+D.campoD('Emissão','<input class="ent" type="date" value="'+esc(it.emissao||'')+'">')+(d.validade?D.campoD(d.validade,'<input class="ent" type="date" value="'+esc(it.validade||'')+'">'):'')+'</div><div class="doc-lin">'+(d.validade&&it.validade?vencTag(dias(est.p?est.p.hoje:D.hoje(),it.validade)):'')+'<button type="button" class="botao sec mini" data-doc-t="1">Salvar datas</button></div>';
   if(avisos&&avisos.length) c+='<div class="doc-avisos"><b>Avisos à unidade</b>'+avisos.map(function(a){return '<p><span class="fraco">'+D.dtHora(a.created_at)+'</span> '+esc(a.texto)+' <button type="button" class="link" data-doc-t="1">remover</button></p>'}).join('')+'</div>';
-  c+=D.campoD('Mensagem à unidade','<textarea class="ent" rows="2" placeholder="Obrigatória em Incompleto e Não aceitar; vira aviso neste documento"></textarea>');
-  c+=D.campoD('Observação interna','<textarea class="ent" rows="2">'+esc(it.obs_interna||'')+'</textarea>','a unidade não vê');
+  c+=D.campoD('Mensagem à unidade','<textarea class="ent" rows="2" placeholder="Obrigatória em Incompleto e Não aceitar; vira aviso neste documento"></textarea>')+'<div class="doc-lin"><button type="button" class="botao sec mini" data-doc-t="1">Enviar só o aviso, sem decidir</button></div>';
+  c+=D.campoD('Observação interna','<textarea class="ent" rows="2">'+esc(it.obs_interna||'')+'</textarea>','a unidade não vê')+'<div class="doc-lin"><button type="button" class="botao sec mini" data-doc-t="1">Salvar observação</button></div>';
   c+='<div class="doc-acoes"><button type="button" class="botao" data-doc-t="1">'+(naFila?'Aprovar e próximo':'Aprovar')+'</button><button type="button" class="botao sec" data-doc-t="1">Incompleto</button><button type="button" class="botao sec doc-dan" data-doc-t="1">Não aceitar</button>'+(it.revisao?'<button type="button" class="botao sec" data-doc-t="1">Limpar revisão</button>':'')+(naFila?'<button type="button" class="botao sec" id="doc-pular">Pular</button>':'')+'</div></div>';
   return '<div class="doc-split">'+vis+c+'</div>';
 }
@@ -224,13 +230,13 @@ function telaVenc(){
   var h=D.titulo('Vencimentos',L&&op?'<button type="button" class="botao sec" data-doc-t="1">Cobrar marcadas</button>':'',op?'Documentos enviados com validade, por data. Cobre a renovação de um documento ou marque vários da mesma unidade.':'Documentos das suas unidades que venceram ou vão vencer. Envie a renovação antes do vencimento.');
   if(!L) return h+'<p class="vazio">Carregando…</p>';
   var all=[];L.forEach(function(l){l.R.vencidos.concat(l.R.vencendo).forEach(function(v){all.push({l:l,v:v})})});
-  var lim=est.vFaixa==='venc'?-1:+est.vFaixa, rows=all.filter(function(r){return r.v.dias<=lim}).sort(function(a,b){return a.v.dias-b.v.dias});
+  var faixa=function(x){return x<0?'venc':x<=30?'30':'60'}, rows=all.filter(function(r){return !est.vFaixa||faixa(r.v.dias)===est.vFaixa}).sort(function(a,b){return a.v.dias-b.v.dias});
   var c=function(f){return all.filter(function(r){return f(r.v.dias)}).length};
   h+='<div class="cards">'+[['Vencidos',c(function(x){return x<0}),'--red','venc'],['Vencem em até 30 dias',c(function(x){return x>=0&&x<=30}),'--amber','30'],['Vencem de 31 a 60 dias',c(function(x){return x>30}),'--blue','60']].map(function(k){
-    return '<button type="button" class="card'+(k[1]?'':' zero')+(est.vFaixa===k[3]?' sel':'')+'" style="--c:var('+k[2]+')" data-doc-vf="'+k[3]+'"><span class="ac">'+k[0]+'</span><span class="nums"><span class="v">'+k[1]+'</span><span class="val">documentos</span></span></button>'}).join('')+'</div>';
-  h+='<div class="filtros">'+D.campo('Mostrar','<select class="sel" id="doc-vf">'+D.opt('venc','Só vencidos',est.vFaixa)+D.opt('30','Vencidos e até 30 dias',est.vFaixa)+D.opt('60','Vencidos e até 60 dias',est.vFaixa)+'</select>')+'<span class="contagem">'+D.plural(rows.length,'documento','documentos')+'</span></div>';
+    return '<button type="button" class="card'+(k[1]?'':' zero')+(est.vFaixa===k[3]?' doc-on':'')+'" aria-pressed="'+(est.vFaixa===k[3])+'" style="--c:var('+k[2]+')" data-doc-vf="'+(est.vFaixa===k[3]?'':k[3])+'"><span class="ac">'+k[0]+'</span><span class="nums"><span class="v">'+k[1]+'</span><span class="val">documentos</span></span></button>'}).join('')+'</div>';
+  h+='<div class="filtros">'+D.campo('Mostrar','<select class="sel" id="doc-vf">'+D.opt('','Todos ('+all.length+')',est.vFaixa)+D.opt('venc','Vencidos',est.vFaixa)+D.opt('30','Vencem em até 30 dias',est.vFaixa)+D.opt('60','Vencem de 31 a 60 dias',est.vFaixa)+'</select>')+'<span class="contagem">'+D.plural(rows.length,'documento','documentos')+'</span></div>';
   h+='<div class="tabela cartoes"><table><thead><tr>'+(op?'<th></th>':'')+'<th>Unidade</th><th>Documento</th><th>Categoria</th><th>Validade</th><th>Situação</th><th></th></tr></thead><tbody>'+
-    rows.map(function(r){var v=r.v;return '<tr>'+(op?'<td class="cl"><input type="checkbox" aria-label="Marcar"></td>':'')+'<td class="c1"><b>'+esc(r.l.u.nome)+'</b></td><td class="cl">'+esc(v.d.titulo)+'</td><td class="cl">'+esc(CAT_DE[v.d.key])+'</td><td class="cl num">'+D.dt(v.data)+'</td><td class="cl">'+vencTag(v.dias)+'</td>'+
+    rows.map(function(r){var v=r.v;return '<tr class="lp" data-doc-abrir="'+esc(r.l.u.id)+'/'+esc(v.d.key)+'" tabindex="0">'+(op?'<td class="cl"><input type="checkbox" aria-label="Marcar"></td>':'')+'<td class="c1"><b>'+esc(r.l.u.nome)+'</b></td><td class="cl">'+esc(v.d.titulo)+'</td><td class="cl">'+esc(CAT_DE[v.d.key])+'</td><td class="cl num">'+D.dt(v.data)+'</td><td class="cl">'+vencTag(v.dias)+'</td>'+
       '<td class="cl r">'+(op?'<button type="button" class="botao sec mini" data-doc-t="1">Cobrar renovação</button>':P.enviar?'<button type="button" class="botao mini" data-doc-abrir="'+esc(r.l.u.id)+'/'+esc(v.d.key)+'">Enviar renovação</button>':'')+'</td></tr>'}).join('')+
     (rows.length?'':'<tr><td colspan="7" class="vazio">Nenhum documento nesta faixa.</td></tr>')+'</tbody></table></div>';
   return h;
@@ -252,14 +258,32 @@ function telaCons(){
   if(!c) return h+'<p class="vazio">Carregando…</p>';
   var it={},ar={};c.itens.forEach(function(i){it[i.unidade_id+'|'+i.item_key]=i});c.arquivos.forEach(function(a){var k=a.unidade_id+'|'+a.item_key;(ar[k]=ar[k]||[]).push(a)});
   var un=D.estado.unidade?c.unidades.filter(function(u){return u.id===D.estado.unidade}):c.unidades;
-  var L=un.map(function(u){var cel={};CONSULTA.forEach(function(k){var i=it[u.id+'|'+k[0]],a=ar[u.id+'|'+k[0]]||[];cel[k[0]]={i:i,a:a,s:sitCons(k[0],i,a.length,c.hoje)}});return {u:u,cel:cel}});
-  est.consVis=L;
+  var L=un.map(function(u){var cel={},pend=0,prot=0,atu='';CONSULTA.forEach(function(k){var i=it[u.id+'|'+k[0]],a=ar[u.id+'|'+k[0]]||[],s=sitCons(k[0],i,a.length,c.hoje);cel[k[0]]={i:i,a:a,s:s};
+    if(s[2]==='pend'||s[2]==='venc')pend++;else if(s[2]==='prot')prot++;
+    [i&&i.updated_at,a.length&&a[a.length-1].created_at].forEach(function(x){if(x&&x>atu)atu=x})});return {u:u,cel:cel,pend:pend,prot:prot,atu:atu}});
+  // cartões: sempre sobre todas as unidades (como no site antigo); filtros e ordem só na tabela
+  var ufs=[];L.forEach(function(l){if(l.u.uf&&ufs.indexOf(l.u.uf)<0)ufs.push(l.u.uf)});ufs.sort();
+  var q=est.cBusca.toLowerCase(), V=L.filter(function(l){var u=l.u;
+    if(q&&[u.nome,u.cidade,u.razao_social,u.cnpj].join(' ').toLowerCase().indexOf(q)<0)return false;
+    if(est.cUf&&u.uf!==est.cUf)return false;
+    if(est.cSit==='pend')return l.pend>0; if(est.cSit==='prot')return l.prot>0; if(est.cSit==='ok')return l.pend===0&&l.prot===0;
+    return true});
+  if(est.cOrd==='pend')V.sort(function(a,b){return b.pend-a.pend||a.u.nome.localeCompare(b.u.nome)});
+  else if(est.cOrd==='atu')V.sort(function(a,b){return String(b.atu).localeCompare(String(a.atu))});
+  else V.sort(function(a,b){return a.u.nome.localeCompare(b.u.nome)});
+  est.consVis=V;
   h+='<div class="cards">'+CONSULTA.map(function(k){var ok=0,pr=0;L.forEach(function(l){var s=l.cel[k[0]].s[2];if(s==='ok')ok++;else if(s==='prot')pr++});
     return '<div class="card" style="--c:var(--blue);cursor:default"><span class="ac">'+esc(k[1])+'</span><span class="nums"><span class="v">'+ok+'</span><span class="val">de '+L.length+' regulares</span></span><span class="det">'+pr+' em protocolo · '+(L.length-ok-pr)+' pendentes</span></div>'}).join('')+'</div>';
-  h+='<div class="tabela cartoes"><table><thead><tr><th>Unidade</th>'+CONSULTA.map(function(k){return '<th>'+esc(k[1])+'</th>'}).join('')+'</tr></thead><tbody>'+
-    L.map(function(l){return '<tr><td class="c1"><b>'+esc(l.u.nome)+'</b><span class="fraco doc-sub">'+esc((l.u.cidade||'')+(l.u.uf?'/'+l.u.uf:''))+'</span></td>'+CONSULTA.map(function(k){var x=l.cel[k[0]],s=x.s,sub='';
-      if(k[0]==='contrato_social')sub=x.a.length?D.plural(x.a.length,'arquivo','arquivos'):'';else if(s[2]==='prot')sub=x.i&&x.i.protocolo_data?'desde '+D.dt(x.i.protocolo_data):'';else if(x.i&&x.i.validade&&(s[2]==='ok'||s[2]==='venc'))sub='val. '+D.dt(x.i.validade);else if(s[2]==='ok')sub='sem vencimento';
-      return '<td class="cl">'+D.tag([s[0],s[1]])+(sub?'<span class="fraco doc-sub">'+esc(sub)+'</span>':'')+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table></div>';
+  h+='<div class="filtros"><label class="campo c-busca"><span>Buscar</span><input class="busca" id="doc-cbusca" type="search" placeholder="Unidade, cidade, razão social, CNPJ" value="'+esc(est.cBusca)+'"></label>'+
+    (ufs.length>1?D.campo('UF','<select class="sel" id="doc-cuf">'+D.opt('','Todas',est.cUf)+ufs.map(function(u){return D.opt(u,u,est.cUf)}).join('')+'</select>'):'')+
+    D.campo('Situação','<select class="sel" id="doc-csit">'+D.opt('','Todas',est.cSit)+D.opt('pend','Com pendência',est.cSit)+D.opt('prot','Com protocolo em andamento',est.cSit)+D.opt('ok','Tudo regular',est.cSit)+'</select>')+
+    D.campo('Ordenar','<select class="sel" id="doc-cord">'+D.opt('','Por nome',est.cOrd)+D.opt('pend','Mais pendências primeiro',est.cOrd)+D.opt('atu','Atualizadas recentemente',est.cOrd)+'</select>')+
+    '<span class="contagem">'+D.plural(V.length,'unidade','unidades')+'</span></div>';
+  h+='<div class="tabela cartoes"><table data-funil="nao"><thead><tr><th>Unidade</th>'+CONSULTA.map(function(k){return '<th>'+esc(k[1])+'</th>'}).join('')+'<th>Atualizada em</th></tr></thead><tbody>'+
+    V.map(function(l){return '<tr><td class="c1" title="'+esc(l.u.razao_social||'')+'"><b>'+esc(l.u.nome)+'</b><span class="fraco doc-sub">'+esc((l.u.cidade||'')+(l.u.uf?'/'+l.u.uf:''))+(l.u.cnpj?' · CNPJ '+esc(cnpj(l.u.cnpj)):'')+'</span></td>'+CONSULTA.map(function(k){var x=l.cel[k[0]],s=x.s,sub='';
+      if(k[0]==='contrato_social')sub='';else if(s[2]==='prot')sub=x.i&&x.i.protocolo_data?'desde '+D.dt(x.i.protocolo_data):'';else if(x.i&&x.i.validade&&(s[2]==='ok'||s[2]==='venc'))sub='val. '+D.dt(x.i.validade);else if(s[2]==='ok')sub='sem vencimento';
+      var ult=x.a.length?x.a[x.a.length-1]:null;
+      return '<td class="cl">'+D.tag([s[0],s[1]])+((sub||ult)?'<span class="doc-sub">'+(sub?'<span class="fraco">'+esc(sub)+'</span>'+(ult?' · ':''):'')+(ult?'<button type="button" class="link" data-doc-arq="'+esc(ult.id)+'" title="'+esc(ult.nome)+(x.a.length>1?' (mais recente de '+x.a.length+' arquivos)':'')+'">Ver</button> · <button type="button" class="link" data-doc-baixar="'+esc(ult.id)+'">Baixar</button>':'')+'</span>':'')+'</td>'}).join('')+'<td class="cl num">'+(l.atu?D.dt(l.atu):'—')+'</td></tr>'}).join('')+(V.length?'':'<tr><td colspan="7" class="vazio">Nenhuma unidade com esse filtro.</td></tr>')+'</tbody></table></div>';
   return h;
 }
 function exportarCons(){
@@ -274,12 +298,12 @@ function exportarCons(){
 function cabecalho(u,R,P){
   var hoje=est.f.hoje, dp=u.prazo?dias(hoje,u.prazo):null, op=P.conferir;
   return '<dl class="kv kv3">'+D.kvi('Cidade',esc((u.cidade||'')+(u.uf?'/'+u.uf:'')))+D.kvi('CNPJ',esc(cnpj(u.cnpj)))+D.kvi('Responsável',esc(u.responsavel||'—'))+
-    D.kvi('Prazo de envio',u.prazo?D.dt(u.prazo)+(dp<0&&R.criticos.length+R.recusados.length?' <span class="nd">vencido há '+(-dp)+' dias</span>':''):'—')+D.kvi('Enviado para análise',u.enviado_em?D.dtHora(u.enviado_em):'não')+
-    (op?D.kvi('Último acesso',u.ultimo_acesso?D.dtHora(u.ultimo_acesso):'nunca'):'')+D.kvi('Telefone de contato',esc(u.telefone||'—')+(P.enviar&&!op?' <button type="button" class="link" data-doc-t="1">alterar</button>':''))+D.kvi('Resolvido',barraPct(R.pct))+'</dl>';
+    D.kvi('Prazo de envio',(u.prazo?D.dt(u.prazo)+(dp<0&&R.criticos.length+R.recusados.length?' <span class="nd">vencido há '+(-dp)+' dias</span>':''):'—')+(op?' <button type="button" class="link" data-doc-t="1">alterar</button>':''))+D.kvi('Enviado para análise',u.enviado_em?D.dtHora(u.enviado_em):'não')+
+    (op?D.kvi('Último acesso',u.ultimo_acesso?D.dtHora(u.ultimo_acesso):'nunca')+D.kvi('E-mail',esc(u.email||'—'))+D.kvi('WhatsApp',esc(u.whatsapp||'—')):'')+D.kvi('Telefone de contato',esc(u.telefone||'—')+(P.enviar&&!op?' <button type="button" class="link" data-doc-t="1">alterar</button>':''))+D.kvi('Resolvido',barraPct(R.pct))+'</dl>';
 }
 function linhaDoc(u,d,R,P,motivo){
   var it=R.by[d.key]||{}, s=R.sits[d.key], n=R.cnt[d.key]||0, op=P.conferir, venc=it.validade&&it.status==='enviado'?dias(est.f.hoje,it.validade):null, cf=R.conferir.indexOf(d)>=0;
-  var st=cf?D.tag([op?'Para conferir':'Em análise','i']):D.tag([s.rot,s.c]), alvo=esc(u.id)+'/'+esc(d.key);
+  var st=cf?D.tag([op?'Para conferir':'Em análise','i'])+(s.rot!=='Enviado'?' <span class="fraco">'+esc(s.rot)+'</span>':''):D.tag([s.rot,s.c]), alvo=esc(u.id)+'/'+esc(d.key);
   var bt=op?'<button type="button" class="botao sec mini" data-doc-abrir="'+alvo+'">'+(cf?'Conferir':'Abrir')+'</button>'
     :P.enviar&&!d.interno?'<button type="button" class="botao '+(motivo?'':'sec ')+'mini" data-doc-abrir="'+alvo+'">'+(motivo?'Enviar':'Abrir')+'</button>':'<button type="button" class="botao sec mini" data-doc-abrir="'+alvo+'">Ver</button>';
   return '<tr class="lp" data-doc-abrir="'+alvo+'" tabindex="0"><td class="c1">'+esc(d.titulo)+(atencao(it)&&op?' '+D.tag(['ATENÇÃO','d']):'')+'</td><td class="cl">'+st+'</td>'+
@@ -296,12 +320,14 @@ function telaFicha(){
   var lista=[];
   ITENS.forEach(function(d){var it=R.by[d.key]||{}, s=R.sits[d.key];if(d.interno)return;
     var v=R.vencidos.concat(R.vencendo).filter(function(x){return x.d===d})[0];
-    if(op&&(R.conferir.indexOf(d)>=0||atencao(it))) lista.push([d,atencao(it)?'Observação com ATENÇÃO: decidir':'Conferir o que a unidade enviou']);
-    else if(s.cod==='recusado'||s.cod==='incompleto') lista.push([d,obsRev(it.revisao_obs)||'Envie de novo.']);
-    else if(v&&v.dias<0) lista.push([d,'Venceu em '+D.dt(v.data)+'. Envie o documento renovado.']);
-    else if(!s.res&&d.obrig) lista.push([d,'Obrigatório, ainda não enviado.']);
-    else if(v&&v.dias<=30) lista.push([d,'Vence em '+D.dt(v.data)+'. Envie a renovação antes do vencimento.']);
+    if(op&&(R.conferir.indexOf(d)>=0||atencao(it))) lista.push([d,atencao(it)?'Observação com ATENÇÃO: decidir':'Conferir o que a unidade enviou',atencao(it)?0:1]);
+    else if(s.cod==='recusado'||s.cod==='incompleto') lista.push([d,obsRev(it.revisao_obs)||'Envie de novo.',3]);
+    else if(v&&v.dias<0) lista.push([d,'Venceu em '+D.dt(v.data)+'. Envie o documento renovado.',2]);
+    else if(!s.res&&d.obrig) lista.push([d,'Obrigatório, ainda não enviado.',4]);
+    else if(v&&v.dias<=30) lista.push([d,'Vence em '+D.dt(v.data)+'. Envie a renovação antes do vencimento.',5]);
   });
+  // ordem: ATENÇÃO, para conferir, vencidos, não aceitos/incompletos, obrigatórios pendentes, vencem em 30 dias
+  lista.sort(function(a,b){return a[2]-b[2]});
   var tit=op?'Precisa de ação':P.enviar?'O que falta fazer':'Pendências';
   h+='<section class="sec doc-acao" id="doc-falta"><div class="sh"><h2>'+tit+'</h2><span class="q">'+D.plural(lista.length,'documento','documentos')+'</span></div>'+(lista.length?'<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Documento</th><th>Situação</th><th>O que fazer</th><th>Validade</th><th class="r">Arquivos</th><th></th></tr></thead><tbody>'+lista.map(function(x){return linhaDoc(u,x[0],R,P,x[1])}).join('')+'</tbody></table></div>':'<p class="vazio">Nada pendente.</p>')+'</section>';
   CAT.forEach(function(c){
@@ -364,8 +390,8 @@ M.cliques.push(function(b){
   if(b.id==='doc-cons-csv'){exportarCons();return true}
   if(b.id==='doc-todos'){est.todos=true;render();return true}
   if(b.id==='doc-pular'){est.ci++;render();window.scrollTo(0,0);return true}
-  if(b.id==='doc-cf-tira'){est.cf='';render();return true}
   if(b.dataset.docT){teste();return true}
+  if(b.dataset.docSitc!==undefined){est.sit=b.dataset.docSitc;render();return true}
   if(b.dataset.docVf!==undefined){est.vFaixa=b.dataset.docVf;render();return true}
   if(b.dataset.docSel){est.arqSel[b.dataset.docK]=b.dataset.docSel;render();return true}
   if(b.dataset.docArq){D.abrirArquivo(b.dataset.docArq,function(i){return api('arquivo',{arquivo_id:i})});return true}
@@ -374,11 +400,17 @@ M.cliques.push(function(b){
   if(b.dataset.docU){abrirFicha(b.dataset.docU,'',false);return true}
   if(b.dataset.docIr){var q=b.dataset.docIr.split(':'),t=q[0];
     if(t==='doc-painel'){est.sit=q[1]==='cat'?'':q[1];est.cat=q[1]==='cat'?q.slice(2).join(':'):''}
-    if(t==='doc-vencimentos') est.vFaixa=q[1]||'60';
+    if(t==='doc-vencimentos') est.vFaixa=q[1]||'';
     if(t==='doc-conferencia'){est.cf=q[1]||'';est.ci=0}
     D.ir(t);return true}
   return false;
 });
+// "Limpar filtros" comum do sistema (datas.js) também volta a Conferência e os Vencimentos ao normal
+document.addEventListener('click',function(e){if(!(e.target.closest&&e.target.closest('#limpa-tudo')))return;
+  if(D.estado.tela==='doc-conferencia'&&est.cf){est.cf='';est.ci=0;est.todos=false;setTimeout(render,0)}
+  if(D.estado.tela==='doc-vencimentos'&&est.vFaixa){est.vFaixa='';setTimeout(render,0)}
+  if(D.estado.tela==='doc-painel'&&(est.sit||est.uf||est.cat)){est.sit='';est.uf='';est.cat='';setTimeout(render,0)}
+  if(D.estado.tela==='doc-consulta'&&(est.cSit||est.cUf||est.cOrd||est.cBusca)){est.cSit='';est.cUf='';est.cOrd='';est.cBusca='';setTimeout(render,0)}},true);
 // linhas clicáveis (não são botões)
 document.addEventListener('click',function(e){
   var tr=e.target.closest&&e.target.closest('tr[data-doc-u],tr[data-doc-abrir],tr[data-doc-ci]'); if(!tr||e.target.closest('button,a,input,label')) return;
@@ -392,8 +424,12 @@ M.mudancas.push(function(t){
   else if(t.id==='doc-sit'){est.sit=t.value;render()}
   else if(t.id==='doc-cat'){est.cat=t.value;render()}
   else if(t.id==='doc-vf'){est.vFaixa=t.value;render()}
+  else if(t.id==='doc-cuf'){est.cUf=t.value;render()}
+  else if(t.id==='doc-csit'){est.cSit=t.value;render()}
+  else if(t.id==='doc-cord'){est.cOrd=t.value;render()}
+  else if(t.id==='doc-cf'){est.cf=t.value;est.ci=0;est.todos=false;render()}
   else if(t.name==='doc-op'){[].forEach.call(document.querySelectorAll('.doc-opts label'),function(l){l.classList.toggle('on',l.contains(t))})}
 });
 var tBusca;
-document.addEventListener('input',function(e){if(e.target.id==='doc-busca'){est.busca=e.target.value;clearTimeout(tBusca);tBusca=setTimeout(function(){var pos=e.target.selectionStart;render();var i=$('#doc-busca');if(i){i.focus();try{i.setSelectionRange(pos,pos)}catch(x){}}},250)}});
+document.addEventListener('input',function(e){var id=e.target.id;if(id==='doc-busca'||id==='doc-cbusca'){if(id==='doc-busca')est.busca=e.target.value;else est.cBusca=e.target.value;clearTimeout(tBusca);tBusca=setTimeout(function(){var pos=e.target.selectionStart;render();var i=$('#'+id);if(i){i.focus();try{i.setSelectionRange(pos,pos)}catch(x){}}},250)}});
 })();

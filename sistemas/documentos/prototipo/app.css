@@ -1345,3 +1345,5 @@ section.sec+section.sec,section.sec+details.sec,details.sec+section.sec,details.
 .doc-pe{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:10px;box-shadow:var(--shadow)}
 tr.lp.sel td{background:var(--i-bg)}
 @media (max-width:860px){.doc-split{grid-template-columns:1fr}.doc-g2{grid-template-columns:1fr}.doc-vcorpo{min-height:360px}}
+.doc-lin{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;margin-top:-4px}
+.card.doc-on{background:var(--i-bg);border-color:var(--c)}
