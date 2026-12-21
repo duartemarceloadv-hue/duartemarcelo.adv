@@ -597,6 +597,19 @@ function avisoLinks(d){
     '</tbody></table></div></section>';
 }
 
+// (21/12/2026) comprovantes novos: o Compras envia ao laboratório (baixa na Omie) e marca como enviado; só aparece para quem pode cobrar
+function avisoComprovantes(d){
+  var l=(d&&d.comprovantesNovos)||[]; if(!l.length) return '';
+  var comVal=l.some(function(x){return x.valor!==null&&x.valor!==undefined});
+  return '<section class="grupo lk-aguarda"><h2>Comprovantes novos para enviar ao laboratório <span class="lk-n">'+l.length+'</span></h2>'+
+    '<p class="nota" style="margin:0 0 8px">Pago com comprovante, mas a baixa na Omie ainda não foi pedida ao laboratório. Gere a mensagem, envie ao laboratório pelo canal de costume e marque como enviado.</p>'+
+    '<div class="lk-painel"><table class="lk-tab"><thead><tr><th>Laboratório</th><th>Unidade</th><th>Pedido</th>'+(comVal?'<th class="r">Valor</th>':'')+'<th>Comprovante entrou em</th><th></th></tr></thead><tbody>'+
+    l.map(function(x){return '<tr><td>'+esc(x.labNome)+'</td><td><b>'+esc(x.un)+'</b></td><td>'+esc(x.num)+(x.numLab?'<br><span class="fraco">lab. '+esc(x.numLab)+'</span>':'')+'</td>'+
+      (comVal?'<td class="r"><b>'+(x.valor!==null&&x.valor!==undefined?R(x.valor):'—')+'</b></td>':'')+'<td>'+(x.desde?dt(String(x.desde).slice(0,10)):'—')+'</td>'+
+      '<td class="r"><button type="button" class="btn pri" data-cob-ped="'+esc(x.pedido_id)+'">Gerar mensagem</button> <button type="button" class="btn" data-env-lab="'+esc(x.pedido_id)+'">Marcar como enviado</button></td></tr>'}).join('')+
+    '</tbody></table>'+(l.length>1?'<div class="acoes-f" style="margin-top:8px"><button type="button" class="botao sec mini" data-env-todos="1">Marcar todos como enviados</button></div>':'')+'</div></section>';
+}
+
 /* Início em blocos (lote B, 20/12/2026): o esqueleto aparece na hora, com blocos cinza na altura aproximada dos cartões
    e quadros; cada bloco é preenchido quando a sua chamada chega (cartões com 'inicio' e 'resumo'; números-chave e gráficos
    com 'painel'). Ao voltar com dados guardados, só o bloco que mudou é redesenhado, sem a página pular. */
@@ -608,7 +621,7 @@ function blocosInicio(d){
     (cardsOk&&pnOk?'':'<p class="sr-only" role="status">Carregando os números…</p>');
   var av='';
   if(d&&d.copia&&d.copia.atrasada) av+='<div class="faixa-atencao" role="alert"><span><b>Atenção:</b> A cópia de segurança de '+(d.copia.esperada?dt(d.copia.esperada):'hoje')+' não foi feita. As três tentativas automáticas falharam. A última cópia guardada é de '+(d.copia.ultima?dt(d.copia.ultima):'(nenhuma)')+'. Peça a quem cuida do sistema para conferir.</span></div>';
-  if(cardsOk) av+=avisoLinks(d);
+  if(cardsOk) av+=avisoLinks(d)+avisoComprovantes(d);
   b.aviso=av;
   var h='';
   if(!cardsOk){[3,8,3,4,2].forEach(function(n){h+='<section class="grupo" aria-hidden="true"><span class="sk sk-t"></span><div class="cards">'+skCards(n)+'</div></section>'})}
@@ -2146,6 +2159,7 @@ document.addEventListener('click',function(e){
   if(b.dataset.receberEnt){fichaAtual.recebeId=b.dataset.receberEnt;formReceber('#f-receber-ent-box');var be=$('#f-receber-ent-box');if(be)be.scrollIntoView({block:'center'});return}
   if(b.id==='r-cancela'){var b1=$('#f-receber-box'),b2=$('#f-receber-ent-box');if(b1)b1.innerHTML='';if(b2)b2.innerHTML='';fichaAtual.recebeId=null;return}
   if(b.dataset.cobPed){abrirCobranca({pedido_id:b.dataset.cobPed});return}
+  if(b.dataset.envLab||b.dataset.envTodos){b.disabled=true;api('marcar_enviado_lab',b.dataset.envTodos?{todos:true}:{pedido_id:b.dataset.envLab}).then(function(r){avisar(r.mensagem);cache.inicio=null;ir('inicio',true)}).catch(function(x){b.disabled=false;avisar(x.message)});return}
   if(b.dataset.unFiltro){e.preventDefault();estado.unidade=b.dataset.unFiltro;guardaUnidade();montaUnidades();estado.sel={};cache.inicio=null;cache.pedidos=null;ir('pedidos',true);return}
   if(b.dataset.cobUn){abrirCobranca({unidade_id:b.dataset.cobUn});return}
   if(b.dataset.anexarParc||b.dataset.anexarPed){
