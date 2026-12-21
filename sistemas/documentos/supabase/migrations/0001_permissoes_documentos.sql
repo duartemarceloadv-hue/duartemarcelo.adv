@@ -28,6 +28,7 @@ on conflict do nothing;
 commit;
 
 -- Pendente de decisão do dono (não incluído aqui):
--- * 3 das 20 pessoas que usam o Documentos hoje têm o perfil "Profissional técnico", que fica sem acesso pelo mapa;
---   para não perderem o acesso, liberar doc_ver e doc_enviar para elas (ajuste por pessoa) ou para o perfil.
+-- * DECIDIDO em 21/12/2026: a única pessoa com perfil "Profissional técnico" que usa o Documentos hoje recebe
+--   doc_ver e doc_enviar como ajuste por pessoa (tela Pessoas, "liberado além do perfil"), no mesmo dia em que
+--   esta migração for aplicada. O perfil continua sem acesso.
 -- * perfil novo "Consultor externo" (só doc_consulta).
