@@ -54,3 +54,12 @@ Copiar o código dos Laboratórios para um segundo módulo obrigaria a corrigir 
 3. Se o pedido da unidade precisa de aprovação de alguém além do Compras (sócio).
 4. Condição de pagamento e forma de baixa da Health.
 5. Envio por e-mail ao fornecedor (D9).
+
+## Registro de 21/12/2026: módulo refeito (decisões do dono)
+Comparado o sistema antigo de Compras (compras-drhair) com o módulo novo, o dono decidiu menos burocracia. Regras em vigor:
+- **Aprovação:** o Compras aprova o pedido ao concluir a conferência, sem passo do sócio, sem "de acordo" da unidade e sem limite de valor. Fica registrada como aprovação direta (`aprovado_como = 'direto'`). Pedidos que já aguardavam o sócio continuam na tela Aprovações.
+- **Cotação:** só para compra sem fornecedor fixo, com 1 orçamento escolhido e a proposta anexada (sem faixas de valor).
+- **Nota fiscal:** diferença de até 2% entre o total das notas e o valor do pedido passa sozinha; acima disso o Compras escreve a justificativa (guardada na nota).
+- **Pagamento:** a parcela só recebe pagamento depois de a nota do pedido estar registrada (a entrada antecipada do fornecedor é exceção); usa os dados bancários do cadastro do fornecedor, sem passo de confirmação; pagar exige comprovante.
+- **Fica para uma segunda fase (se o dono pedir):** cartões e faturas, prestadores PJ, regras de valor editáveis.
+- Migrações: 0135 (aprovação direta), 0136 (justificativa da diferença na nota), 0137 (search_path das funções de compras).
