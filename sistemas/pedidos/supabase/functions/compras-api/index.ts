@@ -615,15 +615,31 @@ async function nota(c: Ctx, b: any) {
     const p = await travaPedido(tx, c, id);
     if (!["enviado", "faturado", "recebido", "recebido_diferenca"].includes(p.etapa)) throw new Erro(409, "O pedido ainda não foi enviado ao fornecedor.");
     if (chave) { const [ja] = await tx`select 1 from compras.nota where chave = ${chave}`; if (ja) throw new Erro(409, "Essa chave de acesso já está registrada."); }
+    // (decisão do dono, 21/12/2026) diferença de até 2% entre o valor do pedido e o total das notas passa sozinha; acima disso, justificativa
+    let difObs: string | null = null, avisoDif = "";
+    if (total !== null) {
+      const [v] = await tx`select valor::float8 valor from compras.v_pedido where id = ${id}`;
+      const [sn] = await tx`select coalesce(sum(total), 0)::float8 t from compras.nota where pedido_id = ${id}`;
+      const soma = Math.round((Number(sn.t) + total) * 100) / 100, valorPed = Number(v.valor);
+      if (valorPed > 0) {
+        const pct = Math.abs(soma - valorPed) / valorPed * 100;
+        if (pct > 2) {
+          const just = txt(b?.justificativa, 500);
+          if (!justOk(just)) throw new Erro(400, `O total das notas (${brl(soma)}) difere ${pct.toFixed(1).replace(".", ",")}% do valor do pedido (${brl(valorPed)}). Acima de 2%, escreva a justificativa.`, "nota_difere");
+          difObs = just; avisoDif = ` Diferença de ${pct.toFixed(1).replace(".", ",")}% em relação ao pedido, registrada com a justificativa.`;
+          await tx`select set_config('nucleo.justificativa', ${just}, true)`;
+        }
+      }
+    }
     const pdf = b?.pdf ? (await subir(tx, c, b.pdf, "nota_fiscal")).id : null;
     const xml = b?.xml ? (await subir(tx, c, b.xml, "xml_nf")).id : null;
-    await tx`insert into compras.nota (pedido_id, numero, chave, emissao, total, arquivo_id, xml_arquivo_id, criado_por)
-      values (${id}, ${numero}, ${chave}, ${b?.emissao || null}, ${total}, ${pdf}, ${xml}, ${c.email})`;
+    await tx`insert into compras.nota (pedido_id, numero, chave, emissao, total, arquivo_id, xml_arquivo_id, criado_por, diferenca_obs)
+      values (${id}, ${numero}, ${chave}, ${b?.emissao || null}, ${total}, ${pdf}, ${xml}, ${c.email}, ${difObs})`;
     if (vencs.length) {
       const sem = await tx`select id from compras.parcela where pedido_id = ${id} and cancelada_em is null and vencimento is null and tipo = 'parcela' order by n`;
       for (const [k, x] of sem.entries()) if (vencs[k]) await tx`update compras.parcela set vencimento = ${vencs[k]}, atualizado_em = now() where id = ${x.id}`;
     }
-    return { ok: true, mensagem: `Nota ${numero} registrada.` };
+    return { ok: true, mensagem: `Nota ${numero} registrada.` + avisoDif };
   });
 }
 
@@ -709,6 +725,12 @@ async function pagar(c: Ctx, b: any) {
     if (["quitada", "cancelada"].includes(x.situacao)) throw new Erro(409, "Esta parcela já está quitada ou cancelada.");
     if (x.situacao === "retida") throw new Erro(409, "Parcela retida: resolva a diferença antes de pagar.");
     if (x.situacao === "prevista") throw new Erro(409, "O saldo só é pago depois do recebimento conferido pela unidade.");
+    // (decisão do dono, 21/12/2026) só se paga com a nota registrada (e conferida pela tolerância); a entrada antecipada do fornecedor é exceção
+    const [tp] = await tx`select tipo from compras.parcela where id = ${pid}`;
+    if (tp?.tipo !== "entrada") {
+      const [tn] = await tx`select 1 from compras.nota where pedido_id = ${x.pedido_id} limit 1`;
+      if (!tn) throw new Erro(409, "Registre a nota fiscal do pedido antes de informar o pagamento desta parcela.", "sem_nota");
+    }
     const [h] = await tx`select compras.hoje()::text h`;
     if (em > h.h) throw new Erro(400, "A data do pagamento não pode ser futura.");
     // (C3, 19/12/2026) valor acima do saldo da parcela só com justificativa (gravada no pagamento e na auditoria)
