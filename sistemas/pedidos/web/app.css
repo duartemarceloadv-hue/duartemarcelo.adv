@@ -1629,3 +1629,15 @@ html:has(.acesso-split){overflow:hidden;scrollbar-gutter:auto}body:has(.acesso-s
   .app[data-menu="amp"] .sub{margin-left:6px;padding-left:0}
   .mod-t{height:32px}
 }
+
+/* lote D (21/12/2026): barra de filtros de Pedidos sem campos espremidos. Cada campo tem largura mínima para o texto aparecer inteiro;
+   o que não couber numa linha desce para a segunda (todos os filtros continuam na tela). */
+@media (min-width:1100px){
+  #tela .filtros.umalinha{flex-wrap:wrap;gap:8px 8px}
+  #tela .filtros.umalinha>.campo{flex:1 1 150px;min-width:150px}
+  #tela .filtros.umalinha>.campo.c-busca{flex:3 1 300px;min-width:240px}
+  #tela .filtros.umalinha>.campo:has(input[type=date]){flex:0 0 auto;min-width:0}
+  #tela .filtros.umalinha>.campo:has([data-pf=pOrdem]){flex:1 1 200px;min-width:200px}
+  #tela .filtros.umalinha>.campo.chk{flex:0 0 auto;min-width:0}
+  #tela .filtros.umalinha>button.multi{flex:1 1 100px;min-width:100px}
+}
