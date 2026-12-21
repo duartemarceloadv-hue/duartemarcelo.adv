@@ -386,6 +386,11 @@ async function conferir(c: Ctx, b: any) {
       if (!fornFinal) throw new Erro(400, "Defina o fornecedor (ou registre e escolha um orçamento) antes de concluir a conferência.");
       const [s] = await tx`select count(*)::int n from compras.pedido_item where pedido_id = ${id} and preco_unit is null`;
       if (s.n) throw new Erro(400, "Há item sem preço. Informe o preço ou escolha um orçamento.");
+      // (decisão do dono, 21/12/2026) compra sem fornecedor fixo: 1 orçamento com a proposta anexada, escolhido, sem faixas de valor
+      if (fornFinal === "DIV") {
+        const [o] = await tx`select count(*)::int n from compras.orcamento where pedido_id = ${id} and escolhido and arquivo_id is not null`;
+        if (!o.n) throw new Erro(400, "Compra sem fornecedor fixo: registre o orçamento com a proposta anexada (imagem ou PDF) e escolha-o antes de concluir.", "orcamento_anexo");
+      }
     }
     await tx`update compras.pedido set fornecedor_id = ${fornFinal}, fornecedor_livre = ${livreFinal},
       conferido_em = ${final ? tx`now()` : tx`conferido_em`}, conferido_por = ${final ? c.email : p.conferido_por}, atualizado_em = now() where id = ${id}`;
