@@ -1,8 +1,9 @@
 // documentos-api — módulo Documentos regulatórios do sistema de operações. verify_jwt = true.
 // Lê as MESMAS tabelas do site atual de documentos (public.unidades, itens, arquivos, avisos, historico, obs_historico;
 // armazenamento "documentos"). Mesmo login e mesmas permissões do sistema (nucleo.acesso).
-// VERSÃO DE TESTE (15/12/2026): só leitura. Nenhuma ação grava. As gravações entram depois da aprovação do dono,
-// junto com as permissões doc_* (migração 0001_permissoes_documentos.sql, ainda não aplicada).
+// VERSÃO DE TESTE: a leitura vale para todas as unidades; as GRAVAÇÕES (21/12/2026, aprovado pelo dono) só valem na
+// unidade de teste (public.unidades.teste = true) até a troca. As regras de gravação são as do site atual
+// (funções api v20, avisos e revisao), com o autor identificado pelo login individual.
 import postgres from "npm:postgres@3.4.4";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
@@ -17,6 +18,11 @@ const ORIGENS = [
   /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
 ];
 // os 5 documentos da consulta do consultor (iguais ao site atual)
+// os 31 itens do site atual (29 da unidade + 2 anexados por Operações)
+const ITENS_UNIDADE = ["contrato", "seguro_imovel", "alvara_func", "inscricao_municipal", "licenca_sanitaria", "cnes", "avcb", "iptu", "termo_mesclas",
+  "crt", "carteira_crbm", "pgr", "pcmso", "pgrss", "coleta_residuos", "licenca_ambiental", "dedetizacao", "caixa_dagua",
+  "equipamentos", "manut_equip", "pmoc", "limpeza", "planta", "habite_se", "viabilidade", "certidao_imovel", "outros", "pendencias", "providencias"];
+const ITENS = [...ITENS_UNIDADE, "cartao_cnpj", "contrato_social"];
 const CONSULTA = ["contrato_social", "alvara_func", "inscricao_municipal", "licenca_sanitaria", "contrato"];
 
 class Erro extends Error {
@@ -66,23 +72,23 @@ const escopo = (c: Ctx): string[] | null => (c.todas ? null : c.unidades);
 const noEscopo = (c: Ctx, id: string) => { if (!c.todas && !c.unidades.includes(id)) throw new Erro(403, "Você não tem acesso a esta unidade.", "sem_permissao"); };
 const arr = (l: string[]) => "{" + l.join(",") + "}";
 
-async function unidadesDe(c: Ctx) {
-  const e = escopo(c);
+async function unidadesDe(c: Ctx, comTeste = false) {
+  const e = escopo(c), t = comTeste && c.conferir;
   return e === null
-    ? await sql`select id, nome, cidade, uf, razao_social, cnpj, responsavel, prazo, enviado_em, ultimo_acesso from public.unidades where not teste order by uf, nome`
-    : await sql`select id, nome, cidade, uf, razao_social, cnpj, responsavel, prazo, enviado_em, ultimo_acesso from public.unidades where not teste and id = any(${arr(e)}::uuid[]) order by uf, nome`;
+    ? await sql`select id, nome, cidade, uf, razao_social, cnpj, responsavel, prazo, enviado_em, ultimo_acesso, teste from public.unidades where (not teste or ${t}) order by uf, nome`
+    : await sql`select id, nome, cidade, uf, razao_social, cnpj, responsavel, prazo, enviado_em, ultimo_acesso, teste from public.unidades where (not teste or ${t}) and id = any(${arr(e)}::uuid[]) order by uf, nome`;
 }
 
 const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
   // quem é e o que pode no módulo
   async eu(c) {
-    return { ver: c.ver, conferir: c.conferir, consulta: c.consulta, gravar: false, teste: true };
+    return { ver: c.ver, conferir: c.conferir, consulta: c.consulta, gravar: c.conferir && !c.vc, so_teste: true };
   },
 
   // Painel: unidades do escopo, itens (sem a observação interna para quem não confere) e arquivos
   async painel(c) {
     exigeVer(c);
-    const un = await unidadesDe(c);
+    const un = await unidadesDe(c, true);
     const ids = un.map((u: any) => u.id);
     if (!ids.length) return { unidades: [], itens: [], arquivos: [], hoje: hoje() };
     const itens = c.conferir
@@ -101,7 +107,7 @@ const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     exigeVer(c);
     const id = uuid(b.unidade_id, "unidade");
     noEscopo(c, id);
-    const [u] = await sql`select id, nome, cidade, uf, razao_social, cnpj, responsavel, email, whatsapp, telefone, prazo, enviado_em, ultimo_acesso from public.unidades where id = ${id} and not teste`;
+    const [u] = await sql`select id, nome, cidade, uf, razao_social, cnpj, responsavel, email, whatsapp, telefone, prazo, enviado_em, ultimo_acesso from public.unidades where id = ${id} and (not teste or ${c.conferir})`;
     if (!u) throw new Erro(404, "Unidade não encontrada.");
     const itens = c.conferir
       ? await sql`select item_key, status, protocolo_num, protocolo_data, validade, emissao, justificativa, texto, revisao, revisao_obs, updated_at, obs_interna from public.itens where unidade_id = ${id}`
@@ -118,7 +124,7 @@ const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
   async arquivo(c, b) {
     exigeVer(c);
     const id = uuid(b.arquivo_id, "arquivo");
-    const [f] = await sql`select a.unidade_id, a.item_key, a.path, a.nome from public.arquivos a join public.unidades u on u.id = a.unidade_id and not u.teste where a.id = ${id}`;
+    const [f] = await sql`select a.unidade_id, a.item_key, a.path, a.nome from public.arquivos a join public.unidades u on u.id = a.unidade_id and (not u.teste or ${c.conferir}) where a.id = ${id}`;
     if (!f) throw new Erro(404, "Arquivo não encontrado.");
     noEscopo(c, f.unidade_id);
     // quem só tem a consulta abre apenas os 5 documentos dela
@@ -137,6 +143,186 @@ const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     const itens = ids.length ? await sql`select unidade_id, item_key, status, protocolo_data, validade, revisao, revisao_obs, updated_at from public.itens where unidade_id = any(${arr(ids)}::uuid[]) and item_key = any(${arr(CONSULTA)}::text[])` : [];
     const arquivos = ids.length ? await sql`select id, unidade_id, item_key, nome, created_at from public.arquivos where unidade_id = any(${arr(ids)}::uuid[]) and item_key = any(${arr(CONSULTA)}::text[]) order by created_at` : [];
     return { unidades: un.map((u: any) => ({ id: u.id, nome: u.nome, cidade: u.cidade, uf: u.uf, razao_social: u.razao_social, cnpj: u.cnpj })), itens, arquivos, hoje: hoje() };
+  },
+};
+
+// ---------- GRAVAÇÕES (só na unidade de teste até a troca) ----------
+const txt = (v: unknown, max = 4000) => { const t = String(v ?? "").trim(); return t ? t.slice(0, max) : null; };
+const data = (v: unknown) => { const t = String(v ?? "").slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : null; };
+const item = (v: unknown) => { const k = String(v ?? ""); if (!ITENS.includes(k)) throw new Erro(400, "Documento inválido."); return k; };
+const justif = (v: unknown) => { const j = txt(v, 500); if (!j || j.length < 5) throw new Erro(400, "Escreva a justificativa da correção (pelo menos 5 letras)."); return j; };
+const nomeSeguro = (n: string) => n.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9._-]+/g, "_").slice(-120);
+function exigeConferir(c: Ctx) {
+  if (c.vc) throw new Erro(403, "No modo Ver como nada é gravado.", "ver_como");
+  if (!c.conferir) throw new Erro(403, "Seu acesso não inclui conferir documentos.", "sem_permissao");
+}
+async function unidadeTeste(id: string) {
+  const [u] = await sql`select id, teste from public.unidades where id = ${id}`;
+  if (!u) throw new Erro(404, "Unidade não encontrada.");
+  if (!u.teste) throw new Erro(403, "Nesta fase de teste, só a unidade de teste grava. As unidades reais continuam no site atual até a troca.", "so_teste");
+}
+const autorOp = (c: Ctx) => `Operações (${c.email})`;
+async function log(q: any, unidade: string, autor: string, acao: string, detalhe: string | null) {
+  await q`insert into public.historico (unidade_id, autor, acao, detalhe) values (${unidade}, ${autor}, ${acao}, ${detalhe})`;
+}
+// garante a linha do item (o site atual cria quando falta)
+async function garanteItem(q: any, unidade: string, k: string) {
+  await q`insert into public.itens (unidade_id, item_key) values (${unidade}, ${k}) on conflict do nothing`;
+}
+
+const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
+  // Aprovar / Incompleto / Não aceitar / Limpar revisão (regra da função "revisao" do site atual)
+  async revisar(c, b) {
+    exigeConferir(c);
+    const id = uuid(b.unidade_id, "unidade"), k = item(b.item_key);
+    await unidadeTeste(id);
+    const tipo = ["", "aprovado", "recusado", "incompleto"].includes(b.revisao) ? b.revisao : null;
+    if (tipo === null) throw new Erro(400, "Decisão inválida.");
+    let obs = txt(b.mensagem, 1900); if (obs) obs = obs.replace(/^INCOMPLETO:\s*/i, "");
+    if ((tipo === "incompleto" || tipo === "recusado") && !obs) throw new Erro(400, tipo === "incompleto" ? "Escreva o que falta (a unidade vê no documento)." : "Escreva o motivo (a unidade vê no documento).");
+    const ROT: Record<string, string> = { incompleto: "Marcou como incompleto", recusado: "Recusou item", aprovado: "Aprovou item", "": "Limpou revisão" };
+    const revObs = tipo === "incompleto" ? "INCOMPLETO: " + obs : tipo === "recusado" ? obs : null;
+    await sql.begin(async (q: any) => {
+      await garanteItem(q, id, k);
+      await q`update public.itens set revisao = ${tipo === "incompleto" ? "recusado" : tipo}, revisao_obs = ${revObs} where unidade_id = ${id} and item_key = ${k}`;
+      await log(q, id, autorOp(c), ROT[tipo], `${k}${revObs ? ": " + revObs.slice(0, 200) : ""}`);
+      // ao aprovar com mensagem, a mensagem vai como aviso no documento
+      if (tipo === "aprovado" && obs) {
+        await q`insert into public.avisos (unidade_id, item_key, texto) values (${id}, ${k}, ${obs})`;
+        await log(q, id, autorOp(c), "Aviso à unidade", `${k}: ${obs.slice(0, 120)}`);
+      }
+    });
+    return { ok: true, mensagem: tipo === "aprovado" ? "Documento aprovado." : tipo === "" ? "Revisão limpa." : tipo === "incompleto" ? "Marcado como incompleto." : "Documento não aceito." };
+  },
+
+  // aviso à unidade neste documento (função "avisos" do site atual)
+  async aviso_enviar(c, b) {
+    exigeConferir(c);
+    const id = uuid(b.unidade_id, "unidade"), k = item(b.item_key);
+    await unidadeTeste(id);
+    const t = txt(b.texto, 2000); if (!t) throw new Erro(400, "Escreva o aviso.");
+    await sql.begin(async (q: any) => {
+      await q`insert into public.avisos (unidade_id, item_key, texto) values (${id}, ${k}, ${t})`;
+      await log(q, id, autorOp(c), "Aviso à unidade", `${k}: ${t.slice(0, 120)}`);
+    });
+    return { ok: true, mensagem: "Aviso enviado à unidade." };
+  },
+  async aviso_remover(c, b) {
+    exigeConferir(c);
+    const aid = uuid(b.aviso_id, "aviso");
+    const [a] = await sql`select unidade_id, item_key, texto from public.avisos where id = ${aid}`;
+    if (!a) throw new Erro(404, "Aviso não encontrado.");
+    await unidadeTeste(a.unidade_id);
+    await sql.begin(async (q: any) => {
+      await q`delete from public.avisos where id = ${aid}`;
+      await log(q, a.unidade_id, autorOp(c), "Removeu aviso", `${a.item_key}: ${String(a.texto).slice(0, 120)}`);
+    });
+    return { ok: true, mensagem: "Aviso removido." };
+  },
+
+  // datas de emissão e validade (não mexe na revisão)
+  async salvar_datas(c, b) {
+    exigeConferir(c);
+    const id = uuid(b.unidade_id, "unidade"), k = item(b.item_key);
+    await unidadeTeste(id);
+    const em = data(b.emissao), va = data(b.validade);
+    await sql.begin(async (q: any) => {
+      await garanteItem(q, id, k);
+      await q`update public.itens set emissao = ${em}, validade = ${va}, updated_at = now() where unidade_id = ${id} and item_key = ${k}`;
+      await log(q, id, autorOp(c), "Salvou datas", `${k}: emissão ${em ?? "—"}, validade ${va ?? "—"}`);
+    });
+    return { ok: true, mensagem: "Datas salvas." };
+  },
+
+  // observação interna (a unidade não vê); o histórico da observação é gravado pelo gatilho do site atual
+  async salvar_obs(c, b) {
+    exigeConferir(c);
+    const id = uuid(b.unidade_id, "unidade"), k = item(b.item_key);
+    await unidadeTeste(id);
+    const obs = txt(b.obs, 4000);
+    await sql.begin(async (q: any) => {
+      await garanteItem(q, id, k);
+      await q`update public.itens set obs_interna = ${obs} where unidade_id = ${id} and item_key = ${k}`;
+      await log(q, id, autorOp(c), "Observação interna", `${k}${obs ? ": " + obs.slice(0, 120) : " (removida)"}`);
+    });
+    return { ok: true, mensagem: "Observação salva." };
+  },
+
+  // correções manuais: pedem justificativa, que vai para o histórico
+  async renomear(c, b) {
+    exigeConferir(c);
+    const aid = uuid(b.arquivo_id, "arquivo"), nome = txt(b.nome, 200), j = justif(b.justificativa);
+    if (!nome) throw new Erro(400, "Escreva o novo nome.");
+    const [f] = await sql`select unidade_id, item_key, nome from public.arquivos where id = ${aid}`;
+    if (!f) throw new Erro(404, "Arquivo não encontrado.");
+    await unidadeTeste(f.unidade_id);
+    await sql.begin(async (q: any) => {
+      await q`update public.arquivos set nome = ${nome} where id = ${aid}`;
+      await log(q, f.unidade_id, autorOp(c), "Renomeou arquivo", `${f.item_key}: ${f.nome} → ${nome}. Justificativa: ${j}`);
+    });
+    return { ok: true, mensagem: "Arquivo renomeado." };
+  },
+  async mover(c, b) {
+    exigeConferir(c);
+    const aid = uuid(b.arquivo_id, "arquivo"), k = item(b.item_key), j = justif(b.justificativa);
+    const [f] = await sql`select unidade_id, item_key, nome from public.arquivos where id = ${aid}`;
+    if (!f) throw new Erro(404, "Arquivo não encontrado.");
+    const destino = b.unidade_id ? uuid(b.unidade_id, "unidade") : f.unidade_id;
+    await unidadeTeste(f.unidade_id); if (destino !== f.unidade_id) await unidadeTeste(destino);
+    if (destino === f.unidade_id && k === f.item_key) throw new Erro(400, "O arquivo já está neste documento.");
+    await sql.begin(async (q: any) => {
+      await q`update public.arquivos set item_key = ${k}, unidade_id = ${destino} where id = ${aid}`;
+      await garanteItem(q, destino, k);
+      await q`update public.itens set status = 'enviado' where unidade_id = ${destino} and item_key = ${k} and status in ('pendente','nao_possui','nao_se_aplica')`;
+      const [r] = await q`select count(*)::int n from public.arquivos where unidade_id = ${f.unidade_id} and item_key = ${f.item_key}`;
+      if (!r.n) await q`update public.itens set status = 'pendente' where unidade_id = ${f.unidade_id} and item_key = ${f.item_key} and status = 'enviado'`;
+      await log(q, f.unidade_id, autorOp(c), "Moveu arquivo", `${f.nome} → ${k}${destino !== f.unidade_id ? " (outra unidade)" : ""}. Justificativa: ${j}`);
+      if (destino !== f.unidade_id) await log(q, destino, autorOp(c), "Recebeu arquivo de outra unidade", `${f.nome} → ${k}`);
+    });
+    return { ok: true, mensagem: "Arquivo movido." };
+  },
+  async prazo(c, b) {
+    exigeConferir(c);
+    const id = uuid(b.unidade_id, "unidade"), p = data(b.prazo), j = justif(b.justificativa);
+    if (!p) throw new Erro(400, "Informe a data.");
+    await unidadeTeste(id);
+    await sql.begin(async (q: any) => {
+      const [u] = await q`select prazo from public.unidades where id = ${id}`;
+      await q`update public.unidades set prazo = ${p} where id = ${id}`;
+      await log(q, id, autorOp(c), "Alterou o prazo de envio", `${u?.prazo ?? "—"} → ${p}. Justificativa: ${j}`);
+    });
+    return { ok: true, mensagem: "Prazo alterado." };
+  },
+
+  // anexar arquivo por Operações (mesmo caminho e regras do site atual: até 25 MB, o item passa a "enviado")
+  async anexar_url(c, b) {
+    exigeConferir(c);
+    const id = uuid(b.unidade_id, "unidade"), k = item(b.item_key);
+    await unidadeTeste(id);
+    if (Number(b.tamanho) > 26214400) throw new Erro(400, "Arquivo acima de 25 MB.");
+    const path = `${id}/${k}/${Date.now()}_${nomeSeguro(String(b.nome || "arquivo"))}`;
+    const { data: d, error } = await admin.storage.from(BUCKET).createSignedUploadUrl(path);
+    if (error || !d) throw new Erro(500, "Não foi possível preparar o envio.");
+    return { url: d.signedUrl, path };
+  },
+  async anexar_confirmar(c, b) {
+    exigeConferir(c);
+    const id = uuid(b.unidade_id, "unidade"), k = item(b.item_key);
+    await unidadeTeste(id);
+    const path = String(b.path || "");
+    if (!path.startsWith(`${id}/${k}/`) || path.includes("..")) throw new Erro(400, "Caminho inválido.");
+    const pasta = path.substring(0, path.lastIndexOf("/")), arq = path.substring(path.lastIndexOf("/") + 1);
+    const { data: achou } = await admin.storage.from(BUCKET).list(pasta, { search: arq });
+    if (!achou?.some((f: any) => f.name === arq)) throw new Erro(400, "Arquivo não encontrado no armazenamento.");
+    const nome = txt(b.nome, 200) ?? arq;
+    await sql.begin(async (q: any) => {
+      await q`insert into public.arquivos (unidade_id, item_key, path, nome, tamanho) values (${id}, ${k}, ${path}, ${nome}, ${Number(b.tamanho) || null})`;
+      await garanteItem(q, id, k);
+      await q`update public.itens set status = 'enviado', updated_at = now() where unidade_id = ${id} and item_key = ${k} and status in ('pendente','nao_possui','nao_se_aplica')`;
+      await q`update public.itens set revisao = '' where unidade_id = ${id} and item_key = ${k} and revisao = 'recusado'`;
+      await log(q, id, autorOp(c), "Anexou arquivo", `${k}: ${nome}`);
+    });
+    return { ok: true, mensagem: "Arquivo anexado." };
   },
 };
 
@@ -164,7 +350,7 @@ Deno.serve(async (req) => {
     const c = await sessao(req);
     if (c.trocar) throw new Erro(403, "Antes de continuar, troque a senha temporária.", "trocar_senha");
     const acao = String(b?.acao || "");
-    const f = LEITURA[acao];
+    const f = LEITURA[acao] || GRAVA[acao];
     if (!f) throw new Erro(400, "Ação desconhecida.");
     return resp(200, await f(c, b));
   } catch (e) {
