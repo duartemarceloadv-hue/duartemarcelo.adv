@@ -18,7 +18,7 @@ var CAT=[['Imóvel',['contrato','seguro_imovel','iptu','habite_se','viabilidade'
   ['Empresa',['cartao_cnpj','contrato_social','outros']]];
 var CAT_DE={};CAT.forEach(function(c){c[1].forEach(function(k){CAT_DE[k]=c[0]})});
 var CONSULTA=[['contrato_social','Contrato social e alterações'],['alvara_func','Alvará de funcionamento'],['inscricao_municipal','Inscrição municipal'],['licenca_sanitaria','Alvará / licença sanitária'],['contrato','Contrato de locação']];
-var est={p:null,cons:null,f:null,fid:null,item:'',busca:'',uf:'',sit:'',cat:'',vFaixa:'60',ci:0,cf:'',carregando:false,arqSel:{}};
+var est={p:null,cons:null,f:null,fid:null,item:'',busca:'',uf:'',sit:'',cat:'',vFaixa:'',ci:0,cf:'',carregando:false,arqSel:{}};
 var TESTE_MSG='Protótipo: nada é gravado.';
 
 // ---------- permissões (as do catálogo do sistema; na versão de teste, sem doc_*, quem gere os acessos vê tudo) ----------
@@ -225,13 +225,13 @@ function telaVenc(){
   var h=D.titulo('Vencimentos',L&&op?'<button type="button" class="botao sec" data-doc-t="1">Cobrar marcadas</button>':'',op?'Documentos enviados com validade, por data. Cobre a renovação de um documento ou marque vários da mesma unidade.':'Documentos das suas unidades que venceram ou vão vencer. Envie a renovação antes do vencimento.');
   if(!L) return h+'<p class="vazio">Carregando…</p>';
   var all=[];L.forEach(function(l){l.R.vencidos.concat(l.R.vencendo).forEach(function(v){all.push({l:l,v:v})})});
-  var lim=est.vFaixa==='venc'?-1:+est.vFaixa, rows=all.filter(function(r){return r.v.dias<=lim}).sort(function(a,b){return a.v.dias-b.v.dias});
+  var faixa=function(x){return x<0?'venc':x<=30?'30':'60'}, rows=all.filter(function(r){return !est.vFaixa||faixa(r.v.dias)===est.vFaixa}).sort(function(a,b){return a.v.dias-b.v.dias});
   var c=function(f){return all.filter(function(r){return f(r.v.dias)}).length};
   h+='<div class="cards">'+[['Vencidos',c(function(x){return x<0}),'--red','venc'],['Vencem em até 30 dias',c(function(x){return x>=0&&x<=30}),'--amber','30'],['Vencem de 31 a 60 dias',c(function(x){return x>30}),'--blue','60']].map(function(k){
-    return '<button type="button" class="card'+(k[1]?'':' zero')+(est.vFaixa===k[3]?' sel':'')+'" style="--c:var('+k[2]+')" data-doc-vf="'+k[3]+'"><span class="ac">'+k[0]+'</span><span class="nums"><span class="v">'+k[1]+'</span><span class="val">documentos</span></span></button>'}).join('')+'</div>';
-  h+='<div class="filtros">'+D.campo('Mostrar','<select class="sel" id="doc-vf">'+D.opt('venc','Só vencidos',est.vFaixa)+D.opt('30','Vencidos e até 30 dias',est.vFaixa)+D.opt('60','Vencidos e até 60 dias',est.vFaixa)+'</select>')+'<span class="contagem">'+D.plural(rows.length,'documento','documentos')+'</span></div>';
+    return '<button type="button" class="card'+(k[1]?'':' zero')+(est.vFaixa===k[3]?' doc-on':'')+'" aria-pressed="'+(est.vFaixa===k[3])+'" style="--c:var('+k[2]+')" data-doc-vf="'+(est.vFaixa===k[3]?'':k[3])+'"><span class="ac">'+k[0]+'</span><span class="nums"><span class="v">'+k[1]+'</span><span class="val">documentos</span></span></button>'}).join('')+'</div>';
+  h+='<div class="filtros">'+D.campo('Mostrar','<select class="sel" id="doc-vf">'+D.opt('','Todos ('+all.length+')',est.vFaixa)+D.opt('venc','Vencidos',est.vFaixa)+D.opt('30','Vencem em até 30 dias',est.vFaixa)+D.opt('60','Vencem de 31 a 60 dias',est.vFaixa)+'</select>')+'<span class="contagem">'+D.plural(rows.length,'documento','documentos')+'</span></div>';
   h+='<div class="tabela cartoes"><table><thead><tr>'+(op?'<th></th>':'')+'<th>Unidade</th><th>Documento</th><th>Categoria</th><th>Validade</th><th>Situação</th><th></th></tr></thead><tbody>'+
-    rows.map(function(r){var v=r.v;return '<tr>'+(op?'<td class="cl"><input type="checkbox" aria-label="Marcar"></td>':'')+'<td class="c1"><b>'+esc(r.l.u.nome)+'</b></td><td class="cl">'+esc(v.d.titulo)+'</td><td class="cl">'+esc(CAT_DE[v.d.key])+'</td><td class="cl num">'+D.dt(v.data)+'</td><td class="cl">'+vencTag(v.dias)+'</td>'+
+    rows.map(function(r){var v=r.v;return '<tr class="lp" data-doc-abrir="'+esc(r.l.u.id)+'/'+esc(v.d.key)+'" tabindex="0">'+(op?'<td class="cl"><input type="checkbox" aria-label="Marcar"></td>':'')+'<td class="c1"><b>'+esc(r.l.u.nome)+'</b></td><td class="cl">'+esc(v.d.titulo)+'</td><td class="cl">'+esc(CAT_DE[v.d.key])+'</td><td class="cl num">'+D.dt(v.data)+'</td><td class="cl">'+vencTag(v.dias)+'</td>'+
       '<td class="cl r">'+(op?'<button type="button" class="botao sec mini" data-doc-t="1">Cobrar renovação</button>':P.enviar?'<button type="button" class="botao mini" data-doc-abrir="'+esc(r.l.u.id)+'/'+esc(v.d.key)+'">Enviar renovação</button>':'')+'</td></tr>'}).join('')+
     (rows.length?'':'<tr><td colspan="7" class="vazio">Nenhum documento nesta faixa.</td></tr>')+'</tbody></table></div>';
   return h;
@@ -376,13 +376,15 @@ M.cliques.push(function(b){
   if(b.dataset.docU){abrirFicha(b.dataset.docU,'',false);return true}
   if(b.dataset.docIr){var q=b.dataset.docIr.split(':'),t=q[0];
     if(t==='doc-painel'){est.sit=q[1]==='cat'?'':q[1];est.cat=q[1]==='cat'?q.slice(2).join(':'):''}
-    if(t==='doc-vencimentos') est.vFaixa=q[1]||'60';
+    if(t==='doc-vencimentos') est.vFaixa=q[1]||'';
     if(t==='doc-conferencia'){est.cf=q[1]||'';est.ci=0}
     D.ir(t);return true}
   return false;
 });
-// "Limpar filtros" comum do sistema (datas.js) também volta a fila da Conferência ao normal
-document.addEventListener('click',function(e){if(e.target.closest&&e.target.closest('#limpa-tudo')&&D.estado.tela==='doc-conferencia'&&est.cf){est.cf='';est.ci=0;est.todos=false;setTimeout(render,0)}},true);
+// "Limpar filtros" comum do sistema (datas.js) também volta a Conferência e os Vencimentos ao normal
+document.addEventListener('click',function(e){if(!(e.target.closest&&e.target.closest('#limpa-tudo')))return;
+  if(D.estado.tela==='doc-conferencia'&&est.cf){est.cf='';est.ci=0;est.todos=false;setTimeout(render,0)}
+  if(D.estado.tela==='doc-vencimentos'&&est.vFaixa){est.vFaixa='';setTimeout(render,0)}},true);
 // linhas clicáveis (não são botões)
 document.addEventListener('click',function(e){
   var tr=e.target.closest&&e.target.closest('tr[data-doc-u],tr[data-doc-abrir],tr[data-doc-ci]'); if(!tr||e.target.closest('button,a,input,label')) return;
