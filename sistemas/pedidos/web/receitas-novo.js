@@ -31,6 +31,7 @@ function lerArquivos(inp){
 function campoArq(id){return '<input class="ent" type="file" id="'+id+'" accept=".pdf,.jpg,.jpeg,.png" multiple>'}
 function ver(id,nome){return '<button type="button" class="btn sm" data-rc-arq="'+esc(id)+'">'+esc(nome)+'</button>'}
 function abrirArq(id){D.abrirArquivo(id,function(i){return api('arquivo',{arquivo_id:i})})}
+function abrirDocArq(id){D.abrirArquivo(id,function(i){return api('arquivo',{doc_arquivo_id:i})})}
 
 /* ---------- lista ---------- */
 var ANDA={rascunho:'pedido em rascunho',laboratorio:'no laboratório',caminho:'a caminho',recebido:'recebido na unidade',cancelado:'pedido cancelado'};
@@ -454,7 +455,7 @@ function marcaDocs(){
   alvo.parentNode.insertBefore(s,alvo);
   api('unidade_docs',{unidade_id:m[1]}).then(function(r){
     s.querySelector('.cp').outerHTML=r.docs.length?'<div class="tabela sem-borda"><table data-funil="nao"><thead><tr><th>Documento</th><th>Arquivo</th><th>Emissão</th><th>Validade</th></tr></thead><tbody>'+r.docs.map(function(d){
-      return '<tr><td>'+esc(d.nome)+(d.anterior?' (versão anterior)':'')+'</td><td>'+ver(d.arquivo_id,'Ver arquivo')+' <span class="fraco">'+esc(d.arquivo)+'</span></td><td class="num">'+(d.emissao?D.dt(d.emissao):'—')+'</td><td class="num">'+(d.validade?D.dt(d.validade):'—')+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="cp"><span class="nao">Nenhum documento anexado.</span></div>';
+      return '<tr><td>'+esc(d.nome)+(d.anterior?' (versão anterior)':'')+(d.origem==='documentos'?'<span class="fraco doc-sub">do módulo Documentos regulatórios</span>':'')+'</td><td>'+(d.origem==='documentos'?'<button type="button" class="btn sm" data-rc-docarq="'+esc(d.doc_arquivo_id)+'">Ver arquivo</button>':ver(d.arquivo_id,'Ver arquivo'))+' <span class="fraco">'+esc(d.arquivo)+'</span></td><td class="num">'+(d.emissao?D.dt(d.emissao):'—')+'</td><td class="num">'+(d.validade?D.dt(d.validade):'—')+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="cp"><span class="nao">Nenhum documento anexado.</span></div>';
   }).catch(function(x){s.querySelector('.cp').textContent=x.message});
 }
 var tDoc; new MutationObserver(function(){clearTimeout(tDoc);tDoc=setTimeout(marcaDocs,150)}).observe($('#tela'),{childList:true,subtree:true});
@@ -472,6 +473,7 @@ M.cliques.push(function(b){
   if(d.rcTermo){abrirTermo(d.rcTermo);return true}
   if(d.rcRegular){novoTermo(false,d.rcRegular);return true}
   if(d.rcArq){abrirArq(d.rcArq);return true}
+  if(d.rcDocarq){abrirDocArq(d.rcDocarq);return true}
   if(id==='rc-nova'){D.navega('#rec/nova');abrirForm(null);return true}
   if(id==='rc-todas'){est.so='';pintaLista();return true}
   if(id==='rc-termo-novo'){novoTermo(false);return true}

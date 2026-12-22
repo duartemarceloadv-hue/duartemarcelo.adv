@@ -939,8 +939,16 @@ async function unidadeDocs(c: Ctx, b: any) {
   if (!c.perm.includes("cad_ver")) throw new Erro(403, "Seu acesso não inclui os cadastros.", "sem_permissao");
   const un = uuid(b.unidade_id, "unidade");
   noEscopo(c, un);
-  return { docs: await sql`select d.tipo, d.nome, d.arquivo_id, a.nome arquivo, d.emissao::text emissao, d.validade::text validade, d.anterior
-    from pedidos_novo.unidade_documento d join pedidos_novo.arquivo a on a.id = d.arquivo_id where d.unidade_id = ${un} order by d.nome, d.anterior` };
+  // contrato social e cartão CNPJ ficam num lugar só: o módulo Documentos regulatórios (decisão do dono em 22/12/2026).
+  // As cópias antigas do cadastro continuam guardadas em unidade_documento, mas não aparecem mais aqui.
+  const docs = await sql`select d.tipo, d.nome, d.arquivo_id, a.nome arquivo, d.emissao::text emissao, d.validade::text validade, d.anterior
+    from pedidos_novo.unidade_documento d join pedidos_novo.arquivo a on a.id = d.arquivo_id
+    where d.unidade_id = ${un} and d.tipo not in ('contrato-social-ultima-alteracao', 'cartao-cnpj') order by d.nome, d.anterior`;
+  const reg = await sql`select r.id, r.item_key, r.nome, row_number() over (partition by r.item_key order by r.created_at desc) n
+    from public.arquivos r where r.unidade_id = ${un} and r.item_key in ('contrato_social', 'cartao_cnpj') order by r.item_key desc, r.created_at desc`;
+  const doReg = reg.map((r: any) => ({ tipo: r.item_key, nome: r.item_key === "contrato_social" ? "Contrato social e alterações" : "Cartão CNPJ",
+    doc_arquivo_id: r.id, arquivo: r.nome, emissao: null, validade: null, anterior: Number(r.n) > 1, origem: "documentos" }));
+  return { docs: [...doReg, ...docs] };
 }
 
 // pessoa nova: cadastra e abre a solicitação de termo; o vínculo de RT com a unidade só nasce na aprovação do Compras
@@ -1079,6 +1087,16 @@ async function ligarPedido(c: Ctx, b: any) {
 }
 
 async function recArquivo(c: Ctx, b: any) {
+  // contrato social e cartão CNPJ guardados no módulo Documentos regulatórios (ficha do cadastro da unidade)
+  if (b.doc_arquivo_id) {
+    if (!c.perm.includes("cad_ver")) throw new Erro(403, "Seu acesso não inclui os cadastros.", "sem_permissao");
+    const [r] = await sql`select r.unidade_id, r.path, r.nome from public.arquivos r where r.id = ${uuid(b.doc_arquivo_id, "arquivo")} and r.item_key in ('contrato_social', 'cartao_cnpj')`;
+    if (!r) throw new Erro(404, "Arquivo não encontrado.", "nao_encontrado");
+    noEscopo(c, r.unidade_id);
+    const { data, error } = await admin.storage.from("documentos").createSignedUrl(r.path, 300, { download: r.nome });
+    if (error || !data) throw new Erro(502, "Não foi possível abrir o arquivo agora.");
+    return { url: data.signedUrl };
+  }
   if (b.termo_id) {
     const [t] = await sql`select s.arquivo_id from pedidos_novo.termo s where s.id = ${uuid(b.termo_id, "termo")} and ${filtro(c)}`;
     if (!t?.arquivo_id) throw new Erro(404, "Este termo não tem arquivo.", "nao_encontrado");
