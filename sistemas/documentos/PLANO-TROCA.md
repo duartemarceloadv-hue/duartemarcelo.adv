@@ -1,0 +1,26 @@
+# Documentos regulatórios — plano da troca
+
+Preparado em 22/12/2026. Cada etapa só acontece com a aprovação do dono, com cópia de segurança antes e prints ou números de antes e depois. O site atual continua funcionando até a etapa 6 e, depois dela, fica só para consulta até o dono mandar desligar.
+
+## O que já está pronto (prévia)
+
+- As 5 telas aprovadas (Unidades, Conferência, Ficha, Vencimentos, Consulta), lendo o banco atual.
+- Gravações de Operações e da unidade, mensagens, ZIP e leitura das datas do PDF, com as regras do site atual. Hoje gravam só na unidade de teste.
+- Banco: nada a migrar. O módulo lê e grava nas mesmas tabelas e arquivos do site atual.
+
+## Etapas
+
+1. **Cópia de segurança** das tabelas do Documentos (unidades, itens, arquivos, avisos, historico, obs_historico, acessos) e do núcleo (permissao, perfil_permissao, usuario_permissao, unidade), com contagens registradas.
+2. **Permissões e cadastro** (migrações `0001_permissoes_documentos.sql` e `0002_unidades_novas.sql`):
+   - grupo "Documentos regulatórios" em Cadastros › Perfis e cargos (doc_ver, doc_enviar, doc_conferir, doc_gerir, doc_consulta) e os perfis do mapa aprovado;
+   - ajuste por pessoa da Nathalia (ver e enviar);
+   - as 4 unidades novas no Cadastros.
+   Antes/depois: quem vê o quê, por perfil e pessoa (as 19 pessoas do site atual que vão para o sistema).
+3. **Módulo no site oficial**: os arquivos do módulo entram no sistema de operações (menu, telas, Perfis e cargos com o grupo, Ver como no Documentos, entrada de quem só tem acesso ao Documentos). Mexe em arquivos do sistema que a sessão "0 - SISTEMA OPERAÇÕES" também altera: combinar a ordem com ela para não desfazer o trabalho de uma na outra. Prints antes/depois de todas as telas.
+4. **Contrato social e cartão CNPJ num lugar só**: o Cadastros › Unidades passa a mostrar os do Documentos; os arquivos atuais do Cadastros ficam guardados. Prints antes/depois.
+5. **Gravações nas 57 unidades**: tirar a trava da unidade de teste; o link das mensagens passa a ser o do sistema; o "alterar" do telefone de contato. Conferência dos números do site atual × sistema (unidades, enviaram, não acessaram, para conferir, vencidos, consulta).
+6. **Site atual só para consulta**: os botões de gravar deixam de funcionar e aparece o aviso com o endereço novo. Desligar de vez só quando o dono mandar.
+
+## Decisões já tomadas
+
+Login individual (15/12/2026); módulo separado com permissões em Perfis e cargos; Nathalia por ajuste individual; acesso pessoal do dono não migra; contrato social e cartão CNPJ só no Documentos; 4 unidades novas cadastradas na troca (22/12/2026).
