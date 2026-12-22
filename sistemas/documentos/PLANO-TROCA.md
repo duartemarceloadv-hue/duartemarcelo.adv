@@ -47,3 +47,17 @@ Os arquivos em si (PDFs e fotos) não são apagados por nenhuma etapa: a troca s
 **Etapa 3 — combinado com a sessão "0 - SISTEMA OPERAÇÕES" (22/12/2026):** a versão publicada do sistema é o commit f61160c (conferido por ela no site oficial), a mesma usada em `sistemas/documentos/integracao/`. Nada em andamento nos 4 arquivos tocados. A junção em `sistemas/pedidos/web` e a publicação ficam com ela, com os retratos de antes/depois dos Laboratórios, só depois do aval do dono; avisar antes. O ajuste do login para quem só tem doc_ver/doc_consulta (pedidos-api/nucleo.acesso) também fica com ela, quando o dono liberar.
 
 **Etapa 3 — feita em 22/12/2026 (a pedido do dono):** o módulo foi juntado a `sistemas/pedidos/web` (commit 93c4dfc) e publicado no site oficial. Conferido: 26 arquivos do site oficial iguais aos do repositório; retrato dos Laboratórios antes/depois sem nenhuma diferença; as 7 telas `doc-*` carregam sem erro. Como as permissões `doc_*` ainda não estão no catálogo (etapa 2), o módulo só aparece para quem gere os acessos; as gravações seguem só na unidade de teste. Falta: etapa 2, ajuste do login de quem só tem acesso ao Documentos, e as etapas 4 a 6. Mudanças no módulo passam a ser feitas em `sistemas/pedidos/web`.
+
+**Etapa 3 — feita em 22/12/2026** pela sessão "0 - SISTEMA OPERAÇÕES" (commit 93c4dfc): módulo juntado em `sistemas/pedidos/web` e publicado no site oficial; conferido por ela (26 arquivos iguais ao repositório, Laboratórios sem diferença) e por esta sessão (documentos.js, usuarios.js e app.js do site oficial iguais ao repositório). Daqui em diante, mudanças no módulo vão em `sistemas/pedidos/web`, avisando a sessão do sistema antes de publicar.
+
+**Etapa 2 — feita em 22/12/2026**, logo depois da publicação (migrações 0001 e 0002 e a liberação individual, com justificativa):
+
+| | Antes | Depois |
+|---|---|---|
+| Permissões do Documentos no catálogo | 0 | 5 |
+| Permissões do Documentos nos perfis | 0 | 15 (Superadministrador e Administrador: 5; Sócio e Gestor: ver e enviar; RT: ver) |
+| Ajustes individuais | 0 | 2 (Profissional técnico que usa o Documentos: ver e enviar) |
+| Unidades do Documentos com cadastro no sistema | 53 de 57 | 57 de 57 |
+| Pessoas que veem o módulo | 2 (quem gere acessos) | 23 |
+
+Quem passa a ver o módulo (pessoas ativas): 1 confere (Operações; os 2 Administradores estão desativados), 20 veem e enviam (19 das 19 pessoas do site atual que foram para o sistema, mais 1), 2 só veem (RT), 2 sem acesso (Compras e o outro Profissional técnico). As gravações continuam só na unidade de teste até a etapa 5.
