@@ -444,6 +444,22 @@ function semAcento(x){return String(x||'').normalize('NFD').replace(/[\u0300-\u0
 function dCurta(iso){return iso?iso.slice(8,10)+'-'+iso.slice(5,7)+'-'+iso.slice(2,4):''}
 function nomePadrao(k,un,em,va,orig){var ext=(String(orig||'').match(/\.[a-z0-9]{2,5}$/i)||['.pdf'])[0].toLowerCase(),p=[SIGLA[k]||semAcento(k),semAcento(un)];if(em)p.push('EM '+dCurta(em));if(va)p.push('VAL '+dCurta(va));return p.join(' - ')+ext}
 
+// leitura das datas do PDF ao anexar (igual ao site atual, core.js extrairDatas/lerDatasPdf); usa o leitor de PDF que o sistema já tem (leitor.js, pdf.js 3.11.174)
+var MESES={janeiro:1,fevereiro:2,marco:3,'março':3,abril:4,maio:5,junho:6,julho:7,agosto:8,setembro:9,outubro:10,novembro:11,dezembro:12};
+var DT='(\\d{1,2})[\\/.\\-](\\d{1,2})[\\/.\\-](\\d{4})|(\\d{1,2})\\s+de\\s+([a-zçã]+)\\s+de\\s+(\\d{4})';
+function isoDe(m){var d,mo,y;if(m[1]){d=+m[1];mo=+m[2];y=+m[3]}else{d=+m[4];mo=MESES[(m[5]||'').toLowerCase()];y=+m[6]}
+  if(!d||!mo||!y||d>31||mo>12||y<1990||y>2100)return null;return y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0')}
+function extrairDatas(texto){var t=texto.replace(/\s+/g,' ');
+  var achar=function(rot){var m=t.match(new RegExp(rot+'[^0-9]{0,40}?(?:'+DT+')','i'));return m?isoDe(m):null};
+  var venc=achar('(?:v[áa]lid[ao]?\\s*(?:at[ée])?|validade|vencimento|v[áa]lida at[ée]|data (?:de )?t[ée]rmino|t[ée]rmino)');
+  var emis=achar('(?:emiss[ãa]o|emitid[oa]|expedi[çc][ãa]o|expedid[oa]|data (?:de )?in[íi]cio|in[íi]cio|elabora[çc][ãa]o)');
+  if(!emis){var m=t.match(/[A-ZÁ-Ú][A-Za-zÁ-úçã ]{2,30},\s*(\d{1,2})\s+de\s+([a-zçã]+)\s+de\s+(\d{4})/i);if(m)emis=isoDe([null,null,null,null,m[1],m[2],m[3]])}
+  return {emissao:emis,validade:venc&&venc!==emis?venc:null}}
+async function lerDatasPdf(f){
+  try{if(!/pdf$/i.test(f.type)&&!/\.pdf$/i.test(f.name))return null;if(!D.leitor||!D.leitor.texto)return null;
+    var txt=await D.leitor.texto(await f.arrayBuffer());if(String(txt).trim().length<20)return null; // PDF escaneado (imagem): sem texto
+    var r=extrairDatas(txt);return r.emissao||r.validade?r:null}catch(x){return null}}
+
 // ---------- gravações (nesta fase, o servidor só aceita a unidade de teste) ----------
 function ctx(){var e=$('[data-doc-ctx]'); if(!e) return est.f?{u:est.f.unidade.id}:{}; var p=e.dataset.docCtx.split('|'); return {u:p[0],k:p[1],fila:!!p[2]}}
 function val(id){var e=$('#'+id);return e?e.value.trim():''}
@@ -491,10 +507,18 @@ async function anexar(files,daUnidade){
   var A=daUnidade?'unidade_anexar_':'anexar_';
   for(var i=0;i<files.length;i++){var f=files[i];
     try{D.avisar('Enviando '+f.name+'…');
-      var nome=daUnidade?nomePadrao(c.k,est.f.unidade.nome,val('doc-u-em'),ITEM[c.k].validade?val('doc-u-va'):'',f.name):f.name;
+      var datas=await lerDatasPdf(f), dd=ITEM[c.k], itx=((est.f&&est.f.itens)||(est.p&&est.p.itens.filter(function(i){return i.unidade_id===c.u}))||[]).filter(function(i){return i.item_key===c.k})[0]||{};
+      var em0=daUnidade?val('doc-u-em'):(val('doc-em')||itx.emissao||''), va0=daUnidade?val('doc-u-va'):(val('doc-va')||itx.validade||'');
+      var em=em0||(datas&&datas.emissao)||'', va=va0||(dd.validade&&datas&&datas.validade)||'';
+      var nome=dd.interno?f.name:nomePadrao(c.k,(est.f?est.f.unidade.nome:((est.p.unidades.filter(function(u){return u.id===c.u})[0])||{}).nome),em,dd.validade?va:'',f.name);
       var r=await api(A+'url',{unidade_id:c.u,item_key:c.k,nome:nome,tamanho:f.size});
       var put=await fetch(r.url,{method:'PUT',headers:{'Content-Type':f.type||'application/octet-stream'},body:f}); if(!put.ok) throw new Error('Falha no envio do arquivo.');
       await api(A+'confirmar',{unidade_id:c.u,item_key:c.k,path:r.path,nome:nome,tamanho:f.size});
+      if(datas&&!dd.interno&&(em!==em0||va!==va0)){
+        if(daUnidade){var e1=$('#doc-u-em'),v1=$('#doc-u-va');if(e1)e1.value=em;if(v1)v1.value=va;
+          await api('unidade_salvar',{unidade_id:c.u,item_key:c.k,status:itx.status==='protocolo'?'protocolo':'enviado',emissao:em,validade:va,protocolo_num:itx.protocolo_num||'',protocolo_data:itx.protocolo_data||'',justificativa:itx.justificativa||'',texto:itx.texto||''})}
+        else await api('salvar_datas',{unidade_id:c.u,item_key:c.k,emissao:em,validade:va});
+        D.avisar('Datas lidas do documento: confira.');await new Promise(function(ok){setTimeout(ok,1500)})}
     }catch(x){D.avisar(x.message);return}}
   D.avisar(files.length>1?'Arquivos anexados.':'Arquivo anexado.'); await aposGravar();
 }
