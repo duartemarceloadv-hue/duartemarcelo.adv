@@ -61,3 +61,7 @@ Os arquivos em si (PDFs e fotos) não são apagados por nenhuma etapa: a troca s
 | Pessoas que veem o módulo | 2 (quem gere acessos) | 23 |
 
 Quem passa a ver o módulo (pessoas ativas): 1 confere (Operações; os 2 Administradores estão desativados), 20 veem e enviam (19 das 19 pessoas do site atual que foram para o sistema, mais 1), 2 só veem (RT), 2 sem acesso (Compras e o outro Profissional técnico). As gravações continuam só na unidade de teste até a etapa 5.
+
+**Etapa 4 — feita em 22/12/2026:** contrato social e cartão CNPJ do Cadastros › Unidades passam a vir do módulo Documentos (`receitas-api` v44 e site; as cópias antigas continuam guardadas, só não aparecem). Retrato dos Laboratórios antes/depois sem diferença.
+
+**Etapa 5 — feita em 22/12/2026 (a pedido do dono):** tirada a trava da unidade de teste na `documentos-api` (v10) e no site; o Prazo geral vale para as 57 unidades reais (um registro no histórico de cada); o link das mensagens passa a ser o do sistema (`pedidos-novo-drhair.netlify.app`). O "alterar" do telefone de contato já estava ligado. Conferência: 57 unidades reais, 26 enviaram para análise, 12 nunca acessaram, 1.208 arquivos, 279 avisos e 7.985 registros de histórico, iguais aos de antes da publicação; 26 arquivos do site oficial iguais aos do repositório; retrato dos Laboratórios antes/depois sem diferença. Falta a etapa 6 (site atual só para consulta; desligar só quando o dono mandar).
