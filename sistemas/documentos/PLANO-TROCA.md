@@ -24,3 +24,22 @@ Preparado em 22/12/2026. Cada etapa só acontece com a aprovação do dono, com 
 ## Decisões já tomadas
 
 Login individual (15/12/2026); módulo separado com permissões em Perfis e cargos; Nathalia por ajuste individual; acesso pessoal do dono não migra; contrato social e cartão CNPJ só no Documentos; 4 unidades novas cadastradas na troca (22/12/2026).
+
+## Andamento
+
+**Etapa 1 — cópia de segurança: feita em 22/12/2026** (aprovada pelo dono). Área separada no banco `documentos_copia_20261222`, sem acesso pelo sistema (só leitura pela administração do banco). Contagens, original = cópia:
+
+| Tabela | Linhas |
+|---|---|
+| unidades | 58 (57 reais + 1 de teste) |
+| itens | 985 |
+| arquivos | 1.208 |
+| avisos | 279 |
+| historico | 7.985 |
+| obs_historico | 2.096 |
+| acessos | 20 |
+| arquivos guardados no armazenamento (lista) | 1.210 |
+| nucleo.permissao / perfil / perfil_permissao | 30 / 8 / 136 |
+| nucleo.usuario_permissao / usuario_papel / unidade | 4 / 110 / 53 |
+
+Os arquivos em si (PDFs e fotos) não são apagados por nenhuma etapa: a troca só muda quem acessa, não os arquivos.
