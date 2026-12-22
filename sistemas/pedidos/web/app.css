@@ -1614,12 +1614,12 @@ html:has(.acesso-split){overflow:hidden;scrollbar-gutter:auto}body:has(.acesso-s
 }
 /* menu lateral (22/12/2026, pedido do dono): abre por padrão em qualquer tela; nome do módulo maior e mais à esquerda; itens maiores */
 @media (min-width:861px){
-  .app[data-menu="amp"] .menu{width:212px}
-  .app[data-menu="amp"] .mod>.mi{font-size:15px;font-weight:600;gap:10px;padding-left:8px;height:42px}
-  .app[data-menu="amp"] .mod>.mi svg{width:22px;height:22px}
+  .app[data-menu="amp"] .menu{width:190px}
+  .app[data-menu="amp"] .mod>.mi{font-size:13.5px;font-weight:600;gap:9px;padding-left:8px;height:38px}
+  .app[data-menu="amp"] .mod>.mi svg{width:19px;height:19px}
   .app[data-menu="amp"] .mod .sub{padding-left:6px}
-  .app[data-menu="amp"] .sub a{font-size:13px;height:32px;gap:10px;padding-left:8px}
-  .app[data-menu="amp"] .sub a svg{width:17px;height:17px}
+  .app[data-menu="amp"] .sub a{font-size:12.5px;height:30px;gap:10px;padding-left:8px}
+  .app[data-menu="amp"] .sub a svg{width:16px;height:16px}
   .app[data-menu="amp"] .menu nav{padding:10px 6px}
 }
 
