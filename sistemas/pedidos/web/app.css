@@ -1612,6 +1612,16 @@ html:has(.acesso-split){overflow:hidden;scrollbar-gutter:auto}body:has(.acesso-s
 @media (min-width:861px) and (max-height:920px){
   .mod-t{height:32px}
 }
+/* menu lateral (22/12/2026, pedido do dono): abre por padrão em qualquer tela; nome do módulo maior e mais à esquerda; itens maiores */
+@media (min-width:861px){
+  .app[data-menu="amp"] .menu{width:212px}
+  .app[data-menu="amp"] .mod>.mi{font-size:15px;font-weight:600;gap:10px;padding-left:8px;height:42px}
+  .app[data-menu="amp"] .mod>.mi svg{width:22px;height:22px}
+  .app[data-menu="amp"] .mod .sub{padding-left:6px}
+  .app[data-menu="amp"] .sub a{font-size:13px;height:32px;gap:10px;padding-left:8px}
+  .app[data-menu="amp"] .sub a svg{width:17px;height:17px}
+  .app[data-menu="amp"] .menu nav{padding:10px 6px}
+}
 
 /* lote D (21/12/2026): barra de filtros de Pedidos sem campos espremidos. Cada campo tem largura mínima para o texto aparecer inteiro;
    o que não couber numa linha desce para a segunda (todos os filtros continuam na tela). */

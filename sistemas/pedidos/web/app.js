@@ -2283,7 +2283,7 @@ aplicaTema();
 function aplicaTam(){var cel=window.matchMedia&&window.matchMedia('(max-width:860px)').matches;document.documentElement.setAttribute('data-tam',cel?'14':'10')}
 /* menu recolhido ou aberto: opção de cada pessoa, guardada no navegador. Sem escolha, abre em telas largas e recolhe nas de notebook (até 1599 px), para a lista de pedidos caber sem rolar para o lado. */
 var menuEsc='';try{menuEsc=localStorage.getItem('dh-menu')||''}catch(e){}
-function aplicaMenu(){var app=document.querySelector('.app');if(!app)return;var m=menuEsc||(window.innerWidth<=1599?'rec':'amp');app.setAttribute('data-menu',m);
+function aplicaMenu(){var app=document.querySelector('.app');if(!app)return;var m=menuEsc||'amp';app.setAttribute('data-menu',m);
   var b=document.getElementById('menu-recolher');if(b){var t=m==='rec'?'Expandir o menu':'Recolher o menu';b.setAttribute('aria-pressed',String(m==='rec'));b.setAttribute('aria-label',t);b.title=t}}
 aplicaMenu();window.addEventListener('resize',function(){if(!menuEsc)aplicaMenu()});
 /* menu em painel (lote D): grupos que abrem e fecham (guardado no navegador) e nome da tela ao passar o mouse com o menu recolhido */
