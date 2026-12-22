@@ -4,7 +4,7 @@
    (permissões doc_* na tela Perfis e cargos; "Ver como" do sistema).
    Lê as mesmas tabelas do site atual de documentos pela função documentos-api.
    VERSÃO DE TESTE: a leitura vale para todas as unidades; os botões de Operações gravam só na unidade de teste (21/12/2026).
-   Cobrança, convite, mensagens gerais, prazo geral e ZIP ainda só avisam. */
+   Todos os botões do módulo estão ligados (22/12/2026); as gravações valem só na unidade de teste. */
 (function(){
 "use strict";
 var D=window.DH, M=D.MOD, $=function(s){return document.querySelector(s)}, esc=D.esc;
@@ -143,7 +143,7 @@ function filtraUn(L){
 }
 function telaUnidades(){
   var P=perm(), L=linhas(), op=P.conferir, tit=op?'Unidades':'Minhas unidades';
-  var h=D.titulo(tit,L&&op?'<button type="button" class="botao sec" data-doc-msg="cobgeral">Cobrança geral</button> <button type="button" class="botao sec" data-doc-msg="geral">Mensagem geral</button> <button type="button" class="botao sec" data-doc-t="1">Prazo geral</button> <button type="button" class="botao sec" data-doc-zip="lista">Baixar (ZIP)</button> <button type="button" class="botao sec" id="doc-csv">Exportar</button>':'',
+  var h=D.titulo(tit,L&&op?'<button type="button" class="botao sec" data-doc-msg="cobgeral">Cobrança geral</button> <button type="button" class="botao sec" data-doc-msg="geral">Mensagem geral</button> <button type="button" class="botao sec" data-doc-g="prazo_geral">Prazo geral</button> <button type="button" class="botao sec" data-doc-zip="lista">Baixar (ZIP)</button> <button type="button" class="botao sec" id="doc-csv">Exportar</button>':'',
     op?'Situação de cada unidade. Clique na unidade para abrir a ficha.':'Situação dos documentos das suas unidades. Clique na unidade para ver o que falta.');
   if(!L) return h+'<div class="tabela"><p class="vazio">Carregando…</p></div>';
   var ufs=[];L.forEach(function(l){if(l.u.uf&&ufs.indexOf(l.u.uf)<0)ufs.push(l.u.uf)});ufs.sort();
@@ -303,7 +303,7 @@ function cabecalho(u,R,P){
   var hoje=est.f.hoje, dp=u.prazo?dias(hoje,u.prazo):null, op=P.conferir;
   return '<dl class="kv kv3">'+D.kvi('Cidade',esc((u.cidade||'')+(u.uf?'/'+u.uf:'')))+D.kvi('CNPJ',esc(cnpj(u.cnpj)))+D.kvi('Responsável',esc(u.responsavel||'—'))+
     D.kvi('Prazo de envio',(u.prazo?D.dt(u.prazo)+(dp<0&&R.criticos.length+R.recusados.length?' <span class="nd">vencido há '+(-dp)+' dias</span>':''):'—')+(op?' <button type="button" class="link" data-doc-g="prazo">alterar</button>':''))+D.kvi('Enviado para análise',u.enviado_em?D.dtHora(u.enviado_em):'não')+
-    (op?D.kvi('Último acesso',u.ultimo_acesso?D.dtHora(u.ultimo_acesso):'nunca')+D.kvi('E-mail',esc(u.email||'—'))+D.kvi('WhatsApp',esc(u.whatsapp||'—')):'')+D.kvi('Telefone de contato',esc(u.telefone||'—')+(P.enviar&&!op?' <button type="button" class="link" data-doc-t="1">alterar</button>':''))+D.kvi('Resolvido',barraPct(R.pct))+'</dl>';
+    (op?D.kvi('Último acesso',u.ultimo_acesso?D.dtHora(u.ultimo_acesso):'nunca')+D.kvi('E-mail',esc(u.email||'—'))+D.kvi('WhatsApp',esc(u.whatsapp||'—')):'')+D.kvi('Telefone de contato',esc(u.telefone||'—')+((P.enviar||op)?' <button type="button" class="link" data-doc-g="telefone">alterar</button>':''))+D.kvi('Resolvido',barraPct(R.pct))+'</dl>';
 }
 function linhaDoc(u,d,R,P,motivo){
   var it=R.by[d.key]||{}, s=R.sits[d.key], n=R.cnt[d.key]||0, op=P.conferir, venc=it.validade&&it.status==='enviado'?dias(est.f.hoje,it.validade):null, cf=R.conferir.indexOf(d)>=0;
@@ -526,6 +526,10 @@ function gravaClique(b){
     D.abrirDlg('Renomear arquivo','<form id="f-doc-ren" novalidate><div class="dlg-corpo">'+D.campoD('Novo nome','<input class="ent" id="doc-ren" maxlength="200" value="'+esc(a.nome)+'">')+D.campoD('Justificativa',JUST)+D.rodapeDlg('Renomear'));return}
   if(g==='mover'){var a2=arqPorId(b.dataset.docArqid);if(!a2)return;
     D.abrirDlg('Mover arquivo','<form id="f-doc-mov" novalidate><div class="dlg-corpo"><p class="nota">'+esc(a2.nome)+'</p>'+D.campoD('Para o documento','<select class="sel" id="doc-mov">'+ITENS.filter(function(d){return d.key!==c.k}).map(function(d){return D.opt(d.key,d.titulo,'')}).join('')+'</select>')+D.campoD('Justificativa',JUST)+D.rodapeDlg('Mover'));return}
+  if(g==='prazo_geral'){
+    D.abrirDlg('Prazo geral de envio','<form id="f-doc-pgeral" novalidate><div class="dlg-corpo"><p class="nota">Define o mesmo prazo de envio para todas as unidades. <b>Nesta fase de teste só vale para a unidade de teste</b>; as unidades reais continuam no site atual até a troca.</p>'+D.campoD('Novo prazo','<input class="ent" type="date" id="doc-prz">')+D.campoD('Justificativa',JUST)+D.rodapeDlg('Aplicar prazo'));return}
+  if(g==='telefone'){var ut=est.f&&est.f.unidade;if(!ut)return;
+    D.abrirDlg('Telefone de contato','<form id="f-doc-tel" novalidate><div class="dlg-corpo">'+D.campoD('Telefone com DDD','<input class="ent" id="doc-tel" maxlength="30" inputmode="tel" placeholder="(44) 99999-9999" value="'+esc(ut.telefone||'')+'">','deixe em branco para remover')+D.rodapeDlg('Salvar telefone'));return}
   if(g==='prazo'){var u=est.f&&est.f.unidade;if(!u)return;
     D.abrirDlg('Prazo de envio','<form id="f-doc-prazo" novalidate><div class="dlg-corpo">'+D.campoD('Novo prazo','<input class="ent" type="date" id="doc-prz" value="'+esc(u.prazo||'')+'">')+D.campoD('Justificativa',JUST)+D.rodapeDlg('Salvar prazo'));return}
 }
@@ -625,6 +629,8 @@ document.addEventListener('input',function(e){var id=e.target.id;if(id==='doc-mt
 M.envios.push(function(e){var id=e.target.id,c=ctx();
   if(id==='f-doc-ren'){e.preventDefault();dlgGrava(id,'renomear',{arquivo_id:$('[data-doc-g=renomear]').dataset.docArqid,nome:val('doc-ren'),justificativa:val('doc-just')},'Arquivo renomeado.');return true}
   if(id==='f-doc-mov'){e.preventDefault();dlgGrava(id,'mover',{arquivo_id:$('[data-doc-g=mover]').dataset.docArqid,item_key:val('doc-mov'),justificativa:val('doc-just')},'Arquivo movido.');return true}
+  if(id==='f-doc-pgeral'){e.preventDefault();dlgGrava(id,'prazo_geral',{prazo:val('doc-prz'),justificativa:val('doc-just')},'Prazo geral aplicado.');return true}
+  if(id==='f-doc-tel'){e.preventDefault();dlgGrava(id,'telefone',{unidade_id:est.fid,telefone:val('doc-tel')},'Telefone salvo.');return true}
   if(id==='f-doc-prazo'){e.preventDefault();dlgGrava(id,'prazo',{unidade_id:est.fid,prazo:val('doc-prz'),justificativa:val('doc-just')},'Prazo alterado.');return true}
   return false});
 })();

@@ -118,7 +118,8 @@ Perfis que já existem: Superadministrador e Administrador com todas; Sócio e G
 - Os botões de Operações gravam de verdade, mas o servidor (`documentos-api`) só aceita a **unidade de teste** (`unidades.teste = true`). Nas unidades reais, responde: "Nesta fase de teste, só a unidade de teste grava".
 - Ligados: Aprovar, Incompleto, Não aceitar, Limpar revisão (regra da função `revisao` do site atual), Enviar só o aviso, remover aviso (função `avisos`), Salvar datas, Salvar observação, Renomear e Mover (com justificativa no histórico), Anexar (mesmo caminho e limite de 25 MB do site atual) e prazo da unidade (com justificativa).
 - O histórico grava quem fez: "Operações (e-mail da pessoa)". No modo Ver como nada é gravado.
-- Ainda só avisam: Cobrar, Convite, Cobrança geral, Mensagem geral, Prazo geral, Baixar (ZIP) e o envio pela unidade (a unidade de teste não tem pessoa ligada).
+- Cobrar, Convite, Cobrança geral, Mensagem geral, Cobrar renovação, Baixar (ZIP) e o envio pela unidade foram ligados em 22/12/2026 (textos do site atual; Copiar, WhatsApp e E-mail).
+- Prazo geral e o telefone de contato da unidade foram ligados em 22/12/2026 (`documentos-api` v9): o prazo geral só vale para a unidade de teste; o telefone grava no histórico como "Telefone de contato". Todos os botões do módulo estão ligados, só na unidade de teste.
 
 ## Mensagens (22/12/2026)
 
