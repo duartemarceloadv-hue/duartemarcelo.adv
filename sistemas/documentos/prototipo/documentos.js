@@ -95,7 +95,7 @@ function carregando(t){return D.titulo(t,'','')+'<p class="vazio">Carregando…<
 // ---------- página inicial do módulo (como a dos Laboratórios) ----------
 function cartao(c){return '<button type="button" class="card'+(c.n?'':' zero')+'" style="--c:var('+c.c+')" data-doc-ir="'+c.ir+'"><span class="ac">'+esc(c.acao)+'</span><span class="nums"><span class="v">'+c.n+'</span><span class="val">'+esc(c.u||'')+'</span></span><span class="det">'+esc(c.det)+'</span></button>'}
 function telaInicio(){
-  var P=perm(), L=linhas(), h=D.titulo('Documentos regulatórios — o que fazer','','Cada cartão mostra quantos documentos pedem ação'+(D.escopoTxt()?' ('+D.escopoTxt()+')':'')+'. Clique para ver a lista.');
+  var P=perm(), L=linhas(), h=D.titulo('Documentos regulatórios — o que fazer','','Cada cartão mostra quantos documentos pedem ação'+(D.escopoTxt()?' ('+D.escopoTxt()+')':'')+'. Clique para ver a lista.')+(D.atalhos?D.atalhos('doc'):'');
   if(!L) return h+'<p class="vazio">Carregando os números…</p>';
   var s=function(f){return L.reduce(function(a,l){return a+f(l)},0)}, u=function(f){return L.filter(f).length}, hoje=est.p.hoje;
   var conf=s(function(l){return l.R.conferir.length}), at=s(function(l){return l.R.atencao.length}), rec=s(function(l){return l.R.recusados.length}),
