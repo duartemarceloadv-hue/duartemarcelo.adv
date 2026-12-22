@@ -35,7 +35,7 @@ function uuid(v: unknown, campo = "item"): string {
 }
 
 type Ctx = { email: string; perm: string[]; unidades: string[]; todas: boolean; trocar: boolean; vc?: string;
-  ver: boolean; conferir: boolean; consulta: boolean };
+  ver: boolean; conferir: boolean; consulta: boolean; enviar: boolean };
 
 async function permDoc(): Promise<boolean> {
   const [r] = await sql`select exists (select 1 from nucleo.permissao where codigo = 'doc_ver') e`;
@@ -64,8 +64,9 @@ async function sessao(req: Request): Promise<Ctx> {
   const ver = temCatalogo ? perm.includes("doc_ver") || perm.includes("doc_consulta") : perm.includes("usr_gerir");
   const conferir = temCatalogo ? perm.includes("doc_conferir") : perm.includes("usr_gerir");
   const consulta = temCatalogo ? perm.includes("doc_consulta") || perm.includes("doc_conferir") : perm.includes("usr_gerir");
+  const enviar = temCatalogo ? perm.includes("doc_enviar") : perm.includes("usr_gerir");
   return { email: quem, perm, unidades: acc.unidades || [], todas: acc.unidades === null,
-    trocar: (u.app_metadata as Record<string, unknown>)?.trocar_senha === true, vc, ver, conferir, consulta };
+    trocar: (u.app_metadata as Record<string, unknown>)?.trocar_senha === true, vc, ver, conferir, consulta, enviar };
 }
 const exigeVer = (c: Ctx) => { if (!c.ver) throw new Erro(403, "Seu acesso não inclui o módulo Documentos regulatórios.", "sem_permissao"); };
 const escopo = (c: Ctx): string[] | null => (c.todas ? null : c.unidades);
@@ -82,7 +83,7 @@ async function unidadesDe(c: Ctx, comTeste = false) {
 const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
   // quem é e o que pode no módulo
   async eu(c) {
-    return { ver: c.ver, conferir: c.conferir, consulta: c.consulta, gravar: c.conferir && !c.vc, so_teste: true };
+    return { ver: c.ver, conferir: c.conferir, consulta: c.consulta, enviar: c.enviar, gravar: (c.conferir || c.enviar) && !c.vc, so_teste: true };
   },
 
   // Painel: unidades do escopo, itens (sem a observação interna para quem não confere) e arquivos
@@ -162,6 +163,38 @@ async function unidadeTeste(id: string) {
   if (!u.teste) throw new Erro(403, "Nesta fase de teste, só a unidade de teste grava. As unidades reais continuam no site atual até a troca.", "so_teste");
 }
 const autorOp = (c: Ctx) => `Operações (${c.email})`;
+// quem envia pela unidade aparece como no site atual: "Unidade (e-mail)"; Operações preenchendo por ela aparece como Operações
+const autorUn = (c: Ctx) => (c.conferir ? autorOp(c) : `Unidade (${c.email})`);
+function exigeEnviar(c: Ctx, id: string) {
+  if (c.vc) throw new Erro(403, "No modo Ver como nada é gravado.", "ver_como");
+  if (!c.enviar && !c.conferir) throw new Erro(403, "Seu acesso não inclui enviar documentos.", "sem_permissao");
+  noEscopo(c, id);
+}
+const itemUn = (v: unknown) => { const k = String(v ?? ""); if (!ITENS_UNIDADE.includes(k)) throw new Erro(400, "Documento inválido."); return k; };
+const STATUS = ["pendente", "enviado", "protocolo", "nao_possui", "nao_se_aplica"];
+// envio de arquivo (mesmo caminho, limite e regras do site atual): usado por Operações e pela unidade
+async function urlEnvio(id: string, k: string, nome: unknown, tamanho: unknown) {
+  if (Number(tamanho) > 26214400) throw new Erro(400, "Arquivo acima de 25 MB.");
+  const path = `${id}/${k}/${Date.now()}_${nomeSeguro(String(nome || "arquivo"))}`;
+  const { data: d, error } = await admin.storage.from(BUCKET).createSignedUploadUrl(path);
+  if (error || !d) throw new Erro(500, "Não foi possível preparar o envio.");
+  return { url: d.signedUrl, path };
+}
+async function confirmaEnvio(id: string, k: string, b: any, autor: string) {
+  const path = String(b.path || "");
+  if (!path.startsWith(`${id}/${k}/`) || path.includes("..")) throw new Erro(400, "Caminho inválido.");
+  const pasta = path.substring(0, path.lastIndexOf("/")), arq = path.substring(path.lastIndexOf("/") + 1);
+  const { data: achou } = await admin.storage.from(BUCKET).list(pasta, { search: arq });
+  if (!achou?.some((f: any) => f.name === arq)) throw new Erro(400, "Arquivo não encontrado no armazenamento.");
+  const nome = txt(b.nome, 200) ?? arq;
+  await sql.begin(async (q: any) => {
+    await q`insert into public.arquivos (unidade_id, item_key, path, nome, tamanho) values (${id}, ${k}, ${path}, ${nome}, ${Number(b.tamanho) || null})`;
+    await garanteItem(q, id, k);
+    await q`update public.itens set status = 'enviado', updated_at = now() where unidade_id = ${id} and item_key = ${k} and status in ('pendente','nao_possui','nao_se_aplica')`;
+    await q`update public.itens set revisao = '' where unidade_id = ${id} and item_key = ${k} and revisao = 'recusado'`;
+    await log(q, id, autor, "Anexou arquivo", `${k}: ${nome}`);
+  });
+}
 async function log(q: any, unidade: string, autor: string, acao: string, detalhe: string | null) {
   await q`insert into public.historico (unidade_id, autor, acao, detalhe) values (${unidade}, ${autor}, ${acao}, ${detalhe})`;
 }
@@ -299,30 +332,57 @@ const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     exigeConferir(c);
     const id = uuid(b.unidade_id, "unidade"), k = item(b.item_key);
     await unidadeTeste(id);
-    if (Number(b.tamanho) > 26214400) throw new Erro(400, "Arquivo acima de 25 MB.");
-    const path = `${id}/${k}/${Date.now()}_${nomeSeguro(String(b.nome || "arquivo"))}`;
-    const { data: d, error } = await admin.storage.from(BUCKET).createSignedUploadUrl(path);
-    if (error || !d) throw new Erro(500, "Não foi possível preparar o envio.");
-    return { url: d.signedUrl, path };
+    return await urlEnvio(id, k, b.nome, b.tamanho);
   },
   async anexar_confirmar(c, b) {
     exigeConferir(c);
     const id = uuid(b.unidade_id, "unidade"), k = item(b.item_key);
     await unidadeTeste(id);
-    const path = String(b.path || "");
-    if (!path.startsWith(`${id}/${k}/`) || path.includes("..")) throw new Erro(400, "Caminho inválido.");
-    const pasta = path.substring(0, path.lastIndexOf("/")), arq = path.substring(path.lastIndexOf("/") + 1);
-    const { data: achou } = await admin.storage.from(BUCKET).list(pasta, { search: arq });
-    if (!achou?.some((f: any) => f.name === arq)) throw new Erro(400, "Arquivo não encontrado no armazenamento.");
-    const nome = txt(b.nome, 200) ?? arq;
-    await sql.begin(async (q: any) => {
-      await q`insert into public.arquivos (unidade_id, item_key, path, nome, tamanho) values (${id}, ${k}, ${path}, ${nome}, ${Number(b.tamanho) || null})`;
-      await garanteItem(q, id, k);
-      await q`update public.itens set status = 'enviado', updated_at = now() where unidade_id = ${id} and item_key = ${k} and status in ('pendente','nao_possui','nao_se_aplica')`;
-      await q`update public.itens set revisao = '' where unidade_id = ${id} and item_key = ${k} and revisao = 'recusado'`;
-      await log(q, id, autorOp(c), "Anexou arquivo", `${k}: ${nome}`);
-    });
+    await confirmaEnvio(id, k, b, autorOp(c));
     return { ok: true, mensagem: "Arquivo anexado." };
+  },
+
+  // ----- envio pela unidade (site atual: portal_save_item, portal_upload_url, portal_confirm_upload, portal_submit) -----
+  async unidade_salvar(c, b) {
+    const id = uuid(b.unidade_id, "unidade"), k = itemUn(b.item_key);
+    exigeEnviar(c, id);
+    await unidadeTeste(id);
+    const status = STATUS.includes(b.status) ? b.status : "pendente";
+    if (status === "protocolo" && (!txt(b.protocolo_num, 200) || !data(b.protocolo_data))) throw new Erro(400, "Informe o número e a data do protocolo.");
+    await sql.begin(async (q: any) => {
+      const [prev] = await q`select revisao from public.itens where unidade_id = ${id} and item_key = ${k}`;
+      // como no site atual: o que já foi aprovado continua aprovado; o resto volta para a conferência
+      const rev = prev?.revisao === "aprovado" ? "aprovado" : "";
+      await q`insert into public.itens (unidade_id, item_key, status, protocolo_num, protocolo_data, validade, emissao, justificativa, texto, revisao, updated_at)
+        values (${id}, ${k}, ${status}, ${txt(b.protocolo_num, 200)}, ${data(b.protocolo_data)}, ${data(b.validade)}, ${data(b.emissao)}, ${txt(b.justificativa)}, ${txt(b.texto, 8000)}, ${rev}, now())
+        on conflict (unidade_id, item_key) do update set status = excluded.status, protocolo_num = excluded.protocolo_num, protocolo_data = excluded.protocolo_data,
+          validade = excluded.validade, emissao = excluded.emissao, justificativa = excluded.justificativa, texto = excluded.texto, revisao = excluded.revisao, updated_at = now()`;
+      await log(q, id, autorUn(c), "Atualizou item", `${k}: ${status}`);
+    });
+    return { ok: true, mensagem: "Salvo." };
+  },
+  async unidade_anexar_url(c, b) {
+    const id = uuid(b.unidade_id, "unidade"), k = itemUn(b.item_key);
+    exigeEnviar(c, id);
+    await unidadeTeste(id);
+    return await urlEnvio(id, k, b.nome, b.tamanho);
+  },
+  async unidade_anexar_confirmar(c, b) {
+    const id = uuid(b.unidade_id, "unidade"), k = itemUn(b.item_key);
+    exigeEnviar(c, id);
+    await unidadeTeste(id);
+    await confirmaEnvio(id, k, b, autorUn(c));
+    return { ok: true, mensagem: "Arquivo enviado." };
+  },
+  async unidade_enviar(c, b) {
+    const id = uuid(b.unidade_id, "unidade");
+    exigeEnviar(c, id);
+    await unidadeTeste(id);
+    await sql.begin(async (q: any) => {
+      await q`update public.unidades set enviado_em = now() where id = ${id}`;
+      await log(q, id, autorUn(c), "Enviou para análise", null);
+    });
+    return { ok: true, mensagem: "Enviado para análise. O Departamento de Operações vai conferir." };
   },
 };
 

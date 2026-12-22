@@ -340,7 +340,7 @@ function telaFicha(){
       '<div class="tabela sem-borda cartoes"><table data-funil="nao"><thead><tr><th>Documento</th><th>Situação</th><th>Emissão</th><th>Validade</th><th class="r">Arquivos</th><th></th></tr></thead><tbody>'+ks.map(function(k){return linhaDoc(u,ITEM[k],R,P)}).join('')+'</tbody></table></div></details>';
   });
   if(op) h+='<details class="sec doc-cat"><summary class="sh"><h2>Histórico</h2><span class="q">'+D.plural(f.historico.length,'registro','registros')+'</span></summary>'+(f.historico.length?'<div class="tabela sem-borda cartoes"><table data-funil="nao"><thead><tr><th>O quê</th><th>Quando</th><th>Quem</th><th>Detalhe</th></tr></thead><tbody>'+f.historico.map(function(x){return '<tr><td class="c1"><b>'+esc(x.acao)+'</b></td><td class="c2 num">'+D.dtHora(x.created_at)+'</td><td class="cl">'+esc(x.autor)+'</td><td class="cl">'+esc(x.detalhe||'')+'</td></tr>'}).join('')+'</tbody></table></div>':'<p class="vazio">Sem registros.</p>')+'</details>';
-  if(P.enviar&&!op) h+='<div class="doc-pe"><span class="fraco">'+(u.enviado_em?'Último envio para análise: '+D.dtHora(u.enviado_em)+'.':'Ainda não enviado para análise.')+' Envie quando terminar de anexar.</span><button type="button" class="botao" data-doc-t="1">'+(u.enviado_em?'Enviar atualização':'Enviar para análise')+'</button></div>';
+  if(P.enviar&&!op) h+='<div class="doc-pe"><span class="fraco">'+(u.enviado_em?'Último envio para análise: '+D.dtHora(u.enviado_em)+'.':'Ainda não enviado para análise.')+' Envie quando terminar de anexar.</span><button type="button" class="botao" data-doc-g="unidade_enviar">'+(u.enviado_em?'Enviar atualização':'Enviar para análise')+'</button></div>';
   return h;
 }
 // documento aberto pela ficha: Operações decide; a unidade envia; quem só vê, vê
@@ -355,14 +355,19 @@ function telaItem(){
   av.forEach(function(a){c+='<div class="doc-avisos"><b>Aviso de Operações</b> · '+D.dtHora(a.created_at)+'<p>'+esc(a.texto)+'</p></div>'});
   if(arqs.length) c+='<div class="tabela sem-borda cartoes"><table data-funil="nao"><thead><tr><th>Já enviado</th><th></th><th></th></tr></thead><tbody>'+arqs.map(function(a){return '<tr><td class="c1">'+esc(a.nome)+'</td><td class="cl num fraco">'+tam(a.tamanho)+' · '+D.dt(a.created_at)+'</td><td class="cl r"><button type="button" class="botao sec mini" data-doc-arq="'+esc(a.id)+'">Ver</button></td></tr>'}).join('')+'</tbody></table></div><p class="nota">Arquivo enviado não pode ser excluído. Se estiver errado ou desatualizado, envie a versão correta.</p>';
   if(P.enviar&&!d.interno){
-    if(d.tipo==='info') c+=D.campoD('Texto','<textarea class="ent" rows="4" placeholder="Escreva aqui…">'+esc(it.texto||'')+'</textarea>');
+    // mesmas opções e campos do site atual (index.html: opcoes, renderCard); a opção escolhida fica em est.op até salvar
+    if(!est.op||est.op.k!==u.id+d.key) est.op={k:u.id+d.key,v:it.status==='protocolo'?'protocolo':it.status==='nao_possui'?'nao_possui':'enviado'};
+    var op=est.op.v;
+    if(d.tipo==='info') c+=D.campoD('Texto','<textarea class="ent" rows="5" id="doc-u-texto" placeholder="Escreva aqui…">'+esc(it.texto||'')+'</textarea>');
     else {
-      var op=it.status==='protocolo'?'protocolo':it.status==='nao_possui'?'nao':'anexar';
-      c+='<div class="doc-opts">'+[['anexar','Anexar documento'],['protocolo','Tenho apenas o protocolo'],['nao',d.obrig?'Não possuo':'Não disponível']].filter(function(o){return o[0]!=='protocolo'||d.protocolo}).map(function(o){return '<label class="'+(o[0]===op?'on':'')+'"><input type="radio" name="doc-op" value="'+o[0]+'"'+(o[0]===op?' checked':'')+'> '+o[1]+'</label>'}).join('')+'</div>';
-      c+='<div class="doc-drop">Clique ou arraste os arquivos aqui (PDF, foto ou imagem, até 25 MB cada). As datas são lidas do PDF; confira antes de salvar.</div>';
-      c+='<div class="doc-g2">'+D.campoD('Data de emissão','<input class="ent" type="date" value="'+esc(it.emissao||'')+'">')+(d.validade?D.campoD(d.validade,'<input class="ent" type="date" value="'+esc(it.validade||'')+'">'):'')+'</div>';
+      var ops=[['enviado','Anexar documento'],['protocolo','Tenho apenas o protocolo'],['nao_possui',d.obrig?'Não possuo':'Não disponível']].filter(function(o){return o[0]!=='protocolo'||d.protocolo});
+      c+='<div class="doc-opts">'+ops.map(function(o){return '<label class="'+(o[0]===op?'on':'')+'"><input type="radio" name="doc-op" value="'+o[0]+'"'+(o[0]===op?' checked':'')+'> '+o[1]+'</label>'}).join('')+'</div>';
+      if(op==='enviado') c+='<div class="doc-g2">'+D.campoD('Data de emissão','<input class="ent" type="date" id="doc-u-em" value="'+esc(it.emissao||'')+'">')+(d.validade?D.campoD(d.validade+' (se houver)','<input class="ent" type="date" id="doc-u-va" value="'+esc(it.validade||'')+'">'):'')+'</div>';
+      if(op==='protocolo') c+='<div class="doc-g2">'+D.campoD('Número do protocolo','<input class="ent" id="doc-u-pn" maxlength="200" value="'+esc(it.protocolo_num||'')+'">')+D.campoD('Data do protocolo','<input class="ent" type="date" id="doc-u-pd" value="'+esc(it.protocolo_data||'')+'">')+'</div>';
+      if(op==='nao_possui') c+=D.campoD(d.obrig?'Justificativa (por que não possui e qual a providência)':'Observação (opcional)','<textarea class="ent" rows="3" id="doc-u-just" placeholder="'+(d.key==='contrato'?'Ex.: imóvel próprio; contrato em renovação com a imobiliária…':'Ex.: solicitado ao proprietário em 01/10, aguardando…')+'">'+esc(it.justificativa||'')+'</textarea>');
+      if(op!=='nao_possui') c+='<label class="doc-drop">'+(op==='protocolo'?'Anexe o comprovante do protocolo (recomendado)':'Clique para escolher os arquivos (PDF, foto ou imagem, até 25 MB cada)')+'<input type="file" id="doc-u-arq" multiple hidden accept=".pdf,.jpg,.jpeg,.png,.heic,.webp,.doc,.docx,application/pdf,image/*"></label>';
     }
-    c+='<div class="doc-acoes"><button type="button" class="botao" data-doc-t="1">Salvar</button><button type="button" class="botao sec" data-doc-u="'+esc(u.id)+'">Cancelar</button></div>';
+    c+='<div class="doc-acoes"><button type="button" class="botao" data-doc-g="unidade_salvar">Salvar</button><button type="button" class="botao sec" data-doc-u="'+esc(u.id)+'">Voltar</button></div>';
   } else if(d.tipo==='info') c+=it.texto?'<p class="doc-texto">'+esc(it.texto)+'</p>':'<p class="fraco">Não informado.</p>';
   return h+'<section class="sec">'+c+'</div></section>';
 }
@@ -433,6 +438,12 @@ async function abrirMsg(b){
     assunto:function(t){return t==='convite'?'Documentação da unidade '+u.nome+' – envio até '+D.dt(u.prazo):'Pendências na documentação – unidade '+u.nome}});
 }
 
+// nome padronizado do arquivo enviado pela unidade (igual ao site atual, core.js nomePadrao)
+var SIGLA={contrato:'CONTRATO LOCACAO',alvara_func:'ALVARA FUNC',inscricao_municipal:'INSCRICAO MUNICIPAL',licenca_sanitaria:'LIC SANITARIA',avcb:'AVCB-CLCB',iptu:'IPTU',termo_mesclas:'TERMO MESCLAS',crt:'CRT',carteira_crbm:'CARTEIRA RT',pgr:'PGR',pcmso:'PCMSO',pgrss:'PGRSS',coleta_residuos:'COLETA RESIDUOS',dedetizacao:'DEDETIZACAO',caixa_dagua:'LIMPEZA CX AGUA',equipamentos:'NF EQUIPAMENTO',limpeza:'CONTRATO LIMPEZA',seguro_imovel:'SEGURO IMOVEL',cnes:'CNES',licenca_ambiental:'LIC AMBIENTAL',manut_equip:'MANUTENCAO EQUIP',pmoc:'PMOC',planta:'PLANTA LAYOUT',viabilidade:'VIABILIDADE',certidao_imovel:'MATRICULA IMOVEL',outros:'OUTROS',habite_se:'HABITE-SE',cartao_cnpj:'CARTAO CNPJ',contrato_social:'CONTRATO SOCIAL'};
+function semAcento(x){return String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[\\/:*?"<>|]+/g,'-').trim()}
+function dCurta(iso){return iso?iso.slice(8,10)+'-'+iso.slice(5,7)+'-'+iso.slice(2,4):''}
+function nomePadrao(k,un,em,va,orig){var ext=(String(orig||'').match(/\.[a-z0-9]{2,5}$/i)||['.pdf'])[0].toLowerCase(),p=[SIGLA[k]||semAcento(k),semAcento(un)];if(em)p.push('EM '+dCurta(em));if(va)p.push('VAL '+dCurta(va));return p.join(' - ')+ext}
+
 // ---------- gravações (nesta fase, o servidor só aceita a unidade de teste) ----------
 function ctx(){var e=$('[data-doc-ctx]'); if(!e) return est.f?{u:est.f.unidade.id}:{}; var p=e.dataset.docCtx.split('|'); return {u:p[0],k:p[1],fila:!!p[2]}}
 function val(id){var e=$('#'+id);return e?e.value.trim():''}
@@ -460,6 +471,13 @@ function gravaClique(b){
   if(g==='salvar_datas'){grava('salvar_datas',{unidade_id:c.u,item_key:c.k,emissao:val('doc-em'),validade:val('doc-va')},b);return}
   if(g==='salvar_obs'){grava('salvar_obs',{unidade_id:c.u,item_key:c.k,obs:val('doc-obsi')},b);return}
   if(g==='anexar'){var f=$('#doc-anexo');if(f)f.click();return}
+  if(g==='unidade_salvar'){var it2=(est.f.itens.filter(function(i){return i.item_key===est.item})[0])||{},dd=ITEM[est.item],op=est.op?est.op.v:'enviado';
+    var dados={unidade_id:est.fid,item_key:est.item,status:dd.tipo==='info'?(val('doc-u-texto')?'enviado':'pendente'):op,texto:dd.tipo==='info'?val('doc-u-texto'):(it2.texto||''),
+      emissao:op==='enviado'?val('doc-u-em'):(it2.emissao||''),validade:op==='enviado'?val('doc-u-va'):(it2.validade||''),protocolo_num:op==='protocolo'?val('doc-u-pn'):'',protocolo_data:op==='protocolo'?val('doc-u-pd'):'',justificativa:op==='nao_possui'?val('doc-u-just'):''};
+    if(op==='protocolo'&&(!dados.protocolo_num||!dados.protocolo_data)){D.avisar('Informe o número e a data do protocolo.');return}
+    if(op==='nao_possui'&&dd.obrig&&dados.justificativa.length<10){D.avisar('Escreva a justificativa (pelo menos 10 letras): por que não possui e qual a providência.');return}
+    grava('unidade_salvar',dados,b);return}
+  if(g==='unidade_enviar'){grava('unidade_enviar',{unidade_id:est.fid},b);return}
   if(g==='renomear'){var a=arqPorId(b.dataset.docArqid);if(!a)return;
     D.abrirDlg('Renomear arquivo','<form id="f-doc-ren" novalidate><div class="dlg-corpo">'+D.campoD('Novo nome','<input class="ent" id="doc-ren" maxlength="200" value="'+esc(a.nome)+'">')+D.campoD('Justificativa',JUST)+D.rodapeDlg('Renomear'));return}
   if(g==='mover'){var a2=arqPorId(b.dataset.docArqid);if(!a2)return;
@@ -468,13 +486,15 @@ function gravaClique(b){
     D.abrirDlg('Prazo de envio','<form id="f-doc-prazo" novalidate><div class="dlg-corpo">'+D.campoD('Novo prazo','<input class="ent" type="date" id="doc-prz" value="'+esc(u.prazo||'')+'">')+D.campoD('Justificativa',JUST)+D.rodapeDlg('Salvar prazo'));return}
 }
 function arqPorId(id){var L=(est.f&&est.f.arquivos)||(est.p&&est.p.arquivos)||[];return L.filter(function(a){return a.id===id})[0]}
-async function anexar(files){
-  var c=ctx(); if(!c.u||!c.k||!files.length) return;
+async function anexar(files,daUnidade){
+  var c=daUnidade?{u:est.fid,k:est.item}:ctx(); if(!c.u||!c.k||!files.length) return;
+  var A=daUnidade?'unidade_anexar_':'anexar_';
   for(var i=0;i<files.length;i++){var f=files[i];
     try{D.avisar('Enviando '+f.name+'…');
-      var r=await api('anexar_url',{unidade_id:c.u,item_key:c.k,nome:f.name,tamanho:f.size});
+      var nome=daUnidade?nomePadrao(c.k,est.f.unidade.nome,val('doc-u-em'),ITEM[c.k].validade?val('doc-u-va'):'',f.name):f.name;
+      var r=await api(A+'url',{unidade_id:c.u,item_key:c.k,nome:nome,tamanho:f.size});
       var put=await fetch(r.url,{method:'PUT',headers:{'Content-Type':f.type||'application/octet-stream'},body:f}); if(!put.ok) throw new Error('Falha no envio do arquivo.');
-      await api('anexar_confirmar',{unidade_id:c.u,item_key:c.k,path:r.path,nome:f.name,tamanho:f.size});
+      await api(A+'confirmar',{unidade_id:c.u,item_key:c.k,path:r.path,nome:nome,tamanho:f.size});
     }catch(x){D.avisar(x.message);return}}
   D.avisar(files.length>1?'Arquivos anexados.':'Arquivo anexado.'); await aposGravar();
 }
@@ -543,7 +563,8 @@ M.mudancas.push(function(t){
   else if(t.id==='doc-cf'){est.cf=t.value;est.ci=0;est.todos=false;render()}
   else if(t.name==='doc-mtipo'){MSG.tipo=t.value;[].forEach.call(document.querySelectorAll('#dlg .doc-opts label'),function(l){l.classList.toggle('on',l.contains(t))});pintaMsg()}
   else if(t.id==='doc-anexo'){anexar([].slice.call(t.files||[]))}
-  else if(t.name==='doc-op'){[].forEach.call(document.querySelectorAll('.doc-opts label'),function(l){l.classList.toggle('on',l.contains(t))})}
+  else if(t.id==='doc-u-arq'){anexar([].slice.call(t.files||[]),true)}
+  else if(t.name==='doc-op'){est.op={k:est.fid+est.item,v:t.value};render()}
 });
 var tBusca;
 document.addEventListener('input',function(e){var id=e.target.id;if(id==='doc-mtx'){linksMsg();return}if(id==='doc-busca'||id==='doc-cbusca'){if(id==='doc-busca')est.busca=e.target.value;else est.cBusca=e.target.value;clearTimeout(tBusca);tBusca=setTimeout(function(){var pos=e.target.selectionStart;render();var i=$('#'+id);if(i){i.focus();try{i.setSelectionRange(pos,pos)}catch(x){}}},250)}});

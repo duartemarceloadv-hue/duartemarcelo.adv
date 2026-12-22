@@ -126,3 +126,10 @@ Perfis que já existem: Superadministrador e Administrador com todas; Sócio e G
 - Novidade aprovada no desenho: Cobrar renovação (Vencimentos), por documento ou marcando vários da mesma unidade.
 - Até a troca, o link das mensagens é o do site atual (as unidades ainda enviam por ele). Na troca, passa a ser o do sistema.
 - Prazo geral continua só avisando: ele muda o prazo de todas as unidades reais, o que só pode acontecer depois da troca.
+
+## Envio pela unidade (22/12/2026)
+
+- Tela do documento para quem envia (sócio, gestor, RT com liberação): as opções do site atual (Anexar documento, Tenho apenas o protocolo, Não possuo/Não disponível), datas, número e data do protocolo, justificativa (mínimo de 10 letras quando obrigatório), texto dos itens de informação, anexo com o nome padronizado do site atual e "Enviar para análise" na ficha.
+- Servidor: `unidade_salvar`, `unidade_anexar_url`, `unidade_anexar_confirmar` e `unidade_enviar` com as regras de portal_save_item, portal_upload_url, portal_confirm_upload e portal_submit. Histórico com "Unidade (e-mail)". Também só na unidade de teste até a troca.
+- Pendente: leitura automática das datas do PDF ao anexar (o site atual usa a biblioteca pdf.js) e o "alterar" do telefone de contato.
+- O teste real do lado da unidade depende das permissões doc_* (hoje, sem elas, só quem confere entra no módulo e vê a tela de decisão).

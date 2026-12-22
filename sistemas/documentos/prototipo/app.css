@@ -1349,3 +1349,4 @@ tr.lp.sel td{background:var(--i-bg)}
 .card.doc-on{background:var(--i-bg);border-color:var(--c)}
 .doc-teste{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;border:1px dashed var(--a);background:var(--a-bg);border-radius:8px;padding:8px 12px}
 tr.lp.doc-atual td{background:var(--i-bg)}
+label.doc-drop{display:block;cursor:pointer}
