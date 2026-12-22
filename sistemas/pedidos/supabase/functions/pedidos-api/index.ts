@@ -508,8 +508,23 @@ async function aInicio(c: Ctx, b: any) {
   const ab = PED.filter((p) => p.sit !== "R" && p.sit !== "X" && p.sit !== "D");
   const nt = await resumoNotas(sql, c, escopo(c), un);
   const [plv] = escopo(c) === null ? await sql`select count(*)::int n from pedidos_novo.planilha_linha where laboratorio_id = 'CP' and situacao = 'validar'` : [{ n: 0 }];
+  // (21/12/2026) comprovantes novos que o Compras precisa enviar ao laboratório (baixa na Omie); só para quem pode cobrar
+  const compNovos = c.perm.includes("cobrar") ? await sql`
+    select pe.id pedido_id, pe.num_interno num, pe.num_lab, pe.laboratorio_id lab, la.nome lab_nome, u.nome un,
+      sum(pp.valor)::float8 valor, count(distinct pg.id)::int n, min(pg.registrado_em)::text desde
+    from pedidos_novo.pagamento pg
+      join pedidos_novo.pagamento_parcela pp on pp.pagamento_id = pg.id
+      join pedidos_novo.v_parcela v on v.id = pp.parcela_id
+      join pedidos_novo.pedido pe on pe.id = v.pedido_id
+      join pedidos_novo.laboratorio la on la.id = pe.laboratorio_id
+      join pedidos_novo.unidade u on u.id = pe.unidade_id
+    where pg.enviado_lab_em is null and pg.comprovante_id is not null and v.situacao = 'quitada_pedir_omie'
+      and ${filtroUn(c, "pe.unidade_id")} and ${un ? sql`pe.unidade_id = ${un}` : sql`true`}
+    group by pe.id, pe.num_interno, pe.num_lab, pe.laboratorio_id, la.nome, u.nome
+    order by min(pg.registrado_em)` : [];
   return {
     hoje: HOJE, h7,
+    comprovantesNovos: compNovos.map((x: any) => ({ pedido_id: x.pedido_id, num: x.num, numLab: x.num_lab, lab: x.lab, labNome: x.lab_nome, un: x.un, valor: r2(x.valor), n: x.n, desde: x.desde })),
     // links de pagamento no cartão aguardando o sócio (aviso no Início)
     links: c.perm.includes("pagamentos") ? PED.filter(FILTRO.linkAguarda).map((p) => ({ pedido_id: p.id, num: p.num, un: p.un, valor: p.linkPag.valor, vezes: p.linkPag.vezes, validade: p.linkPag.validade, meio: p.linkPag.meio,
       // (18/12) pedido de pagamento só da entrada: o restante ainda não tem parcela (aguarda a nota ou o boleto)
@@ -1092,6 +1107,24 @@ async function aAnexarComprovante(c: Ctx, b: any) {
   }
 }
 
+// (21/12/2026) o Compras marca que enviou ao laboratório os comprovantes novos; o aviso do Início some e fica registrado quem enviou e quando
+async function aMarcarEnviadoLab(c: Ctx, b: any) {
+  exigeEscrita(c);
+  const pid = b.pedido_id ? uuid(b.pedido_id) : null;
+  if (!pid && b.todos !== true) throw new Erro(400, "Escolha um pedido ou marque todos.");
+  return await comAuditoria(c, async (tx) => {
+    const r = await tx`
+      update pedidos_novo.pagamento pg set enviado_lab_em = now(), enviado_lab_por = ${c.email}
+      where pg.enviado_lab_em is null and pg.comprovante_id is not null and exists (
+        select 1 from pedidos_novo.pagamento_parcela pp
+          join pedidos_novo.v_parcela v on v.id = pp.parcela_id
+          join pedidos_novo.pedido pe on pe.id = v.pedido_id
+        where pp.pagamento_id = pg.id and v.situacao = 'quitada_pedir_omie'
+          and ${filtroUn(c, "pe.unidade_id")} and ${pid ? tx`pe.id = ${pid}` : tx`true`})
+      returning pg.id`;
+    return { ok: true, n: r.length, mensagem: r.length ? `${plural(r.length, "comprovante marcado", "comprovantes marcados")} como enviado${r.length > 1 ? "s" : ""} ao laboratório.` : "Nenhum comprovante novo para marcar." };
+  });
+}
 async function aCobrancaBaixa(c: Ctx, b: any) {
   const pid = b.pedido_id ? uuid(b.pedido_id) : null;
   const un = b.unidade_id ? uuid(b.unidade_id, "unidade") : null;
@@ -1515,7 +1548,7 @@ const PERM_ACAO: Record<string, string> = {
   confirmar_recebimento: "ped_editar", salvar_itens: "ped_editar", editar_pedido: "ped_editar", reabrir_pedido: "ped_editar", nf_pedido: "ped_editar", situacao_pagamento: "ped_editar", notas_decidir: "ped_editar", notas_recalcular: "ped_editar",
   cancelar_pedido: "ped_excluir", excluir_pedido: "ped_excluir",
   np_opcoes: "ped_criar", np_receitas: "ped_criar", np_criar: "ped_criar", np_rascunho: "ped_criar", np_salvar: "ped_criar", np_enviar: "ped_criar",
-  anexar_comprovante: "anexar", cobranca_baixa: "cobrar",
+  anexar_comprovante: "anexar", cobranca_baixa: "cobrar", marcar_enviado_lab: "cobrar",
   link_salvar: "ped_editar", link_cancelar: "ped_editar", link_lancar: "ped_editar", link_comprovante: "anexar",
   desfazer_baixa: "baixa", salvar_parcela: "baixa", cancelar_parcela: "baixa",
   receitas: "rec_ver", receita: "rec_ver", termos: "rec_ver",
@@ -1528,7 +1561,7 @@ const PERM_ACAO: Record<string, string> = {
 
 // Segunda permissão, pelo assunto: pagamentos e notas fiscais têm permissão própria, além da permissão da tela.
 const PERM_ASSUNTO: Record<string, string> = {
-  pagamentos: "pagamentos", anexar_comprovante: "pagamentos", cobranca_baixa: "pagamentos", desfazer_baixa: "pagamentos",
+  pagamentos: "pagamentos", anexar_comprovante: "pagamentos", cobranca_baixa: "pagamentos", marcar_enviado_lab: "pagamentos", desfazer_baixa: "pagamentos",
   salvar_parcela: "pagamentos", cancelar_parcela: "pagamentos", situacao_pagamento: "pagamentos",
   notas_lista: "notas", notas_item: "notas", notas_decidir: "notas", notas_recalcular: "notas", nf_pedido: "notas",
   link_salvar: "pagamentos", link_cancelar: "pagamentos", link_lancar: "pagamentos", link_comprovante: "pagamentos",
@@ -1660,7 +1693,7 @@ Deno.serve(async (req) => {
     const acoes: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
       inicio: aInicio, unidades: aUnidades, pedidos: aPedidos, pedido: aPedido, pagamentos: aPagamentos,
       confirmar_recebimento: aConfirmarRecebimento, anexar_comprovante: aAnexarComprovante,
-      cobranca_baixa: aCobrancaBaixa, abrir_arquivo: aAbrirArquivo, desfazer_baixa: aDesfazerBaixa,
+      cobranca_baixa: aCobrancaBaixa, marcar_enviado_lab: aMarcarEnviadoLab, abrir_arquivo: aAbrirArquivo, desfazer_baixa: aDesfazerBaixa,
       editar_pedido: aEditarPedido, cancelar_pedido: aCancelarPedido, reabrir_pedido: aReabrirPedido, excluir_pedido: aExcluirPedido,
       nf_pedido: aNfPedido, situacao_pagamento: aSitPagamento, rastreio_relatorio: aRastreioRelatorio, rastreio_completo: aRastreioCompleto, planilha_rodar: aPlanilhaRodar, planilha_validar: aPlanilhaValidar, planilha_ligar: aPlanilhaLigar, planilha_criar: aPlanilhaCriar, salvar_parcela: aSalvarParcela, cancelar_parcela: aCancelarParcela, produtos: aProdutos, salvar_itens: aSalvarItens,
       ...acoesCadastros(DEP), ...acoesReceitas(DEP), ...acoesNovoPedido(DEP), ...acoesNotas(DEP),
