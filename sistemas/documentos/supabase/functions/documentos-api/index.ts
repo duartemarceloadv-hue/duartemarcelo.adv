@@ -326,6 +326,34 @@ const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     });
     return { ok: true, mensagem: "Prazo alterado." };
   },
+  // Prazo geral (site atual: "Aplicar a todas"). Nesta fase de teste só vale para a unidade de teste.
+  async prazo_geral(c, b) {
+    exigeConferir(c);
+    const p = data(b.prazo), j = justif(b.justificativa);
+    if (!p) throw new Erro(400, "Informe a data.");
+    const n = await sql.begin(async (q: any) => {
+      const un = await q`select id, prazo::text prazo from public.unidades where teste`;
+      for (const u of un) {
+        await q`update public.unidades set prazo = ${p} where id = ${u.id}`;
+        await log(q, u.id, autorOp(c), "Alterou o prazo de envio (prazo geral)", `${u.prazo ?? "—"} → ${p}. Justificativa: ${j}`);
+      }
+      return un.length;
+    });
+    return { ok: true, mensagem: n ? "Prazo geral aplicado à unidade de teste. As unidades reais continuam no site atual até a troca." : "Não há unidade de teste para receber o prazo." };
+  },
+  // telefone de contato da unidade (site atual: "Telefone de contato"; quem envia pela unidade ou Operações)
+  async telefone(c, b) {
+    const id = uuid(b.unidade_id, "unidade");
+    exigeEnviar(c, id);
+    await unidadeTeste(id);
+    const t = txt(b.telefone, 30);
+    if (t && !/^[0-9()+\-.\s]{8,30}$/.test(t)) throw new Erro(400, "Informe o telefone só com números, DDD e traços (ex.: (44) 99999-9999).");
+    await sql.begin(async (q: any) => {
+      await q`update public.unidades set telefone = ${t} where id = ${id}`;
+      await log(q, id, autorUn(c), "Telefone de contato", t ?? "(removido)");
+    });
+    return { ok: true, mensagem: t ? "Telefone salvo." : "Telefone removido." };
+  },
 
   // anexar arquivo por Operações (mesmo caminho e regras do site atual: até 25 MB, o item passa a "enviado")
   async anexar_url(c, b) {
