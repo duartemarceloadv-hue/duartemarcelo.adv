@@ -43,3 +43,5 @@ Login individual (15/12/2026); módulo separado com permissões em Perfis e carg
 | nucleo.usuario_permissao / usuario_papel / unidade | 4 / 110 / 53 |
 
 Os arquivos em si (PDFs e fotos) não são apagados por nenhuma etapa: a troca só muda quem acessa, não os arquivos.
+
+**Etapa 3 — combinado com a sessão "0 - SISTEMA OPERAÇÕES" (22/12/2026):** a versão publicada do sistema é o commit f61160c (conferido por ela no site oficial), a mesma usada em `sistemas/documentos/integracao/`. Nada em andamento nos 4 arquivos tocados. A junção em `sistemas/pedidos/web` e a publicação ficam com ela, com os retratos de antes/depois dos Laboratórios, só depois do aval do dono; avisar antes. O ajuste do login para quem só tem doc_ver/doc_consulta (pedidos-api/nucleo.acesso) também fica com ela, quando o dono liberar.
