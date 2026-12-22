@@ -1696,3 +1696,5 @@ label.doc-drop{display:block;cursor:pointer}
 .doc-dec input.ent,.doc-dec textarea.ent{max-width:100%;min-width:0;box-sizing:border-box}
 .doc-dec input[type=date]{display:block;width:100%;-webkit-appearance:none;appearance:none;min-height:var(--h,32px)}
 .doc-g2>*{min-width:0}
+/* fila da Conferência no celular: a linha atual pinta o cartão inteiro, não cada linha de texto */
+@media (max-width:860px){.tabela.cartoes tr.lp.doc-atual{background:var(--i-bg)}.tabela.cartoes tr.lp.doc-atual td{background:none}}
