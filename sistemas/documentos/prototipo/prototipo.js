@@ -85,7 +85,7 @@ function folha(nome){
 function quem(){var v=vc();return PESSOAS[v]||PESSOAS[EU_EMAIL]}
 function escopo(p){return p.un?UN.filter(function(u){return p.un.indexOf(u.id)>=0}):UN}
 function semObs(i){var o={};for(var k in i)if(k!=='obs_interna')o[k]=i[k];return o}
-function pubU(u){return {id:u.id,nome:u.nome,cidade:u.cidade,uf:u.uf,razao_social:u.razao_social,cnpj:u.cnpj,responsavel:u.responsavel,prazo:u.prazo,enviado_em:u.enviado_em,ultimo_acesso:u.ultimo_acesso}}
+function pubU(u){return {id:u.id,nome:u.nome,cidade:u.cidade,uf:u.uf,razao_social:u.razao_social,cnpj:u.cnpj,responsavel:u.responsavel,email:u.email,whatsapp:u.whatsapp,prazo:u.prazo,enviado_em:u.enviado_em,ultimo_acesso:u.ultimo_acesso}}
 var NADA='Protótipo: nada é gravado.';
 function responde(fn,b){
   var p=quem(), conf=p.perm.indexOf('doc_conferir')>=0, un=escopo(p), ids={};un.forEach(function(u){ids[u.id]=1});

@@ -75,8 +75,8 @@ const arr = (l: string[]) => "{" + l.join(",") + "}";
 async function unidadesDe(c: Ctx, comTeste = false) {
   const e = escopo(c), t = comTeste && c.conferir;
   return e === null
-    ? await sql`select id, nome, cidade, uf, razao_social, cnpj, responsavel, prazo, enviado_em, ultimo_acesso, teste from public.unidades where (not teste or ${t}) order by uf, nome`
-    : await sql`select id, nome, cidade, uf, razao_social, cnpj, responsavel, prazo, enviado_em, ultimo_acesso, teste from public.unidades where (not teste or ${t}) and id = any(${arr(e)}::uuid[]) order by uf, nome`;
+    ? await sql`select id, nome, cidade, uf, razao_social, cnpj, responsavel, email, whatsapp, prazo, enviado_em, ultimo_acesso, teste from public.unidades where (not teste or ${t}) order by uf, nome`
+    : await sql`select id, nome, cidade, uf, razao_social, cnpj, responsavel, email, whatsapp, prazo, enviado_em, ultimo_acesso, teste from public.unidades where (not teste or ${t}) and id = any(${arr(e)}::uuid[]) order by uf, nome`;
 }
 
 const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {

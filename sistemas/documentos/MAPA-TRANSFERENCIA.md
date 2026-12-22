@@ -119,3 +119,10 @@ Perfis que já existem: Superadministrador e Administrador com todas; Sócio e G
 - Ligados: Aprovar, Incompleto, Não aceitar, Limpar revisão (regra da função `revisao` do site atual), Enviar só o aviso, remover aviso (função `avisos`), Salvar datas, Salvar observação, Renomear e Mover (com justificativa no histórico), Anexar (mesmo caminho e limite de 25 MB do site atual) e prazo da unidade (com justificativa).
 - O histórico grava quem fez: "Operações (e-mail da pessoa)". No modo Ver como nada é gravado.
 - Ainda só avisam: Cobrar, Convite, Cobrança geral, Mensagem geral, Prazo geral, Baixar (ZIP) e o envio pela unidade (a unidade de teste não tem pessoa ligada).
+
+## Mensagens (22/12/2026)
+
+- Cobrar (linha da unidade), Convite e Cobrar pendências (ficha), Mensagem geral e Cobrança geral (Unidades): mesmos textos do site atual (`admin.html`: msgConvite, msgCobranca, msgGeral, dlgCobrancaGeral), com Copiar, WhatsApp e E-mail. O sistema não envia nada sozinho.
+- Novidade aprovada no desenho: Cobrar renovação (Vencimentos), por documento ou marcando vários da mesma unidade.
+- Até a troca, o link das mensagens é o do site atual (as unidades ainda enviam por ele). Na troca, passa a ser o do sistema.
+- Prazo geral continua só avisando: ele muda o prazo de todas as unidades reais, o que só pode acontecer depois da troca.
