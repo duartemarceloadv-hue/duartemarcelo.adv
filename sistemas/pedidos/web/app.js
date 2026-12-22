@@ -56,7 +56,7 @@ var API_EM_CURSO={};
 async function api(acao,dados,url,quieto){  // quieto: erro não muda a tela (busca feita em paralelo, antes de saber se a sessão vale)
   var s=(await sb.auth.getSession()).data.session;
   if(!s){mostrarLogin();throw new ErroApi(401,{erro:'Entre com seu e-mail e senha.',codigo:'sem_sessao'})}
-  var alvo=url||API, vc=(VC&&(!url||url===API||url===SOL_API||url===REC_API||url===FORN_API||url===PAINEL_API))?VC:'';
+  var alvo=url||API, vc=(VC&&(!url||url===API||url===SOL_API||url===REC_API||url===FORN_API||url===PAINEL_API||url===SUPA_URL+'/functions/v1/documentos-api'))?VC:'';
   var corpoEnv=JSON.stringify(Object.assign({acao:acao},dados||{}));
   var chave=LEITURA_API.hasOwnProperty(acao)?alvo+'\n'+vc+'\n'+s.access_token+'\n'+corpoEnv:null;
   var pr=chave&&API_EM_CURSO[chave];
@@ -106,7 +106,7 @@ function montaUnidades(){
   s.innerHTML=opt('','Todas as unidades',estado.unidade)+UNIDADES.map(function(u){return opt(u.id,u.nome,estado.unidade)}).join('');
   box.hidden=false; box.classList.toggle('rest',!!estado.unidade);
 }
-var GRUPO_TELA={inicio:'lab',planilha:'lab',pedidos:'lab',pagamentos:'lab',notas:'lab',solicitacoes:'lab',solicitacao:'lab',rec:'lab','termo-ped':'lab',receitas:'lab',termos:'lab',unidades:'cad',pessoas:'cad',pendencias:'cad',usuarios:'cad',usuario:'cad',precos:'cad',fornecedores:'cad',fornecedor:'cad',perfis:'cad',pessoa_nova:'cad',compras:'comp','compras-novo':'comp','compras-pedidos':'comp','compras-aprov':'comp','compras-pag':'comp','compras-cad':'cad',compra:'comp','compras-mes':'comp','compra-mes':'comp','compras-inv':'comp','compras-estoque':'comp',inventario:'comp'};
+var GRUPO_TELA={inicio:'lab',planilha:'lab',pedidos:'lab',pagamentos:'lab',notas:'lab',solicitacoes:'lab',solicitacao:'lab',rec:'lab','termo-ped':'lab',receitas:'lab',termos:'lab',unidades:'cad',pessoas:'cad',pendencias:'cad',usuarios:'cad',usuario:'cad',precos:'cad',fornecedores:'cad',fornecedor:'cad',perfis:'cad',pessoa_nova:'cad',compras:'comp','compras-novo':'comp','compras-pedidos':'comp','compras-aprov':'comp','compras-pag':'comp','compras-cad':'cad',compra:'comp','compras-mes':'comp','compra-mes':'comp','compras-inv':'comp','compras-estoque':'comp',inventario:'comp','doc-inicio':'doc','doc-painel':'doc','doc-item':'doc','doc-conferencia':'doc','doc-vencimentos':'doc','doc-consulta':'doc','doc-ficha':'doc'};
 function marcaMenu(){
   var t=estado.menu||(estado.tela==='pedido'?estado.voltar:estado.tela), g=GRUPO_TELA[t]||'lab';
   var vis=[].some.call(document.querySelectorAll('.barinf a[data-ir="'+t+'"]'),function(x){return !!x.offsetParent});
@@ -123,8 +123,14 @@ function menuPorAcesso(){
   var usr=!!(EU&&(EU.permissoes||[]).indexOf('usr_ver')>=0);
   document.querySelectorAll('[data-acesso=usuarios]').forEach(function(e){e.hidden=!usr});
   // valores, notas fiscais e pagamentos: cada um liga ou desliga o seu pedaço do menu (o servidor também barra)
+  // Documentos regulatórios (15/12/2026): doc_ver / doc_conferir / doc_consulta; na versão de teste, enquanto essas permissões não existem, só quem gere os acessos (usr_gerir)
+  var pm=(EU&&EU.permissoes)||[], teste=!pm.some(function(x){return /^doc_/.test(x)}), gere=pm.indexOf('usr_gerir')>=0;
+  var dVer=pm.indexOf('doc_ver')>=0||pm.indexOf('doc_consulta')>=0||(teste&&gere), dConf=pm.indexOf('doc_conferir')>=0||(teste&&gere), dCons=pm.indexOf('doc_consulta')>=0||dConf;
+  document.querySelectorAll('[data-acesso=documentos]').forEach(function(e){e.hidden=!dVer});
+  document.querySelectorAll('[data-acesso=doc-conferir]').forEach(function(e){e.hidden=!dConf});
+  document.querySelectorAll('[data-acesso=doc-consulta]').forEach(function(e){e.hidden=!dCons});
   // celular: com mais de um módulo, a barra de baixo mostra um botão por módulo (as telas viram atalhos no início de cada um)
-  var bi=$('#barinf'); if(bi) bi.classList.toggle('modulos',!!(EU&&(EU.cadastros||(EU.permissoes||[]).indexOf('comp_cadastrar')>=0)));
+  var bi=$('#barinf'); if(bi) bi.classList.toggle('modulos',!!(EU&&(EU.cadastros||(EU.permissoes||[]).indexOf('comp_cadastrar')>=0||dVer)));
   ['pagamentos','valores','notas','comp_ver','comp_cadastrar'].forEach(function(p){var ok=!!(EU&&(EU.permissoes||[]).indexOf(p)>=0);document.querySelectorAll('[data-acesso='+p+']').forEach(function(e){e.hidden=!ok})});
 }
 // nesta fase quem cria pedido é a central (Operações); o servidor continua decidindo
@@ -2369,7 +2375,7 @@ function celLista(){
   if(window.matchMedia){var mm=window.matchMedia('(max-width:860px)');if(mm.addEventListener)mm.addEventListener('change',ag)}})();
 // célula de tabela cortada com "…": o texto inteiro aparece ao passar o mouse
 document.addEventListener('mouseover',function(e){var td=e.target&&e.target.closest&&e.target.closest('.tabela td');if(!td||td.title)return;var c=td.querySelector('.c2l')||td.querySelector('.corta')||td;if(c.scrollWidth>c.clientWidth+1||c.scrollHeight>c.clientHeight+1||td.scrollWidth>td.clientWidth+1)td.title=td.innerText.replace(/\s+/g,' ').trim()});
-window.DH={atalhos:atalhos,botoesResumo:botoesResumo,SUPA_FILTROS:SUPA_URL+'/functions/v1/filtros-api',SUPA_BUSCA:SUPA_URL+'/functions/v1/busca-api',MOD:MOD,api:api,textoHist:textoHist,porHist:porHist,usuariosApi:SUPA_URL+'/functions/v1/usuarios-api',solApi:SOL_API,recApi:REC_API,fornApi:FORN_API,abrirArquivo:abrirArquivo,ir:ir,nomeUnidade:nomeUnidade,precosApi:SUPA_URL+'/functions/v1/precos-api',datasApi:SUPA_URL+'/functions/v1/datas-api',esc:esc,R:R,dt:dt,dtHora:dtHora,plural:plural,numBR:numBR,titulo:titulo,campo:campo,campoD:campoD,opt:opt,secao:secao,kvi:kvi,tag:tag,
+window.DH={atalhos:atalhos,botoesResumo:botoesResumo,SUPA_FILTROS:SUPA_URL+'/functions/v1/filtros-api',SUPA_BUSCA:SUPA_URL+'/functions/v1/busca-api',MOD:MOD,api:api,textoHist:textoHist,porHist:porHist,docApi:SUPA_URL+'/functions/v1/documentos-api',usuariosApi:SUPA_URL+'/functions/v1/usuarios-api',solApi:SOL_API,recApi:REC_API,fornApi:FORN_API,abrirArquivo:abrirArquivo,ir:ir,nomeUnidade:nomeUnidade,precosApi:SUPA_URL+'/functions/v1/precos-api',datasApi:SUPA_URL+'/functions/v1/datas-api',esc:esc,R:R,dt:dt,dtHora:dtHora,plural:plural,numBR:numBR,titulo:titulo,campo:campo,campoD:campoD,opt:opt,secao:secao,kvi:kvi,tag:tag,
   abrirDlg:abrirDlg,fecharDlg:fecharDlg,erroDlg:erroDlg,avisar:avisar,navega:navega,rodapeDlg:rodapeDlg,inData:inData,marcaMenu:marcaMenu,ir:ir,
   abrirFicha:function(id){abrirFicha(id)},podeCriar:podeCriar,
   estado:estado,TIT23:TIT23,GCOLS:GCOLS,tdsGrp:tdsGrp,visaoAgrupada:visaoAgrupada,eu:function(){return EU},unidades:function(){return UNIDADES},nomeUnidade:nomeUnidade,escopoTxt:escopoTxt,hoje:function(){return HOJE}};

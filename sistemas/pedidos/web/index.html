@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <title>Laboratórios · Dr. Hair</title>
+
 <link rel="preload" href="fonts/roboto-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/roboto-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
@@ -42,6 +43,19 @@
           <a title="Inventário mensal" href="#compras-inv" data-ir="compras-inv"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8l1.5 1.5L13 7M9 13h6M9 17h6"/></svg><span>Inventário</span></a>
           <a title="Estoque" href="#compras-estoque" data-ir="compras-estoque"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l9-5 9 5v10l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v10"/></svg><span>Estoque</span></a>
                   </div>
+      </div>
+      <div class="mod" data-acesso="documentos" hidden>
+        <a class="mi" href="#doc-inicio" data-ir="doc-inicio" data-grupo="doc" title="Documentos regulatórios" aria-label="Documentos regulatórios">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13l2 2 4-4"/></svg>
+          <span class="tx">Documentos regulatórios</span>
+        </a>
+        <div class="sub">
+          <span class="sub-t">Documentos regulatórios</span>
+          <a title="Unidades" href="#doc-painel" data-ir="doc-painel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16"/><path d="M15 9h4a1 1 0 0 1 1 1v11M3 21h18M8 8h3M8 12h3M8 16h3"/></svg><span>Unidades</span></a>
+          <a title="Conferência" href="#doc-conferencia" data-ir="doc-conferencia" data-acesso="doc-conferir" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg><span>Conferência</span></a>
+          <a title="Vencimentos" href="#doc-vencimentos" data-ir="doc-vencimentos"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M12 13v3l2 1"/></svg><span>Vencimentos</span></a>
+          <a title="Consulta" href="#doc-consulta" data-ir="doc-consulta" data-acesso="doc-consulta" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><span>Consulta</span></a>
+        </div>
       </div>
       <div class="mod" data-acesso="cadastros" hidden>
         <a class="mi" href="#unidades" data-ir="unidades" data-grupo="cad" title="Cadastros" aria-label="Cadastros">
@@ -83,6 +97,7 @@
   <a class="bl" href="#pagamentos" data-ir="pagamentos" data-acesso="pagamentos" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>Pagamentos</a>
   <a class="bl" href="#receitas" data-ir="receitas" data-acesso="solicitacoes" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg>Receitas</a>
   <a href="#compras" data-ir="compras" data-grupo="comp" data-acesso="comp_cadastrar" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2"/><circle cx="9.5" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/></svg>Compras</a>
+  <a href="#doc-inicio" data-ir="doc-inicio" data-grupo="doc" data-acesso="documentos" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13l2 2 4-4"/></svg>Documentos</a>
   <a href="#unidades" data-ir="unidades" data-grupo="cad" data-acesso="cadastros" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M7.5 18a4.5 4.5 0 0 1 9 0"/></svg>Cadastros</a>
 </nav>
 <div class="dlg-fundo" id="dlg-fundo"></div>
@@ -90,6 +105,7 @@
 <div class="aviso" id="aviso" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="documentos-itens.js"></script>
 <script src="app.js"></script>
 <script src="receitas.js"></script>
 <script src="cadastros.js"></script>
@@ -106,5 +122,6 @@
 <script src="planilha.js"></script>
 <script src="compras.js"></script>
 <script src="estoque.js"></script>
+<script src="documentos.js"></script>
 </body>
 </html>
