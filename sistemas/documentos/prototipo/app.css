@@ -1350,3 +1350,4 @@ tr.lp.sel td{background:var(--i-bg)}
 .doc-teste{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;border:1px dashed var(--a);background:var(--a-bg);border-radius:8px;padding:8px 12px}
 tr.lp.doc-atual td{background:var(--i-bg)}
 label.doc-drop{display:block;cursor:pointer}
+.doc-zbar{height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden;margin:6px 0}.doc-zbar i{display:block;height:100%;width:0;background:var(--primary);transition:width .2s}

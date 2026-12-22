@@ -143,7 +143,7 @@ function filtraUn(L){
 }
 function telaUnidades(){
   var P=perm(), L=linhas(), op=P.conferir, tit=op?'Unidades':'Minhas unidades';
-  var h=D.titulo(tit,L&&op?'<button type="button" class="botao sec" data-doc-msg="cobgeral">Cobrança geral</button> <button type="button" class="botao sec" data-doc-msg="geral">Mensagem geral</button> <button type="button" class="botao sec" data-doc-t="1">Prazo geral</button> <button type="button" class="botao sec" data-doc-t="1">Baixar (ZIP)</button> <button type="button" class="botao sec" id="doc-csv">Exportar</button>':'',
+  var h=D.titulo(tit,L&&op?'<button type="button" class="botao sec" data-doc-msg="cobgeral">Cobrança geral</button> <button type="button" class="botao sec" data-doc-msg="geral">Mensagem geral</button> <button type="button" class="botao sec" data-doc-t="1">Prazo geral</button> <button type="button" class="botao sec" data-doc-zip="lista">Baixar (ZIP)</button> <button type="button" class="botao sec" id="doc-csv">Exportar</button>':'',
     op?'Situação de cada unidade. Clique na unidade para abrir a ficha.':'Situação dos documentos das suas unidades. Clique na unidade para ver o que falta.');
   if(!L) return h+'<div class="tabela"><p class="vazio">Carregando…</p></div>';
   var ufs=[];L.forEach(function(l){if(l.u.uf&&ufs.indexOf(l.u.uf)<0)ufs.push(l.u.uf)});ufs.sort();
@@ -318,7 +318,7 @@ function telaFicha(){
   var f=est.f, P=perm(), op=P.conferir;
   if(!f) return carregando('Documentos da unidade');
   var u=f.unidade, R=resumo(f.itens,f.arquivos,f.hoje);
-  var ac=op?'<button type="button" class="botao sec" data-doc-msg="unidade" data-doc-mu="'+esc(u.id)+'" data-doc-mt="convite">Convite</button> <button type="button" class="botao" data-doc-msg="unidade" data-doc-mu="'+esc(u.id)+'" data-doc-mt="cobranca">Cobrar pendências</button> <button type="button" class="botao sec" data-doc-t="1">Baixar todos (ZIP)</button>':'<button type="button" class="botao sec" data-doc-t="1">Baixar todos (ZIP)</button>';
+  var ac=op?'<button type="button" class="botao sec" data-doc-msg="unidade" data-doc-mu="'+esc(u.id)+'" data-doc-mt="convite">Convite</button> <button type="button" class="botao" data-doc-msg="unidade" data-doc-mu="'+esc(u.id)+'" data-doc-mt="cobranca">Cobrar pendências</button> <button type="button" class="botao sec" data-doc-zip="ficha">Baixar todos (ZIP)</button>':'<button type="button" class="botao sec" data-doc-zip="ficha">Baixar todos (ZIP)</button>';
   var h=D.titulo(u.nome,ac,'Documentos regulatórios'+(op?' · dados cadastrais em Cadastros › Unidades':''));
   h+=D.secao('doc-cab','Unidade','','',cabecalho(u,R,P));
   var lista=[];
@@ -442,7 +442,7 @@ async function abrirMsg(b){
 var SIGLA={contrato:'CONTRATO LOCACAO',alvara_func:'ALVARA FUNC',inscricao_municipal:'INSCRICAO MUNICIPAL',licenca_sanitaria:'LIC SANITARIA',avcb:'AVCB-CLCB',iptu:'IPTU',termo_mesclas:'TERMO MESCLAS',crt:'CRT',carteira_crbm:'CARTEIRA RT',pgr:'PGR',pcmso:'PCMSO',pgrss:'PGRSS',coleta_residuos:'COLETA RESIDUOS',dedetizacao:'DEDETIZACAO',caixa_dagua:'LIMPEZA CX AGUA',equipamentos:'NF EQUIPAMENTO',limpeza:'CONTRATO LIMPEZA',seguro_imovel:'SEGURO IMOVEL',cnes:'CNES',licenca_ambiental:'LIC AMBIENTAL',manut_equip:'MANUTENCAO EQUIP',pmoc:'PMOC',planta:'PLANTA LAYOUT',viabilidade:'VIABILIDADE',certidao_imovel:'MATRICULA IMOVEL',outros:'OUTROS',habite_se:'HABITE-SE',cartao_cnpj:'CARTAO CNPJ',contrato_social:'CONTRATO SOCIAL'};
 function semAcento(x){return String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[\\/:*?"<>|]+/g,'-').trim()}
 function dCurta(iso){return iso?iso.slice(8,10)+'-'+iso.slice(5,7)+'-'+iso.slice(2,4):''}
-function nomePadrao(k,un,em,va,orig){var ext=(String(orig||'').match(/\.[a-z0-9]{2,5}$/i)||['.pdf'])[0].toLowerCase(),p=[SIGLA[k]||semAcento(k),semAcento(un)];if(em)p.push('EM '+dCurta(em));if(va)p.push('VAL '+dCurta(va));return p.join(' - ')+ext}
+function nomePadrao(k,un,em,va,orig,seq){var ext=(String(orig||'').match(/\.[a-z0-9]{2,5}$/i)||['.pdf'])[0].toLowerCase(),p=[(SIGLA[k]||semAcento(k))+(seq?' '+seq:''),semAcento(un)];if(em)p.push('EM '+dCurta(em));if(va)p.push('VAL '+dCurta(va));return p.join(' - ')+ext}
 
 // leitura das datas do PDF ao anexar (igual ao site atual, core.js extrairDatas/lerDatasPdf); usa o leitor de PDF que o sistema já tem (leitor.js, pdf.js 3.11.174)
 var MESES={janeiro:1,fevereiro:2,marco:3,'março':3,abril:4,maio:5,junho:6,julho:7,agosto:8,setembro:9,outubro:10,novembro:11,dezembro:12};
@@ -459,6 +459,34 @@ async function lerDatasPdf(f){
   try{if(!/pdf$/i.test(f.type)&&!/\.pdf$/i.test(f.name))return null;if(!D.leitor||!D.leitor.texto)return null;
     var txt=await D.leitor.texto(await f.arrayBuffer());if(String(txt).trim().length<20)return null; // PDF escaneado (imagem): sem texto
     var r=extrairDatas(txt);return r.emissao||r.validade?r:null}catch(x){return null}}
+
+// ---------- Baixar (ZIP): igual ao site atual (admin.html baixarZip): uma pasta por unidade e uma por documento, nomes padronizados,
+// lista das falhas dentro do ZIP. Monta no próprio navegador; nada é gravado. Biblioteca: vendor/jszip (JSZip 3.10.1, MIT). ----------
+var zipLib=null;
+function carregaZip(){if(window.JSZip)return Promise.resolve(window.JSZip);if(!zipLib)zipLib=new Promise(function(ok,no){var sc=document.createElement('script');sc.src='vendor/jszip/jszip.min.js';sc.onload=function(){ok(window.JSZip)};sc.onerror=function(){zipLib=null;no(new Error('Não foi possível carregar o compactador. Recarregue a página.'))};document.head.appendChild(sc)});return zipLib}
+function limpaNome(x){return String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[\\/:*?"<>|]+/g,'-').trim().slice(0,90)}
+async function baixarZip(unidades,itens,arquivos,nomeZip){
+  var lista=[];unidades.forEach(function(u){arquivos.filter(function(a){return (a.unidade_id||u.id)===u.id}).forEach(function(f){lista.push({u:u,f:f})})});
+  if(!lista.length){D.avisar('Nenhum documento enviado nessas unidades ainda.');return}
+  var JSZip;try{JSZip=await carregaZip()}catch(x){D.avisar(x.message);return}
+  D.abrirDlg('Preparando o ZIP','<div class="dlg-corpo"><p id="doc-zst">0 de '+lista.length+' arquivos…</p><div class="doc-zbar"><i id="doc-zb"></i></div><p class="nota">Os arquivos são juntados aqui no seu navegador. Pode levar alguns minutos.</p></div>');
+  var zip=new JSZip(),feitos=0,falhas=[],usados={},fila=lista.slice();
+  var trab=async function(){while(fila.length){var x=fila.shift(),u=x.u,f=x.f;
+    try{var r=await api('arquivo',{arquivo_id:f.id});var resp=await fetch(r.url);if(!resp.ok)throw new Error();var blob=await resp.blob();
+      var idx=ITENS.findIndex(function(d){return d.key===f.item_key}),def=ITEM[f.item_key];
+      var pasta=limpaNome(u.nome)+' - '+(u.uf||'')+'/'+String(idx+1).padStart(2,'0')+' '+limpaNome(def?def.curto:f.item_key);
+      var itz=itens.filter(function(i){return (i.unidade_id||u.id)===u.id&&i.item_key===f.item_key})[0]||{};
+      var irmaos=arquivos.filter(function(a){return (a.unidade_id||u.id)===u.id&&a.item_key===f.item_key}),seq=irmaos.length>1?irmaos.indexOf(f)+1:0;
+      var base=(def&&def.interno)||/^[A-Z0-9 -]+ - [A-Z]/.test(f.nome)?f.nome:nomePadrao(f.item_key,u.nome,itz.emissao,def&&def.validade?itz.validade:'',f.nome,seq);
+      var nome=pasta+'/'+limpaNome(base),n=2;while(usados[nome])nome=pasta+'/('+(n++)+') '+limpaNome(f.nome);usados[nome]=1;
+      zip.file(nome,blob)}catch(e){falhas.push(u.nome+': '+f.nome)}
+    feitos++;var st=$('#doc-zst');if(st)st.textContent=feitos+' de '+lista.length+' arquivos…';var zb=$('#doc-zb');if(zb)zb.style.width=Math.round(feitos/lista.length*100)+'%'}};
+  await Promise.all([1,2,3,4].map(trab));
+  if(falhas.length)zip.file('_FALHAS_NO_DOWNLOAD.txt',falhas.join('\r\n'));
+  var st=$('#doc-zst');if(st)st.textContent='Compactando…';
+  var out=await zip.generateAsync({type:'blob'}),a=document.createElement('a');a.href=URL.createObjectURL(out);a.download=limpaNome(nomeZip)+'_'+D.hoje()+'.zip';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},5000);
+  D.fecharDlg();D.avisar(falhas.length?'ZIP gerado ('+falhas.length+' arquivo(s) falharam: veja a lista dentro do ZIP).':'ZIP gerado.');
+}
 
 // ---------- gravações (nesta fase, o servidor só aceita a unidade de teste) ----------
 function ctx(){var e=$('[data-doc-ctx]'); if(!e) return est.f?{u:est.f.unidade.id}:{}; var p=e.dataset.docCtx.split('|'); return {u:p[0],k:p[1],fila:!!p[2]}}
@@ -548,6 +576,8 @@ M.cliques.push(function(b){
       if(!k.length){D.avisar('Marque os documentos que quer cobrar.');return true} if(k.length>1){D.avisar('Marque documentos de uma unidade só: a mensagem vai para o responsável dela.');return true} b.dataset.docMu=k[0];abrirMsg(b).then(function(){delete b.dataset.docMu});return true}
     abrirMsg(b);return true}
   if(b.id==='doc-mcp'){copiarMsg(b);return true}
+  if(b.dataset.docZip==='lista'){var V=est.vis||[];baixarZip(V.map(function(l){return l.u}),est.p.itens,est.p.arquivos,'documentos_imoveis');return true}
+  if(b.dataset.docZip==='ficha'&&est.f){var uf=est.f.unidade;baixarZip([uf],est.f.itens,est.f.arquivos,uf.nome);return true}
   if(b.dataset.docSitc!==undefined){est.sit=b.dataset.docSitc;render();return true}
   if(b.dataset.docVf!==undefined){est.vFaixa=b.dataset.docVf;render();return true}
   if(b.dataset.docSel){est.arqSel[b.dataset.docK]=b.dataset.docSel;render();return true}

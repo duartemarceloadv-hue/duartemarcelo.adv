@@ -134,3 +134,8 @@ Perfis que já existem: Superadministrador e Administrador com todas; Sócio e G
 - Leitura automática das datas do PDF ao anexar (22/12/2026): mesma regra do site atual (core.js extrairDatas), usando o leitor de PDF que o sistema já tem (leitor.js, pdf.js 3.11.174). Vale para Operações e para a unidade; as datas lidas entram no nome do arquivo e preenchem só as que estão vazias. PDF escaneado (sem texto) não tem leitura, como no site atual.
 - Pendente: o "alterar" do telefone de contato.
 - O teste real do lado da unidade depende das permissões doc_* (hoje, sem elas, só quem confere entra no módulo e vê a tela de decisão).
+
+## Baixar (ZIP) (22/12/2026)
+
+- Igual ao site atual (admin.html baixarZip): em Unidades, "Baixar (ZIP)" junta os documentos das unidades da lista (respeita a busca e os filtros); na ficha, "Baixar todos (ZIP)" junta os da unidade. Uma pasta por unidade ("Nome - UF") e uma por documento ("01 Contrato"), nomes padronizados e lista das falhas dentro do ZIP.
+- Montado no navegador, sem gravar nada. Biblioteca: `vendor/jszip` (JSZip 3.10.1, licença MIT), a mesma versão do site atual.
