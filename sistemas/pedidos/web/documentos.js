@@ -3,8 +3,7 @@
    ficha da unidade (#doc/<id>) e documento (#doc/<id>/<chave>). As telas mudam pelo perfil e pelas unidades da pessoa
    (permissões doc_* na tela Perfis e cargos; "Ver como" do sistema).
    Lê as mesmas tabelas do site atual de documentos pela função documentos-api.
-   VERSÃO DE TESTE: a leitura vale para todas as unidades; os botões de Operações gravam só na unidade de teste (21/12/2026).
-   Todos os botões do módulo estão ligados (22/12/2026); as gravações valem só na unidade de teste. */
+   Todos os botões do módulo estão ligados e gravam em todas as unidades (22/12/2026, etapa 5 da troca). */
 (function(){
 "use strict";
 var D=window.DH, M=D.MOD, $=function(s){return document.querySelector(s)}, esc=D.esc;
@@ -148,9 +147,7 @@ function telaUnidades(){
   if(!L) return h+'<div class="tabela"><p class="vazio">Carregando…</p></div>';
   var ufs=[];L.forEach(function(l){if(l.u.uf&&ufs.indexOf(l.u.uf)<0)ufs.push(l.u.uf)});ufs.sort();
   var vis=filtraUn(L); est.vis=vis;
-  var ut=op&&est.p.unidades.filter(function(u){return u.teste})[0];
-  if(ut) h+='<div class="doc-teste"><span><b>Fase de teste:</b> os botões só gravam na unidade de teste. As unidades reais continuam no site atual até a troca.</span><button type="button" class="botao sec mini" data-doc-u="'+esc(ut.id)+'">Abrir a unidade de teste</button></div>';
-  // cartões que filtram (como o painel antigo: unidades, 100% completas, pendência obrigatória, enviaram, não acessaram)
+    // cartões que filtram (como o painel antigo: unidades, 100% completas, pendência obrigatória, enviaram, não acessaram)
   var s0=est.sit, conta=function(k){est.sit=k;var n=filtraUn(L).length;est.sit=s0;return n};
   var CS=op?[['','Unidades','--gray'],['conf','Com documento para conferir','--blue'],['pend','Com obrigatório pendente','--red'],['venc','Com documento vencido','--red'],['env','Enviaram para análise','--teal'],['nao','Nunca acessaram','--amber'],['ok','100% resolvidas','--green']]
     :[['','Unidades','--gray'],['conf','Com documento em análise','--blue'],['pend','Com obrigatório pendente','--red'],['venc','Com documento vencido','--red'],['ok','100% resolvidas','--green']];
@@ -381,8 +378,8 @@ async function abrirFicha(id,item,doEndereco){
 }
 
 // ---------- mensagens: os mesmos textos do site atual (admin.html: msgGeral, msgConvite, msgCobranca, dlgCobrancaGeral) ----------
-// Até a troca, as unidades continuam enviando pelo site atual: o link das mensagens é o dele. Na troca, passa a ser o do sistema.
-var LINK_ENVIO='https://drhair-documentacao-imoveis.netlify.app/';
+// Desde a troca (etapa 5), o link das mensagens é o do sistema de operações.
+var LINK_ENVIO='https://pedidos-novo-drhair.netlify.app/';
 var ASSIN='Atenciosamente,\nDepartamento de Operações – Dr. Hair';
 function acessoTxt(){return LINK_ENVIO+'\n(Entre com o seu e-mail e senha. No primeiro acesso, clique em “Primeiro acesso” e crie a sua senha.)'}
 function saud(u){return 'Prezado(a)'+(u.responsavel?' '+u.responsavel.split(' ')[0]:'')+','}
@@ -488,7 +485,7 @@ async function baixarZip(unidades,itens,arquivos,nomeZip){
   D.fecharDlg();D.avisar(falhas.length?'ZIP gerado ('+falhas.length+' arquivo(s) falharam: veja a lista dentro do ZIP).':'ZIP gerado.');
 }
 
-// ---------- gravações (nesta fase, o servidor só aceita a unidade de teste) ----------
+// ---------- gravações ----------
 function ctx(){var e=$('[data-doc-ctx]'); if(!e) return est.f?{u:est.f.unidade.id}:{}; var p=e.dataset.docCtx.split('|'); return {u:p[0],k:p[1],fila:!!p[2]}}
 function val(id){var e=$('#'+id);return e?e.value.trim():''}
 async function aposGravar(fila){
@@ -527,7 +524,7 @@ function gravaClique(b){
   if(g==='mover'){var a2=arqPorId(b.dataset.docArqid);if(!a2)return;
     D.abrirDlg('Mover arquivo','<form id="f-doc-mov" novalidate><div class="dlg-corpo"><p class="nota">'+esc(a2.nome)+'</p>'+D.campoD('Para o documento','<select class="sel" id="doc-mov">'+ITENS.filter(function(d){return d.key!==c.k}).map(function(d){return D.opt(d.key,d.titulo,'')}).join('')+'</select>')+D.campoD('Justificativa',JUST)+D.rodapeDlg('Mover'));return}
   if(g==='prazo_geral'){
-    D.abrirDlg('Prazo geral de envio','<form id="f-doc-pgeral" novalidate><div class="dlg-corpo"><p class="nota">Define o mesmo prazo de envio para todas as unidades. <b>Nesta fase de teste só vale para a unidade de teste</b>; as unidades reais continuam no site atual até a troca.</p>'+D.campoD('Novo prazo','<input class="ent" type="date" id="doc-prz">')+D.campoD('Justificativa',JUST)+D.rodapeDlg('Aplicar prazo'));return}
+    D.abrirDlg('Prazo geral de envio','<form id="f-doc-pgeral" novalidate><div class="dlg-corpo"><p class="nota">Define o mesmo prazo de envio para todas as unidades. Cada unidade recebe um registro no histórico com a justificativa.</p>'+D.campoD('Novo prazo','<input class="ent" type="date" id="doc-prz">')+D.campoD('Justificativa',JUST)+D.rodapeDlg('Aplicar prazo'));return}
   if(g==='telefone'){var ut=est.f&&est.f.unidade;if(!ut)return;
     D.abrirDlg('Telefone de contato','<form id="f-doc-tel" novalidate><div class="dlg-corpo">'+D.campoD('Telefone com DDD','<input class="ent" id="doc-tel" maxlength="30" inputmode="tel" placeholder="(44) 99999-9999" value="'+esc(ut.telefone||'')+'">','deixe em branco para remover')+D.rodapeDlg('Salvar telefone'));return}
   if(g==='prazo'){var u=est.f&&est.f.unidade;if(!u)return;

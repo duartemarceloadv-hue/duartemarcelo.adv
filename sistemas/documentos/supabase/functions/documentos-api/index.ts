@@ -1,8 +1,7 @@
 // documentos-api — módulo Documentos regulatórios do sistema de operações. verify_jwt = true.
 // Lê as MESMAS tabelas do site atual de documentos (public.unidades, itens, arquivos, avisos, historico, obs_historico;
 // armazenamento "documentos"). Mesmo login e mesmas permissões do sistema (nucleo.acesso).
-// VERSÃO DE TESTE: a leitura vale para todas as unidades; as GRAVAÇÕES (21/12/2026, aprovado pelo dono) só valem na
-// unidade de teste (public.unidades.teste = true) até a troca. As regras de gravação são as do site atual
+// Etapa 5 da troca (22/12/2026): leitura e GRAVAÇÕES valem para todas as unidades. As regras de gravação são as do site atual
 // (funções api v20, avisos e revisao), com o autor identificado pelo login individual.
 import postgres from "npm:postgres@3.4.4";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -83,7 +82,7 @@ async function unidadesDe(c: Ctx, comTeste = false) {
 const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
   // quem é e o que pode no módulo
   async eu(c) {
-    return { ver: c.ver, conferir: c.conferir, consulta: c.consulta, enviar: c.enviar, gravar: (c.conferir || c.enviar) && !c.vc, so_teste: true };
+    return { ver: c.ver, conferir: c.conferir, consulta: c.consulta, enviar: c.enviar, gravar: (c.conferir || c.enviar) && !c.vc, so_teste: false };
   },
 
   // Painel: unidades do escopo, itens (sem a observação interna para quem não confere) e arquivos
@@ -147,7 +146,7 @@ const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
   },
 };
 
-// ---------- GRAVAÇÕES (só na unidade de teste até a troca) ----------
+// ---------- GRAVAÇÕES ----------
 const txt = (v: unknown, max = 4000) => { const t = String(v ?? "").trim(); return t ? t.slice(0, max) : null; };
 const data = (v: unknown) => { const t = String(v ?? "").slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : null; };
 const item = (v: unknown) => { const k = String(v ?? ""); if (!ITENS.includes(k)) throw new Erro(400, "Documento inválido."); return k; };
@@ -157,10 +156,10 @@ function exigeConferir(c: Ctx) {
   if (c.vc) throw new Erro(403, "No modo Ver como nada é gravado.", "ver_como");
   if (!c.conferir) throw new Erro(403, "Seu acesso não inclui conferir documentos.", "sem_permissao");
 }
+// Desde a etapa 5 da troca (22/12/2026) as gravações valem para todas as unidades; aqui só se confere que a unidade existe.
 async function unidadeTeste(id: string) {
-  const [u] = await sql`select id, teste from public.unidades where id = ${id}`;
+  const [u] = await sql`select id from public.unidades where id = ${id}`;
   if (!u) throw new Erro(404, "Unidade não encontrada.");
-  if (!u.teste) throw new Erro(403, "Nesta fase de teste, só a unidade de teste grava. As unidades reais continuam no site atual até a troca.", "so_teste");
 }
 const autorOp = (c: Ctx) => `Operações (${c.email})`;
 // quem envia pela unidade aparece como no site atual: "Unidade (e-mail)"; Operações preenchendo por ela aparece como Operações
@@ -326,20 +325,20 @@ const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     });
     return { ok: true, mensagem: "Prazo alterado." };
   },
-  // Prazo geral (site atual: "Aplicar a todas"). Nesta fase de teste só vale para a unidade de teste.
+  // Prazo geral (site atual: "Aplicar a todas"): vale para todas as unidades, com um registro no histórico de cada uma
   async prazo_geral(c, b) {
     exigeConferir(c);
     const p = data(b.prazo), j = justif(b.justificativa);
     if (!p) throw new Erro(400, "Informe a data.");
     const n = await sql.begin(async (q: any) => {
-      const un = await q`select id, prazo::text prazo from public.unidades where teste`;
+      const un = await q`select id, prazo::text prazo from public.unidades where not teste`;
       for (const u of un) {
         await q`update public.unidades set prazo = ${p} where id = ${u.id}`;
         await log(q, u.id, autorOp(c), "Alterou o prazo de envio (prazo geral)", `${u.prazo ?? "—"} → ${p}. Justificativa: ${j}`);
       }
       return un.length;
     });
-    return { ok: true, mensagem: n ? "Prazo geral aplicado à unidade de teste. As unidades reais continuam no site atual até a troca." : "Não há unidade de teste para receber o prazo." };
+    return { ok: true, mensagem: `Prazo geral aplicado a ${n} unidades.` };
   },
   // telefone de contato da unidade (site atual: "Telefone de contato"; quem envia pela unidade ou Operações)
   async telefone(c, b) {
