@@ -215,12 +215,39 @@ function decisao(u,d,it,arqs,avisos,naFila){
   c+='<div class="doc-acoes"><button type="button" class="botao" data-doc-g="revisar" data-doc-rev="aprovado">'+(naFila?'Aprovar e próximo':'Aprovar')+'</button><button type="button" class="botao sec" data-doc-g="revisar" data-doc-rev="incompleto">Incompleto</button><button type="button" class="botao sec doc-dan" data-doc-g="revisar" data-doc-rev="recusado">Não aceitar</button>'+(it.revisao?'<button type="button" class="botao sec" data-doc-g="revisar" data-doc-rev="">Limpar revisão</button>':'')+(naFila?'<button type="button" class="botao sec" id="doc-pular">Pular</button>':'')+'</div></div>';
   return '<div class="doc-split" data-doc-ctx="'+esc(u.id)+'|'+esc(d.key)+'|'+(naFila?'1':'')+'">'+vis+c+'</div>';
 }
+// ---------- PDF na tela do celular (o quadro de PDF do navegador do iPhone fica em branco) ----------
+function movel(){return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/i.test(navigator.platform))||window.innerWidth<=860}
+var pdfLib=null;
+function pdfLeitor(){
+  if(window.pdfjsLib&&window.pdfjsLib.GlobalWorkerOptions.workerSrc) return Promise.resolve(window.pdfjsLib);
+  if(!pdfLib) pdfLib=new Promise(function(ok,no){var s=document.createElement('script');s.src='vendor/pdfjs/pdf.min.js';
+    s.onload=function(){window.pdfjsLib.GlobalWorkerOptions.workerSrc='vendor/pdfjs/pdf.worker.min.js';ok(window.pdfjsLib)};s.onerror=function(){pdfLib=null;no(new Error('leitor'))};document.head.appendChild(s)});
+  return pdfLib;
+}
+async function pdfEmTela(buf,v,id){
+  var L=await pdfLeitor(), doc=await L.getDocument({data:buf}).promise;
+  if(!v.isConnected||v.dataset.arq!==id) return;
+  v.innerHTML='<div class="doc-pdfp"></div>'; var col=v.firstChild, larg=Math.max(280,col.clientWidth||v.clientWidth||320), dpr=Math.min(window.devicePixelRatio||1,2);
+  for(var n=1;n<=doc.numPages;n++){
+    var pg=await doc.getPage(n); if(!v.isConnected||v.dataset.arq!==id) return;
+    var vp0=pg.getViewport({scale:1}), esc1=larg/vp0.width, vp=pg.getViewport({scale:esc1*dpr});
+    var cv=document.createElement('canvas'); cv.width=Math.floor(vp.width); cv.height=Math.floor(vp.height); cv.setAttribute('aria-label','Página '+n+' de '+doc.numPages);
+    col.appendChild(cv); await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+  }
+}
+D.pdfEmTela=pdfEmTela;
 async function pintaVisor(){
   var v=$('#doc-visor'); if(!v||!v.dataset.arq) return; var id=v.dataset.arq;
   try{var r=await api('arquivo',{arquivo_id:id});var resp=await fetch(r.url);if(!resp.ok)throw new Error('Não consegui ler o arquivo.');
     var b=await resp.blob(); if(!v.isConnected||v.dataset.arq!==id) return;
     var ext=(String(r.nome||'').split('.').pop()||'').toLowerCase(), tipo=ext==='pdf'?'application/pdf':/^(png|jpe?g)$/.test(ext)?'image/'+(ext==='png'?'png':'jpeg'):b.type;
     var u=URL.createObjectURL(new Blob([b],{type:tipo}));
+    if(tipo==='application/pdf'&&movel()){
+      // celular e tablet (iPhone em especial) não mostram PDF dentro de quadro: desenha as páginas na tela com o leitor de PDF do sistema
+      v.innerHTML='<p class="vazio">Abrindo o documento…</p>';
+      try{await pdfEmTela(await b.arrayBuffer(),v,id)}
+      catch(e2){if(v.isConnected&&v.dataset.arq===id)v.innerHTML='<p class="vazio">Não consegui mostrar este PDF aqui. Use <b>Abrir em nova aba</b> ou <b>Baixar</b>.</p>'}
+      return}
     v.innerHTML=tipo==='application/pdf'?'<iframe title="'+esc(r.nome)+'" src="'+u+'"></iframe>':/^image\//.test(tipo)?'<img alt="'+esc(r.nome)+'" src="'+u+'">':'<p class="vazio">Este tipo de arquivo não abre na tela. Use Baixar.</p>';
   }catch(x){v.innerHTML='<div class="erro">'+esc(x.message)+'</div>'}
 }
