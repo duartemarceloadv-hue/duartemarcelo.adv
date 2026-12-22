@@ -287,7 +287,7 @@ const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     if (!p) throw new Erro(400, "Informe a data.");
     await unidadeTeste(id);
     await sql.begin(async (q: any) => {
-      const [u] = await q`select prazo from public.unidades where id = ${id}`;
+      const [u] = await q`select prazo::text prazo from public.unidades where id = ${id}`;
       await q`update public.unidades set prazo = ${p} where id = ${id}`;
       await log(q, id, autorOp(c), "Alterou o prazo de envio", `${u?.prazo ?? "—"} → ${p}. Justificativa: ${j}`);
     });
