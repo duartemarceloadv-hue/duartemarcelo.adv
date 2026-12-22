@@ -1351,3 +1351,4 @@ tr.lp.sel td{background:var(--i-bg)}
 tr.lp.doc-atual td{background:var(--i-bg)}
 label.doc-drop{display:block;cursor:pointer}
 .doc-zbar{height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden;margin:6px 0}.doc-zbar i{display:block;height:100%;width:0;background:var(--primary);transition:width .2s}
+.mod[data-acesso="documentos"]>.mi .tx{white-space:normal;line-height:1.15}
