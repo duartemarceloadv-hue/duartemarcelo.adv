@@ -581,7 +581,9 @@ async function anexar(files,daUnidade){
 
 // ---------- registro no sistema ----------
 var TELAS={'doc-inicio':telaInicio,'doc-painel':telaUnidades,'doc-conferencia':telaConf,'doc-vencimentos':telaVenc,'doc-consulta':telaCons,'doc-ficha':telaFicha,'doc-item':telaItem};
-function render(){var t=D.estado.tela,f=TELAS[t];if(!f)return;$('#tela').innerHTML=f();if(t==='doc-conferencia'||t==='doc-item')pintaVisor()}
+// as caixas de texto da decisão crescem com o texto (a observação interna aparece inteira)
+function ajustaObs(){[].forEach.call(document.querySelectorAll('.doc-dec textarea.ent'),function(t){t.style.height='auto';t.style.height=Math.max(72,t.scrollHeight+4)+'px'})}
+function render(){var t=D.estado.tela,f=TELAS[t];if(!f)return;$('#tela').innerHTML=f();if(t==='doc-conferencia'||t==='doc-item'){pintaVisor();ajustaObs()}}
 function umaSo(){return est.p&&est.p.unidades.length===1&&!perm().conferir}
 ['doc-inicio','doc-painel','doc-conferencia','doc-vencimentos'].forEach(function(t){
   M.telas[t]={render:render,abrir:function(rec){
@@ -649,7 +651,7 @@ M.mudancas.push(function(t){
   else if(t.name==='doc-op'){est.op={k:est.fid+est.item,v:t.value};render()}
 });
 var tBusca;
-document.addEventListener('input',function(e){var id=e.target.id;if(id==='doc-mtx'){linksMsg();return}if(id==='doc-busca'||id==='doc-cbusca'){if(id==='doc-busca')est.busca=e.target.value;else est.cBusca=e.target.value;clearTimeout(tBusca);tBusca=setTimeout(function(){var pos=e.target.selectionStart;render();var i=$('#'+id);if(i){i.focus();try{i.setSelectionRange(pos,pos)}catch(x){}}},250)}});
+document.addEventListener('input',function(e){var id=e.target.id;if(id==='doc-msg'||id==='doc-obsi'){ajustaObs();return}if(id==='doc-mtx'){linksMsg();return}if(id==='doc-busca'||id==='doc-cbusca'){if(id==='doc-busca')est.busca=e.target.value;else est.cBusca=e.target.value;clearTimeout(tBusca);tBusca=setTimeout(function(){var pos=e.target.selectionStart;render();var i=$('#'+id);if(i){i.focus();try{i.setSelectionRange(pos,pos)}catch(x){}}},250)}});
 M.envios.push(function(e){var id=e.target.id,c=ctx();
   if(id==='f-doc-ren'){e.preventDefault();dlgGrava(id,'renomear',{arquivo_id:$('[data-doc-g=renomear]').dataset.docArqid,nome:val('doc-ren'),justificativa:val('doc-just')},'Arquivo renomeado.');return true}
   if(id==='f-doc-mov'){e.preventDefault();dlgGrava(id,'mover',{arquivo_id:$('[data-doc-g=mover]').dataset.docArqid,item_key:val('doc-mov'),justificativa:val('doc-just')},'Arquivo movido.');return true}

@@ -1691,3 +1691,8 @@ label.doc-drop{display:block;cursor:pointer}
 .doc-zbar{height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden;margin:6px 0}.doc-zbar i{display:block;height:100%;width:0;background:var(--primary);transition:width .2s}
 .mod[data-acesso="documentos"]>.mi .tx{white-space:normal;line-height:1.15}
 .doc-vcorpo .doc-pdfp{width:100%;align-self:flex-start}.doc-pdfp canvas{display:block;width:100%;height:auto;background:#fff;border-bottom:1px solid var(--line)}
+/* decisão do documento no celular: campos não esticam, datas dentro da margem */
+.doc-dec .campo,.doc-dec .campo.c-busca{flex:none}
+.doc-dec input.ent,.doc-dec textarea.ent{max-width:100%;min-width:0;box-sizing:border-box}
+.doc-dec input[type=date]{display:block;width:100%;-webkit-appearance:none;appearance:none;min-height:var(--h,32px)}
+.doc-g2>*{min-width:0}
