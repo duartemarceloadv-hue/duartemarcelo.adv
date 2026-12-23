@@ -33,7 +33,7 @@ function uuid(v: unknown, campo = "item"): string {
   return v.toLowerCase();
 }
 
-type Ctx = { email: string; perm: string[]; unidades: string[]; todas: boolean; trocar: boolean; vc?: string;
+type Ctx = { email: string; perm: string[]; unidades: string[]; todas: boolean; trocar: boolean; vc?: string; aal: string; precisaMfa: boolean;
   ver: boolean; conferir: boolean; consulta: boolean; enviar: boolean };
 
 async function permDoc(): Promise<boolean> {
@@ -64,7 +64,9 @@ async function sessao(req: Request): Promise<Ctx> {
   const conferir = temCatalogo ? perm.includes("doc_conferir") : perm.includes("usr_gerir");
   const consulta = temCatalogo ? perm.includes("doc_consulta") || perm.includes("doc_conferir") : perm.includes("usr_gerir");
   const enviar = temCatalogo ? perm.includes("doc_enviar") : perm.includes("usr_gerir");
-  return { email: quem, perm, unidades: acc.unidades || [], todas: acc.unidades === null,
+  // nível da sessão (aal2 = confirmou o código do autenticador), lido do próprio token já validado acima
+  let aal = "aal1"; try { aal = String(JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).aal || "aal1"); } catch { /* fica aal1 */ }
+  return { email: quem, perm, aal, precisaMfa: !vc && acc.mfa === true, unidades: acc.unidades || [], todas: acc.unidades === null,
     trocar: (u.app_metadata as Record<string, unknown>)?.trocar_senha === true, vc, ver, conferir, consulta, enviar };
 }
 const exigeVer = (c: Ctx) => { if (!c.ver) throw new Erro(403, "Seu acesso não inclui o módulo Documentos regulatórios.", "sem_permissao"); };
@@ -244,7 +246,7 @@ const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     const aid = uuid(b.aviso_id, "aviso");
     const [a] = await sql`select unidade_id, item_key, texto from public.avisos where id = ${aid}`;
     if (!a) throw new Erro(404, "Aviso não encontrado.");
-    await unidadeTeste(a.unidade_id);
+    await unidadeTeste(a.unidade_id); noEscopo(c, a.unidade_id);
     await sql.begin(async (q: any) => {
       await q`delete from public.avisos where id = ${aid}`;
       await log(q, a.unidade_id, autorOp(c), "Removeu aviso", `${a.item_key}: ${String(a.texto).slice(0, 120)}`);
@@ -287,7 +289,7 @@ const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     if (!nome) throw new Erro(400, "Escreva o novo nome.");
     const [f] = await sql`select unidade_id, item_key, nome from public.arquivos where id = ${aid}`;
     if (!f) throw new Erro(404, "Arquivo não encontrado.");
-    await unidadeTeste(f.unidade_id);
+    await unidadeTeste(f.unidade_id); noEscopo(c, f.unidade_id);
     await sql.begin(async (q: any) => {
       await q`update public.arquivos set nome = ${nome} where id = ${aid}`;
       await log(q, f.unidade_id, autorOp(c), "Renomeou arquivo", `${f.item_key}: ${f.nome} → ${nome}. Justificativa: ${j}`);
@@ -300,7 +302,7 @@ const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     const [f] = await sql`select unidade_id, item_key, nome from public.arquivos where id = ${aid}`;
     if (!f) throw new Erro(404, "Arquivo não encontrado.");
     const destino = b.unidade_id ? uuid(b.unidade_id, "unidade") : f.unidade_id;
-    await unidadeTeste(f.unidade_id); if (destino !== f.unidade_id) await unidadeTeste(destino);
+    await unidadeTeste(f.unidade_id); noEscopo(c, f.unidade_id); if (destino !== f.unidade_id) { await unidadeTeste(destino); noEscopo(c, destino); }
     if (destino === f.unidade_id && k === f.item_key) throw new Erro(400, "O arquivo já está neste documento.");
     await sql.begin(async (q: any) => {
       await q`update public.arquivos set item_key = ${k}, unidade_id = ${destino} where id = ${aid}`;
@@ -328,6 +330,7 @@ const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
   // Prazo geral (site atual: "Aplicar a todas"): vale para todas as unidades, com um registro no histórico de cada uma
   async prazo_geral(c, b) {
     exigeConferir(c);
+    if (!c.todas) throw new Erro(403, "O prazo geral vale para todas as unidades: só quem tem acesso a todas pode mudar.", "sem_permissao");
     const p = data(b.prazo), j = justif(b.justificativa);
     if (!p) throw new Erro(400, "Informe a data.");
     const n = await sql.begin(async (q: any) => {
@@ -436,9 +439,12 @@ Deno.serve(async (req) => {
     try { b = await req.json(); } catch { throw new Erro(400, "Pedido inválido."); }
     const c = await sessao(req);
     if (c.trocar) throw new Erro(403, "Antes de continuar, troque a senha temporária.", "trocar_senha");
+    if (c.precisaMfa && c.aal !== "aal2") throw new Erro(403, "Confirme o código do aplicativo autenticador para continuar.", "mfa");
     const acao = String(b?.acao || "");
     const f = LEITURA[acao] || GRAVA[acao];
     if (!f) throw new Erro(400, "Ação desconhecida.");
+    // toda gravação que cita uma unidade só vale para quem tem essa unidade no escopo
+    if (GRAVA[acao] && typeof b.unidade_id === "string" && UUID.test(b.unidade_id)) noEscopo(c, b.unidade_id.toLowerCase());
     return resp(200, await f(c, b));
   } catch (e) {
     if (e instanceof Erro) return resp(e.status, { erro: e.message, codigo: e.codigo });

@@ -78,6 +78,7 @@ async function api(acao,dados,url,quieto){  // quieto: erro não muda a tela (bu
     else if(c==='mfa'){mostrarMfa()}
     throw new ErroApi(r.status,corpo||{erro:'Erro '+r.status});
   }
+  if(corpo===null&&r.txt&&String(r.txt).trim()) throw new ErroApi(r.status,{erro:'Resposta inválida do servidor. Atualize a página e tente de novo.'});
   return corpo;
 }
 

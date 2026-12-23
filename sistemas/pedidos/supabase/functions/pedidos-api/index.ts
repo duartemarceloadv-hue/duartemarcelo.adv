@@ -1711,6 +1711,7 @@ Deno.serve(async (req) => {
     return resp(200, mascara(await f(c, b), acao, pode));
   } catch (e) {
     if (e instanceof Erro) return resp(e.status, { erro: e.message, codigo: e.codigo, ...e.extra });
+    console.error("pedidos-api erro inesperado:", e);
     return resp(500, { erro: "Erro inesperado no servidor. Tente de novo; se continuar, avise o suporte." });
   }
 });

@@ -188,7 +188,8 @@ async function salvarPacientes(modo,arquivos,botao){
   var feitos=0, r=null, total=pac.length;
   try{
     while(feitos<total){
-      r=await api('salvar',{id:f.id,unidade_id:f.un,rt_id:f.rt||null,modo:modo,pacientes:pac.slice(feitos,feitos+m),arquivos:arquivos});
+      // só o primeiro lote regrava a receita aberta; os demais viram receitas novas (senão cada lote apagava o anterior)
+      r=await api('salvar',{id:feitos?undefined:f.id,unidade_id:f.un,rt_id:f.rt||null,modo:modo,pacientes:pac.slice(feitos,feitos+m),arquivos:arquivos});
       feitos+=m;
     }
     D.fecharDlg();

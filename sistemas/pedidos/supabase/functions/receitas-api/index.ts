@@ -642,6 +642,7 @@ async function recDocumento(c: Ctx, b: any) {
   const u = await empresa(sql, s.unidade_id, r.data);
   const quem = await assinante(sql, s.unidade_id, s.lab, r.data, r.prescritor_id);
   const presc = r.prescritor_id || quem?.id;
+  if (!presc) throw new Erro(409, "A receita não tem quem assine (termo com o laboratório ou RT titular). Cadastre antes de baixar o documento.", "sem_assinante");
   const [a] = await sql`select p.nome,
       (select conselho from nucleo.profissional x where x.pessoa_id = p.id and x.ativo and x.registro is not null order by x.habilitado_prescrever desc limit 1) conselho,
       (select registro || coalesce('-' || nullif(uf, ''), '') from nucleo.profissional x where x.pessoa_id = p.id and x.ativo and x.registro is not null order by x.habilitado_prescrever desc limit 1) registro,
@@ -684,7 +685,7 @@ async function resumoLab(c: Ctx, b: any) {
   const recs = await sql`select r.id, r.emitida_em::text data, pe.nome,
       (select concat_ws(' ', x.conselho, x.registro || coalesce('-' || nullif(x.uf, ''), '')) from nucleo.profissional x where x.pessoa_id = pe.id and x.ativo and x.registro is not null order by x.habilitado_prescrever desc limit 1) registro
     from pedidos_novo.pedido_receita x join pedidos_novo.receita r on r.id = x.receita_id left join nucleo.pessoa pe on pe.id = r.prescritor_id
-    where x.pedido_id = ${id} and r.status <> 'cancelada' order by r.emitida_em nulls last, r.criado_em`;
+    where x.pedido_id = ${id} and r.status <> 'cancelada' and not exists (select 1 from pedidos_novo.solicitacao so where so.receita_id = r.id and so.estado = 'substituida') order by r.emitida_em nulls last, r.criado_em`;
   const pac = recs.length ? await sql`select q.nome, q.sessoes, q.itens from pedidos_novo.receita_paciente q join pedidos_novo.receita r on r.id = q.receita_id
     where q.receita_id = any(${arr(recs.map((r: any) => r.id))}::uuid[]) order by r.emitida_em nulls last, r.criado_em, q.ordem` : [];
   const ids = [...new Set(pac.flatMap((q: any) => q.itens.map((i: any) => i.id)))];

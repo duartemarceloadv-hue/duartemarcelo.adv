@@ -575,7 +575,7 @@ async function anexar(files,daUnidade){
           await api('unidade_salvar',{unidade_id:c.u,item_key:c.k,status:itx.status==='protocolo'?'protocolo':'enviado',emissao:em,validade:va,protocolo_num:itx.protocolo_num||'',protocolo_data:itx.protocolo_data||'',justificativa:itx.justificativa||'',texto:itx.texto||''})}
         else await api('salvar_datas',{unidade_id:c.u,item_key:c.k,emissao:em,validade:va});
         D.avisar('Datas lidas do documento: confira.');await new Promise(function(ok){setTimeout(ok,1500)})}
-    }catch(x){D.avisar(x.message);return}}
+    }catch(x){D.avisar(x.message);if(i>0) await aposGravar();return}}
   D.avisar(files.length>1?'Arquivos anexados.':'Arquivo anexado.'); await aposGravar();
 }
 

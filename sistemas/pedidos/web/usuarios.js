@@ -338,7 +338,7 @@ async function criarPessoa(conf){
 M.telas.usuarios={render:function(){},abrir:function(){D.ir('pessoas')}};
 M.telas.perfis={render:function(){$('#tela').innerHTML=telaPerfis()},abrir:function(){est.ped=null;carregaPerfis()}};
 M.rotas.push([/^nova-pessoa$/i,function(m,s){abrirNovaPessoa(s)}]);
-M.rotas.push([/^usuario\/(.+)$/i,function(m,s){abrirUsuario(decodeURIComponent(m[1]),s)}]);
+M.rotas.push([/^usuario\/(.+)$/i,function(m,s){var id;try{id=decodeURIComponent(m[1])}catch(e){D.ir('pessoas');return}abrirUsuario(id,s)}]);
 M.cliques.push(function(b){
   if(b.dataset.libAcesso){decideAcesso('liberar',b.dataset.libAcesso,b.dataset.nome);return true}
   if(b.dataset.recAcesso){decideAcesso('recusar',b.dataset.recAcesso,b.dataset.nome);return true}

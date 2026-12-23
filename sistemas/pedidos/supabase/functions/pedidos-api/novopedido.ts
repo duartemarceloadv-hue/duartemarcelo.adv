@@ -152,7 +152,7 @@ export function acoesNovoPedido(D: Dep) {
       from pedidos_novo.pedido_item i join pedidos_novo.produto pr on pr.id = i.produto_id where i.pedido_id = ${id} order by pr.descricao`;
     const [rl] = await sql`select r.id, to_char(r.mes, 'YYYY-MM') mes, r.status, pe.nome prescritor
       from pedidos_novo.pedido_receita x join pedidos_novo.receita r on r.id = x.receita_id left join nucleo.pessoa pe on pe.id = r.prescritor_id
-      where x.pedido_id = ${id} limit 1`;
+      where x.pedido_id = ${id} and not exists (select 1 from pedidos_novo.solicitacao so where so.receita_id = r.id and so.estado = 'substituida') limit 1`;
     let rec: any = null;
     if (rl && c.receitas) {
       const s = await saldo(sql, rl.id, id);
@@ -215,7 +215,7 @@ export function acoesNovoPedido(D: Dep) {
         const ok = await tx`select count(*)::int n from pedidos_novo.produto where id = any(${arr(itens.map((x: any) => x.produto_id))}::uuid[]) and laboratorio_id = ${p.lab} and ativo`;
         if (ok[0].n !== itens.length) throw new Erro(400, "Algum produto não é deste laboratório.");
       }
-      const [lig] = await tx`select receita_id from pedidos_novo.pedido_receita where pedido_id = ${id}`;
+      const [lig] = await tx`select receita_id from pedidos_novo.pedido_receita x where x.pedido_id = ${id} and not exists (select 1 from pedidos_novo.solicitacao so where so.receita_id = x.receita_id and so.estado = 'substituida')`;
       if (!mexeRec && lig && un !== p.unidade_id) throw new Erro(409, "Este rascunho está ligado a uma receita: a troca de unidade é feita por quem tem acesso às receitas.");
       // receita ligada agora num rascunho sem itens: os itens vêm do saldo da receita (como ao criar a partir dela)
       if (r && !itens.length && (lig?.receita_id || null) !== r.id) {
@@ -274,7 +274,7 @@ export function acoesNovoPedido(D: Dep) {
       const itens = await tx`select i.produto_id, pr.descricao, i.qtd::float8 qtd from pedidos_novo.pedido_item i join pedidos_novo.produto pr on pr.id = i.produto_id where i.pedido_id = ${id}`;
       if (!itens.length) throw new Erro(409, "Inclua ao menos um produto antes de enviar.");
       if (!(await temReceitaAnexada(tx, id))) throw new Erro(409, "Só dá para confirmar o envio com a receita assinada anexada ao pedido. Se a receita está na conferência, o Compras precisa aprovar; ou anexe a receita na ficha do pedido.");
-      const [lig] = await tx`select receita_id from pedidos_novo.pedido_receita where pedido_id = ${id}`;
+      const [lig] = await tx`select receita_id from pedidos_novo.pedido_receita x where x.pedido_id = ${id} and not exists (select 1 from pedidos_novo.solicitacao so where so.receita_id = x.receita_id and so.estado = 'substituida')`;
       if (L.exige_receita && !lig) throw new Erro(409, "O Centro Paulista exige a receita do mês: ligue a receita da unidade antes de enviar.");
       if (lig) {
         const r = await receitaOk(tx, c, lig.receita_id, p.unidade_id, p.lab);
