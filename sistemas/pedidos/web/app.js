@@ -56,7 +56,7 @@ var API_EM_CURSO={};
 async function api(acao,dados,url,quieto){  // quieto: erro não muda a tela (busca feita em paralelo, antes de saber se a sessão vale)
   var s=(await sb.auth.getSession()).data.session;
   if(!s){mostrarLogin();throw new ErroApi(401,{erro:'Entre com seu e-mail e senha.',codigo:'sem_sessao'})}
-  var alvo=url||API, vc=(VC&&(!url||url===API||url===SOL_API||url===REC_API||url===FORN_API||url===PAINEL_API||url===SUPA_URL+'/functions/v1/documentos-api'))?VC:'';
+  var alvo=url||API, vc=(VC&&(!url||url===API||url===SOL_API||url===REC_API||url===FORN_API||url===PAINEL_API||url===SUPA_URL+'/functions/v1/documentos-api'||url===SUPA_URL+'/functions/v1/compras-api'||url===SUPA_URL+'/functions/v1/estoque-api'))?VC:'';
   var corpoEnv=JSON.stringify(Object.assign({acao:acao},dados||{}));
   var chave=LEITURA_API.hasOwnProperty(acao)?alvo+'\n'+vc+'\n'+s.access_token+'\n'+corpoEnv:null;
   var pr=chave&&API_EM_CURSO[chave];
@@ -107,7 +107,7 @@ function montaUnidades(){
   s.innerHTML=opt('','Todas as unidades',estado.unidade)+UNIDADES.map(function(u){return opt(u.id,u.nome,estado.unidade)}).join('');
   box.hidden=false; box.classList.toggle('rest',!!estado.unidade);
 }
-var GRUPO_TELA={inicio:'lab',planilha:'lab',pedidos:'lab',pagamentos:'lab',notas:'lab',solicitacoes:'lab',solicitacao:'lab',rec:'lab','termo-ped':'lab',receitas:'lab',termos:'lab',unidades:'cad',pessoas:'cad',pendencias:'cad',usuarios:'cad',usuario:'cad',precos:'cad',fornecedores:'cad',fornecedor:'cad',perfis:'cad',pessoa_nova:'cad',compras:'comp','compras-novo':'comp','compras-pedidos':'comp','compras-aprov':'comp','compras-pag':'comp','compras-cad':'cad',compra:'comp','compras-mes':'comp','compra-mes':'comp','compras-inv':'comp','compras-estoque':'comp',inventario:'comp','doc-inicio':'doc','doc-painel':'doc','doc-item':'doc','doc-conferencia':'doc','doc-vencimentos':'doc','doc-cobrancas':'doc','doc-consulta':'doc','doc-ficha':'doc'};
+var GRUPO_TELA={inicio:'lab',planilha:'lab',pedidos:'lab',pagamentos:'lab',notas:'lab',solicitacoes:'lab',solicitacao:'lab',rec:'lab','termo-ped':'lab',receitas:'lab',termos:'lab',unidades:'cad',pessoas:'cad',pendencias:'cad',usuarios:'cad',usuario:'cad',precos:'cad',fornecedores:'cad',fornecedor:'cad',perfis:'cad',pessoa_nova:'cad',compras:'comp','compras-novo':'comp','compras-pedidos':'comp','compras-aprov':'comp','compras-pag':'comp','compras-cad':'cad',compra:'comp','compras-mes':'comp','compra-mes':'comp','compras-inv':'comp','compras-estoque':'comp','compras-transf':'comp',inventario:'comp','doc-inicio':'doc','doc-painel':'doc','doc-item':'doc','doc-conferencia':'doc','doc-vencimentos':'doc','doc-cobrancas':'doc','doc-consulta':'doc','doc-ficha':'doc'};
 function marcaMenu(){
   var t=estado.menu||(estado.tela==='pedido'?estado.voltar:estado.tela), g=GRUPO_TELA[t]||'lab';
   var vis=[].some.call(document.querySelectorAll('.barinf a[data-ir="'+t+'"]'),function(x){return !!x.offsetParent});
@@ -134,8 +134,12 @@ function menuPorAcesso(){
   document.querySelectorAll('[data-acesso=documentos]').forEach(function(e){e.hidden=!dVer});
   document.querySelectorAll('[data-acesso=doc-conferir]').forEach(function(e){e.hidden=!dConf});
   document.querySelectorAll('[data-acesso=doc-consulta]').forEach(function(e){e.hidden=!dCons});
+  // Compras e estoque (23/12/2026): quem cadastra (Operações, Administrador, Compras) sempre vê; os outros, só depois que a unidade é liberada
+  var cMod=pm.indexOf('comp_cadastrar')>=0||(pm.indexOf('comp_ver')>=0&&!!EU.comp_liberado), cTem=function(l){return cMod&&l.some(function(p){return pm.indexOf(p)>=0})};
+  document.querySelectorAll('[data-acesso=comp_modulo]').forEach(function(e){e.hidden=!cMod});
+  [['comp-pedir',['comp_pedir','comp_conferir']],['comp-aprov',['comp_aprovar','comp_conferir']],['comp-pag',['comp_pagar','comp_conferir']]].forEach(function(x){var ok=cTem(x[1]);document.querySelectorAll('[data-acesso='+x[0]+']').forEach(function(e){e.hidden=!ok})});
   // celular: com mais de um módulo, a barra de baixo mostra um botão por módulo (as telas viram atalhos no início de cada um)
-  var bi=$('#barinf'); if(bi) bi.classList.toggle('modulos',!!(EU&&(EU.cadastros||(EU.permissoes||[]).indexOf('comp_cadastrar')>=0||dVer)));
+  var bi=$('#barinf'); if(bi) bi.classList.toggle('modulos',!!(EU&&(EU.cadastros||cMod||dVer)));
   ['pagamentos','valores','notas','comp_ver','comp_cadastrar'].forEach(function(p){var ok=!!(EU&&(EU.permissoes||[]).indexOf(p)>=0);document.querySelectorAll('[data-acesso='+p+']').forEach(function(e){e.hidden=!ok})});
 }
 // nesta fase quem cria pedido é a central (Operações); o servidor continua decidindo
@@ -309,6 +313,11 @@ async function iniciar(){
   UNIDADES=await pUn;
   if(UNIDADES===null){try{UNIDADES=(await api('unidades')).unidades||[]}
   catch(x){try{UNIDADES=(await api('pedidos',{limite:1})).unidades||[]}catch(y){UNIDADES=[]}}} // API antiga sem a ação 'unidades'
+  // Compras por unidade: pergunta uma vez se já está liberado para a pessoa; a tela não espera a resposta
+  var pc=EU.permissoes||[];
+  EU.comp_acesso=pc.indexOf('comp_cadastrar')>=0?Promise.resolve(true):pc.indexOf('comp_ver')<0?Promise.resolve(false):
+    api('acesso',{},SUPA_URL+'/functions/v1/compras-api',true).then(function(r){EU.comp_liberado=!!r.liberado;menuPorAcesso();return EU.comp_liberado}).catch(function(){return false});
+  if(/^(compra|inventario)/.test(h0)) await EU.comp_acesso; // entrou direto numa tela do Compras: espera saber se está liberado
   casca(true); montaUnidades(); menuPorAcesso(); faixaVC();
   try{var vcErro=sessionStorage.getItem('dh_vc_erro');if(vcErro){sessionStorage.removeItem('dh_vc_erro');avisar(vcErro)}}catch(e3){}
   rota(true);

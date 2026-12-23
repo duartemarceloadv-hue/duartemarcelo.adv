@@ -1369,6 +1369,9 @@ details.val-det>summary .sh2{flex:1;margin:0}
 .cp-fs{border:1px solid var(--line);border-radius:6px;padding:6px 10px 10px;margin:8px 0}
 .cp-fs legend{font-weight:600;padding:0 4px}
 .cp-bl{display:block}
+.cp-libs{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 14px;margin:10px 0}
+.cp-libs .chk{display:flex;gap:8px;align-items:flex-start} .cp-libs small{display:block}
+.cp-his{margin:8px 0} .cp-his summary{cursor:pointer}
 .cp-mot{display:block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cp-nw{white-space:nowrap!important}
 .np-t .cn-qtd{text-align:right}

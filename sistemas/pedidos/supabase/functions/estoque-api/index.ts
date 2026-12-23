@@ -42,7 +42,14 @@ async function sessao(req: Request): Promise<Ctx> {
   }
   const perm: string[] = acc?.permissoes || [];
   if (!perm.includes("comp_ver")) throw new Erro(403, "Seu acesso não inclui o módulo Compras e estoque.", "sem_acesso");
-  return { uid: u.id, email: quem, perm, unidades: acc.unidades || [], todas: acc.unidades === null, precisaMfa: acc.mfa,
+  // (0139) abertura por unidade: quem não é Operações, Administrador ou Compras (comp_cadastrar) só usa o módulo nas unidades liberadas
+  let unidades: string[] = acc.unidades || [];
+  if (!perm.includes("comp_cadastrar")) {
+    const lib = (await sql`select unidade_id from compras.liberacao`).map((x: any) => x.unidade_id);
+    if (acc.unidades !== null) unidades = unidades.filter((x) => lib.includes(x));
+    if (!lib.length || (acc.unidades !== null && !unidades.length)) throw new Erro(403, "Módulo em teste. Em breve disponível.", "nao_liberado");
+  }
+  return { uid: u.id, email: quem, perm, unidades, todas: acc.unidades === null, precisaMfa: acc.mfa,
     aal: String(payloadJwt(token).aal || "aal1"), trocar: (u.app_metadata as Record<string, unknown>)?.trocar_senha === true, vc };
 }
 const tem = (c: Ctx, p: string) => c.perm.includes(p);
@@ -149,7 +156,158 @@ async function estoque(c: Ctx, b: any) {
   const unidades = await sql`select id, nome from nucleo.unidade where ativo and ${escopo(c, "id")} ${un ? sql`and id = ${un}` : sql``} order by nome`;
   const saldos = await sql`select unidade_id, produto_id, saldo::float8, ultimo_inventario from compras.v_estoque v where ${escopo(c, "v.unidade_id")} ${un ? sql`and v.unidade_id = ${un}` : sql``}`;
   const ult = await sql`select distinct on (unidade_id) unidade_id, mes::text, conferido_em from compras.inventario where situacao = 'conferido' and ${escopo(c)} order by unidade_id, mes desc, conferido_em desc`;
-  return { itens, unidades, saldos, ultimo: ult };
+  const [t] = await sql`select count(*) filter (where ${escopo(c, "para_unidade_id")})::int chegando, count(*) filter (where ${escopo(c, "de_unidade_id")})::int saindo
+    from compras.transferencia where recebida_em is null and cancelada_em is null`;
+  return { itens, unidades, saldos, ultimo: ult, transf: t, pode: { movimentar: podeMover(c), estornar: tem(c, "comp_conferir") } };
+}
+
+// ---------- (0139) perda e avaria, transferência entre unidades e extrato ----------
+const podeMover = (c: Ctx) => tem(c, "comp_receber") || tem(c, "comp_conferir");
+const num = (v: unknown) => { const n = typeof v === "number" ? v : Number(String(v ?? "").replace(/\./g, "").replace(",", ".")); return isFinite(n) ? n : NaN; };
+const dataOk = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v + "T12:00:00Z")) && new Date(v + "T12:00:00Z").toISOString().slice(0, 10) === v;
+const fmt = (n: number) => Number(n).toLocaleString("pt-BR");
+async function comAuditoria<T>(c: Ctx, just: string | null, fn: (tx: any) => Promise<T>): Promise<T> {
+  return await sql.begin(async (tx) => {
+    await tx`select set_config('request.jwt.claims', ${JSON.stringify({ email: c.email, sub: c.uid, role: "authenticated" })}, true),
+                    set_config('nucleo.origem', 'tela', true), set_config('nucleo.justificativa', ${just || ""}, true)`;
+    return await fn(tx);
+  }) as T;
+}
+// o saldo é lido com a unidade e o item travados: duas saídas ao mesmo tempo não passam juntas do que existe
+async function saldoTravado(tx: any, un: string, prod: string) {
+  await tx`select pg_advisory_xact_lock(hashtext('compras.estoque'), hashtext(${un + "|" + prod}))`;
+  const [s] = await tx`select saldo::float8 saldo from compras.v_estoque where unidade_id = ${un} and produto_id = ${prod}`;
+  return s ? Number(s.saldo) : null;
+}
+async function itemEstoque(tx: any, id: string) {
+  const [p] = await tx`select id, descricao from pedidos_novo.produto where id = ${id} and compra_tipo is not null and fica_estoque`;
+  if (!p) throw new Erro(400, "Escolha um item que fica em estoque.");
+  return p;
+}
+function leSaida(b: any) {
+  const un = uuid(b?.unidade_id, "unidade"), prod = uuid(b?.produto_id, "item"), qtd = num(b?.qtd), motivo = txt(b?.motivo, 500);
+  if (!(qtd > 0) || Math.round(qtd) !== qtd || qtd > 1e6) throw new Erro(400, "Informe a quantidade (número inteiro, maior que zero).");
+  if (!motivo || motivo.length < 5) throw new Erro(400, "Escreva o motivo (pelo menos 5 letras).");
+  if (b?.validade && !dataOk(b.validade)) throw new Erro(400, "Validade inválida.");
+  return { un, prod, qtd, motivo, lote: txt(b?.lote, 60), validade: b?.validade || null };
+}
+function cabe(saldo: number | null, qtd: number, item: string) {
+  if (saldo === null) throw new Erro(409, `${item}: esta unidade ainda não tem saldo no sistema. Faça a contagem antes.`, "sem_saldo");
+  if (qtd > saldo) throw new Erro(409, `${item}: o saldo no sistema é ${fmt(saldo)}. Se há mais do que isso na unidade, faça a contagem antes de lançar.`, "sem_saldo");
+}
+
+const BAIXA: Record<string, string> = { perda: "Perda", vencido: "Vencido", avaria: "Avaria" };
+async function baixa(c: Ctx, b: any) {
+  if (!podeMover(c)) throw new Erro(403, "Seu acesso não permite lançar perda ou avaria.", "sem_permissao");
+  const tipo = String(b?.tipo || "");
+  if (!BAIXA[tipo]) throw new Erro(400, "Escolha o que aconteceu: perda, vencido ou avaria.");
+  const x = leSaida(b); noEscopo(c, x.un);
+  return await comAuditoria(c, x.motivo, async (tx) => {
+    const p = await itemEstoque(tx, x.prod);
+    cabe(await saldoTravado(tx, x.un, x.prod), x.qtd, p.descricao);
+    await tx`insert into compras.estoque_mov (unidade_id, produto_id, tipo, qtd, lote, validade, por, origem, motivo)
+      values (${x.un}, ${x.prod}, ${tipo === "avaria" ? "avaria" : "perda"}, ${x.qtd}, ${x.lote}, ${x.validade}, ${c.email}, 'baixa', ${BAIXA[tipo] + ": " + x.motivo})`;
+    return { ok: true, mensagem: `${BAIXA[tipo]} registrada: ${fmt(x.qtd)} de ${p.descricao}.`.replace("Vencido registrada", "Vencido registrado") };
+  });
+}
+// baixa lançada errada: o Compras estorna; o lançamento original continua no extrato
+async function estornarBaixa(c: Ctx, b: any) {
+  if (!tem(c, "comp_conferir")) throw new Erro(403, "Só o Compras estorna um lançamento.", "sem_permissao");
+  const id = uuid(b?.id, "lançamento"), just = txt(b?.justificativa, 500);
+  if (!just || just.length < 5) throw new Erro(400, "Escreva o motivo do estorno (pelo menos 5 letras).");
+  return await comAuditoria(c, just, async (tx) => {
+    const [m] = await tx`select m.*, p.descricao from compras.estoque_mov m join pedidos_novo.produto p on p.id = m.produto_id where m.id = ${id}`;
+    if (!m || m.origem !== "baixa") throw new Erro(404, "Lançamento não encontrado.");
+    noEscopo(c, m.unidade_id);
+    await saldoTravado(tx, m.unidade_id, m.produto_id);
+    const [ja] = await tx`select 1 from compras.estoque_mov where origem = 'estorno_baixa' and origem_id = ${id}`;
+    if (ja) throw new Erro(409, "Este lançamento já foi estornado.");
+    const [cont] = await tx`select 1 from compras.inventario i join compras.inventario_item y on y.inventario_id = i.id and y.produto_id = ${m.produto_id}
+      where i.unidade_id = ${m.unidade_id} and i.situacao = 'conferido' and i.criado_em > ${m.em} limit 1`;
+    if (cont) throw new Erro(409, "Já existe contagem conferida depois deste lançamento: o saldo já é o contado e não precisa de estorno.");
+    await tx`insert into compras.estoque_mov (unidade_id, produto_id, tipo, qtd, lote, validade, em, por, origem, origem_id, motivo)
+      values (${m.unidade_id}, ${m.produto_id}, 'ajuste', ${Math.abs(Number(m.qtd))}, ${m.lote}, ${m.validade}, ${m.em}, ${c.email}, 'estorno_baixa', ${id}, ${"Estorno: " + just})`;
+    return { ok: true, mensagem: `Lançamento estornado: ${fmt(Math.abs(Number(m.qtd)))} de ${m.descricao} de volta ao estoque.` };
+  });
+}
+
+// transferência: sai do estoque de quem envia na hora, fica a caminho e só entra no de quem recebe quando a unidade confirma
+async function transferir(c: Ctx, b: any) {
+  if (!podeMover(c)) throw new Erro(403, "Seu acesso não permite transferir estoque.", "sem_permissao");
+  const x = leSaida(b), para = uuid(b?.para_unidade_id, "unidade de destino"); noEscopo(c, x.un);
+  if (para === x.un) throw new Erro(400, "Escolha outra unidade como destino.");
+  return await comAuditoria(c, x.motivo, async (tx) => {
+    const p = await itemEstoque(tx, x.prod);
+    const [d] = await tx`select nome from nucleo.unidade where id = ${para} and ativo`;
+    if (!d) throw new Erro(400, "Unidade de destino inválida.");
+    cabe(await saldoTravado(tx, x.un, x.prod), x.qtd, p.descricao);
+    const [t] = await tx`insert into compras.transferencia (de_unidade_id, para_unidade_id, produto_id, qtd, lote, validade, nota_remessa, motivo, enviada_por)
+      values (${x.un}, ${para}, ${x.prod}, ${x.qtd}, ${x.lote}, ${x.validade}, ${txt(b?.nota_remessa, 60)}, ${x.motivo}, ${c.email}) returning id, num`;
+    await tx`insert into compras.estoque_mov (unidade_id, produto_id, tipo, qtd, lote, validade, por, origem, origem_id, motivo)
+      values (${x.un}, ${x.prod}, 'transferencia', ${-x.qtd}, ${x.lote}, ${x.validade}, ${c.email}, 'transferencia', ${t.id}, ${`${t.num}: enviado para ${d.nome}`})`;
+    return { ok: true, id: t.id, num: t.num, mensagem: `Transferência ${t.num} a caminho de ${d.nome}. Entra no estoque de lá quando a unidade confirmar.` };
+  });
+}
+async function travaTransf(tx: any, id: string) {
+  const [t] = await tx`select t.*, d.nome de_nome, a.nome para_nome, p.descricao from compras.transferencia t join nucleo.unidade d on d.id = t.de_unidade_id join nucleo.unidade a on a.id = t.para_unidade_id
+    join pedidos_novo.produto p on p.id = t.produto_id where t.id = ${id} for update of t`;
+  if (!t) throw new Erro(404, "Transferência não encontrada.");
+  return t;
+}
+function transfAberta(t: any) {
+  if (t.recebida_em) throw new Erro(409, "Esta transferência já foi recebida.");
+  if (t.cancelada_em) throw new Erro(409, "Esta transferência foi cancelada.");
+}
+async function transfReceber(c: Ctx, b: any) {
+  if (!podeMover(c)) throw new Erro(403, "Seu acesso não permite confirmar a chegada.", "sem_permissao");
+  const id = uuid(b?.id, "transferência"), qtd = num(b?.qtd), obs = txt(b?.obs, 500);
+  return await comAuditoria(c, obs, async (tx) => {
+    const t = await travaTransf(tx, id); noEscopo(c, t.para_unidade_id); transfAberta(t);
+    const env = Number(t.qtd);
+    if (!(qtd >= 0) || Math.round(qtd) !== qtd || qtd > env) throw new Erro(400, `Informe quanto chegou, de 0 a ${fmt(env)}.`);
+    if (qtd < env && (!obs || obs.length < 5)) throw new Erro(400, `Foram enviados ${fmt(env)}. Escreva o que aconteceu com a diferença.`, "diferenca");
+    await tx`update compras.transferencia set recebida_em = now(), recebida_por = ${c.email}, qtd_recebida = ${qtd}, recebida_obs = ${obs} where id = ${id}`;
+    if (qtd > 0) await tx`insert into compras.estoque_mov (unidade_id, produto_id, tipo, qtd, lote, validade, por, origem, origem_id, motivo)
+      values (${t.para_unidade_id}, ${t.produto_id}, 'transferencia', ${qtd}, ${t.lote}, ${t.validade}, ${c.email}, 'transferencia', ${id}, ${`${t.num}: recebido de ${t.de_nome}`})`;
+    return { ok: true, mensagem: `Chegada da ${t.num} confirmada: ${fmt(qtd)} de ${t.descricao} no estoque de ${t.para_nome}.` + (qtd < env ? ` Diferença de ${fmt(env - qtd)} registrada.` : "") };
+  });
+}
+async function transfCancelar(c: Ctx, b: any) {
+  if (!podeMover(c)) throw new Erro(403, "Seu acesso não permite cancelar transferência.", "sem_permissao");
+  const id = uuid(b?.id, "transferência"), motivo = txt(b?.motivo, 500);
+  if (!motivo || motivo.length < 5) throw new Erro(400, "Escreva o motivo do cancelamento (pelo menos 5 letras).");
+  return await comAuditoria(c, motivo, async (tx) => {
+    const t = await travaTransf(tx, id); noEscopo(c, t.de_unidade_id); transfAberta(t);
+    await tx`update compras.transferencia set cancelada_em = now(), cancelada_por = ${c.email}, cancelada_motivo = ${motivo} where id = ${id}`;
+    // o item volta com a data de agora: uma contagem feita enquanto ele estava a caminho não o viu na prateleira
+    await tx`insert into compras.estoque_mov (unidade_id, produto_id, tipo, qtd, lote, validade, por, origem, origem_id, motivo)
+      values (${t.de_unidade_id}, ${t.produto_id}, 'transferencia', ${Number(t.qtd)}, ${t.lote}, ${t.validade}, ${c.email}, 'transferencia_cancelada', ${id}, ${`${t.num} cancelada: ${motivo}`})`;
+    return { ok: true, mensagem: `Transferência ${t.num} cancelada. ${fmt(Number(t.qtd))} de ${t.descricao} de volta ao estoque de ${t.de_nome}.` };
+  });
+}
+async function transferencias(c: Ctx, b: any) {
+  const so = b?.situacao === "todas" ? sql`` : sql`and t.recebida_em is null and t.cancelada_em is null`;
+  const l = await sql`select t.id, t.num, t.de_unidade_id, d.nome de, t.para_unidade_id, a.nome para, p.descricao item, t.qtd::float8, t.lote, t.validade::text, t.nota_remessa, t.motivo, t.enviada_em, t.enviada_por,
+      t.recebida_em, t.recebida_por, t.qtd_recebida::float8, t.recebida_obs, t.cancelada_em, t.cancelada_por, t.cancelada_motivo
+    from compras.transferencia t join nucleo.unidade d on d.id = t.de_unidade_id join nucleo.unidade a on a.id = t.para_unidade_id join pedidos_novo.produto p on p.id = t.produto_id
+    where (${escopo(c, "t.de_unidade_id")} or ${escopo(c, "t.para_unidade_id")}) ${so} order by t.enviada_em desc limit 300`;
+  const meu = (un: string) => podeMover(c) && (c.todas || c.unidades.includes(un));
+  return { itens: l.map((t: any) => { const ab = !t.recebida_em && !t.cancelada_em; return { ...t, situacao: t.cancelada_em ? "cancelada" : t.recebida_em ? "recebida" : "a_caminho", pode_receber: ab && meu(t.para_unidade_id), pode_cancelar: ab && meu(t.de_unidade_id) }; }) };
+}
+async function extrato(c: Ctx, b: any) {
+  const un = uuid(b?.unidade_id, "unidade"), prod = b?.produto_id ? uuid(b.produto_id, "item") : null; noEscopo(c, un);
+  const l = await sql`select m.id, m.em, p.descricao item, m.produto_id, m.tipo, (case when m.tipo in ('perda', 'avaria') then -abs(m.qtd) else m.qtd end)::float8 qtd, m.lote, m.validade::text, m.por, m.origem, m.motivo,
+      (select pe.num from compras.recebimento r join compras.pedido pe on pe.id = r.pedido_id where m.origem in ('recebimento', 'estorno_recebimento') and r.id = m.origem_id) pedido,
+      exists (select 1 from compras.estoque_mov e where e.origem = 'estorno_baixa' and e.origem_id = m.id) estornado,
+      sum(case when m.tipo in ('perda', 'avaria') then -abs(m.qtd) else m.qtd end) over (partition by m.produto_id order by m.em, m.id)::float8 saldo
+    from compras.estoque_mov m join pedidos_novo.produto p on p.id = m.produto_id where m.unidade_id = ${un} ${prod ? sql`and m.produto_id = ${prod}` : sql``}
+    order by m.em desc, m.id desc limit 300`;
+  return { itens: l.map((m: any) => ({ ...m, pode_estornar: m.origem === "baixa" && !m.estornado && tem(c, "comp_conferir") })) };
+}
+// para onde dá para transferir: todas as unidades ativas (só o nome)
+async function destinos(c: Ctx, _b: any) {
+  if (!podeMover(c)) throw new Erro(403, "Seu acesso não permite transferir estoque.", "sem_permissao");
+  return { unidades: await sql`select id, nome from nucleo.unidade where ativo order by nome` };
 }
 
 async function link(c: Ctx, _b: any) {
@@ -158,8 +316,8 @@ async function link(c: Ctx, _b: any) {
   return { chave: p?.k || null };
 }
 
-const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { inventarios, inventario, estoque, link };
-const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { conferir };
+const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { inventarios, inventario, estoque, link, transferencias, extrato, destinos };
+const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = { conferir, baixa, estornar_baixa: estornarBaixa, transferir, transf_receber: transfReceber, transf_cancelar: transfCancelar };
 
 Deno.serve(async (req) => {
   const origem = req.headers.get("Origin") || "";
