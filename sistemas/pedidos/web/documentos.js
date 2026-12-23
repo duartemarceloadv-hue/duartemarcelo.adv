@@ -18,7 +18,7 @@ var CAT=[['Imóvel',['contrato','seguro_imovel','iptu','habite_se','viabilidade'
   ['Empresa',['cartao_cnpj','contrato_social','outros']]];
 var CAT_DE={};CAT.forEach(function(c){c[1].forEach(function(k){CAT_DE[k]=c[0]})});
 var CONSULTA=[['contrato_social','Contrato social e alterações'],['alvara_func','Alvará de funcionamento'],['inscricao_municipal','Inscrição municipal'],['licenca_sanitaria','Alvará / licença sanitária'],['contrato','Contrato de locação']];
-var est={p:null,cons:null,f:null,fid:null,item:'',busca:'',uf:'',sit:'',cat:'',vFaixa:'',cBusca:'',cUf:'',cSit:'',cOrd:'',ci:0,cf:'',carregando:false,arqSel:{}};
+var est={cob:null,cobSt:'rascunho',cobAb:null,p:null,cons:null,f:null,fid:null,item:'',busca:'',uf:'',sit:'',cat:'',vFaixa:'',cBusca:'',cUf:'',cSit:'',cOrd:'',ci:0,cf:'',carregando:false,arqSel:{}};
 var TESTE_MSG='Esta função ainda não está disponível.';
 
 // ---------- permissões (as do catálogo do sistema; na versão de teste, sem doc_*, quem gere os acessos vê tudo) ----------
@@ -268,6 +268,56 @@ function telaVenc(){
       '<td class="cl r">'+(op?'<button type="button" class="botao sec mini" data-doc-msg="renovar" data-doc-mu="'+esc(r.l.u.id)+'" data-doc-mk="'+esc(v.d.key)+'">Cobrar renovação</button>':P.enviar?'<button type="button" class="botao mini" data-doc-abrir="'+esc(r.l.u.id)+'/'+esc(v.d.key)+'">Enviar renovação</button>':'')+'</td></tr>'}).join('')+
     (rows.length?'':'<tr><td colspan="7" class="vazio">Nenhum documento nesta faixa.</td></tr>')+'</tbody></table></div>';
   return h;
+}
+
+// ---------- Cobranças (o sistema prepara; só saem depois da aprovação de quem confere) ----------
+var COBST={rascunho:'Para revisar',aprovada:'Aprovada',enviada:'Enviada',descartada:'Descartada',falha:'Falhou'};
+var COBTIPO={pendencias:'Documentos que faltam',vencimento:'Vencimentos'};
+function carregaCob(){return api('cobrancas_lista',{status:est.cobSt}).then(function(r){est.cob=r;if(D.estado.tela==='doc-cobrancas')render()}).catch(function(x){D.avisar(x.message)})}
+function telaCob(){
+  var h=D.titulo('Cobranças','<button type="button" class="botao sec" data-doc-cob="gerar">Preparar agora</button>','O sistema prepara as cobranças sozinho nos dias úteis: documentos que faltam, não aceitos e vencimentos. Leia, edite se quiser e aprove. Nada sai sem a sua aprovação.');
+  var c=est.cob; if(!c) return h+'<p class="vazio">Carregando…</p>';
+  var n=c.contagem||{}, ligado=!!c.email_ligado;
+  h+='<div class="cards">'+[['Para revisar',n.rascunho,'--amber','rascunho'],['Aprovadas',n.aprovada,'--blue','aprovada'],['Falharam',n.falha,'--red','falha'],['Enviadas',n.enviada,'--green','enviada'],['Descartadas',null,'--gray','descartada']].map(function(k){
+    return '<button type="button" class="card'+(k[1]?'':' zero')+(est.cobSt===k[3]?' doc-on':'')+'" aria-pressed="'+(est.cobSt===k[3])+'" style="--c:var('+k[2]+')" data-doc-cobf="'+k[3]+'"><span class="ac">'+k[0]+'</span><span class="nums"><span class="v">'+(k[1]===null||k[1]===undefined?'':k[1])+'</span><span class="val">cobranças</span></span></button>'}).join('')+'</div>';
+  if(!ligado) h+='<p class="nota">O envio por e-mail ainda não está ligado ao sistema. Ao aprovar, a cobrança fica como "Aprovada": copie o texto, envie pelo seu e-mail ou WhatsApp e depois marque como enviada.</p>';
+  var L=c.itens||[];
+  h+='<div class="filtros"><span class="contagem">'+D.plural(L.length,'cobrança','cobranças')+' · '+esc(COBST[est.cobSt])+'</span>'+(est.cobSt==='rascunho'&&L.length?'<button type="button" class="botao" data-doc-cob="aprovarmarcadas">'+(ligado?'Aprovar e enviar marcadas':'Aprovar marcadas')+'</button> <button type="button" class="botao sec" data-doc-cob="marcartodas">Marcar todas</button>':'')+'</div>';
+  h+='<div class="tabela cartoes"><table><thead><tr>'+(est.cobSt==='rascunho'?'<th></th>':'')+'<th>Unidade</th><th>Assunto</th><th>Para</th><th>Preparada em</th><th>Situação</th><th></th></tr></thead><tbody>'+
+    L.map(function(x){return '<tr class="lp" data-doc-cob="ver" data-id="'+esc(x.id)+'" tabindex="0">'+(est.cobSt==='rascunho'?'<td class="cl"><input type="checkbox" class="doc-cm" data-id="'+esc(x.id)+'" aria-label="Marcar"></td>':'')+
+      '<td class="c1"><b>'+esc(x.unidade)+'</b></td><td class="cl"><span class="rot-m">Assunto: </span>'+esc(COBTIPO[x.tipo]||x.tipo)+'<br><span class="fraco">'+esc(x.itens&&x.itens.length?D.plural(x.itens.length,'item','itens'):'')+'</span></td><td class="cl"><span class="rot-m">Para: </span>'+(x.destinatario?esc(x.destinatario):'<span class="fraco">sem endereço</span>')+'</td><td class="cl num"><span class="rot-m">Preparada em: </span>'+D.dt(String(x.gerada_em).slice(0,10))+'</td><td class="cl">'+esc(COBST[x.status]||x.status)+(x.erro?'<br><span class="fraco">'+esc(x.erro)+'</span>':'')+'</td>'+
+      '<td class="cl r"><button type="button" class="botao sec mini" data-doc-cob="ver" data-id="'+esc(x.id)+'">'+(x.status==='rascunho'||x.status==='falha'?'Ler e aprovar':'Ver')+'</button></td></tr>'}).join('')+
+    (L.length?'':'<tr><td colspan="7" class="vazio">Nenhuma cobrança nesta situação.</td></tr>')+'</tbody></table></div>';
+  return h;
+}
+function abreCob(id){
+  var x=((est.cob&&est.cob.itens)||[]).filter(function(i){return i.id===id})[0]; if(!x) return; est.cobAb=x;
+  var ed=x.status==='rascunho'||x.status==='falha', ro=ed?'':' readonly', ligado=!!est.cob.email_ligado;
+  var pe='<div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Fechar</button>'+
+    '<button type="button" class="botao sec" data-doc-cob="copiar">Copiar texto</button>'+
+    (ed?'<button type="button" class="botao sec" data-doc-cob="descartar" data-id="'+esc(x.id)+'">Descartar</button><button type="button" class="botao sec" data-doc-cob="salvar" data-id="'+esc(x.id)+'">Salvar edição</button><button type="button" class="botao" data-doc-cob="aprovar" data-id="'+esc(x.id)+'">'+(ligado?'Aprovar e enviar':'Aprovar')+'</button>':'')+
+    (x.status==='aprovada'?'<button type="button" class="botao sec" data-doc-cob="descartar" data-id="'+esc(x.id)+'">Descartar</button><button type="button" class="botao" data-doc-cob="enviada" data-id="'+esc(x.id)+'">Marcar como enviada</button>':'')+'</div>';
+  D.abrirDlg('Cobrança — '+x.unidade,'<div class="dlg-corpo">'+(x.status!=='rascunho'?'<p class="nota">Situação: '+esc(COBST[x.status]||x.status)+(x.aprovada_por?' · aprovada por '+esc(x.aprovada_por):'')+'</p>':'')+
+    D.campoD('Para','<input class="ent" id="cob-dest" maxlength="200" value="'+esc(x.destinatario||'')+'"'+ro+'>')+D.campoD('Assunto','<input class="ent" id="cob-ass" maxlength="200" value="'+esc(x.assunto)+'"'+ro+'>')+
+    D.campoD('Texto','<textarea class="ent txt-cob" id="cob-tx" rows="16"'+ro+'>'+esc(x.texto)+'</textarea>')+'</div>'+pe);
+  if(D.ajustaTextos) D.ajustaTextos();
+}
+function cobAcao(b){
+  var a=b.dataset.docCob, id=b.dataset.id||(est.cobAb&&est.cobAb.id);
+  var ok=function(r){D.avisar(r.mensagem);D.fecharDlg();return carregaCob()}, er=function(x){D.avisar(x.message)};
+  if(a==='ver'){abreCob(id);return}
+  if(a==='gerar'){api('cobranca_gerar').then(ok).catch(er);return}
+  if(a==='marcartodas'){[].forEach.call(document.querySelectorAll('.doc-cm'),function(c){c.checked=true});return}
+  if(a==='aprovarmarcadas'){var ids=[].map.call(document.querySelectorAll('.doc-cm:checked'),function(c){return c.dataset.id});
+    if(!ids.length){D.avisar('Marque as cobranças que quer aprovar.');return}
+    if(!window.confirm('Aprovar '+ids.length+' cobrança(s)? '+(est.cob.email_ligado?'Elas serão enviadas agora.':'Elas ficam aprovadas para você enviar.'))) return;
+    api('cobranca_aprovar',{ids:ids}).then(ok).catch(er);return}
+  if(a==='copiar'){var t=$('#cob-tx');if(t&&navigator.clipboard)navigator.clipboard.writeText(t.value).then(function(){D.avisar('Texto copiado.')});return}
+  var dados=function(){return {id:id,assunto:($('#cob-ass')||{}).value,texto:($('#cob-tx')||{}).value,destinatario:($('#cob-dest')||{}).value}};
+  if(a==='salvar'){api('cobranca_salvar',dados()).then(ok).catch(er);return}
+  if(a==='aprovar'){api('cobranca_salvar',dados()).then(function(){return api('cobranca_aprovar',{id:id})}).then(ok).catch(er);return}
+  if(a==='descartar'){api('cobranca_descartar',{id:id}).then(ok).catch(er);return}
+  if(a==='enviada'){api('cobranca_marcar_enviada',{id:id}).then(ok).catch(er);return}
 }
 
 // ---------- Consulta (consultor externo; Operações também vê) ----------
@@ -580,7 +630,7 @@ async function anexar(files,daUnidade){
 }
 
 // ---------- registro no sistema ----------
-var TELAS={'doc-inicio':telaInicio,'doc-painel':telaUnidades,'doc-conferencia':telaConf,'doc-vencimentos':telaVenc,'doc-consulta':telaCons,'doc-ficha':telaFicha,'doc-item':telaItem};
+var TELAS={'doc-inicio':telaInicio,'doc-painel':telaUnidades,'doc-conferencia':telaConf,'doc-vencimentos':telaVenc,'doc-cobrancas':telaCob,'doc-consulta':telaCons,'doc-ficha':telaFicha,'doc-item':telaItem};
 // as caixas de texto da decisão crescem com o texto (a observação interna aparece inteira)
 function ajustaObs(){[].forEach.call(document.querySelectorAll('.doc-dec textarea.ent'),function(t){t.style.height='auto';t.style.height=Math.max(72,t.scrollHeight+4)+'px'})}
 function render(){var t=D.estado.tela,f=TELAS[t];if(!f)return;$('#tela').innerHTML=f();if(t==='doc-conferencia'||t==='doc-item'){pintaVisor();ajustaObs()}}
@@ -591,11 +641,14 @@ function umaSo(){return est.p&&est.p.unidades.length===1&&!perm().conferir}
     if(t==='doc-painel'&&umaSo()){abrirFicha(est.p.unidades[0].id,'',false);return}
     if(rec)est.p=null; render(); if(!est.p) carregaPainel().then(function(){if(D.estado.tela==='doc-painel'&&umaSo())abrirFicha(est.p.unidades[0].id,'',false)})}};
 });
+M.telas['doc-cobrancas']={render:render,abrir:function(rec){render();carregaCob()}};
 M.telas['doc-consulta']={render:render,abrir:function(rec){if(rec)est.cons=null;render();if(!est.cons)api('consulta').then(function(r){est.cons=r;render()}).catch(function(x){$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'})}};
 M.telas['doc-ficha']={render:render,abrir:function(){if(est.fid)abrirFicha(est.fid,'',true);else D.ir('doc-painel')}};
 M.telas['doc-item']={render:render,abrir:function(){if(est.fid)abrirFicha(est.fid,est.item,true);else D.ir('doc-painel')}};
 M.rotas.push([/^doc\/([0-9a-f-]{36})(?:\/([a-z_]+))?$/i,function(m,s){abrirFicha(m[1].toLowerCase(),m[2]||'',s)}]);
 M.cliques.push(function(b){
+  if(b.dataset.docCobf){est.cobSt=b.dataset.docCobf;est.cob=null;render();carregaCob();return true}
+  if(b.dataset.docCob){cobAcao(b);return true}
   if(b.id==='doc-csv'){exportar();return true}
   if(b.id==='doc-cons-csv'){exportarCons();return true}
   if(b.id==='doc-todos'){est.todos=true;render();return true}

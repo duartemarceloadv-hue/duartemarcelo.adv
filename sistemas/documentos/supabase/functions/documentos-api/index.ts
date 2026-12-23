@@ -82,6 +82,19 @@ async function unidadesDe(c: Ctx, comTeste = false) {
 }
 
 const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
+  // Cobranças preparadas pelo sistema (rascunho), aprovadas, enviadas ou descartadas. Só quem confere documentos vê.
+  async cobrancas_lista(c, b) {
+    if (!c.conferir) throw new Erro(403, "Seu acesso não inclui as cobranças de documentos.", "sem_permissao");
+    const st = ["rascunho", "aprovada", "enviada", "descartada", "falha"].includes(b?.status) ? b.status : null;
+    const e = escopo(c);
+    const l = await sql`select c.id, c.unidade_id, u.nome unidade, c.tipo, c.assunto, c.texto, c.destinatario, c.status, c.itens, c.gerada_em, c.aprovada_por, c.aprovada_em, c.enviada_em, c.erro
+      from public.cobrancas c join public.unidades u on u.id = c.unidade_id
+      where (${st}::text is null or c.status = ${st}) and (${e === null}::boolean or c.unidade_id = any(${e ? arr(e) : "{}"}::uuid[]))
+      order by case c.status when 'rascunho' then 0 when 'aprovada' then 1 when 'falha' then 2 else 3 end, u.nome, c.tipo limit 400`;
+    const [n] = await sql`select count(*) filter (where status = 'rascunho')::int rascunho, count(*) filter (where status = 'aprovada')::int aprovada,
+      count(*) filter (where status = 'falha')::int falha, count(*) filter (where status = 'enviada')::int enviada from public.cobrancas`;
+    return { itens: l, contagem: n, email_ligado: !!Deno.env.get("RESEND_API_KEY") && !!Deno.env.get("EMAIL_FROM") };
+  },
   // quem é e o que pode no módulo
   async eu(c) {
     return { ver: c.ver, conferir: c.conferir, consulta: c.consulta, enviar: c.enviar, gravar: (c.conferir || c.enviar) && !c.vc, so_teste: false };
@@ -205,6 +218,78 @@ async function garanteItem(q: any, unidade: string, k: string) {
 }
 
 const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
+  // Cobranças: o sistema prepara os rascunhos todo dia útil; nada sai sem a aprovação de quem confere.
+  async cobranca_gerar(c, _b) {
+    exigeConferir(c);
+    if (!c.todas) throw new Erro(403, "Gerar as cobranças vale para todas as unidades: só quem tem acesso a todas pode.", "sem_permissao");
+    const [r] = await sql`select public.cobrancas_gerar() n`;
+    return { ok: true, mensagem: r.n ? `${r.n} cobranças novas preparadas.` : "Nenhuma cobrança nova: o que está pendente já tem cobrança preparada ou enviada há pouco." };
+  },
+  async cobranca_salvar(c, b) {
+    exigeConferir(c);
+    const id = uuid(b.id, "cobrança");
+    const [x] = await sql`select unidade_id, status from public.cobrancas where id = ${id}`;
+    if (!x) throw new Erro(404, "Cobrança não encontrada.");
+    noEscopo(c, x.unidade_id);
+    if (!["rascunho", "falha"].includes(x.status)) throw new Erro(409, "Só dá para editar cobrança que ainda não foi aprovada.");
+    const assunto = txt(b.assunto, 200), texto = txt(b.texto, 8000), dest = txt(b.destinatario, 200);
+    if (!assunto || !texto) throw new Erro(400, "Assunto e texto não podem ficar vazios.");
+    if (dest && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(dest)) throw new Erro(400, "Confira o e-mail do destinatário (um só).");
+    await sql`update public.cobrancas set assunto = ${assunto}, texto = ${texto}, destinatario = ${dest}, atualizada_em = now() where id = ${id}`;
+    return { ok: true, mensagem: "Cobrança salva." };
+  },
+  async cobranca_descartar(c, b) {
+    exigeConferir(c);
+    const ids = (Array.isArray(b.ids) ? b.ids : [b.id]).slice(0, 100).map((i: unknown) => uuid(i, "cobrança"));
+    const l = await sql`select id, unidade_id from public.cobrancas where id = any(${arr(ids)}::uuid[]) and status in ('rascunho','aprovada','falha')`;
+    l.forEach((x: any) => noEscopo(c, x.unidade_id));
+    await sql`update public.cobrancas set status = 'descartada', atualizada_em = now() where id = any(${arr(l.map((x: any) => x.id))}::uuid[])`;
+    return { ok: true, mensagem: l.length === 1 ? "Cobrança descartada." : `${l.length} cobranças descartadas.` };
+  },
+  // Aprovar = autorizar o envio. Com o serviço de e-mail ligado, sai na hora; sem ele, fica "aprovada" e dá para marcar como enviada à mão.
+  async cobranca_aprovar(c, b) {
+    exigeConferir(c);
+    const ids = (Array.isArray(b.ids) ? b.ids : [b.id]).slice(0, 60).map((i: unknown) => uuid(i, "cobrança"));
+    const l = await sql`select id, unidade_id, assunto, texto, destinatario from public.cobrancas where id = any(${arr(ids)}::uuid[]) and status in ('rascunho','falha','aprovada')`;
+    l.forEach((x: any) => noEscopo(c, x.unidade_id));
+    const chave = Deno.env.get("RESEND_API_KEY"), de = Deno.env.get("EMAIL_FROM");
+    let enviadas = 0, falhas = 0, aguardando = 0;
+    for (const x of l) {
+      await sql`update public.cobrancas set status = 'aprovada', aprovada_por = ${c.email}, aprovada_em = now(), erro = null, atualizada_em = now() where id = ${x.id}`;
+      if (!chave || !de) { aguardando++; continue; }
+      if (!x.destinatario) { await sql`update public.cobrancas set status = 'falha', erro = 'A unidade não tem e-mail cadastrado.' where id = ${x.id}`; falhas++; continue; }
+      try {
+        const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ from: de, to: [x.destinatario], subject: x.assunto, text: x.texto }) });
+        if (!r.ok) throw new Error(`o serviço de e-mail recusou (${r.status})`);
+        await sql.begin(async (q: any) => {
+          await q`update public.cobrancas set status = 'enviada', enviada_em = now(), enviada_por = ${c.email}, erro = null where id = ${x.id}`;
+          await log(q, x.unidade_id, autorOp(c), "Cobrança enviada por e-mail", x.assunto);
+        });
+        enviadas++;
+      } catch (e) {
+        await sql`update public.cobrancas set status = 'falha', erro = ${String((e as Error).message).slice(0, 300)} where id = ${x.id}`; falhas++;
+      }
+    }
+    const partes = [];
+    if (enviadas) partes.push(`${enviadas} enviada(s)`);
+    if (aguardando) partes.push(`${aguardando} aprovada(s), aguardando a ligação do e-mail (você pode copiar o texto ou marcar como enviada)`);
+    if (falhas) partes.push(`${falhas} com falha`);
+    return { ok: true, mensagem: partes.join("; ") || "Nada para aprovar." };
+  },
+  async cobranca_marcar_enviada(c, b) {
+    exigeConferir(c);
+    const id = uuid(b.id, "cobrança");
+    const [x] = await sql`select unidade_id, assunto, status from public.cobrancas where id = ${id}`;
+    if (!x) throw new Erro(404, "Cobrança não encontrada.");
+    noEscopo(c, x.unidade_id);
+    if (!["aprovada", "falha", "rascunho"].includes(x.status)) throw new Erro(409, "Esta cobrança já foi enviada ou descartada.");
+    await sql.begin(async (q: any) => {
+      await q`update public.cobrancas set status = 'enviada', enviada_em = now(), enviada_por = ${c.email}, aprovada_por = coalesce(aprovada_por, ${c.email}), aprovada_em = coalesce(aprovada_em, now()), erro = null where id = ${id}`;
+      await log(q, x.unidade_id, autorOp(c), "Cobrança enviada (manual)", x.assunto);
+    });
+    return { ok: true, mensagem: "Marcada como enviada." };
+  },
   // Aprovar / Incompleto / Não aceitar / Limpar revisão (regra da função "revisao" do site atual)
   async revisar(c, b) {
     exigeConferir(c);
