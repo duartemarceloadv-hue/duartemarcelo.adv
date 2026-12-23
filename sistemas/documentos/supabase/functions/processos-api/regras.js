@@ -30,7 +30,15 @@ export function validaProcesso(d = {}) {
     prazo = d.prazo;
   }
   return { ok: true, valor: { unidade_id: d.unidade_id.toLowerCase(), orgao, numero: texto(d.numero, 80), assunto, profissional: texto(d.profissional, 120),
-    situacao: d.situacao, prazo, observacao: texto(d.observacao, 2000), conferir: d.conferir === true } };
+    situacao: d.situacao, prazo, observacao: texto(d.observacao, 2000),
+    conferir: d.conferir === true || (d.situacao === 'responder' && !prazo) } };
+}
+
+const CAMPOS = ['unidade_id', 'orgao', 'numero', 'assunto', 'profissional', 'situacao', 'prazo', 'observacao', 'conferir'];
+// o que mudou numa correção, para o histórico
+export function mudancas(antigo, novo) {
+  const v = (x) => (x === null || x === undefined || x === '' ? '(vazio)' : String(x));
+  return CAMPOS.filter((k) => k in antigo && v(antigo[k]) !== v(novo[k])).map((k) => `${k}: ${v(antigo[k])} → ${v(novo[k])}`).join('; ');
 }
 
 // 1) responder sem prazo ou a conferir; 2) responder por prazo; 3) aguardando; 4) encerrado

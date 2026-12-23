@@ -23,7 +23,7 @@ create table if not exists public.processos (
   atualizado_em timestamptz not null default now(),
   check (prazo is null or situacao = 'responder')
 );
-create unique index if not exists processos_numero on public.processos (unidade_id, orgao, numero) where numero is not null;
+create unique index if not exists processos_numero on public.processos (unidade_id, lower(orgao), numero) where numero is not null;
 
 create table if not exists public.processo_arquivos (
   id uuid primary key default gen_random_uuid(),

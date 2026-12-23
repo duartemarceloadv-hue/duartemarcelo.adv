@@ -9,7 +9,12 @@ var SIT={responder:['Responder','d'],aguardando:['Aguardando órgão','a'],encer
 var TIPO={notificacao:'Notificação ou auto',defesa:'Defesa ou resposta',complemento:'Complemento',comprovante:'Comprovante de protocolo',decisao:'Decisão',anexo:'Anexo enviado'};
 var est={l:null,p:null,id:null,orgao:'',sit:''};
 
-function pode(){var p=(D.eu()&&D.eu().permissoes)||[];return p.indexOf('doc_processos')>=0}
+function pode(){
+  var e=D.eu()||{};
+  // trocou a conta na mesma aba: nada do que estava guardado aparece para a próxima pessoa
+  if(est.dono!==e.email){est.dono=e.email;est.l=null;est.p=null;est.id=null}
+  return !e.ver_como&&(e.permissoes||[]).indexOf('doc_processos')>=0&&(e.papeis||[e.papel]).some(function(p){return p==='operacoes'||p==='admin'});
+}
 function dias(a,b){return Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/864e5)}
 function selo(s){var x=SIT[s]||[s,'n'];return '<span class="selo '+x[1]+'">'+x[0]+'</span>'}
 function prazo(p,hoje){
@@ -53,7 +58,7 @@ function telaProcesso(){
   return h;
 }
 
-function render(){var t=D.estado.tela;if(t==='doc-processos')$('#tela').innerHTML=telaLista();else if(t==='doc-processo')$('#tela').innerHTML=telaProcesso()}
+function render(){var t=D.estado.tela;if(!pode())return;if(t==='doc-processos')$('#tela').innerHTML=telaLista();else if(t==='doc-processo')$('#tela').innerHTML=telaProcesso()}
 function carregaLista(){return api('lista').then(function(r){est.l=r;render()}).catch(falha)}
 function carregaProcesso(){var id=est.id;return api('processo',{id:id}).then(function(r){if(est.id!==id)return;est.p=r;render()}).catch(falha)}
 
@@ -62,6 +67,7 @@ function campo(rot,html){return '<label class="campo"><span>'+rot+'</span>'+html
 function inp(n,v,extra){return '<input class="ent" name="'+n+'" value="'+esc(v||'')+'" '+(extra||'')+'>'}
 function formProcesso(p){
   var un=(est.l?est.l.unidades:[]).map(function(u){return [u.id,u.nome]});
+  if(p.id&&!un.some(function(u){return u[0]===p.unidade_id}))un.unshift([p.unidade_id,p.unidade]);
   D.abrirDlg(p.id?'Corrigir dados':'Novo processo','<form id="proc-form"><div class="dlg-corpo">'+
     campo('Unidade','<select class="sel" name="unidade_id" required>'+opts(un,p.unidade_id||D.estado.unidade,'Escolha')+'</select>')+
     campo('Órgão',inp('orgao',p.orgao,'required maxlength="60" placeholder="VISA, CRBM, ANVISA, Prefeitura"'))+campo('Número',inp('numero',p.numero,'maxlength="80"'))+
@@ -93,10 +99,11 @@ async function enviaArquivo(f){
 }
 
 M.telas['doc-processos']={render:render,abrir:function(){if(!pode()){D.ir('doc-inicio');return}render();carregaLista()}};
-M.telas['doc-processo']={render:render,abrir:function(){if(est.id&&pode()){render();carregaProcesso()}else D.ir('doc-processos')}};
+M.telas['doc-processo']={render:render,abrir:function(){if(pode()&&est.id){render();carregaProcesso()}else D.ir('doc-processos')}};
 M.rotas.push([/^doc-processo\/([0-9a-f-]{36})$/i,function(m){
   if(!pode()){D.ir('doc-inicio');return}
-  est.id=m[1].toLowerCase();D.estado.tela='doc-processo';D.estado.menu='doc-processos';D.marcaMenu();render();window.scrollTo(0,0);
+  est.id=m[1].toLowerCase();
+  D.estado.tela='doc-processo';D.estado.menu='doc-processos';D.marcaMenu();render();window.scrollTo(0,0);
   if(!est.l) carregaLista(); carregaProcesso();
 }]);
 M.cliques.push(function(b){

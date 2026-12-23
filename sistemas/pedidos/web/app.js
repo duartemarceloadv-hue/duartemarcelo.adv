@@ -107,7 +107,7 @@ function montaUnidades(){
   s.innerHTML=opt('','Todas as unidades',estado.unidade)+UNIDADES.map(function(u){return opt(u.id,u.nome,estado.unidade)}).join('');
   box.hidden=false; box.classList.toggle('rest',!!estado.unidade);
 }
-var GRUPO_TELA={inicio:'lab',planilha:'lab',pedidos:'lab',pagamentos:'lab',notas:'lab',solicitacoes:'lab',solicitacao:'lab',rec:'lab','termo-ped':'lab',receitas:'lab',termos:'lab',unidades:'cad',pessoas:'cad',pendencias:'cad',usuarios:'cad',usuario:'cad',precos:'cad',fornecedores:'cad',fornecedor:'cad',perfis:'cad',pessoa_nova:'cad',compras:'comp','compras-novo':'comp','compras-pedidos':'comp','compras-aprov':'comp','compras-pag':'comp','compras-cad':'cad',compra:'comp','compras-mes':'comp','compra-mes':'comp','compras-inv':'comp','compras-estoque':'comp','compras-transf':'comp',inventario:'comp','doc-inicio':'doc','doc-painel':'doc','doc-item':'doc','doc-conferencia':'doc','doc-vencimentos':'doc','doc-cobrancas':'doc','doc-consulta':'doc','doc-ficha':'doc'};
+var GRUPO_TELA={'doc-processos':'doc','doc-processo':'doc',inicio:'lab',planilha:'lab',pedidos:'lab',pagamentos:'lab',notas:'lab',solicitacoes:'lab',solicitacao:'lab',rec:'lab','termo-ped':'lab',receitas:'lab',termos:'lab',unidades:'cad',pessoas:'cad',pendencias:'cad',usuarios:'cad',usuario:'cad',precos:'cad',fornecedores:'cad',fornecedor:'cad',perfis:'cad',pessoa_nova:'cad',compras:'comp','compras-novo':'comp','compras-pedidos':'comp','compras-aprov':'comp','compras-pag':'comp','compras-cad':'cad',compra:'comp','compras-mes':'comp','compra-mes':'comp','compras-inv':'comp','compras-estoque':'comp','compras-transf':'comp',inventario:'comp','doc-inicio':'doc','doc-painel':'doc','doc-item':'doc','doc-conferencia':'doc','doc-vencimentos':'doc','doc-cobrancas':'doc','doc-consulta':'doc','doc-ficha':'doc'};
 function marcaMenu(){
   var t=estado.menu||(estado.tela==='pedido'?estado.voltar:estado.tela), g=GRUPO_TELA[t]||'lab';
   var vis=[].some.call(document.querySelectorAll('.barinf a[data-ir="'+t+'"]'),function(x){return !!x.offsetParent});
@@ -134,7 +134,7 @@ function menuPorAcesso(){
   var dVer=pm.indexOf('doc_ver')>=0||pm.indexOf('doc_consulta')>=0||(teste&&gere), dConf=pm.indexOf('doc_conferir')>=0||(teste&&gere), dCons=pm.indexOf('doc_consulta')>=0||dConf;
   document.querySelectorAll('[data-acesso=documentos]').forEach(function(e){e.hidden=!dVer});
   document.querySelectorAll('[data-acesso=doc-conferir]').forEach(function(e){e.hidden=!dConf});
-  document.querySelectorAll('[data-acesso=doc-processos]').forEach(function(e){e.hidden=!!VC||pm.indexOf('doc_processos')<0});
+  document.querySelectorAll('[data-acesso=doc-processos]').forEach(function(e){e.hidden=!!VC||pm.indexOf('doc_processos')<0||!ehAdmin()});
   document.querySelectorAll('[data-acesso=doc-consulta]').forEach(function(e){e.hidden=!dCons});
   // Compras e estoque (23/12/2026): quem cadastra (Operações, Administrador, Compras) sempre vê; os outros, só depois que a unidade é liberada
   var cMod=pm.indexOf('comp_cadastrar')>=0||(pm.indexOf('comp_ver')>=0&&!!EU.comp_liberado), cTem=function(l){return cMod&&l.some(function(p){return pm.indexOf(p)>=0})};

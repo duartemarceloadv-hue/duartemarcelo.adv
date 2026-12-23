@@ -3,7 +3,7 @@
 // Não há ação que exclua processo ou arquivo.
 import postgres from "npm:postgres@3.4.4";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
-import { podeProcessos, validaProcesso, ordena, dataValida, TIPOS, LIMITE } from "./regras.js";
+import { podeProcessos, validaProcesso, ordena, mudancas, dataValida, TIPOS, LIMITE } from "./regras.js";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3, idle_timeout: 20 });
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -81,7 +81,7 @@ const ACOES: Record<string, (autor: string, b: any) => Promise<unknown>> = {
     const v = validaProcesso(b);
     if (!v.ok) throw new Erro(400, v.erro);
     const d = v.valor;
-    const id = b.id ? (await processoDe(b.id)).id : null;
+    const antigo = b.id ? await processoDe(b.id) : null, id = antigo?.id;
     const just = String(b.justificativa || "").trim().slice(0, 500);
     if (id && just.length < 10) throw new Erro(400, "Diga o motivo da correção (10 letras ou mais).");
     try {
@@ -89,7 +89,7 @@ const ACOES: Record<string, (autor: string, b: any) => Promise<unknown>> = {
         if (id) {
           await q`update public.processos set unidade_id = ${d.unidade_id}, orgao = ${d.orgao}, numero = ${d.numero}, assunto = ${d.assunto},
             profissional = ${d.profissional}, situacao = ${d.situacao}, prazo = ${d.prazo}, observacao = ${d.observacao}, conferir = ${d.conferir}, atualizado_em = now() where id = ${id}`;
-          await log(q, id, autor, "Corrigiu o processo", just);
+          await log(q, id, autor, "Corrigiu o processo", `${just} [${mudancas(antigo, d)}]`);
           return { id };
         }
         const [n] = await q`insert into public.processos (unidade_id, orgao, numero, assunto, profissional, situacao, prazo, observacao, conferir)
