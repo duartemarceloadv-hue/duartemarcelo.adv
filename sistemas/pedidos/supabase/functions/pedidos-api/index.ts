@@ -109,6 +109,10 @@ function payloadJwt(t: string): Record<string, unknown> {
     return {};
   }
 }
+// Quem entra: quem vê os Laboratórios (ped_ver) ou, desde 23/12/2026, quem só usa o Documentos (setor fiscal, consultor externo).
+// Estes últimos recebem aqui apenas a sessão, a lista das unidades deles e a troca de senha (ver SO_DOCUMENTOS).
+const entra = (a: any) => a?.ver === true || (a?.permissoes || []).some((p: string) => p.startsWith("doc_"));
+const SO_DOCUMENTOS = new Set(["unidades"]);
 async function sessao(req: Request): Promise<Ctx> {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token) throw new Erro(401, "Entre com seu e-mail e senha.", "sem_sessao");
@@ -117,7 +121,7 @@ async function sessao(req: Request): Promise<Ctx> {
   const u = data.user;
   const email = u.email!.toLowerCase();
   const [usu] = await sql`select u.nome, nucleo.acesso(u.email, 'laboratorios') a from nucleo.usuario u where u.email = ${email} and u.ativo`;
-  if (!usu || !usu.a?.ver) throw new Erro(403, "Este e-mail não tem acesso ao Sistema de Pedidos. Peça liberação ao administrador.", "sem_acesso");
+  if (!usu || !entra(usu.a)) throw new Erro(403, "Este e-mail não tem acesso ao Sistema de Pedidos. Peça liberação ao administrador.", "sem_acesso");
   const jwt = payloadJwt(token);
   const alvo = (req.headers.get("x-ver-como") || "").trim().toLowerCase();
   let vc: Ctx["vc"], nomeU = usu.nome, acc = usu.a;
@@ -125,7 +129,7 @@ async function sessao(req: Request): Promise<Ctx> {
     // "Ver como outra pessoa": só com usr_vercomo (admin e superadmin), sem autenticador por decisão do dono; vale só para consulta (bloqueio no servidor abaixo)
     if (!acc.permissoes?.includes("usr_vercomo")) throw new Erro(403, "Você não pode ver o sistema como outra pessoa.", "sem_vercomo");
     const [t] = await sql`select u.nome, nucleo.acesso(u.email, 'laboratorios') a from nucleo.usuario u where u.email = ${alvo} and nucleo.usuario_ativo(u.email)`;
-    if (!t?.a?.ver) throw new Erro(404, "Essa pessoa não tem acesso ativo para ser visualizada.", "nao_encontrado");
+    if (!t || !entra(t.a)) throw new Erro(404, "Essa pessoa não tem acesso ativo para ser visualizada.", "nao_encontrado");
     vc = { por: email, nome: nomeU = t.nome }; acc = t.a;
   }
   const a = acc as { papeis: string[]; unidades: string[] | null; gravar: boolean; admin: boolean; mfa: boolean; cadastros: boolean; permissoes: string[] };
@@ -1564,7 +1568,7 @@ const PERM_ACAO: Record<string, string> = {
   rastreio_relatorio: "robos", rastreio_completo: "robos", planilha_rodar: "robos",
   planilha_validar: "ped_ver", planilha_ligar: "ped_editar", planilha_criar: "ped_criar",
   cad_unidades: "cad_ver", cad_unidade: "cad_ver", cad_pessoas: "cad_ver", cad_pessoa: "cad_ver", cad_buscar_pessoa: "cad_ver", cad_pendencias: "cad_ver",
-  cad_salvar_unidade: "cad_editar", cad_salvar_pessoa: "cad_editar", cad_decidir_pendencia: "cad_juntar",
+  cad_salvar_unidade: "cad_editar", cad_nova_unidade: "cad_editar", cad_importar_unidades: "cad_editar", cad_excluir_unidade: "cad_editar", cad_salvar_pessoa: "cad_editar", cad_decidir_pendencia: "cad_juntar",
 };
 
 // Segunda permissão, pelo assunto: pagamentos e notas fiscais têm permissão própria, além da permissão da tela.
@@ -1710,7 +1714,10 @@ Deno.serve(async (req) => {
     const f = acoes[acao];
     if (!f) throw new Erro(400, "Ação desconhecida.");
     const exigida = PERM_ACAO[acao];
-    if (exigida && !c.perm.includes(exigida)) throw new Erro(403, "Você não tem permissão para esta ação.", "sem_permissao", { permissao: exigida });
+    // sem "ped_ver" nada dos Laboratórios nem dos Cadastros responde, mesmo que a ação não esteja na lista de permissões
+    const soDoc = !c.perm.includes("ped_ver");
+    if (soDoc && !SO_DOCUMENTOS.has(acao)) throw new Erro(403, "Seu acesso é só ao módulo Documentos regulatórios.", "sem_permissao");
+    if (exigida && !soDoc && !c.perm.includes(exigida)) throw new Erro(403, "Você não tem permissão para esta ação.", "sem_permissao", { permissao: exigida });
     if (c.vc && !["ped_ver", "rec_ver", "cad_ver"].includes(exigida || "")) throw new Erro(403, "Modo “Ver como outra pessoa”: só consulta, nada é gravado.", "so_vercomo");
     const assunto = PERM_ASSUNTO[acao];
     if (assunto && !c.perm.includes(assunto)) throw new Erro(403, "Você não tem permissão para esta ação.", "sem_permissao", { permissao: assunto });

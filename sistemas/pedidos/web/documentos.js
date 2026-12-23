@@ -24,7 +24,7 @@ var TESTE_MSG='Esta função ainda não está disponível.';
 // ---------- permissões (as do catálogo do sistema; na versão de teste, sem doc_*, quem gere os acessos vê tudo) ----------
 function perm(){
   var pm=(D.eu()&&D.eu().permissoes)||[], teste=!pm.some(function(x){return /^doc_/.test(x)}), g=teste&&pm.indexOf('usr_gerir')>=0, t=function(c){return g||pm.indexOf(c)>=0};
-  return {ver:t('doc_ver'),enviar:t('doc_enviar'),conferir:t('doc_conferir'),gerir:t('doc_gerir'),consulta:t('doc_consulta')||t('doc_conferir')};
+  return {ver:t('doc_ver'),enviar:t('doc_enviar'),conferir:t('doc_conferir'),gerir:t('doc_gerir'),consulta:t('doc_consulta')||t('doc_conferir'),acrescentar:pm.indexOf('doc_acrescentar')>=0&&!t('doc_conferir')};
 }
 function teste(){D.avisar(TESTE_MSG)}
 
@@ -49,14 +49,21 @@ function situacao(def,it,nArq){
 function dias(hoje,iso){return Math.round((new Date(String(iso).slice(0,10)+'T00:00:00')-new Date(hoje+'T00:00:00'))/864e5)}
 // "para conferir": enviado (com arquivo), protocolo, não possui ou texto informado, ainda sem revisão
 function aguarda(d,it,n){return !d.interno&&!it.revisao&&((it.status==='enviado'&&n>0)||it.status==='protocolo'||it.status==='nao_possui'||(d.tipo==='info'&&(it.texto||'').trim()))}
-function atencao(it){return /^⚠️ ATENÇÃO|^ATENÇÃO/.test((it&&it.obs_interna)||'')}
+// "para você decidir": observação que começa com ATENÇÃO ou com "Marcelo decidir" (esta sai da lista quando o documento já foi devolvido à unidade)
+function aDecidir(it){return !!it&&it.revisao!=='recusado'&&/^⚠️?\s*Marcelo decidir/i.test(it.obs_interna||'')}
+function atencao(it){return /^⚠️ ATENÇÃO|^ATENÇÃO/.test((it&&it.obs_interna)||'')||aDecidir(it)}
+// dois números (combinado em 26/11/2026), sobre os mesmos 29 documentos: Entregue = a unidade já respondeu;
+// Regular = a parte do entregue que Operações aprovou e está dentro da validade, mais o que não se aplica à unidade.
+// Protocolo, "não possuo", vencido e o que ainda espera conferência contam como entregue, mas não como regular.
+function ehRegular(d,it,s,hoje){return s.res&&(s.cod==='nd'||d.tipo==='info'||(it.status==='enviado'&&it.revisao==='aprovado'&&!(d.validade&&it.validade&&dias(hoje,it.validade)<0)))}
 function resumo(itens,arqs,hoje){
   var by={},cnt={};itens.forEach(function(r){by[r.item_key]=r});arqs.forEach(function(a){cnt[a.item_key]=(cnt[a.item_key]||0)+1});
-  var R={resolvidos:0,criticos:[],protocolos:[],vencidos:[],vencendo:[],recusados:[],opcionais:[],conferir:[],atencao:[],sits:{},by:by,cnt:cnt};
+  var R={resolvidos:0,regulares:0,criticos:[],protocolos:[],vencidos:[],vencendo:[],recusados:[],opcionais:[],conferir:[],atencao:[],sits:{},by:by,cnt:cnt};
   ITENS.forEach(function(d){
     var it=by[d.key]||{}, n=cnt[d.key]||0, s=situacao(d,it,n); R.sits[d.key]=s;
     if(atencao(it)) R.atencao.push(d);
     if(d.interno) return;
+    if(ehRegular(d,it,s,hoje)) R.regulares++;
     if(s.res) R.resolvidos++;
     else if(s.cod==='recusado'||s.cod==='incompleto') R.recusados.push(d);
     else if(d.obrig) R.criticos.push(d);
@@ -67,11 +74,13 @@ function resumo(itens,arqs,hoje){
       if(x<0) R.vencidos.push({d:d,dias:x,data:it.validade}); else if(x<=60) R.vencendo.push({d:d,dias:x,data:it.validade})}
   });
   R.pct=Math.round(R.resolvidos/ITENS_U.length*100);
+  R.pctReg=Math.round(R.regulares/ITENS_U.length*100);
   return R;
 }
 function cnpj(v){var d=String(v||'').replace(/\D/g,'');return d.length===14?d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5'):(v||'—')}
 function tam(n){return !n?'':n>1048576?(n/1048576).toFixed(1).replace('.',',')+' MB':Math.max(1,Math.round(n/1024))+' KB'}
 function barraPct(p){return '<span class="doc-pct"><span class="trilho"><span class="ench" style="width:'+p+'%"></span></span><b>'+p+'%</b></span>'}
+function doisPct(R){return '<span class="doc-2p"><span title="O que a unidade já respondeu: enviado, em protocolo, justificado ou dispensado"><em>Entregue</em>'+barraPct(R.pct)+'</span><span class="reg" title="Aprovado por Operações e dentro da validade, ou não se aplica: '+R.regulares+' de '+ITENS_U.length+'"><em>Regular</em>'+barraPct(R.pctReg)+'</span></span>'}
 function n0(n,c){return n?'<span class="'+c+'">'+n+'</span>':'<span class="fraco">0</span>'}
 function vencTag(x){return x<0?D.tag(['Vencido há '+(-x)+(x===-1?' dia':' dias'),'d']):D.tag([x===0?'Vence hoje':'Vence em '+x+(x===1?' dia':' dias'),x<=30?'a':'i'])}
 
@@ -104,13 +113,20 @@ function telaInicio(){
   var G=[];
   if(P.conferir){
     G.push({g:'Conferência',itens:[{acao:'Conferir documentos enviados',det:'Enviados pelas unidades (arquivo, protocolo, não possui ou texto) e ainda sem revisão.',c:'--blue',n:conf,ir:'doc-conferencia:',u:'documentos'},
-      {acao:'Para você decidir — observação com ATENÇÃO',det:'Documentos com a observação interna marcada com ATENÇÃO.',c:'--red',n:at,ir:'doc-conferencia:atencao',u:'documentos'}]});
+      {acao:'Para você decidir',det:'Observação interna que começa com ATENÇÃO ou com “Marcelo decidir”.',c:'--red',n:at,ir:'doc-conferencia:atencao',u:'documentos'}]});
     G.push({g:'Vencimentos',itens:[{acao:'Pedir a renovação — vencidos',det:'Documento enviado com validade já vencida.',c:'--red',n:venc,ir:'doc-vencimentos:venc',u:'documentos'},
       {acao:'Avisar a unidade — vencem em 30 dias',det:'Pedir a renovação antes de vencer.',c:'--amber',n:v30,ir:'doc-vencimentos:30',u:'documentos'},
       {acao:'Acompanhar — vencem de 31 a 60 dias',det:'Ainda dá tempo; entram na próxima cobrança.',c:'--gray',n:v60,ir:'doc-vencimentos:60',u:'documentos'}]});
     G.push({g:'Unidades',itens:[{acao:'Cobrar a unidade — obrigatórios pendentes',det:'Documentos obrigatórios não enviados ou não aceitos.',c:'--red',n:u(function(l){return l.R.criticos.length+l.R.recusados.length}),ir:'doc-painel:pend',u:'unidades'},
       {acao:'Cobrar a unidade — prazo de envio vencido',det:'Passou do prazo e ainda há obrigatórios pendentes.',c:'--amber',n:prazo,ir:'doc-painel:prazo',u:'unidades'},
       {acao:'Unidades que nunca acessaram',det:'Mandar o convite de novo.',c:'--gray',n:nunca,ir:'doc-painel:nao',u:'unidades'}]});
+  } else if(P.acrescentar&&!P.enviar){
+    // setor fiscal: consulta os documentos das unidades e acrescenta arquivos
+    var arqs=s(function(l){return l.A.length}), fis=s(function(l){return l.A.filter(function(a){return /^FISCAL - /.test(a.nome)}).length});
+    G.push({g:'Documentos das unidades',itens:[{acao:'Ver e baixar os documentos',det:'Escolha a unidade para ver, baixar ou acrescentar arquivos.',c:'--blue',n:arqs,ir:'doc-painel:',u:'arquivos'},
+      {acao:'Acrescentados pelo setor fiscal',det:'Arquivos que o setor fiscal já colocou no sistema.',c:'--teal',n:fis,ir:'doc-painel:fiscal',u:'arquivos'}]});
+    G.push({g:'Validade',itens:[{acao:'Vencidos',det:'Documentos com a validade vencida.',c:'--red',n:venc,ir:'doc-vencimentos:venc',u:'documentos'},
+      {acao:'Vencem em 30 dias',det:'Operações pede a renovação à unidade.',c:'--amber',n:v30,ir:'doc-vencimentos:30',u:'documentos'}]});
   } else {
     G.push({g:'O que falta fazer',itens:[{acao:'Reenviar — não aceitos ou incompletos',det:'Veja o motivo em cada documento e envie de novo.',c:'--red',n:rec,ir:'doc-painel:pend',u:'documentos'},
       {acao:'Enviar — obrigatórios que faltam',det:'Documentos obrigatórios ainda não enviados.',c:'--red',n:crit,ir:'doc-painel:pend',u:'documentos'},
@@ -137,13 +153,13 @@ function filtraUn(L){
     if(est.uf&&u.uf!==est.uf) return false;
     if(est.cat&&!CAT.filter(function(c){return c[0]===est.cat})[0][1].some(function(k){return !R.sits[k].res})) return false;
     switch(est.sit){case 'pend':return R.criticos.length+R.recusados.length>0;case 'ok':return R.pct===100;case 'nao':return !u.ultimo_acesso;
-      case 'conf':return R.conferir.length>0;case 'env':return !!u.enviado_em;case 'venc':return R.vencidos.length>0;case 'prazo':return !!(u.prazo&&dias(hoje,u.prazo)<0&&R.criticos.length+R.recusados.length>0)}
+      case 'conf':return R.conferir.length>0;case 'env':return !!u.enviado_em;case 'fiscal':return l.A.some(function(a){return /^FISCAL - /.test(a.nome)});case 'venc':return R.vencidos.length>0;case 'prazo':return !!(u.prazo&&dias(hoje,u.prazo)<0&&R.criticos.length+R.recusados.length>0)}
     return true});
 }
 function telaUnidades(){
-  var P=perm(), L=linhas(), op=P.conferir, tit=op?'Unidades':'Minhas unidades';
-  var h=D.titulo(tit,L&&op?'<button type="button" class="botao sec" data-doc-msg="cobgeral">Cobrança geral</button> <button type="button" class="botao sec" data-doc-msg="geral">Mensagem geral</button> <button type="button" class="botao sec" data-doc-g="prazo_geral">Prazo geral</button> <button type="button" class="botao sec" data-doc-zip="lista">Baixar (ZIP)</button> <button type="button" class="botao sec" id="doc-csv">Exportar</button>':'',
-    op?'Situação de cada unidade. Clique na unidade para abrir a ficha.':'Situação dos documentos das suas unidades. Clique na unidade para ver o que falta.');
+  var P=perm(), L=linhas(), op=P.conferir, tit=op||P.acrescentar?'Unidades':'Minhas unidades';
+  var h=D.titulo(tit,L&&op?'<button type="button" class="botao sec" data-doc-msg="cobgeral">Cobrança geral</button> <button type="button" class="botao sec" data-doc-msg="geral">Mensagem geral</button> <button type="button" class="botao sec" data-doc-g="prazo_geral">Prazo geral</button> <button type="button" class="botao sec" data-doc-zip="lista">Baixar (ZIP)</button> <button type="button" class="botao sec" id="doc-csv">Exportar</button>':L&&P.acrescentar?'<button type="button" class="botao sec" data-doc-zip="lista">Baixar (ZIP)</button> <button type="button" class="botao sec" id="doc-csv">Exportar</button>':'',
+    op||P.acrescentar?'Situação de cada unidade. Clique na unidade para abrir a ficha.':'Situação dos documentos das suas unidades. Clique na unidade para ver o que falta.');
   if(!L) return h+'<div class="tabela"><p class="vazio">Carregando…</p></div>';
   var ufs=[];L.forEach(function(l){if(l.u.uf&&ufs.indexOf(l.u.uf)<0)ufs.push(l.u.uf)});ufs.sort();
   var vis=filtraUn(L); est.vis=vis;
@@ -154,12 +170,12 @@ function telaUnidades(){
   h+='<div class="cards">'+CS.map(function(k){var n=conta(k[0]),on=k[0]&&est.sit===k[0];return '<button type="button" class="card'+(n?'':' zero')+(on?' doc-on':'')+'" aria-pressed="'+!!on+'" style="--c:var('+k[2]+')" data-doc-sitc="'+(on?'':k[0])+'"><span class="ac">'+k[1]+'</span><span class="nums"><span class="v">'+n+'</span><span class="val">'+(n===1?'unidade':'unidades')+'</span></span></button>'}).join('')+'</div>';
   h+='<div class="filtros"><label class="campo c-busca"><span>Buscar</span><input class="busca" id="doc-busca" type="search" placeholder="Unidade, cidade, responsável" value="'+esc(est.busca)+'"></label>'+
     (ufs.length>1?D.campo('UF','<select class="sel" id="doc-uf">'+D.opt('','Todas',est.uf)+ufs.map(function(u){return D.opt(u,u,est.uf)}).join('')+'</select>'):'')+
-    D.campo('Situação','<select class="sel" id="doc-sit">'+D.opt('','Todas',est.sit)+D.opt('pend','Com obrigatório pendente',est.sit)+D.opt('conf',op?'Com documento para conferir':'Com documento em análise',est.sit)+(op?D.opt('env','Enviaram para análise',est.sit):'')+D.opt('venc','Com documento vencido',est.sit)+(op?D.opt('prazo','Prazo de envio vencido',est.sit)+D.opt('nao','Nunca acessaram',est.sit):'')+D.opt('ok','100% resolvidas',est.sit)+'</select>')+
+    D.campo('Situação','<select class="sel" id="doc-sit">'+D.opt('','Todas',est.sit)+D.opt('pend','Com obrigatório pendente',est.sit)+D.opt('conf',op?'Com documento para conferir':'Com documento em análise',est.sit)+(op?D.opt('env','Enviaram para análise',est.sit):'')+D.opt('venc','Com documento vencido',est.sit)+(P.acrescentar?D.opt('fiscal','Com arquivo do setor fiscal',est.sit):'')+(op?D.opt('prazo','Prazo de envio vencido',est.sit)+D.opt('nao','Nunca acessaram',est.sit):'')+D.opt('ok','100% resolvidas',est.sit)+'</select>')+
     D.campo('Categoria','<select class="sel" id="doc-cat">'+D.opt('','Todas',est.cat)+CAT.map(function(c){return D.opt(c[0],c[0],est.cat)}).join('')+'</select>')+'<span class="contagem">'+D.plural(vis.length,'unidade','unidades')+'</span></div>';
-  h+='<div class="tabela cartoes"><table><thead><tr><th>Unidade</th><th>Progresso</th><th class="r">'+(op?'Para conferir':'Em análise')+'</th><th class="r">Pendentes</th><th class="r">Vencidos</th><th class="r">Vencem em 60 dias</th><th>Prazo</th><th>'+(op?'Último acesso':'Enviado para análise')+'</th>'+(op?'<th></th>':'')+'</tr></thead><tbody>'+
+  h+='<div class="tabela cartoes"><table><thead><tr><th>Unidade</th><th>Entregue e regular</th><th class="r">'+(op?'Para conferir':'Em análise')+'</th><th class="r">Pendentes</th><th class="r">Vencidos</th><th class="r">Vencem em 60 dias</th><th>Prazo</th><th>'+(op?'Último acesso':'Enviado para análise')+'</th>'+(op?'<th></th>':'')+'</tr></thead><tbody>'+
     vis.map(function(l){var u=l.u,R=l.R,hoje=est.p.hoje,dp=u.prazo?dias(hoje,u.prazo):null;
       return '<tr class="lp" data-doc-u="'+esc(u.id)+'" tabindex="0"><td class="c1"><b>'+esc(u.nome)+'</b><span class="fraco doc-sub">'+esc((u.cidade||'')+(u.uf?'/'+u.uf:''))+(u.responsavel?' · '+esc(u.responsavel):'')+'</span></td>'+
-      '<td class="cl">'+barraPct(R.pct)+(op?'<span class="fraco doc-sub">'+(u.enviado_em?'enviado em '+D.dt(u.enviado_em):'não enviado')+'</span>':'')+'</td><td class="cl r num"><span class="rot-m">'+(op?'Para conferir':'Em análise')+': </span>'+n0(R.conferir.length,'na')+'</td><td class="cl r num"><span class="rot-m">Pendentes: </span>'+n0(R.criticos.length+R.recusados.length,'nd')+'</td><td class="cl r num"><span class="rot-m">Vencidos: </span>'+n0(R.vencidos.length,'nd')+'</td><td class="cl r num"><span class="rot-m">Vencem em 60 dias: </span>'+n0(R.vencendo.length,'na')+'</td>'+
+      '<td class="cl">'+doisPct(R)+(op?'<span class="fraco doc-sub">'+(u.enviado_em?'enviado em '+D.dt(u.enviado_em):'não enviado')+'</span>':'')+'</td><td class="cl r num"><span class="rot-m">'+(op?'Para conferir':'Em análise')+': </span>'+n0(R.conferir.length,'na')+'</td><td class="cl r num"><span class="rot-m">Pendentes: </span>'+n0(R.criticos.length+R.recusados.length,'nd')+'</td><td class="cl r num"><span class="rot-m">Vencidos: </span>'+n0(R.vencidos.length,'nd')+'</td><td class="cl r num"><span class="rot-m">Vencem em 60 dias: </span>'+n0(R.vencendo.length,'na')+'</td>'+
       '<td class="cl num"><span class="rot-m">Prazo: </span>'+(u.prazo?D.dt(u.prazo)+(dp<0&&R.criticos.length+R.recusados.length?' <span class="nd">vencido</span>':''):'—')+'</td>'+
       '<td class="cl num"><span class="rot-m">'+(op?'Último acesso':'Enviado para análise')+': </span>'+(op?(u.ultimo_acesso?D.dt(u.ultimo_acesso):'<span class="fraco">nunca</span>'):(u.enviado_em?D.dt(u.enviado_em):'—'))+'</td>'+
       (op?'<td class="cl r"><button type="button" class="botao sec mini" data-doc-msg="unidade" data-doc-mu="'+esc(u.id)+'">Cobrar</button></td>':'')+'</tr>'}).join('')+
@@ -168,8 +184,8 @@ function telaUnidades(){
 }
 function exportar(){
   var L=est.vis||[], q=function(s){s=String(s==null?'':s);return /[;"\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
-  var head=['Unidade','Cidade','UF','Responsável','Razão social','CNPJ','Progresso (%)','Prazo','Enviado para análise','Último acesso'].concat(ITENS.map(function(d){return d.curto}));
-  var rows=L.map(function(l){var u=l.u;return [u.nome,u.cidade,u.uf,u.responsavel,u.razao_social,cnpj(u.cnpj),l.R.pct,u.prazo?D.dt(u.prazo):'',u.enviado_em?D.dt(u.enviado_em):'',u.ultimo_acesso?D.dtHora(u.ultimo_acesso):''].concat(ITENS.map(function(d){return l.R.sits[d.key].rot}))});
+  var head=['Unidade','Cidade','UF','Responsável','Razão social','CNPJ','Entregue (%)','Regular (%)','Prazo','Enviado para análise','Último acesso'].concat(ITENS.map(function(d){return d.curto}));
+  var rows=L.map(function(l){var u=l.u;return [u.nome,u.cidade,u.uf,u.responsavel,u.razao_social,cnpj(u.cnpj),l.R.pct,l.R.pctReg,u.prazo?D.dt(u.prazo):'',u.enviado_em?D.dt(u.enviado_em):'',u.ultimo_acesso?D.dtHora(u.ultimo_acesso):''].concat(ITENS.map(function(d){return l.R.sits[d.key].rot}))});
   var csv='﻿'+[head].concat(rows).map(function(r){return r.map(q).join(';')}).join('\r\n');
   var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='documentos_regulatorios_'+D.hoje()+'.csv';a.click();
 }
@@ -187,21 +203,21 @@ function telaConf(){
   if(!est.p) return h+'<p class="vazio">Carregando…</p>';
   var F=fila(); est.fila=F; if(est.ci>=F.length) est.ci=0;
   var cf0=est.cf; est.cf='';var nAg=fila().length; est.cf='atencao';var nAt=fila().length; est.cf='todos';var nTo=fila().length; est.cf=cf0; F=fila(); est.fila=F; if(est.ci>=F.length) est.ci=0;
-  h+='<div class="filtros">'+D.campo('Mostrar','<select class="sel" id="doc-cf">'+D.opt('','Esperando decisão ('+nAg+')',est.cf)+D.opt('atencao','Observação com ATENÇÃO ('+nAt+')',est.cf)+D.opt('todos','Os dois ('+nTo+')',est.cf)+'</select>')+'</div>';
-  if(!F.length) return h+'<p class="vazio">'+(est.cf==='atencao'?'Nenhum documento com observação de ATENÇÃO.':'Nada esperando conferência.')+'</p>';
+  h+='<div class="filtros">'+D.campo('Mostrar','<select class="sel" id="doc-cf">'+D.opt('','Esperando decisão ('+nAg+')',est.cf)+D.opt('atencao','Para você decidir ('+nAt+')',est.cf)+D.opt('todos','Os dois ('+nTo+')',est.cf)+'</select>')+'</div>';
+  if(!F.length) return h+'<p class="vazio">'+(est.cf==='atencao'?'Nada esperando a sua decisão.':'Nada esperando conferência.')+'</p>';
   var x=F[est.ci];
   h+='<p class="atual">Documento '+(est.ci+1)+' de '+F.length+'</p>';
   h+=decisao(x.l.u,x.d,x.it,x.l.A.filter(function(a){return a.item_key===x.d.key}),(est.p.avisos||[]).filter(function(a){return a.unidade_id===x.l.u.id&&a.item_key===x.d.key}),true);
   h+=D.secao('doc-fila','Na fila',D.plural(F.length,'documento','documentos'),'','<div class="tabela sem-borda cartoes"><table><thead><tr><th>Unidade</th><th>Documento</th><th>Situação</th><th class="r">Arquivos</th><th>Atualizado em</th><th>Por que está na fila</th></tr></thead><tbody>'+
-    F.slice(0,est.todos?F.length:15).map(function(y,i){var s=situacao(y.d,y.it,y.n);return '<tr class="lp'+(i===est.ci?' doc-atual':'')+'" data-doc-ci="'+i+'" tabindex="0"><td class="c1"><b>'+esc(y.l.u.nome)+'</b></td><td class="cl">'+esc(y.d.titulo)+'</td><td class="cl">'+D.tag([s.rot,s.c])+'</td><td class="cl r num"><span class="rot-m">Arquivos: </span>'+y.n+'</td><td class="cl num"><span class="rot-m">Atualizado em </span>'+(y.it.updated_at?D.dt(y.it.updated_at):'—')+'</td><td class="cl">'+(y.ag?'<span class="fraco">Esperando decisão</span>':'')+(y.at?(y.ag?' ':'')+D.tag(['Observação com ATENÇÃO','d']):'')+'</td></tr>'}).join('')+'</tbody></table></div>'+(F.length>15&&!est.todos?'<div class="cp"><button type="button" class="botao sec" id="doc-todos">Mostrar todos ('+F.length+')</button></div>':''));
+    F.slice(0,est.todos?F.length:15).map(function(y,i){var s=situacao(y.d,y.it,y.n);return '<tr class="lp'+(i===est.ci?' doc-atual':'')+'" data-doc-ci="'+i+'" tabindex="0"><td class="c1"><b>'+esc(y.l.u.nome)+'</b></td><td class="cl">'+esc(y.d.titulo)+'</td><td class="cl">'+D.tag([s.rot,s.c])+'</td><td class="cl r num"><span class="rot-m">Arquivos: </span>'+y.n+'</td><td class="cl num"><span class="rot-m">Atualizado em </span>'+(y.it.updated_at?D.dt(y.it.updated_at):'—')+'</td><td class="cl">'+(y.ag?'<span class="fraco">Esperando decisão</span>':'')+(y.at?(y.ag?' ':'')+D.tag([aDecidir(y.it)?'Marcelo decidir':'Observação com ATENÇÃO','d']):'')+'</td></tr>'}).join('')+'</tbody></table></div>'+(F.length>15&&!est.todos?'<div class="cp"><button type="button" class="botao sec" id="doc-todos">Mostrar todos ('+F.length+')</button></div>':''));
   return h;
 }
 // a mesma tela de decisão serve à Conferência e ao documento aberto pela ficha (Operações)
 function decisao(u,d,it,arqs,avisos,naFila){
   var s=situacao(d,it,arqs.length), sel=est.arqSel[u.id+d.key]||(arqs.length?arqs[arqs.length-1].id:'');
-  var vis='<div class="doc-visor"><div class="doc-vcab">'+(arqs.length?arqs.map(function(a){return '<button type="button" class="botao '+(a.id===sel?'':'sec ')+'mini" data-doc-sel="'+esc(a.id)+'" data-doc-k="'+esc(u.id+d.key)+'" title="'+esc(a.nome)+'">'+esc(a.nome.length>34?a.nome.slice(0,32)+'…':a.nome)+'</button>'}).join(' '):'<span class="fraco">Nenhum arquivo enviado.</span>')+
+  var vis='<div class="doc-visor" data-doc-solta="op"><div class="doc-vcab">'+(arqs.length?arqs.map(function(a){return '<button type="button" class="botao '+(a.id===sel?'':'sec ')+'mini" data-doc-sel="'+esc(a.id)+'" data-doc-k="'+esc(u.id+d.key)+'" title="'+esc(a.nome)+'">'+esc(a.nome.length>34?a.nome.slice(0,32)+'…':a.nome)+'</button>'}).join(' '):'<span class="fraco">Nenhum arquivo enviado.</span>')+
     '<span class="doc-vac">'+(arqs.length?'<button type="button" class="botao sec mini" data-doc-arq="'+esc(sel)+'">Abrir em nova aba</button> <button type="button" class="botao sec mini" data-doc-baixar="'+esc(sel)+'">Baixar</button> <button type="button" class="botao sec mini" data-doc-g="renomear" data-doc-arqid="'+esc(sel)+'">Renomear</button> <button type="button" class="botao sec mini" data-doc-g="mover" data-doc-arqid="'+esc(sel)+'">Mover</button> ':'')+'<button type="button" class="botao sec mini" data-doc-g="anexar">Anexar</button><input type="file" id="doc-anexo" multiple hidden accept=".pdf,.png,.jpg,.jpeg,image/*,application/pdf"></span></div>'+
-    '<div class="doc-vcorpo" id="doc-visor" data-arq="'+esc(sel)+'">'+(sel?'<p class="vazio">Abrindo o arquivo…</p>':'<p class="vazio">'+(d.tipo==='info'?'Documento de texto: veja ao lado.':'Sem arquivo para mostrar.')+'</p>')+'</div></div>';
+    '<div class="doc-vcorpo" id="doc-visor" data-arq="'+esc(sel)+'">'+(sel?'<p class="vazio">Abrindo o arquivo…</p>':'<p class="vazio">'+(d.tipo==='info'?'Documento de texto: veja ao lado.':'Sem arquivo para mostrar. Arraste o arquivo para cá ou use Anexar.')+'</p>')+'</div></div>';
   var c='<div class="doc-dec"><div><span class="fraco">'+esc(u.nome)+' · '+esc(CAT_DE[d.key]||'')+'</span><h2>'+esc(d.titulo)+'</h2><div>'+D.tag([s.rot,s.c])+'</div></div>';
   if(it.obs_interna) c+='<div class="doc-obs'+(atencao(it)?' at':'')+'"><b>Observação de Operações</b> (a unidade não vê)<p>'+esc(it.obs_interna)+'</p></div>';
   if(it.status==='protocolo') c+='<p>Protocolo nº '+esc(it.protocolo_num||'—')+(it.protocolo_data?' de '+D.dt(it.protocolo_data):'')+'</p>';
@@ -274,6 +290,7 @@ function telaVenc(){
 var COBST={rascunho:'Para revisar',aprovada:'Aprovada',enviada:'Enviada',descartada:'Descartada',falha:'Falhou'};
 var COBTIPO={pendencias:'Documentos que faltam',vencimento:'Vencimentos'};
 function carregaCob(){return api('cobrancas_lista',{status:est.cobSt}).then(function(r){est.cob=r;if(D.estado.tela==='doc-cobrancas')render()}).catch(function(x){D.avisar(x.message)})}
+var COBAC={sem_login:['Sem login no sistema','d'],nunca_entrou:['Nunca entrou','a']};
 function telaCob(){
   var h=D.titulo('Cobranças','<button type="button" class="botao sec" data-doc-cob="gerar">Preparar agora</button>','O sistema prepara as cobranças sozinho nos dias úteis: documentos que faltam, não aceitos e vencimentos. Leia, edite se quiser e aprove. Nada sai sem a sua aprovação.');
   var c=est.cob; if(!c) return h+'<p class="vazio">Carregando…</p>';
@@ -281,11 +298,12 @@ function telaCob(){
   h+='<div class="cards">'+[['Para revisar',n.rascunho,'--amber','rascunho'],['Aprovadas',n.aprovada,'--blue','aprovada'],['Falharam',n.falha,'--red','falha'],['Enviadas',n.enviada,'--green','enviada'],['Descartadas',null,'--gray','descartada']].map(function(k){
     return '<button type="button" class="card'+(k[1]?'':' zero')+(est.cobSt===k[3]?' doc-on':'')+'" aria-pressed="'+(est.cobSt===k[3])+'" style="--c:var('+k[2]+')" data-doc-cobf="'+k[3]+'"><span class="ac">'+k[0]+'</span><span class="nums"><span class="v">'+(k[1]===null||k[1]===undefined?'':k[1])+'</span><span class="val">cobranças</span></span></button>'}).join('')+'</div>';
   if(!ligado) h+='<p class="nota">O envio por e-mail ainda não está ligado ao sistema. Ao aprovar, a cobrança fica como "Aprovada": copie o texto, envie pelo seu e-mail ou WhatsApp e depois marque como enviada.</p>';
-  var L=c.itens||[];
+  var L=c.itens||[], ab=est.cobSt==='rascunho'||est.cobSt==='aprovada', sem=L.filter(function(x){return x.acesso==='sem_login'}), nun=L.filter(function(x){return x.acesso==='nunca_entrou'}), pess=function(l){var o={};l.forEach(function(x){o[String(x.destinatario).toLowerCase()]=1});return Object.keys(o).length};
+  if(ab&&(sem.length||nun.length)) h+='<div class="alerta"><b>Antes de aprovar:</b> '+[sem.length?D.plural(sem.length,'cobrança vai','cobranças vão')+' para '+D.plural(pess(sem),'pessoa','pessoas')+' sem login no sistema':'',nun.length?D.plural(nun.length,'cobrança vai','cobranças vão')+' para '+D.plural(pess(nun),'pessoa que nunca entrou','pessoas que nunca entraram'):''].filter(Boolean).join(' e ')+'. Crie o login em Cadastros › Pessoas e passe a senha temporária antes de cobrar.</div>';
   h+='<div class="filtros"><span class="contagem">'+D.plural(L.length,'cobrança','cobranças')+' · '+esc(COBST[est.cobSt])+'</span>'+(est.cobSt==='rascunho'&&L.length?'<button type="button" class="botao" data-doc-cob="aprovarmarcadas">'+(ligado?'Aprovar e enviar marcadas':'Aprovar marcadas')+'</button> <button type="button" class="botao sec" data-doc-cob="marcartodas">Marcar todas</button>':'')+'</div>';
   h+='<div class="tabela cartoes"><table><thead><tr>'+(est.cobSt==='rascunho'?'<th></th>':'')+'<th>Unidade</th><th>Assunto</th><th>Para</th><th>Preparada em</th><th>Situação</th><th></th></tr></thead><tbody>'+
     L.map(function(x){return '<tr class="lp" data-doc-cob="ver" data-id="'+esc(x.id)+'" tabindex="0">'+(est.cobSt==='rascunho'?'<td class="cl"><input type="checkbox" class="doc-cm" data-id="'+esc(x.id)+'" aria-label="Marcar"></td>':'')+
-      '<td class="c1"><b>'+esc(x.unidade)+'</b></td><td class="cl"><span class="rot-m">Assunto: </span>'+esc(COBTIPO[x.tipo]||x.tipo)+'<br><span class="fraco">'+esc(x.itens&&x.itens.length?D.plural(x.itens.length,'item','itens'):'')+'</span></td><td class="cl"><span class="rot-m">Para: </span>'+(x.destinatario?esc(x.destinatario):'<span class="fraco">sem endereço</span>')+'</td><td class="cl num"><span class="rot-m">Preparada em: </span>'+D.dt(String(x.gerada_em).slice(0,10))+'</td><td class="cl">'+esc(COBST[x.status]||x.status)+(x.erro?'<br><span class="fraco">'+esc(x.erro)+'</span>':'')+'</td>'+
+      '<td class="c1"><b>'+esc(x.unidade)+'</b></td><td class="cl"><span class="rot-m">Assunto: </span>'+esc(COBTIPO[x.tipo]||x.tipo)+'<br><span class="fraco">'+esc(x.itens&&x.itens.length?D.plural(x.itens.length,'item','itens'):'')+'</span></td><td class="cl"><span class="rot-m">Para: </span>'+(x.destinatario?esc(x.destinatario):'<span class="fraco">sem endereço</span>')+(COBAC[x.acesso]?'<br>'+D.tag(COBAC[x.acesso]):'')+'</td><td class="cl num"><span class="rot-m">Preparada em: </span>'+D.dt(String(x.gerada_em).slice(0,10))+'</td><td class="cl">'+esc(COBST[x.status]||x.status)+(x.erro?'<br><span class="fraco">'+esc(x.erro)+'</span>':'')+'</td>'+
       '<td class="cl r"><button type="button" class="botao sec mini" data-doc-cob="ver" data-id="'+esc(x.id)+'">'+(x.status==='rascunho'||x.status==='falha'?'Ler e aprovar':'Ver')+'</button></td></tr>'}).join('')+
     (L.length?'':'<tr><td colspan="7" class="vazio">Nenhuma cobrança nesta situação.</td></tr>')+'</tbody></table></div>';
   return h;
@@ -377,14 +395,14 @@ function cabecalho(u,R,P){
   var hoje=est.f.hoje, dp=u.prazo?dias(hoje,u.prazo):null, op=P.conferir;
   return '<dl class="kv kv3">'+D.kvi('Cidade',esc((u.cidade||'')+(u.uf?'/'+u.uf:'')))+D.kvi('CNPJ',esc(cnpj(u.cnpj)))+D.kvi('Responsável',esc(u.responsavel||'—'))+
     D.kvi('Prazo de envio',(u.prazo?D.dt(u.prazo)+(dp<0&&R.criticos.length+R.recusados.length?' <span class="nd">vencido há '+(-dp)+' dias</span>':''):'—')+(op?' <button type="button" class="link" data-doc-g="prazo">alterar</button>':''))+D.kvi('Enviado para análise',u.enviado_em?D.dtHora(u.enviado_em):'não')+
-    (op?D.kvi('Último acesso',u.ultimo_acesso?D.dtHora(u.ultimo_acesso):'nunca')+D.kvi('E-mail',esc(u.email||'—'))+D.kvi('WhatsApp',esc(u.whatsapp||'—')):'')+D.kvi('Telefone de contato',esc(u.telefone||'—')+((P.enviar||op)?' <button type="button" class="link" data-doc-g="telefone">alterar</button>':''))+D.kvi('Resolvido',barraPct(R.pct))+'</dl>';
+    (op?D.kvi('Último acesso',u.ultimo_acesso?D.dtHora(u.ultimo_acesso):'nunca')+D.kvi('E-mail',esc(u.email||'—'))+D.kvi('WhatsApp',esc(u.whatsapp||'—')):'')+D.kvi('Telefone de contato',esc(u.telefone||'—')+((P.enviar||op)?' <button type="button" class="link" data-doc-g="telefone">alterar</button>':''))+D.kvi('Entregue e regular',doisPct(R))+'</dl>';
 }
 function linhaDoc(u,d,R,P,motivo){
   var it=R.by[d.key]||{}, s=R.sits[d.key], n=R.cnt[d.key]||0, op=P.conferir, venc=it.validade&&it.status==='enviado'?dias(est.f.hoje,it.validade):null, cf=R.conferir.indexOf(d)>=0;
   var st=cf?D.tag([op?'Para conferir':'Em análise','i'])+(s.rot!=='Enviado'?' <span class="fraco">'+esc(s.rot)+'</span>':''):D.tag([s.rot,s.c]), alvo=esc(u.id)+'/'+esc(d.key);
   var bt=op?'<button type="button" class="botao sec mini" data-doc-abrir="'+alvo+'">'+(cf?'Conferir':'Abrir')+'</button>'
-    :P.enviar&&!d.interno?'<button type="button" class="botao '+(motivo?'':'sec ')+'mini" data-doc-abrir="'+alvo+'">'+(motivo?'Enviar':'Abrir')+'</button>':'<button type="button" class="botao sec mini" data-doc-abrir="'+alvo+'">Ver</button>';
-  return '<tr class="lp" data-doc-abrir="'+alvo+'" tabindex="0"><td class="c1">'+esc(d.titulo)+(atencao(it)&&op?' '+D.tag(['ATENÇÃO','d']):'')+'</td><td class="cl">'+st+'</td>'+
+    :P.enviar&&!d.interno?'<button type="button" class="botao '+(motivo?'':'sec ')+'mini" data-doc-abrir="'+alvo+'">'+(motivo?'Enviar':'Abrir')+'</button>':'<button type="button" class="botao sec mini" data-doc-abrir="'+alvo+'">'+(P.acrescentar?'Abrir':'Ver')+'</button>';
+  return '<tr class="lp" data-doc-abrir="'+alvo+'" tabindex="0"><td class="c1">'+esc(d.titulo)+(atencao(it)&&op?' '+D.tag([aDecidir(it)?'DECIDIR':'ATENÇÃO','d']):'')+(!op&&est.f.avisos.some(function(a){return a.item_key===d.key})?' '+D.tag(['Aviso de Operações','a']):'')+'</td><td class="cl">'+st+'</td>'+
     (motivo!==undefined?'<td class="cl fraco">'+esc(motivo)+'</td>':'<td class="cl num"><span class="rot-m">Emissão: </span>'+(it.emissao?D.dt(it.emissao):'—')+'</td>')+
     '<td class="cl num"><span class="rot-m">Validade: </span>'+(it.validade?D.dt(it.validade)+(venc!==null&&venc<=60?' '+vencTag(venc):''):'—')+'</td><td class="cl r num"><span class="rot-m">Arquivos: </span>'+n+'</td><td class="cl r">'+bt+'</td></tr>';
 }
@@ -398,7 +416,7 @@ function telaFicha(){
   var lista=[];
   ITENS.forEach(function(d){var it=R.by[d.key]||{}, s=R.sits[d.key];if(d.interno)return;
     var v=R.vencidos.concat(R.vencendo).filter(function(x){return x.d===d})[0];
-    if(op&&(R.conferir.indexOf(d)>=0||atencao(it))) lista.push([d,atencao(it)?'Observação com ATENÇÃO: decidir':'Conferir o que a unidade enviou',atencao(it)?0:1]);
+    if(op&&(R.conferir.indexOf(d)>=0||atencao(it))) lista.push([d,atencao(it)?(aDecidir(it)?'Você precisa decidir: veja a observação':'Observação com ATENÇÃO: decidir'):'Conferir o que a unidade enviou',atencao(it)?0:1]);
     else if(s.cod==='recusado'||s.cod==='incompleto') lista.push([d,obsRev(it.revisao_obs)||'Envie de novo.',3]);
     else if(v&&v.dias<0) lista.push([d,'Venceu em '+D.dt(v.data)+'. Envie o documento renovado.',2]);
     else if(!s.res&&d.obrig) lista.push([d,'Obrigatório, ainda não enviado.',4]);
@@ -427,7 +445,7 @@ function telaItem(){
   var s=situacao(d,it,arqs.length), c='<div class="cp doc-envio"><p class="nota">'+esc(d.ajuda||'')+'</p><div>'+D.tag([s.rot,s.c])+'</div>';
   if(it.revisao==='recusado') c+='<div class="doc-recusa"><b>'+(ehIncompleto(it)?'Incompleto – falta complementar':'Não aceito pelo Departamento de Operações')+'</b><p>'+esc(obsRev(it.revisao_obs))+'</p></div>';
   av.forEach(function(a){c+='<div class="doc-avisos"><b>Aviso de Operações</b> · '+D.dtHora(a.created_at)+'<p>'+esc(a.texto)+'</p></div>'});
-  if(arqs.length) c+='<div class="tabela sem-borda cartoes"><table data-funil="nao"><thead><tr><th>Já enviado</th><th></th><th></th></tr></thead><tbody>'+arqs.map(function(a){return '<tr><td class="c1">'+esc(a.nome)+'</td><td class="cl num fraco">'+tam(a.tamanho)+' · '+D.dt(a.created_at)+'</td><td class="cl r"><button type="button" class="botao sec mini" data-doc-arq="'+esc(a.id)+'">Ver</button></td></tr>'}).join('')+'</tbody></table></div><p class="nota">Arquivo enviado não pode ser excluído. Se estiver errado ou desatualizado, envie a versão correta.</p>';
+  if(arqs.length) c+='<div class="tabela sem-borda cartoes"><table data-funil="nao"><thead><tr><th>Já enviado</th><th></th><th></th></tr></thead><tbody>'+arqs.map(function(a){return '<tr><td class="c1">'+esc(a.nome)+'</td><td class="cl num fraco">'+tam(a.tamanho)+' · '+D.dt(a.created_at)+'</td><td class="cl r"><button type="button" class="botao sec mini" data-doc-arq="'+esc(a.id)+'">Ver</button> <button type="button" class="botao sec mini" data-doc-baixar="'+esc(a.id)+'">Baixar</button></td></tr>'}).join('')+'</tbody></table></div><p class="nota">Arquivo enviado não pode ser excluído. Se estiver errado ou desatualizado, envie a versão correta.</p>';
   if(P.enviar&&!d.interno){
     // mesmas opções e campos do site atual (index.html: opcoes, renderCard); a opção escolhida fica em est.op até salvar
     if(!est.op||est.op.k!==u.id+d.key) est.op={k:u.id+d.key,v:it.status==='protocolo'?'protocolo':it.status==='nao_possui'?'nao_possui':'enviado'};
@@ -439,9 +457,12 @@ function telaItem(){
       if(op==='enviado') c+='<div class="doc-g2">'+D.campoD('Data de emissão','<input class="ent" type="date" id="doc-u-em" value="'+esc(it.emissao||'')+'">')+(d.validade?D.campoD(d.validade+' (se houver)','<input class="ent" type="date" id="doc-u-va" value="'+esc(it.validade||'')+'">'):'')+'</div>';
       if(op==='protocolo') c+='<div class="doc-g2">'+D.campoD('Número do protocolo','<input class="ent" id="doc-u-pn" maxlength="200" value="'+esc(it.protocolo_num||'')+'">')+D.campoD('Data do protocolo','<input class="ent" type="date" id="doc-u-pd" value="'+esc(it.protocolo_data||'')+'">')+'</div>';
       if(op==='nao_possui') c+=D.campoD(d.obrig?'Justificativa (por que não possui e qual a providência)':'Observação (opcional)','<textarea class="ent" rows="3" id="doc-u-just" placeholder="'+(d.key==='contrato'?'Ex.: imóvel próprio; contrato em renovação com a imobiliária…':'Ex.: solicitado ao proprietário em 01/10, aguardando…')+'">'+esc(it.justificativa||'')+'</textarea>');
-      if(op!=='nao_possui') c+='<label class="doc-drop">'+(op==='protocolo'?'Anexe o comprovante do protocolo (recomendado)':'Clique para escolher os arquivos (PDF, foto ou imagem, até 25 MB cada)')+'<input type="file" id="doc-u-arq" multiple hidden accept=".pdf,.jpg,.jpeg,.png,.heic,.webp,.doc,.docx,application/pdf,image/*"></label>';
+      if(op!=='nao_possui') c+='<label class="doc-drop" data-doc-solta="un">'+(op==='protocolo'?'Arraste o comprovante do protocolo para cá ou clique para escolher (recomendado)':'Arraste os arquivos para cá ou clique para escolher (PDF, foto ou imagem, até 25 MB cada)')+'<input type="file" id="doc-u-arq" multiple hidden accept=".pdf,.jpg,.jpeg,.png,.heic,.webp,.doc,.docx,application/pdf,image/*"></label>';
     }
     c+='<div class="doc-acoes"><button type="button" class="botao" data-doc-g="unidade_salvar">Salvar</button><button type="button" class="botao sec" data-doc-u="'+esc(u.id)+'">Voltar</button></div>';
+  } else if(P.acrescentar&&d.tipo!=='info'){
+    c+='<h3 class="doc-h3">Acrescentar arquivo</h3><label class="doc-drop" data-doc-solta="fiscal">Arraste os arquivos para cá ou clique para escolher (até 50 MB cada)<input type="file" id="doc-f-arq" multiple hidden></label>'+
+      '<p class="nota">O arquivo entra com “FISCAL - ” no nome, junto dos que já existem. Nada é substituído nem apagado, e o Departamento de Operações é avisado para analisar.</p><div class="doc-acoes"><button type="button" class="botao sec" data-doc-u="'+esc(u.id)+'">Voltar</button></div>';
   } else if(d.tipo==='info') c+=it.texto?'<p class="doc-texto">'+esc(it.texto)+'</p>':'<p class="fraco">Não informado.</p>';
   return h+'<section class="sec">'+c+'</div></section>';
 }
@@ -458,7 +479,9 @@ async function abrirFicha(id,item,doEndereco){
 // Desde a troca (etapa 5), o link das mensagens é o do sistema de operações.
 var LINK_ENVIO='https://pedidos-novo-drhair.netlify.app/';
 var ASSIN='Atenciosamente,\nDepartamento de Operações – Dr. Hair';
-function acessoTxt(){return LINK_ENVIO+'\n(Entre com o seu e-mail e senha. No primeiro acesso, clique em “Primeiro acesso” e crie a sua senha.)'}
+// o mesmo texto está no banco (cobrancas_texto_acesso), para as cobranças preparadas pelo sistema
+var PRIMEIRO='Primeiro acesso: clique em “Escolha a sua senha”, use a senha temporária que o Departamento de Operações passou para você e peça a liberação. Se ainda não recebeu a senha temporária, responda a esta mensagem.';
+function acessoTxt(){return LINK_ENVIO+'\n(Entre com o seu e-mail e senha. '+PRIMEIRO+')'}
 function saud(u){return 'Prezado(a)'+(u.responsavel?' '+u.responsavel.split(' ')[0]:'')+','}
 function msgConvite(u){return saud(u)+'\n\nPara atualizar a documentação da unidade '+u.nome+' e realizar a análise da viabilidade de utilização do imóvel na área da Saúde, solicito o envio dos documentos pelo sistema abaixo:\n\n'+acessoTxt()+
   '\n\nNo link estão os itens solicitados: contrato de locação vigente e aditivos; Alvará de Funcionamento; Alvará/Licença Sanitária; AVCB/CLCB; IPTU atualizado; termo de fornecimento de mesclas assinado com o laboratório Centro Paulista; planta/layout e Habite-se (se disponíveis); além das pendências ou restrições do imóvel e das providências necessárias. Quando não houver o documento, basta informar o protocolo ou justificar.\n\nPeço, por gentileza, que o envio seja realizado até '+D.dt(u.prazo)+'.\n\n'+ASSIN}
@@ -473,7 +496,7 @@ function msgCobranca(u,R,hoje){
   return saud(u)+'\n\nConstam pendências na documentação da unidade '+u.nome+(dp<0?' (prazo encerrado em '+D.dt(u.prazo)+')':' (prazo: '+D.dt(u.prazo)+')')+':\n\n'+(L.join('\n')||'• Nenhum item obrigatório pendente.')+(opc.length?'\n\nSe disponíveis, envie também: '+opc.join('; ')+'.':'')+'\n\nPara completar, acesse:\n'+acessoTxt()+'\n\n'+ASSIN}
 function msgRenovar(u,lista){return saud(u)+'\n\n'+(lista.length>1?'Os documentos abaixo da unidade '+u.nome+' venceram ou vão vencer':'O documento abaixo da unidade '+u.nome+' venceu ou vai vencer')+':\n\n'+
   lista.map(function(v){return '• '+v.d.titulo+' – '+(v.dias<0?'vencido em ':'vence em ')+D.dt(v.data)}).join('\n')+'\n\nPor favor, envie a versão renovada pelo sistema:\n'+acessoTxt()+'\n\n'+ASSIN}
-function msgGeral(prazo){return 'Prezados,\n\nTendo em vista a necessidade de coleta de documentos para atualização da regularidade das unidades, bem como para envio à contabilidade para apuração dos tributos retidos, e considerando ainda a alteração das empresas para obtenção dos benefícios aplicáveis à área da Saúde, solicito o envio dos documentos a seguir até '+D.dt(prazo||'2026-10-15')+'.\n\nCOMO ENVIAR\n\nOs documentos devem ser enviados, preferencialmente, por e-mail para operacoesdrhair@gmail.com, informando no assunto o nome da unidade (ex.: "Documentação – Unidade Batel"). Quando não houver algum documento, informe no próprio e-mail o número e a data do protocolo ou o motivo e a providência em andamento.\n\nSe preferir, também é possível enviar pelo sistema:\n1. Acesse: '+LINK_ENVIO+'\n2. Entre com o seu e-mail e senha. No primeiro acesso, clique em "Primeiro acesso", informe o seu e-mail e crie a sua senha. Você verá as unidades liberadas para o seu e-mail.\n3. Em cada item, escolha uma opção:\n   • Anexar documento – envie o arquivo (PDF ou foto legível);\n   • Tenho apenas o protocolo – informe número e data (e anexe o comprovante, se tiver);\n   • Não possuo – explique o motivo e a providência em andamento.\n4. Preencha os campos de pendências/restrições do imóvel e de providências necessárias.\n5. Ao final, clique em "Enviar para análise".\n\nTudo é salvo automaticamente e é possível voltar ao sistema quantas vezes for necessário. O cartão CNPJ e o contrato social da unidade já constam no sistema e não precisam ser enviados.\n\nDOCUMENTOS SOLICITADOS\n\n'+
+function msgGeral(prazo){return 'Prezados,\n\nTendo em vista a necessidade de coleta de documentos para atualização da regularidade das unidades, bem como para envio à contabilidade para apuração dos tributos retidos, e considerando ainda a alteração das empresas para obtenção dos benefícios aplicáveis à área da Saúde, solicito o envio dos documentos a seguir até '+D.dt(prazo||'2026-10-15')+'.\n\nCOMO ENVIAR\n\nOs documentos devem ser enviados, preferencialmente, por e-mail para operacoesdrhair@gmail.com, informando no assunto o nome da unidade (ex.: "Documentação – Unidade Batel"). Quando não houver algum documento, informe no próprio e-mail o número e a data do protocolo ou o motivo e a providência em andamento.\n\nSe preferir, também é possível enviar pelo sistema:\n1. Acesse: '+LINK_ENVIO+'\n2. Entre com o seu e-mail e senha. '+PRIMEIRO+' Você verá as unidades liberadas para o seu e-mail.\n3. Em cada item, escolha uma opção:\n   • Anexar documento – envie o arquivo (PDF ou foto legível);\n   • Tenho apenas o protocolo – informe número e data (e anexe o comprovante, se tiver);\n   • Não possuo – explique o motivo e a providência em andamento.\n4. Preencha os campos de pendências/restrições do imóvel e de providências necessárias.\n5. Ao final, clique em "Enviar para análise".\n\nTudo é salvo automaticamente e é possível voltar ao sistema quantas vezes for necessário. O cartão CNPJ e o contrato social da unidade já constam no sistema e não precisam ser enviados.\n\nDOCUMENTOS SOLICITADOS\n\n'+
   ['Contrato de locação vigente e eventuais aditivos','Seguro do imóvel (apólice vigente)','Alvará de Funcionamento ou protocolo','Inscrição municipal (cadastro mobiliário/CCM) ou protocolo','Alvará/Licença Sanitária ou protocolo','Ficha do CNES ou protocolo','AVCB, CLCB ou protocolo','IPTU atualizado','Termo de fornecimento de mesclas assinado com o laboratório Centro Paulista','CRT – Certificado de Responsabilidade Técnica (conselho de classe)','Carteira profissional do responsável técnico (CRBM ou outro conselho) – frente e verso','PGR – Programa de Gerenciamento de Riscos','PCMSO – Programa de Controle Médico de Saúde Ocupacional','PGRSS – Plano de Gerenciamento de Resíduos de Serviços de Saúde','Contrato de coleta de resíduos de saúde (com licença ambiental/sanitária e CNPJ da empresa coletora)','Licença ambiental ou dispensa, se a Prefeitura exigir','Dedetização/controle de pragas: contrato com a empresa, último certificado e licença/responsável técnico da empresa',"Limpeza da caixa d'água: contrato com a empresa, último certificado e licença/responsável técnico da empresa",'Planta ou layout atualizado da unidade, se disponível','Habite-se ou documento equivalente, se disponível','Notas fiscais de compra dos equipamentos (laser, LED, capacete, tricoscópio etc.) em nome da unidade','Manutenção preventiva e calibração dos equipamentos (último relatório/certificado)','PMOC do ar-condicionado, com ART e registro da última manutenção','Contrato de prestação de serviços de limpeza, se a limpeza for terceirizada','Consulta de viabilidade / uso do solo emitida pela prefeitura para o endereço da unidade, para as atividades de saúde','Certidão de matrícula atualizada do imóvel (Registro de Imóveis), se houver','Informações sobre eventuais pendências ou restrições do imóvel'].map(function(x){return '• '+x+';'}).join('\n')+'\n• Providências necessárias e documentos pendentes.\n\nEm caso de dúvida, fico à disposição.\n\n'+ASSIN}
 function msgCobGeral(L){
   var pend=L.filter(function(l){return l.R.criticos.length+l.R.recusados.length});
@@ -599,7 +622,7 @@ function gravaClique(b){
   if(g==='renomear'){var a=arqPorId(b.dataset.docArqid);if(!a)return;
     D.abrirDlg('Renomear arquivo','<form id="f-doc-ren" novalidate><div class="dlg-corpo">'+D.campoD('Novo nome','<input class="ent" id="doc-ren" maxlength="200" value="'+esc(a.nome)+'">')+D.campoD('Justificativa',JUST)+D.rodapeDlg('Renomear'));return}
   if(g==='mover'){var a2=arqPorId(b.dataset.docArqid);if(!a2)return;
-    D.abrirDlg('Mover arquivo','<form id="f-doc-mov" novalidate><div class="dlg-corpo"><p class="nota">'+esc(a2.nome)+'</p>'+D.campoD('Para o documento','<select class="sel" id="doc-mov">'+ITENS.filter(function(d){return d.key!==c.k}).map(function(d){return D.opt(d.key,d.titulo,'')}).join('')+'</select>')+D.campoD('Justificativa',JUST)+D.rodapeDlg('Mover'));return}
+    D.abrirDlg('Mover arquivo','<form id="f-doc-mov" novalidate><div class="dlg-corpo"><p class="nota">'+esc(a2.nome)+'</p><p class="nota"><b>A unidade é avisada</b> no documento de onde o arquivo sai, com o motivo que você escrever abaixo.</p>'+D.campoD('Para o documento','<select class="sel" id="doc-mov">'+ITENS.filter(function(d){return d.key!==c.k}).map(function(d){return D.opt(d.key,d.titulo,'')}).join('')+'</select>')+D.campoD('Motivo (a unidade lê)','<textarea class="ent" id="doc-just" maxlength="500" placeholder="Ex.: este arquivo é o IPTU, e não o contrato."></textarea>')+D.rodapeDlg('Mover e avisar a unidade'));return}
   if(g==='prazo_geral'){
     D.abrirDlg('Prazo geral de envio','<form id="f-doc-pgeral" novalidate><div class="dlg-corpo"><p class="nota">Define o mesmo prazo de envio para todas as unidades. Cada unidade recebe um registro no histórico com a justificativa.</p>'+D.campoD('Novo prazo','<input class="ent" type="date" id="doc-prz">')+D.campoD('Justificativa',JUST)+D.rodapeDlg('Aplicar prazo'));return}
   if(g==='telefone'){var ut=est.f&&est.f.unidade;if(!ut)return;
@@ -608,6 +631,27 @@ function gravaClique(b){
     D.abrirDlg('Prazo de envio','<form id="f-doc-prazo" novalidate><div class="dlg-corpo">'+D.campoD('Novo prazo','<input class="ent" type="date" id="doc-prz" value="'+esc(u.prazo||'')+'">')+D.campoD('Justificativa',JUST)+D.rodapeDlg('Salvar prazo'));return}
 }
 function arqPorId(id){var L=(est.f&&est.f.arquivos)||(est.p&&est.p.arquivos)||[];return L.filter(function(a){return a.id===id})[0]}
+async function acrescentar(files){
+  var u=est.fid,k=est.item; if(!u||!k||!files.length) return;
+  for(var i=0;i<files.length;i++){var f=files[i];
+    try{if(f.size>50*1048576)throw new Error(f.name+': passa de 50 MB.');
+      D.avisar('Enviando '+f.name+'…');
+      var r=await api('acrescentar_url',{unidade_id:u,item_key:k,nome:f.name,tamanho:f.size});
+      var put=await fetch(r.url,{method:'PUT',headers:{'Content-Type':f.type||'application/octet-stream'},body:f}); if(!put.ok) throw new Error('Falha no envio do arquivo.');
+      await api('acrescentar_confirmar',{unidade_id:u,item_key:k,path:r.path,nome:f.name,tamanho:f.size});
+    }catch(x){D.avisar(x.message);if(i>0) await aposGravar();return}}
+  D.avisar(files.length>1?'Arquivos acrescentados. Operações foi avisada.':'Arquivo acrescentado. Operações foi avisada.'); await aposGravar();
+}
+// arrastar e soltar (como no site antigo): vale na área de envio da unidade, na do setor fiscal e no visor da Conferência
+function alvoSolta(e){return e.target.closest&&e.target.closest('[data-doc-solta]')}
+function temArquivo(e){return !!(e.dataTransfer&&[].indexOf.call(e.dataTransfer.types||[],'Files')>=0)}
+document.addEventListener('dragover',function(e){if(!/^doc-/.test(D.estado.tela)||!temArquivo(e))return;e.preventDefault();
+  var a=alvoSolta(e);[].forEach.call(document.querySelectorAll('.doc-solta'),function(x){if(x!==a)x.classList.remove('doc-solta')});if(a)a.classList.add('doc-solta');e.dataTransfer.dropEffect=a?'copy':'none'});
+document.addEventListener('dragleave',function(e){var a=alvoSolta(e);if(a&&!a.contains(e.relatedTarget))a.classList.remove('doc-solta')});
+document.addEventListener('drop',function(e){if(!/^doc-/.test(D.estado.tela)||!temArquivo(e))return;e.preventDefault(); // solto fora da área: o navegador não sai do sistema
+  var a=alvoSolta(e);if(!a)return;a.classList.remove('doc-solta');var l=[].slice.call(e.dataTransfer.files||[]),t=a.dataset.docSolta;
+  if(D.eu()&&D.eu().ver_como){D.avisar('No modo Ver como nada é gravado.');return}
+  if(t==='fiscal')acrescentar(l);else anexar(l,t==='un')});
 async function anexar(files,daUnidade){
   var c=daUnidade?{u:est.fid,k:est.item}:ctx(); if(!c.u||!c.k||!files.length) return;
   var A=daUnidade?'unidade_anexar_':'anexar_';
@@ -637,6 +681,8 @@ function render(){var t=D.estado.tela,f=TELAS[t];if(!f)return;$('#tela').innerHT
 function umaSo(){return est.p&&est.p.unidades.length===1&&!perm().conferir}
 ['doc-inicio','doc-painel','doc-conferencia','doc-vencimentos'].forEach(function(t){
   M.telas[t]={render:render,abrir:function(rec){
+    // consultor externo: o módulo dele é a Consulta
+    if(!perm().ver&&perm().consulta){D.ir('doc-consulta');return}
     // gestor ou sócio com uma unidade só: "Unidades" abre direto a ficha dela
     if(t==='doc-painel'&&umaSo()){abrirFicha(est.p.unidades[0].id,'',false);return}
     if(rec)est.p=null; render(); if(!est.p) carregaPainel().then(function(){if(D.estado.tela==='doc-painel'&&umaSo())abrirFicha(est.p.unidades[0].id,'',false)})}};
@@ -700,6 +746,7 @@ M.mudancas.push(function(t){
   else if(t.id==='doc-cf'){est.cf=t.value;est.ci=0;est.todos=false;render()}
   else if(t.name==='doc-mtipo'){MSG.tipo=t.value;[].forEach.call(document.querySelectorAll('#dlg .doc-opts label'),function(l){l.classList.toggle('on',l.contains(t))});pintaMsg()}
   else if(t.id==='doc-anexo'){anexar([].slice.call(t.files||[]))}
+  else if(t.id==='doc-f-arq'){acrescentar([].slice.call(t.files||[]))}
   else if(t.id==='doc-u-arq'){anexar([].slice.call(t.files||[]),true)}
   else if(t.name==='doc-op'){est.op={k:est.fid+est.item,v:t.value};render()}
 });

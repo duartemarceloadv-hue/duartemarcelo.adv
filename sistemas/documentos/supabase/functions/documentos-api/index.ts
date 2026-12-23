@@ -22,6 +22,11 @@ const ITENS_UNIDADE = ["contrato", "seguro_imovel", "alvara_func", "inscricao_mu
   "crt", "carteira_crbm", "pgr", "pcmso", "pgrss", "coleta_residuos", "licenca_ambiental", "dedetizacao", "caixa_dagua",
   "equipamentos", "manut_equip", "pmoc", "limpeza", "planta", "habite_se", "viabilidade", "certidao_imovel", "outros", "pendencias", "providencias"];
 const ITENS = [...ITENS_UNIDADE, "cartao_cnpj", "contrato_social"];
+// título curto de cada documento, para os avisos à unidade (os mesmos de web/documentos-itens.js)
+const TITULO: Record<string, string> = {
+  contrato: "Contrato de locação vigente e aditivos", seguro_imovel: "Seguro do imóvel (apólice vigente)", alvara_func: "Alvará de Funcionamento", inscricao_municipal: "Inscrição Municipal (cadastro mobiliário / CCM)", licenca_sanitaria: "Alvará / Licença Sanitária", cnes: "CNES – Cadastro Nacional de Estabelecimentos de Saúde", avcb: "AVCB / CLCB (Corpo de Bombeiros)", iptu: "IPTU atualizado (exercício 2026)", termo_mesclas: "Termo de fornecimento de mesclas assinado com o laboratório Centro Paulista", crt: "CRT da clínica – Certificado de Responsabilidade Técnica (em nome da empresa)", carteira_crbm: "Documentos da RT (biomédica): carteira profissional e certidão de regularidade", pgr: "PGR – Programa de Gerenciamento de Riscos", pcmso: "PCMSO – Programa de Controle Médico de Saúde Ocupacional", pgrss: "PGRSS – Plano de Gerenciamento de Resíduos de Serviços de Saúde", coleta_residuos: "Contrato de coleta de resíduos de saúde + documentos da empresa coletora", licenca_ambiental: "Licença ambiental ou dispensa (se a Prefeitura exigir)", dedetizacao: "Dedetização / controle de pragas – contrato, certificado e documentos da empresa", caixa_dagua: "Limpeza da caixa d'água – contrato, certificado e documentos da empresa", equipamentos: "Notas fiscais dos equipamentos (em nome da unidade)", manut_equip: "Manutenção e calibração dos equipamentos", pmoc: "PMOC – Plano de manutenção do ar-condicionado", limpeza: "Contrato de prestação de serviços de limpeza (se houver)", planta: "Planta ou layout atualizado", habite_se: "Habite-se ou documento equivalente", viabilidade: "Consulta de viabilidade / uso do solo (prefeitura)", certidao_imovel: "Certidão de matrícula do imóvel (Registro de Imóveis), se houver", outros: "Outros documentos do imóvel ou da unidade", pendencias: "Pendências ou restrições do imóvel", providencias: "Providências necessárias e documentos pendentes", cartao_cnpj: "Cartão CNPJ", contrato_social: "Contrato social e alterações" };
+// setor fiscal: acrescenta em qualquer documento, menos nos dois que são só texto (regra da função "fiscal" do site atual)
+const ITENS_ACRESCENTAR = ITENS.filter((k) => k !== "pendencias" && k !== "providencias");
 const CONSULTA = ["contrato_social", "alvara_func", "inscricao_municipal", "licenca_sanitaria", "contrato"];
 
 class Erro extends Error {
@@ -34,7 +39,7 @@ function uuid(v: unknown, campo = "item"): string {
 }
 
 type Ctx = { email: string; perm: string[]; unidades: string[]; todas: boolean; trocar: boolean; vc?: string; aal: string; precisaMfa: boolean;
-  ver: boolean; conferir: boolean; consulta: boolean; enviar: boolean };
+  ver: boolean; conferir: boolean; consulta: boolean; enviar: boolean; acrescentar: boolean };
 
 async function permDoc(): Promise<boolean> {
   const [r] = await sql`select exists (select 1 from nucleo.permissao where codigo = 'doc_ver') e`;
@@ -60,14 +65,16 @@ async function sessao(req: Request): Promise<Ctx> {
   const perm: string[] = acc.permissoes || [];
   // Enquanto as permissões doc_* não existem no catálogo (versão de teste), só quem gere os acessos lê o módulo.
   const temCatalogo = await permDoc();
-  const ver = temCatalogo ? perm.includes("doc_ver") || perm.includes("doc_consulta") : perm.includes("usr_gerir");
+  // quem tem só doc_consulta (consultor externo) não vê painel nem ficha: só a Consulta e os arquivos dela
+  const ver = temCatalogo ? perm.includes("doc_ver") : perm.includes("usr_gerir");
   const conferir = temCatalogo ? perm.includes("doc_conferir") : perm.includes("usr_gerir");
   const consulta = temCatalogo ? perm.includes("doc_consulta") || perm.includes("doc_conferir") : perm.includes("usr_gerir");
   const enviar = temCatalogo ? perm.includes("doc_enviar") : perm.includes("usr_gerir");
+  const acrescentar = perm.includes("doc_acrescentar");
   // nível da sessão (aal2 = confirmou o código do autenticador), lido do próprio token já validado acima
   let aal = "aal1"; try { aal = String(JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).aal || "aal1"); } catch { /* fica aal1 */ }
   return { email: quem, perm, aal, precisaMfa: !vc && acc.mfa === true, unidades: acc.unidades || [], todas: acc.unidades === null,
-    trocar: (u.app_metadata as Record<string, unknown>)?.trocar_senha === true, vc, ver, conferir, consulta, enviar };
+    trocar: (u.app_metadata as Record<string, unknown>)?.trocar_senha === true, vc, ver, conferir, consulta, enviar, acrescentar };
 }
 const exigeVer = (c: Ctx) => { if (!c.ver) throw new Erro(403, "Seu acesso não inclui o módulo Documentos regulatórios.", "sem_permissao"); };
 const escopo = (c: Ctx): string[] | null => (c.todas ? null : c.unidades);
@@ -87,8 +94,13 @@ const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     if (!c.conferir) throw new Erro(403, "Seu acesso não inclui as cobranças de documentos.", "sem_permissao");
     const st = ["rascunho", "aprovada", "enviada", "descartada", "falha"].includes(b?.status) ? b.status : null;
     const e = escopo(c);
-    const l = await sql`select c.id, c.unidade_id, u.nome unidade, c.tipo, c.assunto, c.texto, c.destinatario, c.status, c.itens, c.gerada_em, c.aprovada_por, c.aprovada_em, c.enviada_em, c.erro
+    const l = await sql`select c.id, c.unidade_id, u.nome unidade, c.tipo, c.assunto, c.texto, c.destinatario, c.status, c.itens, c.gerada_em, c.aprovada_por, c.aprovada_em, c.enviada_em, c.erro,
+        case when coalesce(c.destinatario, '') = '' then 'sem_email'
+             when us.email is null or not nucleo.usuario_ativo(us.email) then 'sem_login'
+             when au.last_sign_in_at is null then 'nunca_entrou' else 'ok' end acesso
       from public.cobrancas c join public.unidades u on u.id = c.unidade_id
+      left join nucleo.usuario us on us.email = lower(btrim(c.destinatario))
+      left join auth.users au on lower(au.email) = us.email
       where (${st}::text is null or c.status = ${st}) and (${e === null}::boolean or c.unidade_id = any(${e ? arr(e) : "{}"}::uuid[]))
       order by case c.status when 'rascunho' then 0 when 'aprovada' then 1 when 'falha' then 2 else 3 end, u.nome, c.tipo limit 400`;
     const [n] = await sql`select count(*) filter (where status = 'rascunho')::int rascunho, count(*) filter (where status = 'aprovada')::int aprovada,
@@ -97,7 +109,7 @@ const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
   },
   // quem é e o que pode no módulo
   async eu(c) {
-    return { ver: c.ver, conferir: c.conferir, consulta: c.consulta, enviar: c.enviar, gravar: (c.conferir || c.enviar) && !c.vc, so_teste: false };
+    return { ver: c.ver, conferir: c.conferir, consulta: c.consulta, enviar: c.enviar, acrescentar: c.acrescentar, gravar: (c.conferir || c.enviar || c.acrescentar) && !c.vc, so_teste: false };
   },
 
   // Painel: unidades do escopo, itens (sem a observação interna para quem não confere) e arquivos
@@ -124,6 +136,11 @@ const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     noEscopo(c, id);
     const [u] = await sql`select id, nome, cidade, uf, razao_social, cnpj, responsavel, email, whatsapp, telefone, prazo, enviado_em, ultimo_acesso from public.unidades where id = ${id} and (not teste or ${c.conferir})`;
     if (!u) throw new Erro(404, "Unidade não encontrada.");
+    // último acesso da unidade (como no site atual): só gente da unidade; Operações, setor fiscal e "Ver como" não contam
+    if (c.enviar && !c.conferir && !c.todas && !c.vc) {
+      await sql`update public.unidades set ultimo_acesso = now() where id = ${id} and (ultimo_acesso is null or ultimo_acesso < now() - interval '5 minutes')`
+        .catch((e: unknown) => console.error("ultimo_acesso:", e)); // nunca impede a unidade de abrir a ficha
+    }
     const itens = c.conferir
       ? await sql`select item_key, status, protocolo_num, protocolo_data, validade, emissao, justificativa, texto, revisao, revisao_obs, updated_at, obs_interna from public.itens where unidade_id = ${id}`
       : await sql`select item_key, status, protocolo_num, protocolo_data, validade, emissao, justificativa, texto, revisao, revisao_obs, updated_at from public.itens where unidade_id = ${id}`;
@@ -137,13 +154,13 @@ const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
 
   // abrir arquivo na tela (link temporário de 5 minutos)
   async arquivo(c, b) {
-    exigeVer(c);
+    if (!c.consulta) exigeVer(c);
     const id = uuid(b.arquivo_id, "arquivo");
     const [f] = await sql`select a.unidade_id, a.item_key, a.path, a.nome from public.arquivos a join public.unidades u on u.id = a.unidade_id and (not u.teste or ${c.conferir}) where a.id = ${id}`;
     if (!f) throw new Erro(404, "Arquivo não encontrado.");
     noEscopo(c, f.unidade_id);
     // quem só tem a consulta abre apenas os 5 documentos dela
-    const soConsulta = !c.conferir && !c.perm.includes("doc_ver") && c.perm.includes("doc_consulta");
+    const soConsulta = !c.conferir && !c.ver;
     if (soConsulta && !CONSULTA.includes(f.item_key)) throw new Erro(403, "Seu acesso não inclui este documento.", "sem_permissao");
     const { data, error } = await admin.storage.from(BUCKET).createSignedUrl(f.path, 300, { download: f.nome });
     if (error || !data) throw new Erro(500, "Não foi possível abrir o arquivo.");
@@ -184,22 +201,35 @@ function exigeEnviar(c: Ctx, id: string) {
   if (!c.enviar && !c.conferir) throw new Erro(403, "Seu acesso não inclui enviar documentos.", "sem_permissao");
   noEscopo(c, id);
 }
+function exigeAcrescentar(c: Ctx, b: any) {
+  if (c.vc) throw new Erro(403, "No modo Ver como nada é gravado.", "ver_como");
+  if (!c.acrescentar) throw new Erro(403, "Seu acesso não inclui acrescentar arquivos.", "sem_permissao");
+  const id = uuid(b.unidade_id, "unidade"), k = String(b.item_key ?? "");
+  noEscopo(c, id);
+  if (!ITENS_ACRESCENTAR.includes(k)) throw new Erro(400, "Este documento não recebe arquivo.");
+  return { id, k };
+}
 const itemUn = (v: unknown) => { const k = String(v ?? ""); if (!ITENS_UNIDADE.includes(k)) throw new Erro(400, "Documento inválido."); return k; };
 const STATUS = ["pendente", "enviado", "protocolo", "nao_possui", "nao_se_aplica"];
 // envio de arquivo (mesmo caminho, limite e regras do site atual): usado por Operações e pela unidade
-async function urlEnvio(id: string, k: string, nome: unknown, tamanho: unknown) {
-  if (Number(tamanho) > 26214400) throw new Erro(400, "Arquivo acima de 25 MB.");
-  const path = `${id}/${k}/${Date.now()}_${nomeSeguro(String(nome || "arquivo"))}`;
+async function urlEnvio(id: string, k: string, nome: unknown, tamanho: unknown, fiscal = false) {
+  const mb = fiscal ? 50 : 25;
+  if (Number(tamanho) > mb * 1048576) throw new Erro(400, `Arquivo acima de ${mb} MB.`);
+  const path = `${id}/${k}/${Date.now()}_${fiscal ? "FISCAL_" : ""}${nomeSeguro(String(nome || "arquivo"))}`;
   const { data: d, error } = await admin.storage.from(BUCKET).createSignedUploadUrl(path);
   if (error || !d) throw new Erro(500, "Não foi possível preparar o envio.");
   return { url: d.signedUrl, path };
 }
-async function confirmaEnvio(id: string, k: string, b: any, autor: string) {
+async function conferePath(id: string, k: string, b: any) {
   const path = String(b.path || "");
   if (!path.startsWith(`${id}/${k}/`) || path.includes("..")) throw new Erro(400, "Caminho inválido.");
   const pasta = path.substring(0, path.lastIndexOf("/")), arq = path.substring(path.lastIndexOf("/") + 1);
   const { data: achou } = await admin.storage.from(BUCKET).list(pasta, { search: arq });
   if (!achou?.some((f: any) => f.name === arq)) throw new Erro(400, "Arquivo não encontrado no armazenamento.");
+  return { path, arq };
+}
+async function confirmaEnvio(id: string, k: string, b: any, autor: string) {
+  const { path, arq } = await conferePath(id, k, b);
   const nome = txt(b.nome, 200) ?? arq;
   await sql.begin(async (q: any) => {
     await q`insert into public.arquivos (unidade_id, item_key, path, nome, tamanho) values (${id}, ${k}, ${path}, ${nome}, ${Number(b.tamanho) || null})`;
@@ -304,6 +334,11 @@ const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     await sql.begin(async (q: any) => {
       await garanteItem(q, id, k);
       await q`update public.itens set revisao = ${tipo === "incompleto" ? "recusado" : tipo}, revisao_obs = ${revObs} where unidade_id = ${id} and item_key = ${k}`;
+      // decidido: a observação "Marcelo decidir" ou "Novo arquivo do setor fiscal" sai da fila; o texto continua inteiro
+      if (tipo) {
+        await q`update public.itens set obs_interna = ${"Decidido em " + hoje().split("-").reverse().join("/") + " (" + tipo + "): "} || regexp_replace(obs_interna, '^⚠️ *(ATENÇÃO *– *)?', '')
+          where unidade_id = ${id} and item_key = ${k} and obs_interna ~ '^⚠️ *(Marcelo decidir|ATENÇÃO *– *Novo arquivo do setor fiscal)'`;
+      }
       await log(q, id, autorOp(c), ROT[tipo], `${k}${revObs ? ": " + revObs.slice(0, 200) : ""}`);
       // ao aprovar com mensagem, a mensagem vai como aviso no documento
       if (tipo === "aprovado" && obs) {
@@ -397,8 +432,13 @@ const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
       if (!r.n) await q`update public.itens set status = 'pendente' where unidade_id = ${f.unidade_id} and item_key = ${f.item_key} and status = 'enviado'`;
       await log(q, f.unidade_id, autorOp(c), "Moveu arquivo", `${f.nome} → ${k}${destino !== f.unidade_id ? " (outra unidade)" : ""}. Justificativa: ${j}`);
       if (destino !== f.unidade_id) await log(q, destino, autorOp(c), "Recebeu arquivo de outra unidade", `${f.nome} → ${k}`);
+      // a unidade é avisada no documento de onde o arquivo saiu, com o motivo
+      const aviso = destino === f.unidade_id
+        ? `O arquivo "${f.nome}" foi movido deste documento para "${TITULO[k] ?? k}". Motivo: ${j}`
+        : `O arquivo "${f.nome}" foi retirado deste documento porque é de outra unidade. Motivo: ${j}`;
+      await q`insert into public.avisos (unidade_id, item_key, texto) values (${f.unidade_id}, ${f.item_key}, ${aviso})`;
     });
-    return { ok: true, mensagem: "Arquivo movido." };
+    return { ok: true, mensagem: "Arquivo movido. A unidade foi avisada no documento de origem." };
   },
   async prazo(c, b) {
     exigeConferir(c);
@@ -455,6 +495,31 @@ const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     await unidadeTeste(id);
     await confirmaEnvio(id, k, b, autorOp(c));
     return { ok: true, mensagem: "Arquivo anexado." };
+  },
+
+  // ----- setor fiscal (site atual: fiscal.html + função "fiscal"): acrescenta arquivo e avisa Operações pela observação interna.
+  // Não muda aprovação, datas nem arquivos que já existem. -----
+  async acrescentar_url(c, b) {
+    const { id, k } = exigeAcrescentar(c, b);
+    await unidadeTeste(id);
+    return await urlEnvio(id, k, b.nome, b.tamanho, true);
+  },
+  async acrescentar_confirmar(c, b) {
+    const { id, k } = exigeAcrescentar(c, b);
+    await unidadeTeste(id);
+    const { path, arq } = await conferePath(id, k, b);
+    if (!arq.includes("_FISCAL_")) throw new Erro(400, "Caminho inválido.");
+    const base = (txt(b.nome, 190) ?? arq).replace(/^FISCAL - /i, ""), nome = "FISCAL - " + base;
+    const nota = `⚠️ ATENÇÃO – Novo arquivo do setor fiscal (${hoje().split("-").reverse().join("/")}): ${nome}. Analisar.`;
+    await sql.begin(async (q: any) => {
+      await q`insert into public.arquivos (unidade_id, item_key, path, nome, tamanho) values (${id}, ${k}, ${path}, ${nome}, ${Number(b.tamanho) || null})`;
+      await garanteItem(q, id, k);
+      await q`update public.itens set status = case when status = 'pendente' then 'enviado' else status end,
+        obs_interna = ${nota} || case when coalesce(btrim(obs_interna), '') <> '' then E'\n' || obs_interna else '' end, updated_at = now()
+        where unidade_id = ${id} and item_key = ${k}`;
+      await log(q, id, `Setor fiscal (${c.email})`, "Acrescentou arquivo", `${k}: ${nome}`);
+    });
+    return { ok: true, mensagem: "Arquivo acrescentado. Operações foi avisada para analisar." };
   },
 
   // ----- envio pela unidade (site atual: portal_save_item, portal_upload_url, portal_confirm_upload, portal_submit) -----

@@ -126,6 +126,10 @@ function menuPorAcesso(){
   // valores, notas fiscais e pagamentos: cada um liga ou desliga o seu pedaço do menu (o servidor também barra)
   // Documentos regulatórios (15/12/2026): doc_ver / doc_conferir / doc_consulta; na versão de teste, enquanto essas permissões não existem, só quem gere os acessos (usr_gerir)
   var pm=(EU&&EU.permissoes)||[], teste=!pm.some(function(x){return /^doc_/.test(x)}), gere=pm.indexOf('usr_gerir')>=0;
+  // setor fiscal e consultor externo (23/12/2026) entram só no Documentos: sem "ped_ver" o módulo Laboratórios não aparece
+  var lab=!!(EU&&EU.permissoes&&pm.indexOf('ped_ver')>=0), dPainel=pm.indexOf('doc_ver')>=0||(teste&&gere);
+  document.querySelectorAll('[data-acesso=laboratorios]').forEach(function(e){e.hidden=!!EU&&!lab});
+  document.querySelectorAll('[data-acesso=doc-ver]').forEach(function(e){e.hidden=!dPainel});
   var dVer=pm.indexOf('doc_ver')>=0||pm.indexOf('doc_consulta')>=0||(teste&&gere), dConf=pm.indexOf('doc_conferir')>=0||(teste&&gere), dCons=pm.indexOf('doc_consulta')>=0||dConf;
   document.querySelectorAll('[data-acesso=documentos]').forEach(function(e){e.hidden=!dVer});
   document.querySelectorAll('[data-acesso=doc-conferir]').forEach(function(e){e.hidden=!dConf});
@@ -150,7 +154,7 @@ function telaAcesso(h){
     '<div class="acesso-form"><section class="acesso">'+h+'<p class="acesso-seg"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Conexão segura · acesso individual</p></section></div></div>';
   var f=$('#tela input'); if(f) f.focus();
 }
-var PAPEL={operacoes:'Superadministrador',admin:'Administrador',compras:'Compras',financeiro:'Financeiro',socio:'Sócio',gestora:'Gestor',unidade:'RT (Responsável técnico)',profissional:'Profissional técnico',colaborador:'Profissional técnico',central:'Central',leitura:'Somente leitura'};
+var PAPEL={operacoes:'Superadministrador',admin:'Administrador',compras:'Compras',financeiro:'Financeiro',socio:'Sócio',gestora:'Gestor',unidade:'RT (Responsável técnico)',profissional:'Profissional técnico',colaborador:'Profissional técnico',central:'Central',leitura:'Somente leitura',fiscal:'Setor fiscal',consultor:'Consultor externo'};
 function topoUsuario(){
   var u=$('#usuario');
   if(!EU){u.hidden=true;u.innerHTML='';return}
@@ -273,6 +277,9 @@ function limpaVC(){VC='';try{sessionStorage.removeItem('dh_vc')}catch(e){}}
 async function sair(){limpaVC();document.body.classList.remove('vc-on');await sb.auth.signOut().catch(function(){});cache={inicio:null,pedidos:null,pag:null};EU=null;menuPorAcesso();mostrarLogin()}
 
 var preInicio=null;
+// quem entra só pelo Documentos não tem Início dos Laboratórios: a tela de abertura é a do módulo
+function soDoc(){return !!(EU&&EU.permissoes&&EU.permissoes.indexOf('ped_ver')<0&&EU.permissoes.some(function(p){return /^doc_/.test(p)}))}
+function soDocGuardado(){try{return sessionStorage.getItem('dh_so_doc')==='1'}catch(e){return false}}
 async function iniciar(){
   var s=(await sb.auth.getSession()).data.session;
   if(!s){mostrarLogin();return}
@@ -280,7 +287,7 @@ async function iniciar(){
   var pUn=api('unidades',undefined,undefined,true).then(function(r){return r.unidades||[]}).catch(function(){return null});
   // indo para o Início: os números e o painel já saem junto com a sessão (só valem se a unidade e o "ver como" não mudarem)
   var h0=(location.hash||'').slice(1); preInicio=null;
-  if(h0===''||h0==='inicio'){
+  if((h0===''||h0==='inicio')&&!soDocGuardado()){
     var u0={unidade_id:estado.unidade};
     preInicio={un:estado.unidade,vc:VC,ini:api('inicio',u0,undefined,true),painel:api('painel',u0,PAINEL_API,true)};
     preInicio.ini.catch(function(){});preInicio.painel.catch(function(){});
@@ -289,12 +296,13 @@ async function iniciar(){
   catch(x){
     if(VC&&(x.corpo.codigo==='sem_vercomo'||x.corpo.codigo==='nao_encontrado')){
       // antes a tela só recarregava sem dizer nada: agora explica por que não deu para ver como a pessoa
-      try{sessionStorage.setItem('dh_vc_erro',x.corpo.codigo==='sem_vercomo'?'Você não pode ver o sistema como outra pessoa.':'Não dá para ver como essa pessoa: o perfil dela não inclui “Ver pedidos”, então ela não entra nos Laboratórios (ou o acesso dela está desativado).')}catch(e2){}
+      try{sessionStorage.setItem('dh_vc_erro',x.corpo.codigo==='sem_vercomo'?'Você não pode ver o sistema como outra pessoa.':'Não dá para ver como essa pessoa: o perfil dela não inclui nenhum módulo deste sistema (ou o acesso dela está desativado).')}catch(e2){}
       limpaVC();location.reload();return}
     if(x.status===403&&x.corpo.codigo==='sem_acesso'){await sb.auth.signOut();mostrarLogin(x.message);return}
     if(x.status!==401) telaAcesso('<div class="erro">'+esc(x.message)+'</div><button class="botao grande" type="button" id="recarregar">Tentar de novo</button>');
     return;
   }
+  try{if(soDoc())sessionStorage.setItem('dh_so_doc','1');else sessionStorage.removeItem('dh_so_doc')}catch(e4){}
   topoUsuario();
   if(EU.trocar_senha){mostrarTrocaSenha();return}
   if(EU.precisa_mfa&&EU.aal!=='aal2'){mostrarMfa();return}
@@ -2064,9 +2072,10 @@ async function ir(t,recarregar){
   var pre=preInicio; preInicio=null;
   if(t==='notas') t='pedidos';  // tela retirada do menu (05/12/2026); as diferenças são decididas dentro do pedido
   if(TELAS.indexOf(t)<0&&!MOD.telas[t]) t='inicio';
+  if(soDoc()&&!/^doc-/.test(t)) t='doc-inicio';
   // tela que o menu não mostra para este acesso também não abre pelo endereço
   var itens=[].slice.call(document.querySelectorAll('a[data-ir="'+t+'"][data-acesso]'));
-  if(EU&&itens.length&&itens.every(function(a){return a.hidden})) t='inicio';
+  if(EU&&itens.length&&itens.every(function(a){return a.hidden})) t=soDoc()?'doc-inicio':'inicio';
   if(EU&&!EU.cadastros&&['unidades','pessoas','fornecedores','precos','pendencias'].indexOf(t)>=0) t='inicio';
   estado.menu=''; estado.tela=t; fichaAtual=null; navega('#'+t);
   if(t!=='inicio') $('#tela').removeAttribute('aria-busy'); // o aviso de "carregando" é só do Início
@@ -2111,6 +2120,7 @@ function carregaInicio(pre){
 function rota(){
   var h=(location.hash||'').slice(1), m=/^pedido\/([0-9a-f-]{36})$/i.exec(h);
   fecharDlg(); $('#tela').removeAttribute('aria-busy');
+  if(soDoc()&&!/^doc[-/]/.test(h)){ir('doc-inicio');return}
   if(m){abrirFicha(m[1],true);return}
   for(var i=0;i<MOD.rotas.length;i++){var mm=MOD.rotas[i][0].exec(h);if(mm){MOD.rotas[i][1](mm,true);return}}
   ir(TELAS.indexOf(h)>=0||MOD.telas[h]?h:'inicio');

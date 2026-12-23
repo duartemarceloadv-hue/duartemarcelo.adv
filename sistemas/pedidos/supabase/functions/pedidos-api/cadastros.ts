@@ -80,9 +80,14 @@ export function acoesCadastros(D: Dep) {
     const apelidos = await sql`select id, nome, sistema from nucleo.unidade_apelido where unidade_id = ${id} order by sistema, nome`;
     const [prot] = await sql`select protocolo from pedidos_novo.unidade_protocolo where unidade_id = ${id}`;
     const pend = await sql`select id, tipo, descricao from nucleo.pendencia_cadastro where status = 'aberta' and unidade_id = ${id}`;
+    // contato e prazo do módulo Documentos (public.unidades, mesmo identificador)
+    const [doc] = await sql`select d.responsavel, d.email, d.whatsapp, d.telefone, d.prazo::text prazo,
+        (select count(*)::int from public.arquivos a where a.unidade_id = d.id) arquivos
+      from public.unidades d where d.id = ${u.doc_unidade_id || id}`;
     const ids = [id, ...cnpjs.map((x) => x.id), ...socios.map((x) => x.id), ...rts.map((x) => x.id), ...apelidos.map((x) => x.id)];
     return {
       unidade: { ...u, protocolo: prot?.protocolo || null },
+      documentos: doc || null,
       cnpjs, socios, rts: rts.map((r) => ({ ...r, registro: regTxt(r.reg) })), termos, apelidos, pendencias: pend,
       historico: await historico(ids),
     };
@@ -105,6 +110,8 @@ export function acoesCadastros(D: Dep) {
         try {
           await tx`update nucleo.unidade set nome = ${nome}, cidade = ${txt(d.cidade, 80)}, uf = ${uf}, ativo = ${d.ativo !== false}, abertura = ${abertura}, obs = ${txt(d.obs, 500)}, email = ${txt(d.email, 120)?.toLowerCase() || null} where id = ${id}`;
         } catch (e: any) { if (e?.code === "23505") throw new Erro(409, "Já existe outra unidade com esse nome."); throw e; }
+        // o módulo Documentos usa o mesmo cadastro: nome, cidade e UF ficam iguais lá
+        await tx`update public.unidades set nome = ${nome}, cidade = ${txt(d.cidade, 80)}, uf = ${uf} where id = ${id}`;
         return { ok: true, mensagem: "Dados da unidade salvos." };
       }
       if (op === "cnpj") {
@@ -119,7 +126,18 @@ export function acoesCadastros(D: Dep) {
           on conflict (cnpj) do update set razao_social = excluded.razao_social returning id`;
         if (atual) await tx`update nucleo.unidade_empresa set ate = (${de}::date - 1) where id = ${atual.id}`;
         await tx`insert into nucleo.unidade_empresa (unidade_id, empresa_id, de) values (${id}, ${emp.id}, ${de})`;
+        await tx`update public.unidades set cnpj = ${cnpj}, razao_social = ${razao} where id = ${id}`;
         return { ok: true, mensagem: "Novo CNPJ registrado; o anterior ficou no histórico." };
+      }
+      // contato usado pelas mensagens e cobranças do Documentos
+      if (op === "contato") {
+        const n = contato(d);
+        const [a] = await tx`select responsavel, email, whatsapp from public.unidades where id = ${id} for update`;
+        if (!a) throw new Erro(404, "Esta unidade não está no módulo Documentos.");
+        await tx`update public.unidades set responsavel = ${n.responsavel}, email = ${n.email}, whatsapp = ${n.whatsapp} where id = ${id}`;
+        await registra(tx, c, id, "Alterou o contato da unidade", [["responsável", a.responsavel, n.responsavel], ["e-mail", a.email, n.email], ["WhatsApp", a.whatsapp, n.whatsapp]]
+          .filter((x) => (x[1] ?? null) !== (x[2] ?? null)).map((x) => `${x[0]}: ${x[1] ?? "—"} → ${x[2] ?? "—"}`).join("; ") + `. Justificativa: ${j}`);
+        return { ok: true, mensagem: "Contato salvo. As próximas cobranças saem com ele." };
       }
       if (op === "apelido_incluir") {
         const nome = txt(d.nome, 80);
@@ -176,6 +194,113 @@ export function acoesCadastros(D: Dep) {
         return { ok: true, mensagem: "Tipo da RT atualizado." };
       }
       throw new Erro(400, "Alteração desconhecida.");
+    }, j);
+  }
+
+  // ---------- unidade nova, importação e exclusão (23/12/2026; no site antigo de Documentos: "+ Unidade", "Importar unidades" e excluir) ----------
+  const EMAIL = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
+  function contato(d: any) {
+    const email = txt(d.email, 200)?.toLowerCase() || null, whatsapp = txt(d.whatsapp, 40);
+    if (email && !EMAIL.test(email)) throw new Erro(400, "Confira o e-mail (um só).");
+    if (whatsapp && !/^[0-9()+\-.\s]{8,40}$/.test(whatsapp)) throw new Erro(400, "Confira o WhatsApp: só números, com DDD.");
+    return { responsavel: txt(d.responsavel, 200), email, whatsapp };
+  }
+  // histórico da unidade no módulo Documentos (o do cadastro é gravado pelo gatilho do núcleo)
+  async function registra(tx: any, c: Ctx, id: string, acao: string, detalhe: string) {
+    await tx`insert into public.historico (unidade_id, autor, acao, detalhe) values (${id}, ${"Operações (" + c.email + ")"}, ${acao}, ${detalhe})`;
+  }
+  function dadosNova(d: any) {
+    const nome = txt(d?.nome, 80);
+    if (!nome) throw new Erro(400, "Informe o nome da unidade.");
+    const uf = txt(d.uf, 2)?.toUpperCase() || null;
+    if (uf && !/^[A-Z]{2}$/.test(uf)) throw new Erro(400, "UF inválida (2 letras).");
+    const cnpj = txt(d.cnpj, 30) ? cnpjOk(d.cnpj) : null, razao = txt(d.razao_social, 160);
+    if (cnpj && !razao) throw new Erro(400, "Informe a razão social do CNPJ.");
+    if (razao && !cnpj) throw new Erro(400, "Informe o CNPJ da razão social.");
+    return { nome, cidade: txt(d.cidade, 80), uf, cnpj, razao, prazo: d.prazo ? dataValida(d.prazo, "prazo de envio") : null, ...contato(d) };
+  }
+  // mesmo identificador no cadastro comum e no Documentos: a unidade nasce nos dois de uma vez
+  async function criaUnidade(tx: any, c: Ctx, n: ReturnType<typeof dadosNova>, j: string) {
+    const [ja] = await tx`select nome from nucleo.unidade where nucleo.norm(nome) = nucleo.norm(${n.nome}) union all
+      select nome from public.unidades where not teste and nucleo.norm(nome) = nucleo.norm(${n.nome}) limit 1`;
+    if (ja) throw new Erro(409, `Já existe a unidade ${ja.nome}.`);
+    if (n.cnpj) {
+      const [e] = await tx`select u.nome from nucleo.empresa e join nucleo.unidade_empresa ue on ue.empresa_id = e.id and ue.ate is null join nucleo.unidade u on u.id = ue.unidade_id where e.cnpj = ${n.cnpj} limit 1`;
+      if (e) throw new Erro(409, `O CNPJ informado já é da unidade ${e.nome}.`);
+    }
+    const [u] = await tx`insert into nucleo.unidade (nome, cidade, uf, ativo) values (${n.nome}, ${n.cidade}, ${n.uf}, true) returning id`;
+    await tx`update nucleo.unidade set doc_unidade_id = id where id = ${u.id}`;
+    // sem prazo informado, vale o prazo mais usado hoje entre as unidades
+    await tx`insert into public.unidades (id, nome, cidade, uf, razao_social, cnpj, responsavel, email, whatsapp, prazo)
+      values (${u.id}, ${n.nome}, ${n.cidade}, ${n.uf}, ${n.razao}, ${n.cnpj}, ${n.responsavel}, ${n.email}, ${n.whatsapp},
+        coalesce(${n.prazo}::date, (select prazo from public.unidades where not teste group by prazo order by count(*) desc, prazo desc limit 1), current_date + 30))`;
+    if (n.cnpj) {
+      const [emp] = await tx`insert into nucleo.empresa (razao_social, cnpj) values (${n.razao}, ${n.cnpj})
+        on conflict (cnpj) do update set razao_social = excluded.razao_social returning id`;
+      await tx`insert into nucleo.unidade_empresa (unidade_id, empresa_id) values (${u.id}, ${emp.id})`;
+    }
+    await registra(tx, c, u.id, "Unidade cadastrada", `Justificativa: ${j}`);
+    return u.id as string;
+  }
+  async function cadNovaUnidade(c: Ctx, b: any) {
+    exige(c);
+    const j = just(b.justificativa), n = dadosNova(b.dados || {});
+    const id = await comAuditoria(c, (tx) => criaUnidade(tx, c, n, j), j);
+    return { ok: true, unidade_id: id, mensagem: `Unidade ${n.nome} cadastrada.` };
+  }
+  // tudo ou nada: se uma linha tem erro, nenhuma entra e a tela mostra o erro de cada linha
+  async function cadImportarUnidades(c: Ctx, b: any) {
+    exige(c);
+    const linhas = Array.isArray(b.linhas) ? b.linhas.slice(0, 101) : [];
+    if (!linhas.length) throw new Erro(400, "Cole ao menos uma linha.");
+    if (linhas.length > 100) throw new Erro(400, "Importe no máximo 100 unidades por vez.");
+    const conferir = b.conferir === true, j = conferir ? "conferência" : just(b.justificativa);
+    const res: { linha: number; nome: string; erro: string | null }[] = [];
+    class Desfaz extends Error {}
+    try {
+      await comAuditoria(c, async (tx) => {
+        for (let i = 0; i < linhas.length; i++) {
+          let erro: string | null = null;
+          try { await criaUnidade(tx, c, dadosNova(linhas[i]), j); }
+          catch (e) { if (!(e instanceof Erro)) throw e; erro = e.message; }
+          res.push({ linha: i + 1, nome: String(linhas[i]?.nome || "").slice(0, 80), erro });
+        }
+        if (conferir || res.some((x) => x.erro)) throw new Desfaz();
+      }, j);
+    } catch (e) { if (!(e instanceof Desfaz)) throw e; }
+    const erros = res.filter((x) => x.erro).length;
+    if (!conferir && erros) throw new Erro(400, "Nenhuma unidade foi importada: há linha com erro. Confira a lista e tente de novo.", "linhas_com_erro", { linhas: res });
+    return { ok: true, linhas: res, mensagem: conferir ? "" : `${res.length} ${res.length === 1 ? "unidade importada" : "unidades importadas"}.` };
+  }
+  const ROT_LIGACAO: Record<string, string> = { arquivos: "documentos enviados", avisos: "avisos à unidade", cobrancas: "cobranças", pedido: "pedidos", pagamento: "pagamentos", receita: "receitas",
+    termo: "termo com laboratório", solicitacao: "solicitações", usuario_papel: "pessoas com acesso", socio_unidade: "sócio", unidade_rt: "RT", prescritor_unidade: "prescritor",
+    pendencia_cadastro: "pendência de cadastro", inventario: "inventário", estoque_mov: "estoque" };
+  // só sai do sistema a unidade criada por engano: sem documento, pedido, pessoa ou qualquer outro registro ligado
+  async function cadExcluirUnidade(c: Ctx, b: any) {
+    exige(c);
+    const id = uuid(b.unidade_id, "unidade"), j = just(b.justificativa);
+    return await comAuditoria(c, async (tx) => {
+      const [u] = await tx`select id, nome from nucleo.unidade where id = ${id} for update`;
+      if (!u) throw new Erro(404, "Unidade não encontrada.", "nao_encontrado");
+      // tudo o que aponta para a unidade, em qualquer módulo (as tabelas do Documentos e dos POPs apagariam junto; por isso são contadas aqui)
+      const tabs = await tx`select distinct n.nspname sch, t.relname tab, a.attname col from pg_constraint k join pg_class t on t.oid = k.conrelid join pg_namespace n on n.oid = t.relnamespace
+        join pg_attribute a on a.attrelid = k.conrelid and a.attnum = k.conkey[1]
+        where k.contype = 'f' and k.confrelid in ('nucleo.unidade'::regclass, 'public.unidades'::regclass)`;
+      const livres = new Set(["nucleo.unidade_empresa", "nucleo.unidade_apelido", "public.itens", "public.historico", "public.obs_historico"]);
+      const achou: string[] = [];
+      for (const t of tabs) {
+        if (livres.has(`${t.sch}.${t.tab}`)) continue;
+        const [x] = await tx.unsafe(`select exists (select 1 from "${t.sch}"."${t.tab}" where "${t.col}" = $1) e`, [id]);
+        if (x.e) achou.push(ROT_LIGACAO[t.tab] || (String(t.tab).startsWith("pop_") ? "POPs" : t.tab));
+      }
+      const [it] = await tx`select count(*)::int n from public.itens where unidade_id = ${id} and (status <> 'pendente' or revisao <> '' or coalesce(obs_interna, texto, '') <> '')`;
+      if (it.n) achou.push("documentos informados");
+      if (achou.length) throw new Erro(409, `${u.nome} não pode ser excluída: tem ${[...new Set(achou)].join(", ")}. Se a unidade fechou, desmarque “Unidade ativa” em Editar dados.`, "em_uso");
+      await tx`delete from nucleo.unidade_empresa where unidade_id = ${id}`;
+      await tx`delete from nucleo.unidade_apelido where unidade_id = ${id}`;
+      await tx`delete from public.unidades where id = ${id}`;
+      await tx`delete from nucleo.unidade where id = ${id}`;
+      return { ok: true, mensagem: `${u.nome} excluída. O registro da exclusão fica no histórico do sistema.` };
     }, j);
   }
 
@@ -397,6 +522,7 @@ export function acoesCadastros(D: Dep) {
 
   return {
     cad_unidades: cadUnidades, cad_unidade: cadUnidade, cad_salvar_unidade: cadSalvarUnidade,
+    cad_nova_unidade: cadNovaUnidade, cad_importar_unidades: cadImportarUnidades, cad_excluir_unidade: cadExcluirUnidade,
     cad_pessoas: cadPessoas, cad_pessoa: cadPessoa, cad_salvar_pessoa: cadSalvarPessoa, cad_buscar_pessoa: cadBuscarPessoa,
     cad_pendencias: cadPendencias, cad_decidir_pendencia: cadDecidirPendencia,
   } as Record<string, (c: Ctx, b: any) => Promise<unknown>>;

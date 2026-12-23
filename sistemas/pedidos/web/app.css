@@ -1704,3 +1704,12 @@ label.doc-drop{display:block;cursor:pointer}
 .saude-lista li{padding:7px 10px;border-left:4px solid var(--a);background:var(--a-bg);border-radius:4px;font-size:var(--f3)}
 .saude-lista li.sd-erro{border-left-color:var(--d);background:var(--d-bg)}
 .saude-lista li b{font-weight:700;margin-right:4px}
+
+/* Documentos: lote de 23/12/2026 (dois números, arrastar para anexar, setor fiscal) */
+.doc-2p{display:grid;gap:3px;min-width:190px}
+.doc-2p>span{display:flex;align-items:center;gap:8px}
+.doc-2p em{font-style:normal;color:var(--muted);width:58px;flex:none}
+.doc-2p .doc-pct{flex:1;min-width:0}.doc-2p .doc-pct .trilho{min-width:50px}.doc-2p .doc-pct b{min-width:38px;text-align:right}
+.doc-2p .reg .ench{background:var(--s)}
+.doc-solta{outline:2px dashed var(--primary);outline-offset:-4px;background:var(--i-bg)!important}
+.doc-h3{margin:6px 0 0;font-size:var(--f2)}

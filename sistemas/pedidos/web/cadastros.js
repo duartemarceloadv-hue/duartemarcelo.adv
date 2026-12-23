@@ -16,8 +16,9 @@ function erroTela(x,tela){if(D.estado.tela===tela&&x.status!==401&&x.status!==40
 var JUST='<label class="campo"><span>Justificativa <small>(obrigatória; fica no histórico)</small></span><textarea class="ent" id="c-just" maxlength="500"></textarea></label>';
 
 /* ---------- Unidades ---------- */
+function podeEditar(){return !!(D.eu()&&!D.eu().ver_como&&(D.eu().permissoes||[]).indexOf('cad_editar')>=0)}
 function telaUnidades(){
-  var d=est.uni, h=D.titulo('Unidades','',d?D.plural(d.unidades.length,'unidade','unidades')+' · cadastro comum a todos os módulos':'')+D.atalhos('cad');
+  var d=est.uni, h=D.titulo('Unidades',podeEditar()?'<button type="button" class="botao sec" data-uni-imp>Importar unidades</button> <button type="button" class="btn pri" data-uni-nova>Nova unidade</button>':'',d?D.plural(d.unidades.length,'unidade','unidades')+' · cadastro comum a todos os módulos':'')+D.atalhos('cad');
   var ufs=d?[...new Set(d.unidades.map(function(u){return u.uf}).filter(Boolean))].sort():[];
   h+='<div class="filtros">'+D.campo('Buscar','<input class="busca" id="u-busca" type="search" placeholder="Nome, cidade, CNPJ, sócio, responsável…" value="'+esc(est.ubusca)+'">','c-busca')+
     D.campo('Situação','<select class="sel" id="u-sit">'+D.opt('','Todas',est.uSit)+D.opt('ativa','Ativas',est.uSit)+D.opt('inativa','Inativas',est.uSit)+'</select>')+
@@ -63,7 +64,7 @@ function fichaUnidade(d){
   kv.push(D.kvi('Sistema de Documentos',u.doc_unidade_id?'ligada':'<span class="nao">não ligada</span>'));
   if(u.email) kv.push(D.kvi('E-mail',esc(u.email)));
   if(u.obs) kv.push(D.kvi('Observação',esc(u.obs)));
-  h+='<section class="fcab"><div class="l1"><h1>'+esc(u.nome)+'</h1>'+D.tag(u.ativo?['Ativa','s']:['Inativa','n'])+'<div class="ac"><button type="button" class="btn" data-uop="dados">Editar dados</button></div></div>'+
+  h+='<section class="fcab"><div class="l1"><h1>'+esc(u.nome)+'</h1>'+D.tag(u.ativo?['Ativa','s']:['Inativa','n'])+'<div class="ac">'+(podeEditar()?'<button type="button" class="btn" data-uop="excluir">Excluir</button>':'')+'<button type="button" class="btn" data-uop="dados">Editar dados</button></div></div>'+
     '<dl class="kvf">'+kv.join('')+'</dl></section>';
   if(d.pendencias.length) h+='<section class="falta"><h2>Pendências de cadastro</h2><ul>'+d.pendencias.map(function(p){return '<li><button type="button" class="link" data-ir="pendencias">'+esc(p.descricao)+'</button></li>'}).join('')+'</ul></section>';
   var jn=function(l){return l.filter(function(x){return x}).join(' · ')};
@@ -85,6 +86,11 @@ function fichaUnidade(d){
     :'<div class="cp"><span class="nao">Nenhum termo com laboratório.</span></div>';
   var sA='<ul class="arqs cad">'+(d.apelidos.length?d.apelidos.map(function(a){return '<li><span class="nm">'+esc(a.nome)+'</span><span class="mt">'+esc(a.sistema)+'</span><span class="ac"><button type="button" class="link perigo" data-uop="apelido_remover" data-id="'+esc(a.id)+'">remover</button></span></li>'}).join(''):'<li><span class="fraco">Nenhum.</span></li>')+'</ul>'+
     '<div class="cp"><span class="nota">Nomes pelos quais a unidade aparece nos outros sistemas e planilhas; usados para reconhecer a unidade nas importações.</span></div>';
+  // contato do módulo Documentos (no site antigo ficava em "Editar unidade")
+  var dc=d.documentos;
+  if(dc) h+=D.secao('u-contato','Contato para documentos e cobranças','','<button type="button" class="botao mini sec" data-uop="contato">Alterar contato</button> <button type="button" class="botao mini sec" data-doc-u="'+esc(u.id)+'">Abrir documentos</button>',
+    '<dl class="kv kv3">'+D.kvi('Responsável',dc.responsavel?esc(dc.responsavel):'<span class="nao">não informado</span>')+D.kvi('E-mail das cobranças',dc.email?esc(dc.email):'<span class="nao">sem e-mail: a unidade não recebe cobrança</span>')+D.kvi('WhatsApp',dc.whatsapp?esc(dc.whatsapp):'<span class="nao">não informado</span>')+
+    D.kvi('Telefone de contato',dc.telefone?esc(dc.telefone):'<span class="fraco">—</span>')+D.kvi('Prazo de envio',dc.prazo?D.dt(dc.prazo):'—')+D.kvi('Arquivos enviados',String(dc.arquivos||0))+'</dl>');
   h+=D.secao('u-cnpj','Empresa (CNPJ)',D.plural(d.cnpjs.length,'vínculo','vínculos'),'<button type="button" class="botao mini sec" data-uop="cnpj">Novo CNPJ</button>',sC);
   h+=D.secao('u-socios','Sócios','','<button type="button" class="botao mini sec" data-uop="socio_incluir">Incluir sócio</button>',sS);
   h+=D.secao('u-rt','Responsável técnico','titular e substituta','<button type="button" class="botao mini sec" data-uop="rt_incluir">Incluir RT</button>',sR);
@@ -106,6 +112,8 @@ function abrirOpUnidade(op,b){
     h+='<div class="duas">'+D.campoD('Nome','<input class="ent" id="c-nome" maxlength="80" value="'+esc(u.nome)+'">')+D.campoD('Abertura',D.inData('c-abertura',u.abertura),'opcional')+'</div>'+
       '<div class="duas">'+D.campoD('Cidade','<input class="ent" id="c-cidade" maxlength="80" value="'+esc(u.cidade||'')+'">')+D.campoD('UF','<input class="ent" id="c-uf" maxlength="2" value="'+esc(u.uf||'')+'">')+'</div>'+
       '<label class="campo chk"><input type="checkbox" id="c-ativo"'+(u.ativo?' checked':'')+'><span>Unidade ativa</span></label>'+D.campoD('E-mail','<input class="ent" id="c-email" type="email" maxlength="120" value="'+esc(u.email||'')+'">','opcional')+D.campoD('Observação','<textarea class="ent" id="c-obs" maxlength="500">'+esc(u.obs||'')+'</textarea>','opcional')}
+  else if(op==='contato'){var dc=est.fu.documentos||{};tit='Contato para documentos — '+u.nome;h+='<p class="fraco" style="margin:0 0 10px">É para este contato que vão as mensagens e as cobranças de documentos da unidade.</p>'+camposContato(dc)}
+  else if(op==='excluir'){tit='Excluir unidade — '+u.nome;h+='<p style="margin:0 0 10px">Só dá para excluir unidade criada por engano: sem documento, pedido, pessoa ou outro registro. Se a unidade fechou, use Editar dados e desmarque “Unidade ativa”.</p>'}
   else if(op==='cnpj'){tit='Novo CNPJ — '+u.nome;h+='<p class="fraco" style="margin:0 0 10px">O CNPJ atual é encerrado no dia anterior ao início do novo e continua no histórico.</p><div class="duas">'+D.campoD('CNPJ','<input class="ent num" id="c-cnpj" inputmode="numeric" maxlength="18">')+D.campoD('Início',D.inData('c-de',''))+'</div>'+D.campoD('Razão social','<input class="ent" id="c-razao" maxlength="160">')}
   else if(op==='apelido_incluir'){tit='Incluir apelido — '+u.nome;h+='<div class="duas">'+D.campoD('Apelido','<input class="ent" id="c-ap" maxlength="80">')+D.campoD('Onde aparece','<input class="ent" id="c-sis" maxlength="40" placeholder="ex.: planilha do laboratório">','opcional')+'</div>'}
   else if(op==='apelido_remover'){var a=est.fu.apelidos.filter(function(x){return x.id===est.op.id})[0];tit='Remover apelido';h+='<p style="margin:0 0 10px">Remover “'+esc(a.nome)+'” ('+esc(a.sistema)+')? Fica no histórico.</p>'}
@@ -113,11 +121,45 @@ function abrirOpUnidade(op,b){
   else if(op==='socio_incluir'){tit='Incluir sócio — '+u.nome;h+=buscaPessoa()+'<div class="duas">'+D.campoD('Início',D.inData('c-de',''))+'<span></span></div>'}
   else if(op==='rt_encerrar'||op==='socio_encerrar'){var r=(op==='rt_encerrar'?est.fu.rts:est.fu.socios).filter(function(x){return x.id===est.op.id})[0];tit=(op==='rt_encerrar'?'Encerrar RT — ':'Encerrar sócio — ')+r.nome;h+='<div class="duas">'+D.campoD('Último dia',D.inData('c-ate',D.hoje(),D.hoje()))+'<span></span></div>'}
   else if(op==='rt_tipo'){var rr=est.fu.rts.filter(function(x){return x.id===est.op.id})[0];tit='Tornar '+est.op.tipo+' — '+rr.nome;h+='<p style="margin:0 0 10px">'+esc(rr.nome)+' passa a ser RT '+esc(est.op.tipo)+' da unidade.</p>'}
-  D.abrirDlg(tit,h+JUST+D.rodapeDlg('Salvar'));
+  D.abrirDlg(tit,h+JUST+D.rodapeDlg(op==='excluir'?'Excluir unidade':'Salvar'));
+}
+function camposContato(x){return D.campoD('Responsável','<input class="ent" id="c-resp" maxlength="200" value="'+esc(x.responsavel||'')+'">','franqueado, sócio ou gestor')+
+  '<div class="duas">'+D.campoD('E-mail das cobranças','<input class="ent" id="c-demail" type="email" maxlength="200" value="'+esc(x.email||'')+'">')+D.campoD('WhatsApp com DDD','<input class="ent" id="c-whats" inputmode="tel" maxlength="40" value="'+esc(x.whatsapp||'')+'">')+'</div>'}
+// ---------- unidade nova e importação ----------
+function abrirNovaUnidade(){
+  D.abrirDlg('Nova unidade','<form id="f-uni-nova" novalidate><div class="dlg-corpo"><p class="fraco" style="margin:0 0 10px">A unidade entra de uma vez no cadastro comum e no módulo Documentos. Sócio, RT e apelidos são incluídos depois, na ficha dela.</p>'+
+    D.campoD('Nome','<input class="ent" id="c-nome" maxlength="80" required>')+
+    '<div class="duas">'+D.campoD('Cidade','<input class="ent" id="c-cidade" maxlength="80">')+D.campoD('UF','<input class="ent" id="c-uf" maxlength="2">')+'</div>'+camposContato({})+
+    '<div class="duas">'+D.campoD('Razão social','<input class="ent" id="c-razao" maxlength="160">','opcional')+D.campoD('CNPJ','<input class="ent num" id="c-cnpj" inputmode="numeric" maxlength="18">','opcional')+'</div>'+
+    '<div class="duas">'+D.campoD('Prazo para enviar os documentos',D.inData('c-prazo',''),'em branco, vale o prazo geral')+'<span></span></div>'+JUST+D.rodapeDlg('Cadastrar unidade'));
+}
+var CPOS=['nome','cidade','uf','responsavel','email','whatsapp','razao_social','cnpj'];
+function linhasImp(){var t=$('#c-imp');return String(t?t.value:'').split(/\r?\n/).filter(function(l){return l.replace(/[;\t\s]/g,'')}).map(function(l){
+  var p=l.split(l.indexOf('\t')>=0?'\t':';'), o={};CPOS.forEach(function(c,i){o[c]=(p[i]||'').trim()});return o}).filter(function(o){return !/^unidade$/i.test(o.nome)})}
+function abrirImportar(){
+  D.abrirDlg('Importar unidades','<form id="f-uni-imp" novalidate><div class="dlg-corpo"><p class="fraco" style="margin:0 0 10px">Cole uma unidade por linha, nesta ordem (dá para colar direto do Excel):<br><b>Unidade; Cidade; UF; Responsável; E-mail; WhatsApp; Razão social; CNPJ</b></p>'+
+    D.campoD('Linhas','<textarea class="ent" id="c-imp" rows="7" placeholder="Unidade Centro; São Paulo; SP; Nome do sócio; email@exemplo.com; (11) 99999-9999; Clínica Centro Ltda; 00.000.000/0000-00"></textarea>')+
+    '<p style="margin:0 0 10px"><button type="button" class="botao sec mini" data-uni-conf>Conferir as linhas</button></p><div id="c-impres"></div>'+JUST+D.rodapeDlg('Importar'));
+}
+function pintaImp(l){var el=$('#c-impres');if(!el)return;var ruins=l.filter(function(x){return x.erro}).length;
+  el.innerHTML='<div class="'+(ruins?'alerta':'nota')+'"><b>'+(ruins?D.plural(ruins,'linha com erro','linhas com erro')+' de '+l.length+'. Nada foi gravado.':D.plural(l.length,'linha pronta','linhas prontas')+' para importar.')+'</b></div>'+
+    '<ul class="arqs cad">'+l.map(function(x){return '<li><span class="nm">'+x.linha+'. '+esc(x.nome||'(sem nome)')+'</span><span class="mt">'+(x.erro?'<span class="vermelho">'+esc(x.erro)+'</span>':'pronta')+'</span></li>'}).join('')+'</ul>'}
+async function conferirImp(){var l=linhasImp();if(!l.length)return D.erroDlg('Cole ao menos uma linha.');
+  try{var r=await D.api('cad_importar_unidades',{linhas:l,conferir:true});pintaImp(r.linhas)}catch(x){D.erroDlg(x)}}
+async function gravaUnidades(e,form){
+  e.preventDefault(); var imp=form==='f-uni-imp', v=function(id){var x=$('#'+id);return x?x.value.trim():''}, j=v('c-just');
+  var l=imp?linhasImp():null; if(imp&&!l.length) return D.erroDlg('Cole ao menos uma linha.');
+  if(!imp&&!v('c-nome')) return D.erroDlg('Informe o nome da unidade.');
+  if(j.length<5) return D.erroDlg('Escreva a justificativa (pelo menos 5 letras).');
+  var bt=$('#'+form+' button[type=submit]'),t=bt.textContent; bt.disabled=true; bt.textContent='Gravando…';
+  try{var r=imp?await D.api('cad_importar_unidades',{linhas:l,justificativa:j}):await D.api('cad_nova_unidade',{justificativa:j,dados:{nome:v('c-nome'),cidade:v('c-cidade'),uf:v('c-uf'),responsavel:v('c-resp'),email:v('c-demail'),whatsapp:v('c-whats'),razao_social:v('c-razao'),cnpj:v('c-cnpj'),prazo:v('c-prazo')||null}});
+    D.fecharDlg();D.avisar(r.mensagem);est.uni=null;if(r.unidade_id)abrirUnidade(r.unidade_id);else carregarUnidades()}
+  catch(x){bt.disabled=false;bt.textContent=t;if(x.corpo&&x.corpo.linhas)pintaImp(x.corpo.linhas);D.erroDlg(x)}
 }
 function dadosOpUnidade(){
   var o=est.op.op, v=function(id){var e=$('#'+id);return e?e.value:''};
   if(o==='dados') return {nome:v('c-nome'),cidade:v('c-cidade'),uf:v('c-uf'),abertura:v('c-abertura')||null,ativo:$('#c-ativo').checked,obs:v('c-obs'),email:v('c-email')};
+  if(o==='contato') return {responsavel:v('c-resp'),email:v('c-demail'),whatsapp:v('c-whats')};
   if(o==='cnpj') return {cnpj:v('c-cnpj'),razao_social:v('c-razao'),de:v('c-de')};
   if(o==='apelido_incluir') return {nome:v('c-ap'),sistema:v('c-sis')};
   if(o==='rt_incluir'||o==='socio_incluir'){var p=$('input[name=c-pessoa]:checked');return {pessoa_id:p?p.value:'',tipo:v('c-tipo'),de:v('c-de')}}
@@ -130,6 +172,10 @@ async function enviarOpUnidade(e){
   var j=$('#c-just').value.trim(); if(j.length<5) return D.erroDlg('Escreva a justificativa (pelo menos 5 letras).');
   var dd=dadosOpUnidade(); if(('pessoa_id' in dd)&&!dd.pessoa_id) return D.erroDlg('Escolha a pessoa.');
   var bt=$('#f-cad-u button[type=submit]'); bt.disabled=true; bt.textContent='Gravando…';
+  if(est.op.op==='excluir'){
+    try{var rx=await D.api('cad_excluir_unidade',{unidade_id:est.fu.unidade.id,justificativa:j});D.fecharDlg();D.avisar(rx.mensagem);est.uni=null;est.fu=null;D.ir('unidades')}
+    catch(x){bt.disabled=false;bt.textContent='Excluir unidade';D.erroDlg(x)}
+    return}
   try{var r=await D.api('cad_salvar_unidade',{unidade_id:est.fu.unidade.id,op:est.op.op,dados:dd,justificativa:j});D.fecharDlg();D.avisar(r.mensagem);est.uni=null;abrirUnidade(est.fu.unidade.id,true)}
   catch(x){bt.disabled=false;bt.textContent='Salvar';D.erroDlg(x)}
 }
@@ -309,6 +355,9 @@ M.telas.pendencias={render:function(){$('#tela').innerHTML=telaPend()},abrir:fun
 M.rotas.push([/^unidade\/([0-9a-f-]{36})$/i,function(m,s){abrirUnidade(m[1],s)}]);
 M.rotas.push([/^pessoa\/([0-9a-f-]{36})$/i,function(m,s){abrirPessoa(m[1],s)}]);
 M.cliques.push(function(b){
+  if(b.dataset.uniNova!==undefined){abrirNovaUnidade();return true}
+  if(b.dataset.uniImp!==undefined){abrirImportar();return true}
+  if(b.dataset.uniConf!==undefined){conferirImp();return true}
   if(b.dataset.uni){abrirUnidade(b.dataset.uni);return true}
   if(b.dataset.pes){abrirPessoa(b.dataset.pes);return true}
   if(b.dataset.uop){abrirOpUnidade(b.dataset.uop,b);return true}
@@ -319,6 +368,7 @@ M.cliques.push(function(b){
   return false;
 });
 M.envios.push(function(e){var id=e.target.id;
+  if(id==='f-uni-nova'||id==='f-uni-imp'){gravaUnidades(e,id);return true}
   if(id==='f-cad-u'){enviarOpUnidade(e);return true} if(id==='f-cad-p'){enviarOpPessoa(e);return true} if(id==='f-cad-pd'){enviarDecisao(e);return true} return false});
 M.mudancas.push(function(t){
   if(t.id==='p-papel'){est.ppapel=t.value;$('#tela').innerHTML=telaPessoas()}
