@@ -366,7 +366,7 @@ function defCartoes(d){
     {acao:'Cobrar laboratório — prazo de entrega vencido',det:'Ainda não chegaram à unidade e o prazo oficial de entrega já passou.',c:'--red',r:c.atraso,ir:['pedidos','atraso']},
     {acao:'Confirmar recebimento — a caminho há mais de 7 dias',det:'Saíram do laboratório há mais de uma semana e ninguém confirmou a chegada.',c:'--amber',r:c.caminho,ir:['pedidos','caminho']},
     {acao:'Confirmar o envio — pedidos em rascunho',det:'Criados no sistema novo e ainda não enviados ao laboratório.',c:'--blue',r:c.rasc||{n:0,v:0},ir:['pedidos','D'],oculto:!c.rasc||!c.rasc.n},
-    {acao:'Validar linhas da planilha — sem pedido no sistema',det:'O laboratório lançou na planilha um pedido que não liga a nenhum do sistema. Ligar ao pedido certo ou criar.',c:'--amber',r:c.planVal||{n:0,v:0},ir:['planilha',''],semValor:'linhas da planilha',oculto:!c.planVal||!c.planVal.n}]},
+    {acao:'Validar planilha e pedidos de venda — sem pedido no sistema',det:'O laboratório lançou na planilha, ou colocou no Drive, um pedido que não liga a nenhum do sistema. Ligar ao pedido certo ou criar.',c:'--amber',r:c.planVal||{n:0,v:0},ir:['planilha',''],semValor:'linhas da planilha',oculto:!c.planVal||!c.planVal.n}]},
    {g:'Notas e pedido de venda',so:!!c.nfDiv,itens:[
     {acao:'Conferir diferenças pedido × nota fiscal',det:'A nota do laboratório não bate com a tabela de preço, com o pedido (itens, frete) ou com o valor cobrado. Decidir: cobrar o laboratório ou corrigir.',c:'--amber',r:c.nfDiv||{n:0,v:0},ir:['notas','nf']},
     {acao:'Conferir diferenças com o pedido de venda',det:'O pedido de venda do laboratório veio diferente do que o sistema tinha (abertas no sistema antigo).',c:'--amber',r:c.pvDiv||{n:0,v:0},ir:['notas','pv'],semValor:'diferenças de itens, datas e valores',oculto:!c.pvDiv},
@@ -618,7 +618,7 @@ function marcaPlanilha(d){
 }
 function avisoPlanilha(d){
   var n=nPlanilha(d); if(!n||!podePlanilha()) return '';
-  return '<div class="faixa-atencao" role="alert"><span><b>Atenção:</b> '+(n===1?'1 linha da planilha do laboratório está':n+' linhas da planilha do laboratório estão')+' sem pedido no sistema. Ligue ao pedido certo ou crie o pedido.</span><a class="btn" href="#planilha">Validar planilha</a></div>';
+  return '<div class="faixa-atencao" role="alert"><span><b>Atenção:</b> '+(n===1?'1 item da planilha ou da pasta de pedidos de venda do laboratório está':n+' itens da planilha ou da pasta de pedidos de venda do laboratório estão')+' sem pedido no sistema. Ligue ao pedido certo ou crie o pedido.</span><a class="btn" href="#planilha">Validar planilha</a></div>';
 }
 // (14/12/2026, pedido do dono) links de pagamento em destaque (faixa âmbar), em colunas alinhadas; link vencido em vermelho
 function avisoLinks(d){

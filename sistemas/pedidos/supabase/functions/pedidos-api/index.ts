@@ -519,7 +519,9 @@ async function aInicio(c: Ctx, b: any) {
   const pd = (f: (x: Ped) => boolean) => { const l = PED.filter(f); return { n: l.length, v: soma(l, (x) => x.total) }; };
   const ab = PED.filter((p) => p.sit !== "R" && p.sit !== "X" && p.sit !== "D");
   const nt = await resumoNotas(sql, c, escopo(c), un);
-  const [plv] = escopo(c) === null ? await sql`select count(*)::int n from pedidos_novo.planilha_linha where laboratorio_id = 'CP' and situacao = 'validar'` : [{ n: 0 }];
+  const [plv] = escopo(c) === null ? await sql`select (count(*) + (select count(*) from pedidos_novo.pv_drive v where v.situacao = 'sem_pedido' and v.num_lab is not null
+      and not exists (select 1 from pedidos_novo.planilha_linha l2 where l2.laboratorio_id = 'CP' and l2.num_lab = v.num_lab and l2.situacao = 'validar')))::int n
+    from pedidos_novo.planilha_linha where laboratorio_id = 'CP' and situacao = 'validar'` : [{ n: 0 }];
   // (21/12/2026) comprovantes novos que o Compras precisa enviar ao laboratório (baixa na Omie); só para quem pode cobrar
   const compNovos = c.perm.includes("cobrar") ? await sql`
     select pe.id pedido_id, pe.num_interno num, pe.num_lab, pe.laboratorio_id lab, la.nome lab_nome, u.nome un,
@@ -644,7 +646,12 @@ async function aPlanilhaValidar(c: Ctx) {
     const clin = colDe(d, "unidade clinica", "unidade", "clinica");
     const [un] = clin ? await sql`select u.id::text id from nucleo.unidade u where u.ativo and (nucleo.chave_nome(u.nome) = nucleo.chave_nome(${clin})
         or exists (select 1 from nucleo.unidade_apelido a where a.unidade_id = u.id and nucleo.chave_nome(a.nome) = nucleo.chave_nome(${clin})))` : [];
+    // pedido de venda desta linha na pasta do laboratório (Drive): o robô o leu, mas não tinha pedido para anexar
+    const pvs = await sql`select nome, coalesce(jsonb_array_length(leitura->'itens'), 0)::int itens,
+        coalesce((select sum((x->>'qtd')::numeric) from jsonb_array_elements(coalesce(leitura->'itens','[]'::jsonb)) x where coalesce((x->>'frete')::boolean,false) is not true), 0)::int qtd, lido_em::text lido_em
+      from pedidos_novo.pv_drive where num_lab = ${r.num_lab} and situacao = 'sem_pedido' order by lido_em desc`;
     linhas.push({
+      pv: pvs,
       num_lab: r.num_lab, motivo: r.motivo, sugestoes: r.sugestoes, desde: r.primeira_em,
       unidade: clin, unidade_id: un?.id || null, data_pedido: dataPl(colDe(d, "data pedido")),
       dh: colDe(d, "n pedido dr hair", "no pedido dr hair"), qtde: colDe(d, "qtde"), valor: c.perm.includes("valores") ? colDe(d, "valor") : "",
@@ -682,7 +689,8 @@ async function aPlanilhaLigar(c: Ctx, b: any) {
     return p.num_interno;
   }, `Linha ${num} da planilha do laboratório ligada a este pedido: ${just}`);
   await sql`select pedidos_novo.chamar_conector('planilha')`;
-  return { ok: true, mensagem: `Linha ${num} ligada ao pedido ${r}. Os dados da planilha entram em alguns segundos.` };
+  await sql`select pedidos_novo.chamar_conector('pedidos_venda')`;
+  return { ok: true, mensagem: `Linha ${num} ligada ao pedido ${r}. Os dados da planilha e o pedido de venda do Drive entram em alguns segundos.` };
 }
 async function aPlanilhaCriar(c: Ctx, b: any) {
   exigeEscrita(c); exigeTodas(c);
@@ -706,7 +714,85 @@ async function aPlanilhaCriar(c: Ctx, b: any) {
     return novo;
   }, `Pedido criado a partir da linha ${num} da planilha do laboratório: ${just}`);
   await sql`select pedidos_novo.chamar_conector('planilha')`;
-  return { ok: true, mensagem: `Pedido ${r.num_interno} criado a partir da linha ${num} da planilha.`, pedido_id: r.id };
+  await sql`select pedidos_novo.chamar_conector('pedidos_venda')`;
+  return { ok: true, mensagem: `Pedido ${r.num_interno} criado a partir da linha ${num} da planilha. O pedido de venda do Drive, se já estiver na pasta, é anexado em alguns segundos.`, pedido_id: r.id };
+}
+// ---------- pedido de venda do laboratório na pasta do Drive, sem pedido no sistema (23/12/2026, pedido do dono) ----------
+// O robô do Drive anexa o PDF ao pedido que tem o mesmo nº do laboratório. Quando o pedido não existe (ou ainda não tem o nº),
+// o PDF fica parado: aqui ele aparece, com a unidade (pelo CNPJ do PDF), e Operações liga a um pedido da unidade ou cria o pedido.
+async function pvSemPedido() {
+  return await sql`select v.num_lab, v.nome, v.pasta, v.lido_em::text lido_em,
+      coalesce(jsonb_array_length(v.leitura->'itens'), 0)::int itens,
+      coalesce((select sum((x->>'qtd')::numeric) from jsonb_array_elements(coalesce(v.leitura->'itens','[]'::jsonb)) x where (x->>'frete') is null or (x->>'frete') in ('false','0')), 0)::int qtd,
+      v.leitura->>'saida' saida, v.leitura->>'pagamento' pagamento, v.leitura->>'total' total,
+      (select uc.unidade_id::text from pedidos_novo.unidade_cnpj uc where uc.cnpj = regexp_replace(coalesce(v.leitura->>'cnpj',''), '\D', '', 'g') and uc.ate is null limit 1) unidade_id
+    from pedidos_novo.pv_drive v
+    where v.situacao = 'sem_pedido' and v.num_lab is not null
+      and not exists (select 1 from pedidos_novo.planilha_linha l where l.laboratorio_id = 'CP' and l.num_lab = v.num_lab and l.situacao = 'validar')
+    order by v.pasta desc, v.num_lab`;
+}
+async function aPvDriveLista(c: Ctx) {
+  if (escopo(c) !== null) return { itens: [], unidades: [] };
+  const l = await pvSemPedido();
+  const uns = await sql`select u.id::text id, u.nome from pedidos_novo.unidade u where u.ativo order by u.nome`;
+  const nomeUn = new Map(uns.map((u: any) => [u.id, u.nome]));
+  const itens = [];
+  for (const r of l) {
+    const sug = r.unidade_id ? await sql`select p.id::text pedido_id, p.num_interno, p.enviado_em::text enviado_em, p.rascunho,
+        (select sum(i.qtd) from pedidos_novo.pedido_item i where i.pedido_id = p.id)::int qtd
+      from pedidos_novo.pedido p where p.laboratorio_id = 'CP' and p.unidade_id = ${r.unidade_id} and p.cancelado_em is null and coalesce(p.num_lab, '') = ''
+      order by p.criado_em desc limit 8` : [];
+    itens.push({ num_lab: r.num_lab, nome: r.nome, pasta: r.pasta, itens: r.itens, qtd: r.qtd, saida: r.saida, pagamento: c.perm.includes("pagamentos") ? r.pagamento : "",
+      total: c.perm.includes("valores") ? r.total : "", unidade_id: r.unidade_id, unidade: r.unidade_id ? nomeUn.get(r.unidade_id) || "" : "", sugestoes: sug });
+  }
+  return { itens, unidades: uns };
+}
+async function pvLinha(tx: any, num: string) {
+  const [v] = await tx`select num_lab, leitura, nome from pedidos_novo.pv_drive where num_lab = ${num} and situacao = 'sem_pedido' order by lido_em desc limit 1`;
+  if (!v) throw new Erro(404, "Este pedido de venda não está mais esperando pedido (já foi ligado).");
+  const [ja] = await tx`select num_interno from pedidos_novo.pedido where laboratorio_id = 'CP' and regexp_replace(coalesce(num_lab,''),'\D','','g') = ${num} and cancelado_em is null`;
+  if (ja) throw new Erro(409, `O nº ${num} já está no pedido ${ja.num_interno}.`);
+  return v;
+}
+async function aPvDriveLigar(c: Ctx, b: any) {
+  exigeEscrita(c); exigeTodas(c);
+  const num = String(b.num_lab || "").replace(/\D/g, "").slice(0, 9);
+  const id = uuid(b.pedido_id);
+  const just = exigeJust(b.justificativa);
+  const r = await comAuditoria(c, async (tx) => {
+    const v = await pvLinha(tx, num);
+    const [p] = await tx`select id, num_interno, num_lab, cancelado_em, laboratorio_id, unidade_id::text unidade_id from pedidos_novo.pedido where id = ${id} for update`;
+    if (!p || p.laboratorio_id !== "CP") throw new Erro(404, "Pedido do Centro Paulista não encontrado.");
+    if (p.cancelado_em) throw new Erro(409, `O pedido ${p.num_interno} está cancelado.`);
+    if (p.num_lab) throw new Erro(409, `O pedido ${p.num_interno} já tem o nº ${p.num_lab} do laboratório.`);
+    const [uc] = await tx`select uc.unidade_id::text unidade_id from pedidos_novo.unidade_cnpj uc where uc.cnpj = regexp_replace(coalesce(${v.leitura?.cnpj ?? ""}::text,''), '\D', '', 'g') and uc.ate is null limit 1`;
+    if (uc && uc.unidade_id !== p.unidade_id) throw new Erro(409, `O CNPJ do pedido de venda é de outra unidade; o pedido ${p.num_interno} não é dela.`);
+    await tx`update pedidos_novo.pedido set num_lab = ${num} where id = ${id}`;
+    return p.num_interno;
+  }, `Pedido de venda ${num} do Drive ligado a este pedido: ${just}`);
+  await sql`select pedidos_novo.chamar_conector('pedidos_venda')`;
+  await sql`select pedidos_novo.chamar_conector('planilha')`;
+  return { ok: true, mensagem: `Pedido de venda ${num} ligado ao pedido ${r}. O PDF é anexado e conferido em alguns segundos.` };
+}
+async function aPvDriveCriar(c: Ctx, b: any) {
+  exigeEscrita(c); exigeTodas(c);
+  const num = String(b.num_lab || "").replace(/\D/g, "").slice(0, 9);
+  const un = uuid(b.unidade_id, "unidade");
+  const just = exigeJust(b.justificativa);
+  const r = await comAuditoria(c, async (tx) => {
+    const v = await pvLinha(tx, num);
+    const [u] = await tx`select id from pedidos_novo.unidade where id = ${un} and ativo`;
+    if (!u) throw new Erro(400, "Unidade não encontrada.");
+    const [uc] = await tx`select uc.unidade_id::text unidade_id from pedidos_novo.unidade_cnpj uc where uc.cnpj = regexp_replace(coalesce(${v.leitura?.cnpj ?? ""}::text,''), '\D', '', 'g') and uc.ate is null limit 1`;
+    if (uc && uc.unidade_id !== un) throw new Erro(409, "O CNPJ do pedido de venda é de outra unidade. Escolha a unidade certa.");
+    const tot = Number(v.leitura?.total), q = (v.leitura?.itens || []).filter((x: any) => !x.frete).reduce((t: number, x: any) => t + (Number(x.qtd) || 0), 0);
+    const [novo] = await tx`insert into pedidos_novo.pedido (laboratorio_id, unidade_id, num_lab, rascunho, origem, valor_informado, qtd_informada, informado_fonte, obs, criado_por)
+      values ('CP', ${un}, ${num}, false, 'pdf', ${isFinite(tot) && tot > 0 ? tot : null}, ${q > 0 ? q : null}, 'pedido de venda do Drive',
+              ${`Criado a partir do pedido de venda ${num} da pasta do laboratório no Drive, validado por ${c.email}: ${just}`}, ${c.email}) returning id, num_interno`;
+    return novo;
+  }, `Pedido criado a partir do pedido de venda ${num} do Drive: ${just}`);
+  await sql`select pedidos_novo.chamar_conector('pedidos_venda')`;
+  return { ok: true, mensagem: `Pedido ${r.num_interno} criado a partir do pedido de venda ${num}. O PDF é anexado e conferido em alguns segundos.`, pedido_id: r.id };
 }
 async function aRastreioCompleto(c: Ctx) {
   exigeEscrita(c);
@@ -1566,7 +1652,7 @@ const PERM_ACAO: Record<string, string> = {
   receitas: "rec_ver", receita: "rec_ver", termos: "rec_ver",
   gerar_receitas: "rec_gerar", ajustar_receita: "rec_gerar", receita_status: "rec_gerar", receita_gerar: "rec_gerar", excluir_receita: "rec_excluir",
   rastreio_relatorio: "robos", rastreio_completo: "robos", planilha_rodar: "robos",
-  planilha_validar: "ped_ver", planilha_ligar: "ped_editar", planilha_criar: "ped_criar",
+  planilha_validar: "ped_ver", planilha_ligar: "ped_editar", planilha_criar: "ped_criar", pv_drive_lista: "ped_ver", pv_drive_ligar: "ped_editar", pv_drive_criar: "ped_criar",
   cad_unidades: "cad_ver", cad_unidade: "cad_ver", cad_pessoas: "cad_ver", cad_pessoa: "cad_ver", cad_buscar_pessoa: "cad_ver", cad_pendencias: "cad_ver",
   cad_salvar_unidade: "cad_editar", cad_nova_unidade: "cad_editar", cad_importar_unidades: "cad_editar", cad_excluir_unidade: "cad_editar", cad_salvar_pessoa: "cad_editar", cad_decidir_pendencia: "cad_juntar",
 };
@@ -1707,7 +1793,7 @@ Deno.serve(async (req) => {
       confirmar_recebimento: aConfirmarRecebimento, anexar_comprovante: aAnexarComprovante,
       cobranca_baixa: aCobrancaBaixa, marcar_enviado_lab: aMarcarEnviadoLab, abrir_arquivo: aAbrirArquivo, desfazer_baixa: aDesfazerBaixa,
       editar_pedido: aEditarPedido, cancelar_pedido: aCancelarPedido, reabrir_pedido: aReabrirPedido, excluir_pedido: aExcluirPedido,
-      nf_pedido: aNfPedido, situacao_pagamento: aSitPagamento, rastreio_relatorio: aRastreioRelatorio, rastreio_completo: aRastreioCompleto, planilha_rodar: aPlanilhaRodar, planilha_validar: aPlanilhaValidar, planilha_ligar: aPlanilhaLigar, planilha_criar: aPlanilhaCriar, salvar_parcela: aSalvarParcela, cancelar_parcela: aCancelarParcela, produtos: aProdutos, salvar_itens: aSalvarItens,
+      nf_pedido: aNfPedido, situacao_pagamento: aSitPagamento, rastreio_relatorio: aRastreioRelatorio, rastreio_completo: aRastreioCompleto, planilha_rodar: aPlanilhaRodar, planilha_validar: aPlanilhaValidar, pv_drive_lista: aPvDriveLista, pv_drive_ligar: aPvDriveLigar, pv_drive_criar: aPvDriveCriar, planilha_ligar: aPlanilhaLigar, planilha_criar: aPlanilhaCriar, salvar_parcela: aSalvarParcela, cancelar_parcela: aCancelarParcela, produtos: aProdutos, salvar_itens: aSalvarItens,
       ...acoesCadastros(DEP), ...acoesReceitas(DEP), ...acoesNovoPedido(DEP), ...acoesNotas(DEP),
       ...acoesLinkPag({ ...DEP, exigeEscrita, travaPedido, filtroUn, detectaTipo, b64bytes, hex, BUCKET, MAX_ARQ }),
     };

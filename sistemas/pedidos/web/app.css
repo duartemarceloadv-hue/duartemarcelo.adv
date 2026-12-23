@@ -1721,3 +1721,5 @@ label.doc-drop{display:block;cursor:pointer}
 .doc-2p .reg .ench{background:var(--s)}
 .doc-solta{outline:2px dashed var(--primary);outline-offset:-4px;background:var(--i-bg)!important}
 .doc-h3{margin:6px 0 0;font-size:var(--f2)}
+
+.pl-h2{font-size:var(--f2,15px);margin:18px 0 8px}
