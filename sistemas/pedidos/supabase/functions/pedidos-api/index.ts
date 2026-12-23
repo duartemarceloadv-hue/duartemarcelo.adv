@@ -495,6 +495,14 @@ const FILTRO: Record<string, (p: Ped) => boolean> = {
 };
 
 // ---------- ações de leitura ----------
+// Saúde do sistema (verificação diária em auditoria.saude_tirar): só administradores veem; só leitura
+async function aSaude(c: Ctx, _b: any) {
+  if (!c.admin) throw new Erro(403, "Só administradores veem a saúde do sistema.", "sem_permissao");
+  const l = await sql`select situacao, verificacao, detalhe, tirada_em::text tirada_em from auditoria.saude_hoje`;
+  const falhas = l.filter((x: any) => x.situacao !== "ok");
+  return { total: l.length, ok: l.length - falhas.length, tirada_em: l[0]?.tirada_em ?? null, itens: falhas };
+}
+
 async function aInicio(c: Ctx, b: any) {
   const ca = await carregar(c);
   const { HOJE, h7 } = ca;
@@ -1543,7 +1551,7 @@ const DEP = { sql, Erro, uuid, dataValida, txt, numero, plural, dt, R, r2, escop
 
 // Permissão exigida por ação (perfil + liberações - bloqueios). Ação que não está aqui só exige estar logado e liberado.
 const PERM_ACAO: Record<string, string> = {
-  inicio: "ped_ver", unidades: "ped_ver", pedidos: "ped_ver", pedido: "ped_ver", pagamentos: "ped_ver", produtos: "ped_ver", abrir_arquivo: "ped_ver",
+  inicio: "ped_ver", saude: "ped_ver", unidades: "ped_ver", pedidos: "ped_ver", pedido: "ped_ver", pagamentos: "ped_ver", produtos: "ped_ver", abrir_arquivo: "ped_ver",
   notas_lista: "ped_ver", notas_item: "ped_ver",
   confirmar_recebimento: "ped_editar", salvar_itens: "ped_editar", editar_pedido: "ped_editar", reabrir_pedido: "ped_editar", nf_pedido: "ped_editar", situacao_pagamento: "ped_editar", notas_decidir: "ped_editar", notas_recalcular: "ped_editar",
   cancelar_pedido: "ped_excluir", excluir_pedido: "ped_excluir",
@@ -1691,7 +1699,7 @@ Deno.serve(async (req) => {
     if (acao === "trocar_senha") return resp(200, await aTrocarSenha(c, b));
     exigeLiberado(c);
     const acoes: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
-      inicio: aInicio, unidades: aUnidades, pedidos: aPedidos, pedido: aPedido, pagamentos: aPagamentos,
+      inicio: aInicio, saude: aSaude, unidades: aUnidades, pedidos: aPedidos, pedido: aPedido, pagamentos: aPagamentos,
       confirmar_recebimento: aConfirmarRecebimento, anexar_comprovante: aAnexarComprovante,
       cobranca_baixa: aCobrancaBaixa, marcar_enviado_lab: aMarcarEnviadoLab, abrir_arquivo: aAbrirArquivo, desfazer_baixa: aDesfazerBaixa,
       editar_pedido: aEditarPedido, cancelar_pedido: aCancelarPedido, reabrir_pedido: aReabrirPedido, excluir_pedido: aExcluirPedido,

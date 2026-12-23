@@ -1698,3 +1698,9 @@ label.doc-drop{display:block;cursor:pointer}
 .doc-g2>*{min-width:0}
 /* fila da Conferência no celular: a linha atual pinta o cartão inteiro, não cada linha de texto */
 @media (max-width:860px){.tabela.cartoes tr.lp.doc-atual{background:var(--i-bg)}.tabela.cartoes tr.lp.doc-atual td{background:none}}
+
+/* saúde do sistema (23/12/2026) */
+.saude-lista{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:6px}
+.saude-lista li{padding:7px 10px;border-left:4px solid var(--a);background:var(--a-bg);border-radius:4px;font-size:var(--f3)}
+.saude-lista li.sd-erro{border-left-color:var(--d);background:var(--d-bg)}
+.saude-lista li b{font-weight:700;margin-right:4px}
