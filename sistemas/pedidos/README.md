@@ -221,3 +221,9 @@ apenas para marcar atraso. As 2 datas de recebimento estimadas na migração (en
 - **CORS do Cloudflare Pages** (`operacoes-drhair.pages.dev` e prévias `*.operacoes-drhair.pages.dev`), mantendo o Netlify: `pedidos-historico` **v6 publicada**
   (testada: aceita as duas origens e o Netlify, recusa outras); `pedidos-api` **v10 no repositório, ainda não publicada**.
 - **Arquivos do antigo:** cópia suspensa (o dono decide se os arquivos ficam onde estão). Levantamento em `aceite-troca.md`, item B5.
+
+## Revisão geral e verificação diária (23/12/2026)
+- Criada a verificação diária de saúde: `auditoria.saude_tirar()` roda todo dia às 09:00 UTC (rotina `saude-diaria`) e grava em `auditoria.saude`; a leitura do dia é `auditoria.saude_hoje` (só o servidor lê). Confere: rotinas agendadas com falha ou desligadas, conectores presos ou sem atualizar (planilha e Omie), receitas paradas, receitas sem item, unidades sem responsável técnico, tabelas públicas sem RLS e os alertas do Omie (notas sem pedido, parcelas vencidas, cobranças manuais sem pedido).
+- As 4 cópias `bkp_*` que estavam abertas na API pública ficaram com RLS ligado (sem política: só o servidor lê).
+- A biblioteca de login (`supabase-js 2.45.4`) passou a ficar em `web/vendor/supabase/`, sem depender do CDN externo; a política de segurança (`_headers`) não aceita mais script de fora.
+- Itens conhecidos que a verificação lista como atenção: rotina `nutra-rodada-dia-01` desligada, 8 unidades sem responsável técnico cadastrado, notas do Omie de pedidos antigos que não existem no sistema.
