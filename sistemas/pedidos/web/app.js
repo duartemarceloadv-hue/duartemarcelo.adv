@@ -121,6 +121,7 @@ function menuPorAcesso(){
   document.querySelectorAll('[data-acesso=receitas]').forEach(function(e){e.hidden=!rec});
   var sol=!!(EU&&((EU.permissoes||[]).indexOf('ped_solicitar')>=0||(EU.permissoes||[]).indexOf('ped_atender')>=0));
   document.querySelectorAll('[data-acesso=solicitacoes]').forEach(function(e){e.hidden=!sol});
+  document.querySelectorAll('[data-acesso=planilha]').forEach(function(e){e.hidden=!podePlanilha()});
   var usr=!!(EU&&(EU.permissoes||[]).indexOf('usr_ver')>=0);
   document.querySelectorAll('[data-acesso=usuarios]').forEach(function(e){e.hidden=!usr});
   // valores, notas fiscais e pagamentos: cada um liga ou desliga o seu pedaço do menu (o servidor também barra)
@@ -608,6 +609,17 @@ async function enviarLinkComp(e){
     else erroDlg(x);
   }
 }
+// (23/12/2026, pedido do dono) linha da planilha do laboratório sem pedido no sistema: aviso fixo no topo e contador no menu, só para quem resolve (Compras, Operações, Administrador)
+function podePlanilha(){return !!(EU&&(EU.permissoes||[]).indexOf('ped_atender')>=0)}
+function nPlanilha(d){return (d&&d.planVal&&d.planVal.n)||0}
+function marcaPlanilha(d){
+  var n=podePlanilha()?nPlanilha(d):0;
+  document.querySelectorAll('[data-acesso=planilha] .menu-n').forEach(function(b){b.textContent=n>99?'99+':String(n);b.hidden=!n;b.setAttribute('aria-label',n+' linhas para validar')});
+}
+function avisoPlanilha(d){
+  var n=nPlanilha(d); if(!n||!podePlanilha()) return '';
+  return '<div class="faixa-atencao" role="alert"><span><b>Atenção:</b> '+(n===1?'1 linha da planilha do laboratório está':n+' linhas da planilha do laboratório estão')+' sem pedido no sistema. Ligue ao pedido certo ou crie o pedido.</span><a class="btn" href="#planilha">Validar planilha</a></div>';
+}
 // (14/12/2026, pedido do dono) links de pagamento em destaque (faixa âmbar), em colunas alinhadas; link vencido em vermelho
 function avisoLinks(d){
   var l=(d&&d.links)||[]; if(!l.length) return '';
@@ -645,7 +657,7 @@ function blocosInicio(d){
     (cardsOk&&pnOk?'':'<p class="sr-only" role="status">Carregando os números…</p>');
   var av='';
   if(d&&d.copia&&d.copia.atrasada) av+='<div class="faixa-atencao" role="alert"><span><b>Atenção:</b> A cópia de segurança de '+(d.copia.esperada?dt(d.copia.esperada):'hoje')+' não foi feita. As três tentativas automáticas falharam. A última cópia guardada é de '+(d.copia.ultima?dt(d.copia.ultima):'(nenhuma)')+'. Peça a quem cuida do sistema para conferir.</span></div>';
-  if(cardsOk) av+=avisoLinks(d)+avisoComprovantes(d);
+  if(cardsOk) av+=avisoPlanilha(d)+avisoLinks(d)+avisoComprovantes(d);
   b.aviso=av;
   b.saude=htmlSaude();
   var h='';
@@ -707,7 +719,7 @@ function telaInicio(){return IB('topo')+IB('aviso')+IB('saude')+IB('cards')+'<di
 function pintaInicio(d){
   var el=$('#tela'); if(!el||estado.tela!=='inicio') return;
   if(!el.querySelector(':scope>[data-ib="topo"]')) el.innerHTML=telaInicio();
-  var b=blocosInicio(d);
+  var b=blocosInicio(d); marcaPlanilha(d);
   Object.keys(b).forEach(function(k){var x=el.querySelector('[data-ib="'+k+'"]');if(x&&x._ib!==b[k]){x.innerHTML=b[k];x._ib=b[k]}});
   el.setAttribute('aria-busy',String(!(d&&d.onde&&d._cards!==false&&d.painel!==undefined)));
   if(SAUDE===undefined&&ehAdmin()){SAUDE=null;api('saude',{},undefined,true).then(function(r){SAUDE=r;if(estado.tela==='inicio')pintaInicio(d)},function(){SAUDE=false})}

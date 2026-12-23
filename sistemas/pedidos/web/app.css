@@ -1702,6 +1702,11 @@ label.doc-drop{display:block;cursor:pointer}
 /* fila da Conferência no celular: a linha atual pinta o cartão inteiro, não cada linha de texto */
 @media (max-width:860px){.tabela.cartoes tr.lp.doc-atual{background:var(--i-bg)}.tabela.cartoes tr.lp.doc-atual td{background:none}}
 
+/* contador no item do menu (23/12/2026) */
+.menu-n{margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#f0c46f;color:#3a2d14;font-size:11px;font-weight:700;line-height:18px;text-align:center}
+.menu-n[hidden]{display:none}
+.app[data-menu="rec"] .menu-n{position:absolute;top:2px;right:2px;margin:0;min-width:16px;height:16px;line-height:16px;font-size:10px}
+.sub a{position:relative}
 /* saúde do sistema (23/12/2026) */
 .saude-lista{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:6px}
 .saude-lista li{padding:7px 10px;border-left:4px solid var(--a);background:var(--a-bg);border-radius:4px;font-size:var(--f3)}
