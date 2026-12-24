@@ -1,4 +1,4 @@
-// Regras puras de "VISA e Conselhos" (usadas pela função e testadas com node --test).
+// Regras puras de "Vigilância Sanitária e Conselhos Profissionais" (usadas pela função e testadas com node --test).
 export const SITUACOES = ['responder', 'aguardando', 'encerrado'];
 export const TIPOS = ['notificacao', 'defesa', 'complemento', 'comprovante', 'decisao', 'anexo'];
 export const AREAS = ['vigilancia', 'conselho'];

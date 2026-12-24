@@ -1,4 +1,4 @@
--- Vigilância Sanitária e Conselhos Profissionais: processos, prazos e arquivos (só Operações). PREPARADA em 23/12/2026, NÃO APLICADA.
+-- Vigilância Sanitária e Conselhos Profissionais: processos, prazos e arquivos (só Operações). APLICADA em 23/12/2026.
 begin;
 
 insert into nucleo.permissao (codigo, modulo, grupo, descricao, ordem) values
