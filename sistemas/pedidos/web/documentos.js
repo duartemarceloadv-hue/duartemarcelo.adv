@@ -134,6 +134,7 @@ function telaInicio(){
       {acao:'Enviar a renovação — vencem em 30 dias',det:'Envie antes de vencer.',c:'--amber',n:v30,ir:'doc-vencimentos:30',u:'documentos'}]});
     G.push({g:'Em análise',itens:[{acao:'Aguardando o Departamento de Operações',det:'Documentos enviados que ainda não foram conferidos.',c:'--gray',n:conf,ir:'doc-painel:conf',u:'documentos'}]});
   }
+  if(window.DOC_CERT)G=G.concat(DOC_CERT.inicio(P));
   G.forEach(function(g){h+='<section class="grupo"><h2>'+esc(g.g)+'</h2><div class="cards">'+g.itens.map(cartao).join('')+'</div></section>'});
   // situação por categoria (como "Onde estão os pedidos em aberto" dos Laboratórios)
   h+='<section class="grupo"><h2>Situação por categoria</h2><div class="painel"><div class="barras">'+CAT.map(function(c){
@@ -172,11 +173,11 @@ function telaUnidades(){
     (ufs.length>1?D.campo('UF','<select class="sel" id="doc-uf">'+D.opt('','Todas',est.uf)+ufs.map(function(u){return D.opt(u,u,est.uf)}).join('')+'</select>'):'')+
     D.campo('Situação','<select class="sel" id="doc-sit">'+D.opt('','Todas',est.sit)+D.opt('pend','Com obrigatório pendente',est.sit)+D.opt('conf',op?'Com documento para conferir':'Com documento em análise',est.sit)+(op?D.opt('env','Enviaram para análise',est.sit):'')+D.opt('venc','Com documento vencido',est.sit)+(P.acrescentar?D.opt('fiscal','Com arquivo do setor fiscal',est.sit):'')+(op?D.opt('prazo','Prazo de envio vencido',est.sit)+D.opt('nao','Nunca acessaram',est.sit):'')+D.opt('ok','100% resolvidas',est.sit)+'</select>')+
     D.campo('Categoria','<select class="sel" id="doc-cat">'+D.opt('','Todas',est.cat)+CAT.map(function(c){return D.opt(c[0],c[0],est.cat)}).join('')+'</select>')+'<span class="contagem">'+D.plural(vis.length,'unidade','unidades')+'</span></div>';
-  h+='<div class="tabela cartoes"><table><thead><tr><th>Unidade</th><th>Entregue e regular</th><th class="r">'+(op?'Para conferir':'Em análise')+'</th><th class="r">Pendentes</th><th class="r">Vencidos</th><th class="r">Vencem em 60 dias</th><th>Prazo</th><th>'+(op?'Último acesso':'Enviado para análise')+'</th>'+(op?'<th></th>':'')+'</tr></thead><tbody>'+
+  h+='<div class="tabela cartoes"><table><thead><tr><th>Unidade</th><th>Entregue e regular</th><th class="r">'+(op?'Para conferir':'Em análise')+'</th><th class="r">Pendentes</th><th class="r">Vencidos</th><th class="r">Vencem em 60 dias</th>'+(window.DOC_CERT?DOC_CERT.th():'')+'<th>Prazo</th><th>'+(op?'Último acesso':'Enviado para análise')+'</th>'+(op?'<th></th>':'')+'</tr></thead><tbody>'+
     vis.map(function(l){var u=l.u,R=l.R,hoje=est.p.hoje,dp=u.prazo?dias(hoje,u.prazo):null;
       return '<tr class="lp" data-doc-u="'+esc(u.id)+'" tabindex="0"><td class="c1"><b>'+esc(u.nome)+'</b><span class="fraco doc-sub">'+esc((u.cidade||'')+(u.uf?'/'+u.uf:''))+(u.responsavel?' · '+esc(u.responsavel):'')+'</span></td>'+
       '<td class="cl">'+doisPct(R)+(op?'<span class="fraco doc-sub">'+(u.enviado_em?'enviado em '+D.dt(u.enviado_em):'não enviado')+'</span>':'')+'</td><td class="cl r num"><span class="rot-m">'+(op?'Para conferir':'Em análise')+': </span>'+n0(R.conferir.length,'na')+'</td><td class="cl r num"><span class="rot-m">Pendentes: </span>'+n0(R.criticos.length+R.recusados.length,'nd')+'</td><td class="cl r num"><span class="rot-m">Vencidos: </span>'+n0(R.vencidos.length,'nd')+'</td><td class="cl r num"><span class="rot-m">Vencem em 60 dias: </span>'+n0(R.vencendo.length,'na')+'</td>'+
-      '<td class="cl num"><span class="rot-m">Prazo: </span>'+(u.prazo?D.dt(u.prazo)+(dp<0&&R.criticos.length+R.recusados.length?' <span class="nd">vencido</span>':''):'—')+'</td>'+
+      (window.DOC_CERT?DOC_CERT.td(u):'')+'<td class="cl num"><span class="rot-m">Prazo: </span>'+(u.prazo?D.dt(u.prazo)+(dp<0&&R.criticos.length+R.recusados.length?' <span class="nd">vencido</span>':''):'—')+'</td>'+
       '<td class="cl num"><span class="rot-m">'+(op?'Último acesso':'Enviado para análise')+': </span>'+(op?(u.ultimo_acesso?D.dt(u.ultimo_acesso):'<span class="fraco">nunca</span>'):(u.enviado_em?D.dt(u.enviado_em):'—'))+'</td>'+
       (op?'<td class="cl r"><button type="button" class="botao sec mini" data-doc-msg="unidade" data-doc-mu="'+esc(u.id)+'">Cobrar</button></td>':'')+'</tr>'}).join('')+
     (vis.length?'':'<tr><td colspan="9" class="vazio">Nenhuma unidade com esse filtro.</td></tr>')+'</tbody></table></div>';
@@ -413,6 +414,7 @@ function telaFicha(){
   var ac=op?'<button type="button" class="botao sec" data-doc-msg="unidade" data-doc-mu="'+esc(u.id)+'" data-doc-mt="convite">Convite</button> <button type="button" class="botao" data-doc-msg="unidade" data-doc-mu="'+esc(u.id)+'" data-doc-mt="cobranca">Cobrar pendências</button> <button type="button" class="botao sec" data-doc-zip="ficha">Baixar todos (ZIP)</button>':'<button type="button" class="botao sec" data-doc-zip="ficha">Baixar todos (ZIP)</button>';
   var h=D.titulo(u.nome,ac,'Documentos regulatórios'+(op?' · dados cadastrais em Cadastros › Unidades':''));
   h+=D.secao('doc-cab','Unidade','','',cabecalho(u,R,P));
+  if(window.DOC_CERT)h+=DOC_CERT.ficha(u,P,f.hoje);
   var lista=[];
   ITENS.forEach(function(d){var it=R.by[d.key]||{}, s=R.sits[d.key];if(d.interno)return;
     var v=R.vencidos.concat(R.vencendo).filter(function(x){return x.d===d})[0];
@@ -752,6 +754,7 @@ M.mudancas.push(function(t){
 });
 var tBusca;
 document.addEventListener('input',function(e){var id=e.target.id;if(id==='doc-msg'||id==='doc-obsi'){ajustaObs();return}if(id==='doc-mtx'){linksMsg();return}if(id==='doc-busca'||id==='doc-cbusca'){if(id==='doc-busca')est.busca=e.target.value;else est.cBusca=e.target.value;clearTimeout(tBusca);tBusca=setTimeout(function(){var pos=e.target.selectionStart;render();var i=$('#'+id);if(i){i.focus();try{i.setSelectionRange(pos,pos)}catch(x){}}},250)}});
+window.DOC_API={linhas:linhas,est:est,perm:perm,render:render,carregaPainel:carregaPainel};
 M.envios.push(function(e){var id=e.target.id,c=ctx();
   if(id==='f-doc-ren'){e.preventDefault();dlgGrava(id,'renomear',{arquivo_id:$('[data-doc-g=renomear]').dataset.docArqid,nome:val('doc-ren'),justificativa:val('doc-just')},'Arquivo renomeado.');return true}
   if(id==='f-doc-mov'){e.preventDefault();dlgGrava(id,'mover',{arquivo_id:$('[data-doc-g=mover]').dataset.docArqid,item_key:val('doc-mov'),justificativa:val('doc-just')},'Arquivo movido.');return true}
