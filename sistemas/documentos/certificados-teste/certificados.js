@@ -92,11 +92,11 @@ window.DOC_CERT={
     var bt=function(x,t){return x&&x.id&&!x.semArq&&P.conferir?'<button type="button" class="botao sec mini" data-cert-arq="'+esc(x.id)+'">'+t+'</button>':''}, verB='', baixB='';
     var h='<section class="sec" id="doc-empresa"><div class="sh"><h2>Certificado digital e documentos da empresa</h2><span class="q">'+esc(o.razao)+' · CNPJ '+esc(o.cnpj)+'</span></div>'+AVISOf()+
       '<div class="tabela sem-borda cartoes"><table data-funil="nao"><thead><tr><th>Documento</th><th>Situação</th><th>Emissão</th><th>Validade</th><th>Arquivo</th><th></th></tr></thead><tbody>'+
-      lin('Certificado digital'+(c?'<span class="fraco doc-sub">Titular: '+esc(c.titular)+' · CNPJ '+esc(c.cnpj)+'</span>':''),tagF(f),c&&c.emissao,c&&c.validade,c&&c.arquivo,c?bt(c,'Baixar'):(P.conferir?'<button type="button" class="botao mini" data-cert-t="1">Anexar</button>':''))+
+      lin('Certificado digital'+(c?'<span class="fraco doc-sub">Titular: '+esc(c.titular)+' · CNPJ '+esc(c.cnpj)+'</span>':''),tagF(f),c&&c.emissao,c&&c.validade,c&&c.arquivo,c?bt(c,'Baixar'):(P.conferir&&o.real?'<button type="button" class="botao mini" data-cert-anx="certificado" data-emp="'+esc(o.empresaId)+'">Anexar</button>':''))+
       o.cert.filter(function(x){return x.sit!=='vigente'}).map(function(x){return lin('<span class="fraco">Certificado anterior</span>',D.tag(['Vencido/Substituído','n']),x.emissao,x.validade,x.arquivo,bt(x,'Baixar'))}).join('')+
-      lin('Cartão CNPJ',o.cartao?D.tag(['Enviado','s']):D.tag(['Pendente','d']),o.cartao&&o.cartao.emissao,null,o.cartao&&o.cartao.arquivo,o.cartao?bt(o.cartao,'Ver'):(P.conferir?'<button type="button" class="botao mini" data-cert-t="1">Anexar</button>':''))+
-      (o.contrato.length?o.contrato.slice().reverse().map(function(x,i){return lin('Contrato social – '+esc(x.rot),i===0?D.tag(['Vigente','s']):D.tag(['Histórico','n']),x.emissao,null,x.arquivo,bt(x,'Ver'))}).join(''):lin('Contrato social e alterações',D.tag(['Pendente','d']),null,null,null,P.conferir?'<button type="button" class="botao mini" data-cert-t="1">Anexar</button>':''))+
-      '</tbody></table></div>'+(P.conferir?'<div class="doc-pe"><span class="fraco">Ao anexar um certificado novo, o atual passa para o histórico como “Vencido/Substituído”. Nada é apagado.</span><button type="button" class="botao sec" data-cert-t="1">Anexar certificado novo</button></div>':'')+'</section>';
+      lin('Cartão CNPJ',o.cartao?D.tag(['Enviado','s']):D.tag(['Pendente','d']),o.cartao&&o.cartao.emissao,null,o.cartao&&o.cartao.arquivo,o.cartao?bt(o.cartao,'Ver'):(P.conferir&&o.real?'<button type="button" class="botao mini" data-cert-anx="cartao_cnpj" data-emp="'+esc(o.empresaId)+'">Anexar</button>':''))+
+      (o.contrato.length?o.contrato.slice().reverse().map(function(x,i){return lin('Contrato social – '+esc(x.rot),i===0?D.tag(['Vigente','s']):D.tag(['Histórico','n']),x.emissao,null,x.arquivo,bt(x,'Ver'))}).join(''):lin('Contrato social e alterações',D.tag(['Pendente','d']),null,null,null,P.conferir&&o.real?'<button type="button" class="botao mini" data-cert-anx="contrato_social" data-emp="'+esc(o.empresaId)+'">Anexar</button>':''))+
+      '</tbody></table></div>'+(P.conferir&&o.real?'<div class="doc-pe"><span class="fraco">Ao anexar um documento novo, o atual passa para o histórico (certificado: “Vencido/Substituído”). Nada é apagado.</span><span><button type="button" class="botao sec" data-cert-anx="cartao_cnpj" data-emp="'+esc(o.empresaId)+'">Novo cartão CNPJ</button> <button type="button" class="botao sec" data-cert-anx="contrato_social" data-emp="'+esc(o.empresaId)+'">Nova alteração do contrato</button> <button type="button" class="botao" data-cert-anx="certificado" data-emp="'+esc(o.empresaId)+'">Anexar certificado novo</button></span></div>':'')+'</section>';
     if(P.conferir) h+=blocoAcessos(u,o);
     return h;
   }
@@ -226,6 +226,17 @@ async function importar(f){
   D.abrirDlg('Importar senhas (planilha)','<div class="dlg-corpo"><p id="cf-prog">Importando… 0 de '+L.length+'</p></div>');await envia(0)}
 var ultimoArq=null; function importarDe(f){importar(f||ultimoArq)}
 
+// ---------- ZIP dos certificados válidos (sem nenhuma senha), para enviar ao departamento fiscal ----------
+async function baixaZip(){
+  var L=(est.vis||linhasCert()||[]).filter(function(x){var c=vigente(x.o);return x.o.real&&c&&!c.semArq&&x.f.dias!==null&&x.f.dias>=0});
+  if(!L.length){D.avisar('Nenhum certificado válido com arquivo nesta lista.');return}
+  D.avisar('Montando o ZIP com '+L.length+' certificados…');
+  try{var Z=window.JSZip||await new Promise(function(ok,no){var sc=document.createElement('script');sc.src='vendor/jszip/jszip.min.js';sc.onload=function(){ok(window.JSZip)};sc.onerror=no;document.head.appendChild(sc)});var z=new Z();
+    for(var i=0;i<L.length;i++){var c=vigente(L[i].o),r=await D.api('arquivo',{documento_id:c.id},TAPI),buf=await (await fetch(r.url)).arrayBuffer();z.file(r.nome||('certificado_'+i+'.pfx'),buf)}
+    z.file('LEIA-ME.txt','Certificados digitais válidos em '+D.dt(T.hoje)+' ('+L.length+' empresas). As senhas não estão neste arquivo: peça ao Departamento de Operações.');
+    var blob=await z.generateAsync({type:'blob'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='certificados_validos_'+T.hoje+'.zip';document.body.appendChild(a);a.click();a.remove();D.avisar('ZIP baixado: '+L.length+' certificados, sem senhas.')}
+  catch(x){D.avisar(x.message||'Não foi possível montar o ZIP.')}}
+
 // ---------- registro no sistema ----------
 var TELAS={'doc-certificados':telaCert,'doc-acessos':telaAcessos};
 function render(){var t=D.estado.tela,f=TELAS[t];if(f)$('#tela').innerHTML=f();else if(A().render)A().render()}
@@ -237,8 +248,17 @@ M.cliques.push(function(b){
   if(b.dataset.certAsit!==undefined){est.aSit=b.dataset.certAsit;render();return true}
   if(b.id==='cert-csv'){var q=function(s){s=String(s==null?'':s);return /[;"\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
     var t='Unidade;Razão social;CNPJ;UF;Validade do certificado;Dias;Situação;Cartão CNPJ;Contrato social;Pendências\n'+(est.vis||[]).map(function(x){var ct=x.o.contrato[x.o.contrato.length-1];return [x.u.nome,x.o.razao,x.o.cnpj,x.u.uf,x.f.val?D.dt(x.f.val):'',x.f.dias===null?'':x.f.dias,x.f.rot,x.o.cartao?D.dt(x.o.cartao.emissao):'',ct?D.dt(ct.emissao):'',x.p.join(', ')].map(q).join(';')}).join('\n');
-    var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+t],{type:'text/csv'}));a.download='certificados_ficticio.csv';document.body.appendChild(a);a.click();a.remove();return true}
+    var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+t],{type:'text/csv'}));a.download='certificados.csv';document.body.appendChild(a);a.click();a.remove();return true}
   if(b.dataset.certArq){D.api('arquivo',{documento_id:b.dataset.certArq},TAPI).then(function(r){var a=document.createElement('a');a.href=r.url;a.download=r.nome||'';document.body.appendChild(a);a.click();a.remove()}).catch(function(x){D.avisar(x.message)});return true}
+  if(b.dataset.certT==='zip'){baixaZip();return true}
+  if(b.dataset.certAnx){var tp=b.dataset.certAnx,eid=b.dataset.emp,e0=T&&T.empresas.filter(function(x){return x.id===eid})[0]||{};
+    var TT={certificado:'Anexar certificado digital',cartao_cnpj:'Anexar cartão CNPJ',contrato_social:'Anexar contrato social ou alteração'}[tp];
+    var dt=function(id){return '<input class="ent" type="date" id="'+id+'">'};
+    D.abrirDlg(TT+' – '+(e0.razao_social||''),'<form id="f-cert-anx" data-emp="'+esc(eid)+'" data-tipo="'+tp+'" novalidate><div class="dlg-corpo">'+
+      D.campo('Arquivo','<input class="ent" type="file" id="ax-arq" accept="'+(tp==='certificado'?'.pfx,.p12':'.pdf,application/pdf')+'">')+D.campo('Data de emissão',dt('ax-em'))+
+      (tp==='certificado'?D.campo('Validade',dt('ax-va'))+D.campo('Titular','<input class="ent" id="ax-tit" maxlength="200" value="'+esc(e0.razao_social||'')+'">')+D.campo('CNPJ do certificado','<input class="ent" id="ax-cnpj" maxlength="20" value="'+esc(fmtDoc(e0.cnpj_cpf))+'">'):'')+
+      (tp==='contrato_social'?D.campo('Qual documento','<input class="ent" id="ax-rot" maxlength="60" placeholder="Ex.: 2ª alteração">'):'')+
+      '<p class="fraco">O documento atual vai para o histórico'+(tp==='certificado'?' como “Vencido/Substituído”':'')+'. Nada é apagado.</p>'+D.rodapeDlg('Anexar'));return true}
   if(b.dataset.certT){D.avisar(b.dataset.certT==='zip'?'Prévia de teste: o ZIP terá só os arquivos .pfx dos certificados válidos, sem nenhuma senha.':'Prévia de teste: nada é gravado nem baixado.');return true}
   if(b.dataset.certVer){var id=b.dataset.certVer;cofre('senha_mostrar',{acesso_id:id},function(r){est.mostrar[id]=r.senha;AC&&(AC.vistas=null);var re=function(){render();if(A().render&&D.estado.tela==='doc-ficha')A().render()};re();
       setTimeout(function(){delete est.mostrar[id];re()},30000);D.api('acessos_lista',{},TAPI).then(function(x){if(AC)AC.vistas=x.vistas})});return true}
@@ -261,6 +281,12 @@ M.mudancas.push(function(t){
   if(t.id==='cert-auf'){est.aUf=t.value;render();return true} if(t.id==='cert-asit'){est.aSit=t.value;render();return true}
 });
 M.envios.push(function(e){var id=e.target.id,v=function(x){var el=document.getElementById(x);return el?el.value:''};
+  if(id==='f-cert-anx'){e.preventDefault();var f=(document.getElementById('ax-arq').files||[])[0],tp=e.target.dataset.tipo,eid=e.target.dataset.emp;
+    if(!f){D.erroDlg('Escolha o arquivo.');return true} if(!v('ax-em')){D.erroDlg('Informe a data de emissão.');return true} if(tp==='certificado'&&!v('ax-va')){D.erroDlg('Informe a validade do certificado.');return true}
+    var bt=e.target.querySelector('button[type=submit]');if(bt){bt.disabled=true;bt.textContent='Enviando…'}
+    D.api('carga_url',{empresa_id:eid,tipo:tp,nome:f.name},TAPI).then(function(u){return fetch(u.url,{method:'PUT',headers:{'Content-Type':f.type||'application/octet-stream'},body:f}).then(function(r){if(!r.ok)throw new Error('Falha no envio do arquivo.');return u})})
+      .then(function(u){return D.api('documento_anexar',{empresa_id:eid,tipo:tp,path:u.path,nome:f.name,tamanho:f.size,emissao:v('ax-em'),validade:v('ax-va'),titular:v('ax-tit'),cnpj_certificado:v('ax-cnpj'),rotulo:tp==='cartao_cnpj'?'Cartão CNPJ':tp==='certificado'?'Certificado atual':(v('ax-rot')||'Contrato social')},TAPI)})
+      .then(function(r){D.fecharDlg();D.avisar(r.mensagem);T=null;CACHE={};carregaT()}).catch(function(x){if(bt){bt.disabled=false;bt.textContent='Anexar'}D.erroDlg(x.message)});return true}
   if(id==='f-cofre-mfa'){e.preventDefault();var c=v('cf-cod').replace(/\D/g,'');if(c.length!==6){D.erroDlg('Digite os 6 números do aplicativo.');return true}
     SB().auth.mfa.challengeAndVerify({factorId:mfa.fator,code:c}).then(function(r){if(r.error){D.erroDlg('Código não confere. Espere o próximo código e tente de novo.');return}D.fecharDlg();var d=mfa.depois;mfa.depois=null;if(d)d()});return true}
   if(id==='f-cofre-alt'){e.preventDefault();var just=v('cf-just').trim();if(just.length<5){D.erroDlg('Escreva a justificativa (pelo menos 5 letras).');return true}

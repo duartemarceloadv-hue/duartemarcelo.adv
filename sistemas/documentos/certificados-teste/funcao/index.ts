@@ -52,6 +52,27 @@ const TIPOS_ACESSO = ["nfse", "certificado", "ecac", "des", "crbm", "visa", "lic
 const SITS = ["funcionando", "problema", "sem_acesso"];
 
 const ACOES: Record<string, (c: any, b: any) => Promise<unknown>> = {
+  // anexar documento novo pela ficha (Operações): o vigente anterior vai para o histórico ("Vencido/Substituído"), nada é apagado
+  async documento_anexar(c, b) {
+    if (!c.conferir) throw new Erro(403, "Só o Departamento de Operações anexa estes documentos.");
+    const emp = uuid(b.empresa_id), tipo = String(b.tipo);
+    if (!["cartao_cnpj", "contrato_social", "certificado"].includes(tipo)) throw new Erro(400, "Tipo inválido.");
+    const path = String(b.path || ""); if (!path.startsWith(emp + "/") || path.includes("..")) throw new Erro(400, "Caminho inválido.");
+    const pasta = path.slice(0, path.lastIndexOf("/")), arq = path.slice(path.lastIndexOf("/") + 1);
+    const { data: l } = await admin.storage.from(BUCKET).list(pasta, { search: arq });
+    if (!l?.some((f: any) => f.name === arq)) throw new Erro(400, "Arquivo não encontrado na pasta.");
+    const em = data(b.emissao), va = data(b.validade);
+    if (tipo === "certificado" && !va) throw new Erro(400, "Informe a validade do certificado.");
+    if (!em) throw new Erro(400, "Informe a data de emissão do documento.");
+    await sql.begin(async (q: any) => {
+      const ant = await q`update documentos_teste.documento set situacao = ${tipo === "certificado" ? "substituido" : "historico"} where empresa_id = ${emp} and tipo = ${tipo} and situacao = 'vigente' returning arquivo_nome`;
+      await q`insert into documentos_teste.documento (empresa_id, tipo, rotulo, emissao, validade, titular, cnpj_certificado, situacao, arquivo_path, arquivo_nome, tamanho, origem, criado_por)
+        values (${emp}, ${tipo}, ${b.rotulo || null}, ${em}, ${va}, ${b.titular || null}, ${b.cnpj_certificado || null}, 'vigente', ${path}, ${String(b.nome || arq).slice(0, 200)}, ${Number(b.tamanho) || null}, 'anexado pela ficha', ${c.email})`;
+      await q`insert into documentos_teste.historico (empresa_id, quem, acao, detalhe) values (${emp}, ${"Operações (" + c.email + ")"}, ${"Anexou documento"},
+        ${tipo + ": " + (b.nome || arq) + (ant.length ? " (o anterior foi para o histórico: " + ant.map((x: any) => x.arquivo_nome).join(", ") + ")" : "")})`;
+    });
+    return { ok: true, mensagem: "Documento anexado." };
+  },
   // lista dos acessos SEM senha (só diz se há senha guardada)
   async acessos_lista(c) {
     if (!c.conferir) throw new Erro(403, "Esta tela é só do Departamento de Operações.");
