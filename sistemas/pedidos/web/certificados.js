@@ -241,7 +241,10 @@ async function baixaZip(){
 
 // ---------- registro no sistema ----------
 var TELAS={'doc-certificados':telaCert,'doc-acessos':telaAcessos};
-function render(){var t=D.estado.tela,f=TELAS[t];if(f)$('#tela').innerHTML=f();else if(A().render)A().render()}
+var tEspera=null;
+function render(){var t=D.estado.tela,f=TELAS[t];if(f){$('#tela').innerHTML=f();
+  // os dados vêm de duas funções; enquanto faltar uma, tenta de novo (a ordem de chegada varia)
+  clearTimeout(tEspera);if(!linhasCert()||(t==='doc-acessos'&&!AC))tEspera=setTimeout(function(){if(D.estado.tela===t)render()},400)}else if(A().render)A().render()}
 Object.keys(TELAS).forEach(function(t){M.telas[t]={render:render,abrir:function(rec){render();if(!A().est.p&&A().carregaPainel)A().carregaPainel().then(render)}}});
 var ROT={nfse:'NFS-e',cert:'Senha do certificado',ecac:'eCAC',lic0:'Portal da Vigilância (exemplo)',lic1:'Portal dos Bombeiros (exemplo)'};
 M.cliques.push(function(b){
