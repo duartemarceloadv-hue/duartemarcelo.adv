@@ -41,7 +41,7 @@ index ac3c151..85d61eb 100644
    if(id==='f-doc-ren'){e.preventDefault();dlgGrava(id,'renomear',{arquivo_id:$('[data-doc-g=renomear]').dataset.docArqid,nome:val('doc-ren'),justificativa:val('doc-just')},'Arquivo renomeado.');return true}
    if(id==='f-doc-mov'){e.preventDefault();dlgGrava(id,'mover',{arquivo_id:$('[data-doc-g=mover]').dataset.docArqid,item_key:val('doc-mov'),justificativa:val('doc-just')},'Arquivo movido.');return true}
 diff --git a/sistemas/pedidos/web/app.js b/tmp/claude-0/s/865679373273/scratchpad/certprev/app.js
-index 121410d..d203769 100644
+index 121410d..a9cbd0f 100644
 --- a/sistemas/pedidos/web/app.js
 +++ b/tmp/claude-0/s/865679373273/scratchpad/certprev/app.js
 @@ -107,7 +107,7 @@ function montaUnidades(){
@@ -53,6 +53,14 @@ index 121410d..d203769 100644
  function marcaMenu(){
    var t=estado.menu||(estado.tela==='pedido'?estado.voltar:estado.tela), g=GRUPO_TELA[t]||'lab';
    var vis=[].some.call(document.querySelectorAll('.barinf a[data-ir="'+t+'"]'),function(x){return !!x.offsetParent});
+@@ -2422,6 +2422,7 @@ function celLista(){
+   if(window.matchMedia){var mm=window.matchMedia('(max-width:860px)');if(mm.addEventListener)mm.addEventListener('change',ag)}})();
+ // célula de tabela cortada com "…": o texto inteiro aparece ao passar o mouse
+ document.addEventListener('mouseover',function(e){var td=e.target&&e.target.closest&&e.target.closest('.tabela td');if(!td||td.title)return;var c=td.querySelector('.c2l')||td.querySelector('.corta')||td;if(c.scrollWidth>c.clientWidth+1||c.scrollHeight>c.clientHeight+1||td.scrollWidth>td.clientWidth+1)td.title=td.innerText.replace(/\s+/g,' ').trim()});
++window.DH_SB=sb; /* prévia de teste: o cofre usa o mesmo login para o código do autenticador */
+ window.DH={atalhos:atalhos,botoesResumo:botoesResumo,SUPA_FILTROS:SUPA_URL+'/functions/v1/filtros-api',SUPA_BUSCA:SUPA_URL+'/functions/v1/busca-api',MOD:MOD,api:api,textoHist:textoHist,porHist:porHist,docApi:SUPA_URL+'/functions/v1/documentos-api',procApi:SUPA_URL+'/functions/v1/processos-api',usuariosApi:SUPA_URL+'/functions/v1/usuarios-api',solApi:SOL_API,recApi:REC_API,fornApi:FORN_API,abrirArquivo:abrirArquivo,ir:ir,nomeUnidade:nomeUnidade,precosApi:SUPA_URL+'/functions/v1/precos-api',datasApi:SUPA_URL+'/functions/v1/datas-api',esc:esc,R:R,dt:dt,dtHora:dtHora,plural:plural,numBR:numBR,titulo:titulo,campo:campo,campoD:campoD,opt:opt,secao:secao,kvi:kvi,tag:tag,
+   abrirDlg:abrirDlg,fecharDlg:fecharDlg,erroDlg:erroDlg,avisar:avisar,navega:navega,rodapeDlg:rodapeDlg,inData:inData,marcaMenu:marcaMenu,ir:ir,
+   abrirFicha:function(id){abrirFicha(id)},podeCriar:podeCriar,
 diff --git a/sistemas/pedidos/web/index.html b/tmp/claude-0/s/865679373273/scratchpad/certprev/index.html
 index 2e190a4..7d14295 100644
 --- a/sistemas/pedidos/web/index.html

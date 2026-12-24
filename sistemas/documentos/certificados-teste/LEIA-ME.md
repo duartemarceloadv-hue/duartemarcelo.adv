@@ -18,3 +18,11 @@ Prévia publicada no projeto de prévias (endereço `certificados` e `documentos
 - A prévia (`certificados.js`) passa a mostrar os dados da carga; Acessos e senhas continuam fictícios até a etapa 5.
 - Senhas: as colunas de senha da planilha e os trechos "senha ..." das observações NÃO foram carregados.
 - Para desfazer: `drop schema documentos_teste cascade`, apagar a pasta `certificados-teste` e a função `documentos-teste-api`.
+
+## Etapa 5 — cofre de senhas, registro e código do autenticador (24/12/2026)
+
+- Banco: `documentos_teste.acesso` (senha embaralhada AES-256-GCM, nunca devolvida em lista) e `documentos_teste.senha_vista` (quem viu, quando, de qual empresa). Migração `documentos_teste_0003_cofre`.
+- Função `documentos-teste-api`: `acessos_lista` (sem senha), `senha_mostrar` (Operações + código do autenticador; registra), `acesso_salvar` (justificativa; senha nova pede o código; histórico sem a senha), `senhas_importar` (Operações + código).
+- Chave do cofre: derivada (HKDF) de segredo que só existe no ambiente da função; não fica no banco nem no repositório.
+- Tela: "Importar senhas (planilha)" lê a aba Acessos no navegador e manda cada senha direto para o cofre; mostra só o resumo.
+- Testado com a conta de serviço: sem o código a função recusa mostrar e importar; com o código a senha volta certa; a lista nunca traz a senha. O registro de teste técnico e o autenticador de teste da conta de serviço foram apagados depois.

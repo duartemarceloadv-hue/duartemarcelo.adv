@@ -76,7 +76,7 @@ window.DOC_CERT={
   // tela inicial: dois cartões do certificado e, só para Operações, "Acessos com problema"
   inicio:function(P){var L=linhasCert();if(!L||!P.conferir)return [];
     var n30=L.filter(function(x){return x.f.k==='30'}).length, n90=L.filter(function(x){return x.f.k==='90'}).length, sem=L.filter(function(x){return x.f.k==='sem'}).length,
-        ap=L.filter(function(x){return x.o.acessos.nfse.sit!=='funcionando'}).length;
+        ap=(carregaAc(),L.filter(comProblema).length);
     return [{g:'Certificado digital',itens:[{acao:'Renovar certificado digital – até 30 dias',det:'Vencidos ou que vencem nos próximos 30 dias.',c:'--red',n:n30,ir:'doc-certificados:30',u:'empresas'},
       {acao:'Acompanhar certificado – 31 a 90 dias',det:'Programar a renovação com o escritório contábil.',c:'--amber',n:n90,ir:'doc-certificados:90',u:'empresas'},
       {acao:'Sem certificado cadastrado',det:'Empresas sem certificado digital no sistema.',c:'--gray',n:sem,ir:'doc-certificados:sem',u:'empresas'}]},
@@ -102,17 +102,20 @@ window.DOC_CERT={
   }
 };
 
-// ---------- bloco "Acessos" (somente Operações) ----------
+// ---------- bloco "Acessos" (somente Operações) — ETAPA 5: dados do cofre de teste; senha nunca vem na lista ----------
 var SITN={funcionando:['Funcionando','s'],problema:['Com problema','a'],sem_acesso:['Sem acesso','d']};
-function senha(chave){var v=est.mostrar[chave];return v?'<code class="doc-senha">'+esc(v)+'</code> <span class="fraco">(some em 30 s)</span>':'<code class="doc-senha">••••••••</code> <button type="button" class="link" data-cert-ver="'+esc(chave)+'">Mostrar por 30 segundos</button>'}
-function blocoAcessos(u,o){var a=o.acessos,k=function(s){return u.id+'|'+s};
-  return '<details class="sec doc-cat" open><summary class="sh"><h2>Acessos</h2><span class="q">Somente Operações · senhas mascaradas</span></summary>'+
-    '<div class="tabela sem-borda cartoes"><table data-funil="nao"><thead><tr><th>Acesso</th><th>Situação</th><th>Endereço / login</th><th>Senha</th><th></th></tr></thead><tbody>'+
-    '<tr><td class="c1">NFS-e (prefeitura)</td><td class="cl">'+D.tag(SITN[a.nfse.sit])+'</td><td class="cl"><span class="doc-sub">'+esc(a.nfse.portal)+'</span>Login: '+esc(a.nfse.login)+'</td><td class="cl">'+senha(k('nfse'))+'</td><td class="cl r"><button type="button" class="botao sec mini" data-cert-alt="'+esc(u.id)+'|nfse">Alterar</button></td></tr>'+
-    '<tr><td class="c1">Senha do certificado digital</td><td class="cl">—</td><td class="cl">—</td><td class="cl">'+senha(k('cert'))+'</td><td class="cl r"><button type="button" class="botao sec mini" data-cert-alt="'+esc(u.id)+'|cert">Alterar</button></td></tr>'+
-    '<tr><td class="c1">eCAC / Receita Federal</td><td class="cl">—</td><td class="cl">Login: '+esc(a.ecac.login)+(a.ecac.obs?'<span class="fraco doc-sub">'+esc(a.ecac.obs)+'</span>':'')+'</td><td class="cl">'+senha(k('ecac'))+'</td><td class="cl r"><button type="button" class="botao sec mini" data-cert-alt="'+esc(u.id)+'|ecac">Alterar</button></td></tr>'+
-    a.lic.portais.map(function(p,i){return '<tr><td class="c1">Licenciamento – '+esc(p.nome)+'</td><td class="cl">'+(i===0?esc(a.lic.sit):'')+'</td><td class="cl"><span class="doc-sub">'+esc(p.url)+'</span>Login: '+esc(p.login)+'</td><td class="cl">'+senha(k('lic'+i))+'</td><td class="cl r"><button type="button" class="botao sec mini" data-cert-alt="'+esc(u.id)+'|lic'+i+'">Alterar</button></td></tr>'}).join('')+
-    '</tbody></table></div><dl class="kv kv3">'+D.kvi('Serviços de licenciamento',esc(a.lic.servicos))+D.kvi('Escritório contábil',esc(a.contab.nome))+D.kvi('Contato do escritório',esc(a.contab.email)+' · '+esc(a.contab.tel))+'</dl></details>';
+var TIPN={nfse:'NFS-e (prefeitura)',certificado:'Senha do certificado digital',ecac:'eCAC / Receita Federal',des:'DES (ISS)',crbm:'CRBM',visa:'Vigilância Sanitária',licenciamento:'Licenciamento',outro:'Outro acesso'};
+var AC=null, acCarregando=false;
+function carregaAc(){if(AC||acCarregando||!TAPI||!perm().conferir)return;acCarregando=true;D.api('acessos_lista',{},TAPI).then(function(r){AC=r;acCarregando=false;render();if(A().render&&D.estado.tela==='doc-ficha')A().render()}).catch(function(){acCarregando=false})}
+function acDe(eid){return AC?AC.acessos.filter(function(a){return a.empresa_id===eid}):[]}
+function senhaCel(a){if(!a.tem_senha)return '<span class="fraco">sem senha guardada</span>';var v=est.mostrar[a.id];return v?'<code class="doc-senha">'+esc(v)+'</code> <span class="fraco">(some em 30 s)</span>':'<code class="doc-senha">••••••••</code> <button type="button" class="link" data-cert-ver="'+esc(a.id)+'">Mostrar por 30 segundos</button>'}
+function blocoAcessos(u,o){carregaAc();var L=o.real?acDe(o.empresaId):[];
+  var h='<details class="sec doc-cat" open><summary class="sh"><h2>Acessos</h2><span class="q">Somente Operações · senhas mascaradas</span></summary>';
+  if(!AC) return h+'<p class="vazio">Carregando…</p></details>';
+  if(!L.length) return h+'<p class="vazio">Nenhum acesso cadastrado para esta empresa. Use “Importar senhas (planilha)” na tela Acessos.</p></details>';
+  return h+'<div class="tabela sem-borda cartoes"><table data-funil="nao"><thead><tr><th>Acesso</th><th>Situação</th><th>Endereço / login</th><th>Senha</th><th></th></tr></thead><tbody>'+
+    L.map(function(a){return '<tr><td class="c1">'+esc(TIPN[a.tipo]||a.tipo)+(a.nome?'<span class="fraco doc-sub">'+esc(a.nome)+'</span>':'')+'</td><td class="cl">'+(a.situacao?D.tag(SITN[a.situacao]):'—')+'</td><td class="cl">'+(a.url?'<span class="doc-sub">'+esc(a.url)+'</span>':'')+(a.login?'Login: '+esc(a.login):'')+(a.obs?'<span class="fraco doc-sub">'+esc(a.obs)+'</span>':'')+(!a.url&&!a.login&&!a.obs?'—':'')+'</td><td class="cl">'+senhaCel(a)+'</td><td class="cl r"><button type="button" class="botao sec mini" data-cert-alt="'+esc(a.id)+'">Alterar</button></td></tr>'}).join('')+
+    '</tbody></table></div></details>';
 }
 
 // ---------- tela "Certificados" ----------
@@ -144,21 +147,84 @@ function telaCert(){
 }
 
 // ---------- tela "Acessos" (somente Operações) ----------
+function nfseDe(x){var n=x.o.real?acDe(x.o.empresaId).filter(function(a){return a.tipo==='nfse'})[0]:null;return n}
+function comProblema(x){var n=nfseDe(x);return !!(n&&(n.situacao==='problema'||n.situacao==='sem_acesso'))}
 function telaAcessos(){
   var P=perm(); if(!P.conferir) return D.titulo('Acessos','','')+'<p class="vazio">Esta tela é só do Departamento de Operações.</p>';
-  var L=linhasCert(), h=D.titulo('Acessos','','Portais, logins e senhas de cada empresa. Senhas sempre mascaradas; cada vez que uma senha é mostrada fica registrado quem, quando e de qual empresa.')+AVISOf();
-  if(!L) return h+'<div class="tabela"><p class="vazio">Carregando…</p></div>';
-  var V=L.filter(function(x){if(est.aSit==='prob'&&x.o.acessos.nfse.sit==='funcionando')return false;if(est.aUf&&x.u.uf!==est.aUf)return false;return true});
+  carregaAc();
+  var L=linhasCert(), h=D.titulo('Acessos','<button type="button" class="botao" data-cert-imp="1">Importar senhas (planilha)</button>','Portais, logins e senhas de cada empresa. Senhas sempre mascaradas; mostrar ou alterar uma senha pede o código do aplicativo autenticador e fica registrado.')+
+    '<p class="doc-ficticio">Prévia de teste: os acessos ficam na área de teste. As senhas são guardadas embaralhadas e nunca aparecem em lista, exportação ou link.</p>';
+  if(!L||!AC) return h+'<div class="tabela"><p class="vazio">Carregando…</p></div>';
+  var V=L.filter(function(x){if(est.aSit==='prob'&&!comProblema(x))return false;if(est.aUf&&x.u.uf!==est.aUf)return false;return true});
   var ufs=[];L.forEach(function(x){if(x.u.uf&&ufs.indexOf(x.u.uf)<0)ufs.push(x.u.uf)});ufs.sort();
-  var np=L.filter(function(x){return x.o.acessos.nfse.sit!=='funcionando'}).length;
+  var np=L.filter(comProblema).length, nSen=AC.acessos.filter(function(a){return a.tem_senha}).length;
   h+='<div class="cards"><button type="button" class="card'+(est.aSit?'':' doc-on')+'" style="--c:var(--gray)" data-cert-asit=""><span class="ac">Empresas</span><span class="nums"><span class="v">'+L.length+'</span><span class="val">empresas</span></span></button>'+
-    '<button type="button" class="card'+(np?'':' zero')+(est.aSit==='prob'?' doc-on':'')+'" style="--c:var(--red)" data-cert-asit="prob"><span class="ac">Acessos com problema</span><span class="nums"><span class="v">'+np+'</span><span class="val">empresas</span></span></button></div>';
-  h+='<div class="filtros">'+D.campo('UF','<select class="sel" id="cert-auf">'+D.opt('','Todas',est.aUf)+ufs.map(function(u){return D.opt(u,u,est.aUf)}).join('')+'</select>')+D.campo('Situação','<select class="sel" id="cert-asit">'+D.opt('','Todas',est.aSit)+D.opt('prob','Com problema ou sem acesso',est.aSit)+'</select>')+'<span class="contagem">'+D.plural(V.length,'empresa','empresas')+'</span></div>';
-  h+='<div class="tabela cartoes"><table><thead><tr><th>Empresa</th><th>NFS-e</th><th>Portal da NFS-e</th><th>Licenciamento</th><th>Escritório contábil</th><th></th></tr></thead><tbody>'+
-    V.map(function(x){var a=x.o.acessos;return '<tr class="lp" data-doc-u="'+esc(x.u.id)+'" tabindex="0"><td class="c1"><b>'+esc(x.u.nome)+'</b><span class="fraco doc-sub">'+esc(x.o.razao)+'</span></td><td class="cl">'+D.tag(SITN[a.nfse.sit])+'</td><td class="cl fraco">'+esc(a.nfse.portal)+'</td><td class="cl">'+esc(a.lic.sit)+'</td><td class="cl">'+esc(a.contab.nome)+'</td><td class="cl r"><button type="button" class="botao sec mini" data-doc-u="'+esc(x.u.id)+'">Abrir</button></td></tr>'}).join('')+'</tbody></table></div>';
-  h+='<details class="sec doc-cat"><summary class="sh"><h2>Registro de senhas mostradas</h2><span class="q">'+D.plural(est.vistas.length,'registro','registros')+' nesta prévia</span></summary>'+(est.vistas.length?'<div class="tabela sem-borda cartoes"><table data-funil="nao"><thead><tr><th>Quando</th><th>Quem</th><th>Empresa</th><th>Acesso</th></tr></thead><tbody>'+est.vistas.map(function(v){return '<tr><td class="c1 num">'+esc(v.q)+'</td><td class="cl">'+esc(v.quem)+'</td><td class="cl">'+esc(v.emp)+'</td><td class="cl">'+esc(v.ac)+'</td></tr>'}).join('')+'</tbody></table></div>':'<p class="vazio">Nenhuma senha mostrada ainda.</p>')+'</details>';
+    '<button type="button" class="card'+(np?'':' zero')+(est.aSit==='prob'?' doc-on':'')+'" style="--c:var(--red)" data-cert-asit="prob"><span class="ac">Acessos com problema</span><span class="nums"><span class="v">'+np+'</span><span class="val">empresas</span></span></button>'+
+    '<div class="card'+(nSen?'':' zero')+'" style="--c:var(--blue)"><span class="ac">Senhas guardadas no cofre</span><span class="nums"><span class="v">'+nSen+'</span><span class="val">senhas</span></span></div></div>';
+  h+='<div class="filtros">'+D.campo('UF','<select class="sel" id="cert-auf">'+D.opt('','Todas',est.aUf)+ufs.map(function(u){return D.opt(u,u,est.aUf)}).join('')+'</select>')+D.campo('Situação','<select class="sel" id="cert-asit">'+D.opt('','Todas',est.aSit)+D.opt('prob','NFS-e com problema ou sem acesso',est.aSit)+'</select>')+'<span class="contagem">'+D.plural(V.length,'empresa','empresas')+'</span></div>';
+  h+='<div class="tabela cartoes"><table><thead><tr><th>Empresa</th><th>NFS-e</th><th>Portal da NFS-e</th><th class="r">Acessos</th><th class="r">Senhas</th><th></th></tr></thead><tbody>'+
+    V.map(function(x){var n=nfseDe(x),la=x.o.real?acDe(x.o.empresaId):[];return '<tr'+(x.u.semFicha?'':' class="lp" data-doc-u="'+esc(x.u.id)+'" tabindex="0"')+'><td class="c1"><b>'+esc(x.u.nome)+'</b><span class="fraco doc-sub">'+esc(x.o.razao)+'</span></td><td class="cl">'+(n&&n.situacao?D.tag(SITN[n.situacao]):'<span class="fraco">—</span>')+'</td><td class="cl fraco">'+esc(n&&n.url||'—')+'</td><td class="cl r num"><span class="rot-m">Acessos: </span>'+la.length+'</td><td class="cl r num"><span class="rot-m">Senhas: </span>'+la.filter(function(a){return a.tem_senha}).length+'</td><td class="cl r">'+(x.u.semFicha?'':'<button type="button" class="botao sec mini" data-doc-u="'+esc(x.u.id)+'">Abrir</button>')+'</td></tr>'}).join('')+'</tbody></table></div>';
+  var VI=AC.vistas||[], nomeE={};(T?T.empresas:[]).forEach(function(e){nomeE[e.id]=e.razao_social});
+  h+='<details class="sec doc-cat"><summary class="sh"><h2>Registro de senhas mostradas</h2><span class="q">'+D.plural(VI.length,'registro','registros')+'</span></summary>'+(VI.length?'<div class="tabela sem-borda cartoes"><table data-funil="nao"><thead><tr><th>Quando</th><th>Quem</th><th>Empresa</th><th>Acesso</th></tr></thead><tbody>'+VI.map(function(v){return '<tr><td class="c1 num">'+D.dtHora(v.em)+'</td><td class="cl">'+esc(v.quem)+'</td><td class="cl">'+esc(nomeE[v.empresa_id]||'')+'</td><td class="cl">'+esc((TIPN[v.tipo]||v.tipo)+(v.nome?' – '+v.nome:''))+'</td></tr>'}).join('')+'</tbody></table></div>':'<p class="vazio">Nenhuma senha mostrada ainda.</p>')+'</details>';
   return h;
 }
+
+// ---------- cofre: código do autenticador (só para abrir o cofre; o login continua igual para todos) ----------
+var SB=function(){return window.DH_SB};
+function svgQr(q){var svg=q;for(var i=0;i<3;i++){if(svg.indexOf('data:')===0)svg=svg.slice(svg.indexOf(',')+1);else if(/^%/.test(svg)){try{svg=decodeURIComponent(svg)}catch(e){break}}else break}return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)}
+var mfa={fator:null,depois:null};
+async function pedeCodigo(depois){
+  mfa.depois=depois; var sb=SB(); if(!sb){D.avisar('Recarregue a página e tente de novo.');return}
+  D.abrirDlg('Código do autenticador','<div class="dlg-corpo"><p class="fraco">Preparando…</p></div>');
+  var l=await sb.auth.mfa.listFactors(); if(l.error){D.erroDlg('Não foi possível consultar o autenticador. Saia e entre de novo.');return}
+  var ok=(l.data.totp||[]).filter(function(f){return f.status==='verified'});
+  var form='<label class="campo"><span>Código de 6 números</span><input class="ent codigo" id="cf-cod" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>';
+  if(ok.length){mfa.fator=ok[0].id;
+    D.abrirDlg('Código do autenticador','<form id="f-cofre-mfa" novalidate><div class="dlg-corpo"><p>Para abrir o cofre, digite o código de 6 números que aparece no aplicativo autenticador do celular. Vale para esta sessão.</p>'+form+D.rodapeDlg('Confirmar'));return}
+  var pend=(l.data.all||[]).filter(function(f){return f.status!=='verified'});for(var i=0;i<pend.length;i++){await sb.auth.mfa.unenroll({factorId:pend[i].id})}
+  var en=await sb.auth.mfa.enroll({factorType:'totp',friendlyName:'Cofre Dr. Hair'}); if(en.error){D.erroDlg('Não foi possível iniciar o cadastro do autenticador ('+en.error.message+').');return}
+  mfa.fator=en.data.id;
+  D.abrirDlg('Cadastre o autenticador (uma vez só)','<form id="f-cofre-mfa" novalidate><div class="dlg-corpo"><ol class="passos"><li>Instale no celular um aplicativo autenticador (Google Authenticator ou Microsoft Authenticator).</li><li>No aplicativo, toque em “adicionar” e leia o código abaixo com a câmera.</li><li>Digite o código de 6 números que aparecer.</li></ol>'+
+    '<div class="qr"><img alt="Código QR para cadastrar o autenticador" src="'+esc(svgQr(en.data.totp.qr_code||''))+'"></div>'+form+D.rodapeDlg('Confirmar'));
+}
+function cofre(acao,dados,ok){return D.api(acao,dados,TAPI).then(ok).catch(function(x){if((x.corpo&&x.corpo.codigo==='precisa_mfa')||/autenticador/.test(x.message||''))pedeCodigo(function(){cofre(acao,dados,ok)});else D.avisar(x.message)})}
+
+// ---------- importação segura: a planilha é lida aqui no navegador; cada senha vai direto para o cofre ----------
+function lerXlsx(f){return (window.JSZip?Promise.resolve(window.JSZip):new Promise(function(ok,no){var sc=document.createElement('script');sc.src='vendor/jszip/jszip.min.js';sc.onload=function(){ok(window.JSZip)};sc.onerror=no;document.head.appendChild(sc)})).then(function(Z){return Z.loadAsync(f)}).then(async function(z){
+  var px=function(t){return new DOMParser().parseFromString(t,'application/xml')};
+  var wb=px(await z.file('xl/workbook.xml').async('string')), rel=px(await z.file('xl/_rels/workbook.xml.rels').async('string'));
+  var ss=z.file('xl/sharedStrings.xml')?[].map.call(px(await z.file('xl/sharedStrings.xml').async('string')).getElementsByTagName('si'),function(si){return [].map.call(si.getElementsByTagName('t'),function(t){return t.textContent}).join('')}):[];
+  var sh=[].filter.call(wb.getElementsByTagName('sheet'),function(x){return x.getAttribute('name')==='Acessos'})[0]; if(!sh) throw new Error('A planilha não tem a aba “Acessos”.');
+  var rid=sh.getAttribute('r:id')||sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');
+  var alvo=[].filter.call(rel.getElementsByTagName('Relationship'),function(r){return r.getAttribute('Id')===rid})[0].getAttribute('Target').replace(/^\/?(xl\/)?/,'');
+  var xs=px(await z.file('xl/'+alvo).async('string')), linhas=[];
+  [].forEach.call(xs.getElementsByTagName('row'),function(r){var o={};[].forEach.call(r.getElementsByTagName('c'),function(c){var ref=c.getAttribute('r').replace(/\d+/g,''),v=c.getElementsByTagName('v')[0],t=c.getAttribute('t');var val=t==='s'&&v?ss[+v.textContent]:t==='inlineStr'?(c.getElementsByTagName('t')[0]||{}).textContent:v?v.textContent:'';o[ref]=val});linhas.push(o)});
+  return linhas})}
+function mapaAcessos(linhas){
+  var hi=-1;for(var i=0;i<Math.min(linhas.length,15);i++){if(Object.values(linhas[i]).indexOf('CNPJ CPF')>=0){hi=i;break}} if(hi<0) throw new Error('Não achei o cabeçalho “CNPJ CPF” na aba Acessos.');
+  var col={};Object.keys(linhas[hi]).forEach(function(k){col[String(linhas[hi][k]).trim()]=k});var g=function(r,n){var k=col[n];return k?String(r[k]||'').trim():''};
+  var sit=function(t){t=t.toLowerCase();return !t?null:/sem/.test(t)?'sem_acesso':/problem|erro|bloque/.test(t)?'problema':'funcionando'};
+  var out=[];linhas.slice(hi+1).forEach(function(r){var doc=g(r,'CNPJ CPF').replace(/\D/g,'');if(!doc)return;
+    var add=function(o){if(o.url||o.login||o.senha||o.obs||o.situacao)out.push(Object.assign({doc:doc,nome:''},o))};
+    add({tipo:'nfse',url:g(r,'NFSe portal da prefeitura'),login:g(r,'NFSe login'),senha:g(r,'NFSe senha'),situacao:sit(g(r,'Situação NFSe'))});
+    add({tipo:'certificado',senha:g(r,'Senha do certificado digital')});
+    add({tipo:'ecac',obs:g(r,'eCAC Receita')});
+    add({tipo:'des',senha:g(r,'Senha DES')});
+    add({tipo:'crbm',login:g(r,'Login CRBM'),senha:g(r,'Senha CRBM')});
+    add({tipo:'visa',url:g(r,'Portal VISA'),login:g(r,'Login VISA'),senha:g(r,'Senha VISA')});
+    add({tipo:'licenciamento',url:g(r,'Licenciamento portais'),login:g(r,'Licenciamento login'),senha:g(r,'Licenciamento senha'),obs:[g(r,'Licenciamento situação'),g(r,'Licenciamento serviços')].filter(Boolean).join(' · ')});
+  });return out}
+async function importar(f){
+  try{var L=mapaAcessos(await lerXlsx(f));}catch(x){D.erroDlg(x.message);return}
+  if(!L.length){D.erroDlg('Nenhum acesso encontrado na aba Acessos.');return}
+  var tot={gravados:0,comSenha:0,semEmpresa:0,porTipo:{}}, lote=40;
+  var envia=async function(i){if(i>=L.length){fim();return}
+    try{var r=await D.api('senhas_importar',{linhas:L.slice(i,i+lote)},TAPI);tot.gravados+=r.gravados;tot.comSenha+=r.comSenha;tot.semEmpresa+=r.semEmpresa;Object.keys(r.porTipo||{}).forEach(function(k){tot.porTipo[k]=(tot.porTipo[k]||0)+r.porTipo[k]});
+      var p=document.getElementById('cf-prog');if(p)p.textContent='Importando… '+Math.min(i+lote,L.length)+' de '+L.length;await envia(i+lote)}
+    catch(x){if((x.corpo&&x.corpo.codigo==='precisa_mfa')||/autenticador/.test(x.message||'')){pedeCodigo(function(){importarDe(f)});return}D.erroDlg(x.message)}};
+  var fim=function(){AC=null;carregaAc();D.abrirDlg('Importação concluída','<div class="dlg-corpo"><p><b>'+tot.gravados+'</b> acessos gravados e <b>'+tot.comSenha+'</b> senhas guardadas embaralhadas no cofre.</p><p class="fraco">'+Object.keys(tot.porTipo).map(function(k){return esc((TIPN[k]||k)+': '+tot.porTipo[k])}).join(' · ')+'</p>'+(tot.semEmpresa?'<p class="nd">'+tot.semEmpresa+' linha(s) sem empresa no cadastro de teste ficaram de fora.</p>':'')+'<p class="fraco">Nenhuma senha foi mostrada nem guardada no navegador.</p></div><div class="dlg-pe"><button type="button" class="botao" id="dlg-cancela">Fechar</button></div>')};
+  D.abrirDlg('Importar senhas (planilha)','<div class="dlg-corpo"><p id="cf-prog">Importando… 0 de '+L.length+'</p></div>');await envia(0)}
+var ultimoArq=null; function importarDe(f){importar(f||ultimoArq)}
 
 // ---------- registro no sistema ----------
 var TELAS={'doc-certificados':telaCert,'doc-acessos':telaAcessos};
@@ -174,21 +240,32 @@ M.cliques.push(function(b){
     var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+t],{type:'text/csv'}));a.download='certificados_ficticio.csv';document.body.appendChild(a);a.click();a.remove();return true}
   if(b.dataset.certArq){D.api('arquivo',{documento_id:b.dataset.certArq},TAPI).then(function(r){var a=document.createElement('a');a.href=r.url;a.download=r.nome||'';document.body.appendChild(a);a.click();a.remove()}).catch(function(x){D.avisar(x.message)});return true}
   if(b.dataset.certT){D.avisar(b.dataset.certT==='zip'?'Prévia de teste: o ZIP terá só os arquivos .pfx dos certificados válidos, sem nenhuma senha.':'Prévia de teste: nada é gravado nem baixado.');return true}
-  if(b.dataset.certVer){var c=b.dataset.certVer,p=c.split('|'),u=(A().est.f&&A().est.f.unidade)||{};
-    est.mostrar[c]='senha-ficticia-'+String(hash(c)%9000+1000);
-    var eu=(D.eu&&D.eu())||{};est.vistas.unshift({q:new Date().toLocaleString('pt-BR'),quem:eu.nome||'Operações',emp:u.nome||'',ac:ROT[p[1]]||p[1]});
-    if(A().render)A().render();setTimeout(function(){delete est.mostrar[c];if(A().render&&D.estado.tela==='doc-ficha')A().render()},30000);return true}
-  if(b.dataset.certAlt){D.dialogo?0:0;var p2=b.dataset.certAlt.split('|');
-    var dlg=document.getElementById('dlg');if(!dlg){D.avisar('Prévia de teste: alterar exige justificativa; a senha nova não vai para o histórico.');return true}
-    D.avisar('Prévia de teste: para alterar ('+(ROT[p2[1]]||p2[1])+') será pedida a senha nova e uma justificativa. O histórico registra quem e quando, sem a senha.');return true}
+  if(b.dataset.certVer){var id=b.dataset.certVer;cofre('senha_mostrar',{acesso_id:id},function(r){est.mostrar[id]=r.senha;AC&&(AC.vistas=null);var re=function(){render();if(A().render&&D.estado.tela==='doc-ficha')A().render()};re();
+      setTimeout(function(){delete est.mostrar[id];re()},30000);D.api('acessos_lista',{},TAPI).then(function(x){if(AC)AC.vistas=x.vistas})});return true}
+  if(b.dataset.certAlt){var a2=AC&&AC.acessos.filter(function(x){return x.id===b.dataset.certAlt})[0];if(!a2)return true;
+    D.abrirDlg('Alterar acesso – '+(TIPN[a2.tipo]||a2.tipo)+(a2.nome?' – '+a2.nome:''),'<form id="f-cofre-alt" data-id="'+esc(a2.id)+'" novalidate><div class="dlg-corpo">'+
+      D.campo('Endereço do portal','<input class="ent" id="cf-url" maxlength="500" value="'+esc(a2.url||'')+'">')+D.campo('Login','<input class="ent" id="cf-login" maxlength="200" value="'+esc(a2.login||'')+'" autocomplete="off">')+
+      D.campo('Situação','<select class="ent" id="cf-sit">'+D.opt('','—',a2.situacao||'')+D.opt('funcionando','Funcionando',a2.situacao||'')+D.opt('problema','Com problema',a2.situacao||'')+D.opt('sem_acesso','Sem acesso',a2.situacao||'')+'</select>')+
+      D.campo('Observação','<input class="ent" id="cf-obs" maxlength="500" value="'+esc(a2.obs||'')+'">')+
+      D.campo('Senha nova (deixe em branco para manter)','<input class="ent" id="cf-senha" type="password" maxlength="200" autocomplete="new-password">')+
+      D.campo('Justificativa','<textarea class="ent" id="cf-just" maxlength="500" placeholder="Por que esta alteração? Vai para o histórico (sem a senha)."></textarea>')+D.rodapeDlg('Salvar'));return true}
+  if(b.dataset.certImp){D.abrirDlg('Importar senhas (planilha)','<div class="dlg-corpo"><p>Escolha a planilha de controle (aba “Acessos”). Ela é lida aqui no seu computador; cada senha vai embaralhada direto para o cofre. No fim aparece só o resumo, sem nenhuma senha.</p>'+D.campo('Planilha (.xlsx)','<input class="ent" type="file" id="cf-xlsx" accept=".xlsx">')+'</div>');return true}
   return false;
 });
 // o cartão do Início usa data-doc-ir; os filtros da tela Certificados e Acessos são lidos aqui
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-doc-ir^="doc-certificados"],[data-doc-ir^="doc-acessos"]');if(!b)return;
   var q=b.dataset.docIr.split(':');if(q[0]==='doc-certificados')est.sit=q[1]||'';else est.aSit=q[1]||''},true);
 M.mudancas.push(function(t){
+  if(t.id==='cf-xlsx'&&t.files&&t.files[0]){ultimoArq=t.files[0];importar(t.files[0]);return true}
   if(t.id==='cert-uf'){est.uf=t.value;render();return true} if(t.id==='cert-sit'){est.sit=t.value;render();return true} if(t.id==='cert-socio'){est.socio=t.value;render();return true}
   if(t.id==='cert-auf'){est.aUf=t.value;render();return true} if(t.id==='cert-asit'){est.aSit=t.value;render();return true}
 });
+M.envios.push(function(e){var id=e.target.id,v=function(x){var el=document.getElementById(x);return el?el.value:''};
+  if(id==='f-cofre-mfa'){e.preventDefault();var c=v('cf-cod').replace(/\D/g,'');if(c.length!==6){D.erroDlg('Digite os 6 números do aplicativo.');return true}
+    SB().auth.mfa.challengeAndVerify({factorId:mfa.fator,code:c}).then(function(r){if(r.error){D.erroDlg('Código não confere. Espere o próximo código e tente de novo.');return}D.fecharDlg();var d=mfa.depois;mfa.depois=null;if(d)d()});return true}
+  if(id==='f-cofre-alt'){e.preventDefault();var just=v('cf-just').trim();if(just.length<5){D.erroDlg('Escreva a justificativa (pelo menos 5 letras).');return true}
+    var dados={acesso_id:e.target.dataset.id,url:v('cf-url').trim()||null,login:v('cf-login').trim()||null,situacao:v('cf-sit')||null,obs:v('cf-obs').trim()||null,senha:v('cf-senha'),justificativa:just};
+    cofre('acesso_salvar',dados,function(r){D.fecharDlg();D.avisar(r.mensagem);AC=null;carregaAc()});return true}
+  return false});
 var tB;document.addEventListener('input',function(e){if(e.target.id!=='cert-busca')return;est.busca=e.target.value;clearTimeout(tB);tB=setTimeout(function(){var pos=e.target.selectionStart;render();var i=$('#cert-busca');if(i){i.focus();try{i.setSelectionRange(pos,pos)}catch(x){}}},250)});
 })();
