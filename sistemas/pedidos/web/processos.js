@@ -8,7 +8,7 @@ function api(a,d){return D.api(a,d,API)}
 var SIT={responder:['Responder','d'],aguardando:['Aguardando órgão','a'],encerrado:['Encerrado','n']};
 var TIPO={notificacao:'Notificação ou auto',defesa:'Defesa ou resposta',complemento:'Complemento',comprovante:'Comprovante de protocolo',decisao:'Decisão',anexo:'Anexo enviado'};
 var est={l:null,p:null,id:null,area:'vigilancia',orgao:'',sit:''};
-var AREA={vigilancia:{tela:'doc-vigilancia',nome:'Vigilância Sanitária',ex:'VISA, ANVISA, Prefeitura'},conselho:{tela:'doc-conselhos',nome:'Conselhos',ex:'CRBM, CRM, COREN'}};
+var AREA={vigilancia:{tela:'doc-vigilancia',nome:'Vigilância Sanitária',ex:'VISA, ANVISA, Prefeitura'},conselho:{tela:'doc-conselhos',nome:'Conselhos Profissionais',ex:'CRBM, CRM, COREN'}};
 function areaDaTela(t){return Object.keys(AREA).filter(function(k){return AREA[k].tela===t})[0]}
 
 function pode(){

@@ -1,4 +1,4 @@
-// processos-api — "Vigilância Sanitária e Conselhos": processos, prazos e arquivos. Só Operações. verify_jwt = true.
+// processos-api — "Vigilância Sanitária e Conselhos Profissionais": processos, prazos e arquivos. Só Operações. verify_jwt = true.
 // Tabelas public.processos, processo_arquivos e processo_historico; armazenamento privado "processos".
 // Não há ação que exclua processo ou arquivo.
 import postgres from "npm:postgres@3.4.4";

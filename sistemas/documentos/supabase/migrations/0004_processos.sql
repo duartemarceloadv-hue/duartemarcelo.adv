@@ -1,8 +1,8 @@
--- Vigilância Sanitária e Conselhos: processos, prazos e arquivos (só Operações). PREPARADA em 23/12/2026, NÃO APLICADA.
+-- Vigilância Sanitária e Conselhos Profissionais: processos, prazos e arquivos (só Operações). PREPARADA em 23/12/2026, NÃO APLICADA.
 begin;
 
 insert into nucleo.permissao (codigo, modulo, grupo, descricao, ordem) values
-  ('doc_processos', 'documentos', 'Documentos regulatórios', 'Vigilância Sanitária e Conselhos: processos, prazos e arquivos. Só Operações.', 45)
+  ('doc_processos', 'documentos', 'Documentos regulatórios', 'Vigilância Sanitária e Conselhos Profissionais: processos, prazos e arquivos. Só Operações.', 45)
 on conflict (codigo) do nothing;
 insert into nucleo.perfil_permissao (perfil_id, permissao)
   select id, 'doc_processos' from nucleo.perfil where chave in ('operacoes', 'admin')
