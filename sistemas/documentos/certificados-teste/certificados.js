@@ -35,6 +35,22 @@ function ficticio(u,hoje){
   CACHE[u.id]=o; return o;
 }
 
+// ---------- ETAPA 4: dados carregados na área de teste (empresas, cartões, contratos e certificados reais do ZIP) ----------
+// Acessos e senhas continuam fictícios até a etapa 5.
+var TAPI=D.SUPA_FILTROS?D.SUPA_FILTROS.replace('filtros-api','documentos-teste-api'):'';
+var T=null, tCarregando=false;
+function fmtDoc(d){d=String(d||'').replace(/\D/g,'');return d.length===14?d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5'):d.length===11?'CPF final '+d.slice(-2):(d||'—')}
+function carregaT(){if(T||tCarregando||!TAPI)return;tCarregando=true;D.api('painel',{},TAPI).then(function(r){T=r;tCarregando=false;CACHE={};render();if(A().render&&/^doc-(inicio|painel|ficha)$/.test(D.estado.tela))A().render()}).catch(function(){tCarregando=false})}
+function real(e,u,hoje){
+  var ds=T.documentos.filter(function(d){return d.empresa_id===e.id}), base=ficticio(u||{id:e.id,nome:e.razao_social},hoje);
+  var cert=ds.filter(function(d){return d.tipo==='certificado'}).map(function(d){return {id:d.id,titular:d.titular||e.razao_social,cnpj:fmtDoc(d.cnpj_certificado||e.cnpj_cpf),emissao:d.emissao,validade:d.validade,arquivo:d.sem_arquivo?'(sem arquivo — datas da planilha)':d.arquivo_nome,sit:d.situacao==='vigente'?'vigente':'substituido',semArq:d.sem_arquivo}});
+  var car=ds.filter(function(d){return d.tipo==='cartao_cnpj'}).sort(function(a,b){return (a.emissao||'')<(b.emissao||'')?1:-1});
+  var con=ds.filter(function(d){return d.tipo==='contrato_social'}).sort(function(a,b){return (a.emissao||'')<(b.emissao||'')?-1:1}).map(function(d){return {id:d.id,emissao:d.emissao,rot:d.rotulo||'Contrato social',arquivo:d.arquivo_nome}});
+  return {real:true,empresaId:e.id,tipo:e.tipo,razao:e.razao_social,cnpj:fmtDoc(e.cnpj_cpf),socio:e.socio||'—',cert:cert,
+    cartao:car[0]?{id:car[0].id,emissao:car[0].emissao,arquivo:car[0].arquivo_nome}:null,cartaoAnt:car.slice(1),contrato:con,acessos:base.acessos};
+}
+var TIPO={holding:'Holding',outra:'Empresa sem unidade',socio:'Sócio (pessoa física)'};
+
 // ---------- regras (iguais para todas as telas) ----------
 function dias(hoje,iso){return Math.round((new Date(String(iso).slice(0,10)+'T00:00:00')-new Date(hoje+'T00:00:00'))/864e5)}
 function vigente(o){return o.cert.filter(function(c){return c.sit==='vigente'})[0]||null}
@@ -45,11 +61,14 @@ function faixa(o,hoje){var c=vigente(o);if(!c)return {k:'sem',rot:'Sem certifica
   if(d<=90) return {k:'90',rot:'Vence em '+d+' dias',cls:'a',dias:d,val:c.validade};
   return {k:'ok',rot:'Em dia',cls:'s',dias:d,val:c.validade};
 }
-function pend(o){var p=[];if(!vigente(o))p.push('Sem certificado');if(!o.cartao)p.push('Sem cartão CNPJ');if(!o.contrato.length)p.push('Sem contrato social');return p}
-function linhasCert(){var L=(A().linhas&&A().linhas())||null;if(!L)return null;var hoje=A().est.p.hoje;
-  return L.map(function(l){var o=ficticio(l.u,hoje);return {u:l.u,o:o,f:faixa(o,hoje),p:pend(o)}})}
+function pend(o){var p=[];if(!vigente(o))p.push('Sem certificado');else if(vigente(o).semArq)p.push('Certificado sem arquivo');if(o.tipo==='socio')return p;if(!o.cartao)p.push('Sem cartão CNPJ');if(!o.contrato.length)p.push('Sem contrato social');return p}
+function realDaUnidade(u,hoje){if(!T)return null;var e=T.empresas.filter(function(x){return x.unidade_id===u.id})[0];return e?real(e,u,hoje):null}
+function linhasCert(){var L=(A().linhas&&A().linhas())||null;if(!L)return null;var hoje=A().est.p.hoje;carregaT();
+  if(!T) return L.map(function(l){var o=ficticio(l.u,hoje);return {u:l.u,o:o,f:faixa(o,hoje),p:pend(o)}});
+  var porU={};L.forEach(function(l){porU[l.u.id]=l.u});
+  return T.empresas.filter(function(e){return !D.estado.unidade||e.unidade_id===D.estado.unidade}).map(function(e){var u=porU[e.unidade_id]||{id:e.unidade_id||'',nome:e.unidade_nova||TIPO[e.tipo]||'Sem unidade',cidade:e.cidade,uf:e.uf,semFicha:!porU[e.unidade_id]};var o=real(e,u,T.hoje||hoje);return {u:u,o:o,f:faixa(o,T.hoje||hoje),p:pend(o)}})}
 function perm(){return A().perm?A().perm():{}}
-var AVISO='<p class="doc-ficticio">Prévia de teste com dados fictícios: razão social, CNPJ, certificados, acessos e senhas são exemplos. Nada é gravado.</p>';
+function AVISOf(){return T?'<p class="doc-ficticio">Prévia de teste: empresas, cartões CNPJ, contratos e certificados são os da carga de teste (planilha e ZIP de 24/12/2026). Acessos e senhas ainda são exemplos. Nada é gravado no sistema real.</p>':'<p class="doc-ficticio">Prévia de teste com dados fictícios: razão social, CNPJ, certificados, acessos e senhas são exemplos. Nada é gravado.</p>'}
 function tagF(f){return D.tag([f.rot,f.cls])}
 
 // ---------- integrações com as telas que já existem (chamadas pelo documentos.js) ----------
@@ -65,18 +84,18 @@ window.DOC_CERT={
   },
   // lista de Unidades: coluna "Certificado"
   th:function(){return '<th>Certificado</th>'},
-  td:function(u){var p=A().est.p;if(!p)return '<td class="cl">—</td>';var f=faixa(ficticio(u,p.hoje),p.hoje);
+  td:function(u){var p=A().est.p;if(!p)return '<td class="cl">—</td>';carregaT();var o=realDaUnidade(u,p.hoje);if(T&&!o)return '<td class="cl num"><span class="rot-m">Certificado: </span><span class="fraco">sem empresa</span></td>';var f=faixa(o||ficticio(u,p.hoje),p.hoje);
     return '<td class="cl num"><span class="rot-m">Certificado: </span>'+(f.val?D.dt(f.val)+' ':'')+tagF(f)+'</td>'},
   // ficha da unidade: cartão "Certificado digital e documentos da empresa" e, para Operações, o bloco "Acessos"
-  ficha:function(u,P,hoje){var o=ficticio(u,hoje),f=faixa(o,hoje),c=vigente(o);
+  ficha:function(u,P,hoje){carregaT();var o=realDaUnidade(u,hoje)||ficticio(u,hoje),f=faixa(o,hoje),c=vigente(o);if(T&&!o.real)return '<section class="sec"><div class="sh"><h2>Certificado digital e documentos da empresa</h2></div><p class="vazio">Esta unidade ainda não tem empresa (CNPJ) no cadastro.</p></section>';
     var lin=function(doc,sit,em,va,arq,bt){return '<tr><td class="c1">'+doc+'</td><td class="cl">'+sit+'</td><td class="cl num"><span class="rot-m">Emissão: </span>'+(em?D.dt(em):'—')+'</td><td class="cl num"><span class="rot-m">Validade: </span>'+(va?D.dt(va):'—')+'</td><td class="cl fraco">'+esc(arq||'—')+'</td><td class="cl r">'+(bt||'')+'</td></tr>'};
-    var verB='<button type="button" class="botao sec mini" data-cert-t="1">Ver</button>', baixB=P.conferir?'<button type="button" class="botao sec mini" data-cert-t="1">Baixar</button>':'';
-    var h='<section class="sec" id="doc-empresa"><div class="sh"><h2>Certificado digital e documentos da empresa</h2><span class="q">'+esc(o.razao)+' · CNPJ '+esc(o.cnpj)+'</span></div>'+AVISO+
+    var bt=function(x,t){return x&&x.id&&!x.semArq&&P.conferir?'<button type="button" class="botao sec mini" data-cert-arq="'+esc(x.id)+'">'+t+'</button>':''}, verB='', baixB='';
+    var h='<section class="sec" id="doc-empresa"><div class="sh"><h2>Certificado digital e documentos da empresa</h2><span class="q">'+esc(o.razao)+' · CNPJ '+esc(o.cnpj)+'</span></div>'+AVISOf()+
       '<div class="tabela sem-borda cartoes"><table data-funil="nao"><thead><tr><th>Documento</th><th>Situação</th><th>Emissão</th><th>Validade</th><th>Arquivo</th><th></th></tr></thead><tbody>'+
-      lin('Certificado digital'+(c?'<span class="fraco doc-sub">Titular: '+esc(c.titular)+' · CNPJ '+esc(c.cnpj)+'</span>':''),tagF(f),c&&c.emissao,c&&c.validade,c&&c.arquivo,c?verB+' '+baixB:(P.conferir?'<button type="button" class="botao mini" data-cert-t="1">Anexar</button>':''))+
-      o.cert.filter(function(x){return x.sit!=='vigente'}).map(function(x){return lin('<span class="fraco">Certificado anterior</span>',D.tag(['Vencido/Substituído','n']),x.emissao,x.validade,x.arquivo,verB)}).join('')+
-      lin('Cartão CNPJ',o.cartao?D.tag(['Enviado','s']):D.tag(['Pendente','d']),o.cartao&&o.cartao.emissao,null,o.cartao&&o.cartao.arquivo,o.cartao?verB:(P.conferir?'<button type="button" class="botao mini" data-cert-t="1">Anexar</button>':''))+
-      (o.contrato.length?o.contrato.slice().reverse().map(function(x,i){return lin('Contrato social – '+esc(x.rot),i===0?D.tag(['Vigente','s']):D.tag(['Histórico','n']),x.emissao,null,x.arquivo,verB)}).join(''):lin('Contrato social e alterações',D.tag(['Pendente','d']),null,null,null,P.conferir?'<button type="button" class="botao mini" data-cert-t="1">Anexar</button>':''))+
+      lin('Certificado digital'+(c?'<span class="fraco doc-sub">Titular: '+esc(c.titular)+' · CNPJ '+esc(c.cnpj)+'</span>':''),tagF(f),c&&c.emissao,c&&c.validade,c&&c.arquivo,c?bt(c,'Baixar'):(P.conferir?'<button type="button" class="botao mini" data-cert-t="1">Anexar</button>':''))+
+      o.cert.filter(function(x){return x.sit!=='vigente'}).map(function(x){return lin('<span class="fraco">Certificado anterior</span>',D.tag(['Vencido/Substituído','n']),x.emissao,x.validade,x.arquivo,bt(x,'Baixar'))}).join('')+
+      lin('Cartão CNPJ',o.cartao?D.tag(['Enviado','s']):D.tag(['Pendente','d']),o.cartao&&o.cartao.emissao,null,o.cartao&&o.cartao.arquivo,o.cartao?bt(o.cartao,'Ver'):(P.conferir?'<button type="button" class="botao mini" data-cert-t="1">Anexar</button>':''))+
+      (o.contrato.length?o.contrato.slice().reverse().map(function(x,i){return lin('Contrato social – '+esc(x.rot),i===0?D.tag(['Vigente','s']):D.tag(['Histórico','n']),x.emissao,null,x.arquivo,bt(x,'Ver'))}).join(''):lin('Contrato social e alterações',D.tag(['Pendente','d']),null,null,null,P.conferir?'<button type="button" class="botao mini" data-cert-t="1">Anexar</button>':''))+
       '</tbody></table></div>'+(P.conferir?'<div class="doc-pe"><span class="fraco">Ao anexar um certificado novo, o atual passa para o histórico como “Vencido/Substituído”. Nada é apagado.</span><button type="button" class="botao sec" data-cert-t="1">Anexar certificado novo</button></div>':'')+'</section>';
     if(P.conferir) h+=blocoAcessos(u,o);
     return h;
@@ -103,7 +122,7 @@ function filtra(L){var q=est.busca.toLowerCase();return L.filter(function(x){
   if(est.sit&&x.f.k!==est.sit&&!(est.sit==='pend'&&x.p.length))return false; return true})}
 function telaCert(){
   var P=perm(), L=linhasCert();
-  var h=D.titulo('Certificados',L?'<button type="button" class="botao sec" id="cert-csv">Exportar</button>'+(P.conferir?' <button type="button" class="botao sec" data-cert-t="zip">Baixar certificados válidos (ZIP)</button>':''):'','Certificado digital, cartão CNPJ e contrato social de cada empresa. Clique na linha para abrir a ficha da unidade.')+AVISO;
+  var h=D.titulo('Certificados',L?'<button type="button" class="botao sec" id="cert-csv">Exportar</button>'+(P.conferir?' <button type="button" class="botao sec" data-cert-t="zip">Baixar certificados válidos (ZIP)</button>':''):'','Certificado digital, cartão CNPJ e contrato social de cada empresa. Clique na linha para abrir a ficha da unidade.')+AVISOf();
   if(!L) return h+'<div class="tabela"><p class="vazio">Carregando…</p></div>';
   var s0=est.sit,conta=function(k){est.sit=k;var n=filtra(L).length;est.sit=s0;return n};
   var CS=[['','Empresas','--gray'],['30','Vencido ou até 30 dias','--red'],['90','De 31 a 90 dias','--amber'],['ok','Acima de 90 dias','--green'],['sem','Sem certificado','--gray'],['pend','Com pendência','--red']];
@@ -113,12 +132,12 @@ function telaCert(){
   h+='<div class="filtros"><label class="campo c-busca"><span>Buscar</span><input class="busca" id="cert-busca" type="search" placeholder="Unidade, razão social, CNPJ" value="'+esc(est.busca)+'"></label>'+
     D.campo('UF','<select class="sel" id="cert-uf">'+D.opt('','Todas',est.uf)+ufs.map(function(u){return D.opt(u,u,est.uf)}).join('')+'</select>')+
     D.campo('Situação','<select class="sel" id="cert-sit">'+D.opt('','Todas',est.sit)+D.opt('30','Vencido ou até 30 dias',est.sit)+D.opt('90','De 31 a 90 dias',est.sit)+D.opt('ok','Acima de 90 dias',est.sit)+D.opt('sem','Sem certificado',est.sit)+D.opt('pend','Com pendência',est.sit)+'</select>')+
-    D.campo('Sócio','<select class="sel" id="cert-socio">'+D.opt('','Todos',est.socio)+SOCIOS.map(function(s){return D.opt(s,s,est.socio)}).join('')+'</select>')+
+    D.campo('Sócio','<select class="sel" id="cert-socio">'+D.opt('','Todos',est.socio)+(T?L.map(function(x){return x.o.socio}).filter(function(v,i,a){return v&&v!=='—'&&a.indexOf(v)===i}).sort():SOCIOS).map(function(s){return D.opt(s,s,est.socio)}).join('')+'</select>')+
     '<span class="contagem">'+D.plural(V.length,'empresa','empresas')+'</span></div>';
   h+='<div class="tabela cartoes"><table><thead><tr><th>Empresa</th><th>CNPJ</th><th>Validade do certificado</th><th class="r">Dias</th><th>Situação</th><th>Cartão CNPJ</th><th>Contrato social</th><th>Pendências</th></tr></thead><tbody>'+
-    V.map(function(x){var ct=x.o.contrato[x.o.contrato.length-1];return '<tr class="lp" data-doc-u="'+esc(x.u.id)+'" tabindex="0"><td class="c1"><b>'+esc(x.o.razao)+'</b><span class="fraco doc-sub">'+esc(x.u.nome+' · '+(x.u.cidade||'')+(x.u.uf?'/'+x.u.uf:''))+'</span></td>'+
+    V.map(function(x){var ct=x.o.contrato[x.o.contrato.length-1];return '<tr'+(x.u.semFicha?'':' class="lp" data-doc-u="'+esc(x.u.id)+'" tabindex="0"')+'><td class="c1"><b>'+esc(x.o.razao)+'</b><span class="fraco doc-sub">'+esc(x.u.nome+' · '+(x.u.cidade||'')+(x.u.uf?'/'+x.u.uf:''))+'</span></td>'+
       '<td class="cl num"><span class="rot-m">CNPJ: </span>'+esc(x.o.cnpj)+'</td><td class="cl num"><span class="rot-m">Validade: </span>'+(x.f.val?D.dt(x.f.val):'—')+'</td><td class="cl r num"><span class="rot-m">Dias: </span>'+(x.f.dias===null?'—':x.f.dias)+'</td><td class="cl">'+tagF(x.f)+'</td>'+
-      '<td class="cl num"><span class="rot-m">Cartão CNPJ: </span>'+(x.o.cartao?D.dt(x.o.cartao.emissao):'<span class="nd">falta</span>')+'</td><td class="cl num"><span class="rot-m">Contrato social: </span>'+(ct?D.dt(ct.emissao):'<span class="nd">falta</span>')+'</td>'+
+      '<td class="cl num"><span class="rot-m">Cartão CNPJ: </span>'+(x.o.tipo==='socio'?'<span class="fraco">não se aplica</span>':x.o.cartao?D.dt(x.o.cartao.emissao):'<span class="nd">falta</span>')+'</td><td class="cl num"><span class="rot-m">Contrato social: </span>'+(x.o.tipo==='socio'?'<span class="fraco">não se aplica</span>':ct?D.dt(ct.emissao):'<span class="nd">falta</span>')+'</td>'+
       '<td class="cl">'+(x.p.length?'<span class="nd">'+esc(x.p.join(', '))+'</span>':'<span class="fraco">nenhuma</span>')+'</td></tr>'}).join('')+
     (V.length?'':'<tr><td colspan="8" class="vazio">Nenhuma empresa com esse filtro.</td></tr>')+'</tbody></table></div>';
   return h;
@@ -127,7 +146,7 @@ function telaCert(){
 // ---------- tela "Acessos" (somente Operações) ----------
 function telaAcessos(){
   var P=perm(); if(!P.conferir) return D.titulo('Acessos','','')+'<p class="vazio">Esta tela é só do Departamento de Operações.</p>';
-  var L=linhasCert(), h=D.titulo('Acessos','','Portais, logins e senhas de cada empresa. Senhas sempre mascaradas; cada vez que uma senha é mostrada fica registrado quem, quando e de qual empresa.')+AVISO;
+  var L=linhasCert(), h=D.titulo('Acessos','','Portais, logins e senhas de cada empresa. Senhas sempre mascaradas; cada vez que uma senha é mostrada fica registrado quem, quando e de qual empresa.')+AVISOf();
   if(!L) return h+'<div class="tabela"><p class="vazio">Carregando…</p></div>';
   var V=L.filter(function(x){if(est.aSit==='prob'&&x.o.acessos.nfse.sit==='funcionando')return false;if(est.aUf&&x.u.uf!==est.aUf)return false;return true});
   var ufs=[];L.forEach(function(x){if(x.u.uf&&ufs.indexOf(x.u.uf)<0)ufs.push(x.u.uf)});ufs.sort();
@@ -153,6 +172,7 @@ M.cliques.push(function(b){
   if(b.id==='cert-csv'){var q=function(s){s=String(s==null?'':s);return /[;"\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
     var t='Unidade;Razão social;CNPJ;UF;Validade do certificado;Dias;Situação;Cartão CNPJ;Contrato social;Pendências\n'+(est.vis||[]).map(function(x){var ct=x.o.contrato[x.o.contrato.length-1];return [x.u.nome,x.o.razao,x.o.cnpj,x.u.uf,x.f.val?D.dt(x.f.val):'',x.f.dias===null?'':x.f.dias,x.f.rot,x.o.cartao?D.dt(x.o.cartao.emissao):'',ct?D.dt(ct.emissao):'',x.p.join(', ')].map(q).join(';')}).join('\n');
     var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+t],{type:'text/csv'}));a.download='certificados_ficticio.csv';document.body.appendChild(a);a.click();a.remove();return true}
+  if(b.dataset.certArq){D.api('arquivo',{documento_id:b.dataset.certArq},TAPI).then(function(r){var a=document.createElement('a');a.href=r.url;a.download=r.nome||'';document.body.appendChild(a);a.click();a.remove()}).catch(function(x){D.avisar(x.message)});return true}
   if(b.dataset.certT){D.avisar(b.dataset.certT==='zip'?'Prévia de teste: o ZIP terá só os arquivos .pfx dos certificados válidos, sem nenhuma senha.':'Prévia de teste: nada é gravado nem baixado.');return true}
   if(b.dataset.certVer){var c=b.dataset.certVer,p=c.split('|'),u=(A().est.f&&A().est.f.unidade)||{};
     est.mostrar[c]='senha-ficticia-'+String(hash(c)%9000+1000);
