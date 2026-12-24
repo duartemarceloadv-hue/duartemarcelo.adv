@@ -1,4 +1,4 @@
-// processos-api — "VISA e Conselhos": processos, prazos e arquivos. Só Operações. verify_jwt = true.
+// processos-api — "Vigilância Sanitária e Conselhos": processos, prazos e arquivos. Só Operações. verify_jwt = true.
 // Tabelas public.processos, processo_arquivos e processo_historico; armazenamento privado "processos".
 // Não há ação que exclua processo ou arquivo.
 import postgres from "npm:postgres@3.4.4";
@@ -39,7 +39,7 @@ async function sessao(req: Request): Promise<string> {
   if (usu.a.mfa === true && aal !== "aal2") throw new Erro(403, "Confirme o código do aplicativo autenticador para continuar.", "mfa");
   const verComo = (req.headers.get("x-ver-como") || "").trim().toLowerCase();
   if (!podeProcessos({ papeis: usu.a.papeis, permissoes: usu.a.permissoes, verComo: verComo !== email ? verComo : "" }))
-    throw new Erro(403, "Seu acesso não inclui VISA e Conselhos.", "sem_permissao");
+    throw new Erro(403, "Seu acesso não inclui esta área.", "sem_permissao");
   return email;
 }
 
@@ -47,7 +47,7 @@ const log = (q: any, id: string, autor: string, acao: string, detalhe: string | 
   q`insert into public.processo_historico (processo_id, autor, acao, detalhe) values (${id}, ${autor}, ${acao}, ${detalhe})`;
 
 async function processoDe(id: unknown) {
-  const [p] = await sql`select p.id, p.unidade_id, u.nome unidade, p.orgao, p.numero, p.assunto, p.profissional, p.situacao,
+  const [p] = await sql`select p.id, p.unidade_id, u.nome unidade, p.area, p.orgao, p.numero, p.assunto, p.profissional, p.situacao,
       to_char(p.prazo, 'YYYY-MM-DD') prazo, p.observacao, p.conferir
     from public.processos p join public.unidades u on u.id = p.unidade_id where p.id = ${uuid(id, "processo")}`;
   if (!p) throw new Erro(404, "Processo não encontrado.");
@@ -65,7 +65,7 @@ function arquivoDe(b: any, processoId: string) {
 
 const ACOES: Record<string, (autor: string, b: any) => Promise<unknown>> = {
   async lista() {
-    const l = await sql`select p.id, p.unidade_id, u.nome unidade, p.orgao, p.numero, p.assunto, p.profissional, p.situacao,
+    const l = await sql`select p.id, p.unidade_id, u.nome unidade, p.area, p.orgao, p.numero, p.assunto, p.profissional, p.situacao,
         to_char(p.prazo, 'YYYY-MM-DD') prazo, p.conferir
       from public.processos p join public.unidades u on u.id = p.unidade_id order by u.nome`;
     const unidades = await sql`select id, nome from public.unidades where not teste order by nome`;
@@ -87,13 +87,13 @@ const ACOES: Record<string, (autor: string, b: any) => Promise<unknown>> = {
     try {
       return await sql.begin(async (q: any) => {
         if (id) {
-          await q`update public.processos set unidade_id = ${d.unidade_id}, orgao = ${d.orgao}, numero = ${d.numero}, assunto = ${d.assunto},
+          await q`update public.processos set unidade_id = ${d.unidade_id}, area = ${d.area}, orgao = ${d.orgao}, numero = ${d.numero}, assunto = ${d.assunto},
             profissional = ${d.profissional}, situacao = ${d.situacao}, prazo = ${d.prazo}, observacao = ${d.observacao}, conferir = ${d.conferir}, atualizado_em = now() where id = ${id}`;
           await log(q, id, autor, "Corrigiu o processo", `${just} [${mudancas(antigo, d)}]`);
           return { id };
         }
-        const [n] = await q`insert into public.processos (unidade_id, orgao, numero, assunto, profissional, situacao, prazo, observacao, conferir)
-          values (${d.unidade_id}, ${d.orgao}, ${d.numero}, ${d.assunto}, ${d.profissional}, ${d.situacao}, ${d.prazo}, ${d.observacao}, ${d.conferir}) returning id`;
+        const [n] = await q`insert into public.processos (unidade_id, area, orgao, numero, assunto, profissional, situacao, prazo, observacao, conferir)
+          values (${d.unidade_id}, ${d.area}, ${d.orgao}, ${d.numero}, ${d.assunto}, ${d.profissional}, ${d.situacao}, ${d.prazo}, ${d.observacao}, ${d.conferir}) returning id`;
         await log(q, n.id, autor, "Criou o processo", null);
         return { id: n.id };
       });

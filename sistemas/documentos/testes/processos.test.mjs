@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { podeProcessos, validaProcesso, ordena, mudancas } from '../supabase/functions/processos-api/regras.js';
 
 const ID = '00000000-0000-4000-8000-000000000001';
-const base = { unidade_id: ID, orgao: 'VISA', assunto: 'Exemplo', situacao: 'aguardando' };
+const base = { unidade_id: ID, area: 'vigilancia', orgao: 'VISA', assunto: 'Exemplo', situacao: 'aguardando' };
 
 test('só Operações ou admin com a permissão', () => {
   const p = ['doc_processos'];
@@ -39,4 +39,9 @@ test('responder sem prazo fica marcado Conferir', () => {
 test('histórico guarda o valor antigo e o novo', () => {
   assert.equal(mudancas({ prazo: '2027-01-10', situacao: 'responder', assunto: 'A' }, { prazo: '2027-01-20', situacao: 'responder', assunto: 'A' }), 'prazo: 2027-01-10 → 2027-01-20');
   assert.equal(mudancas({ numero: null }, { numero: '7' }), 'numero: (vazio) → 7');
+});
+test('a área é obrigatória e separa Vigilância de Conselhos', () => {
+  assert.equal(validaProcesso({ ...base, area: 'conselho' }).valor.area, 'conselho');
+  assert.equal(validaProcesso({ ...base, area: '' }).ok, false);
+  assert.equal(mudancas({ area: 'vigilancia' }, { area: 'conselho' }), 'area: vigilancia → conselho');
 });

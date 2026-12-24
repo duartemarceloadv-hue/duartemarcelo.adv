@@ -1,5 +1,5 @@
-/* Documentos regulatórios › VISA e Conselhos (23/12/2026). Só Operações: o servidor (processos-api) confere em toda ação.
-   Lista (#doc-processos) com uma linha por auto ou protocolo e a ficha do processo (#doc-processo/<id>). Não há excluir. */
+/* Documentos regulatórios › Vigilância Sanitária e Conselhos (23/12/2026). Só Operações: o servidor (processos-api) confere em toda ação.
+   Listas (#doc-vigilancia e #doc-conselhos) com uma linha por auto ou protocolo e a ficha do processo (#doc-processo/<id>). Não há excluir. */
 (function(){
 "use strict";
 var D=window.DH, M=D.MOD, $=function(s){return document.querySelector(s)}, esc=D.esc;
@@ -7,7 +7,9 @@ var API=D.procApi;
 function api(a,d){return D.api(a,d,API)}
 var SIT={responder:['Responder','d'],aguardando:['Aguardando órgão','a'],encerrado:['Encerrado','n']};
 var TIPO={notificacao:'Notificação ou auto',defesa:'Defesa ou resposta',complemento:'Complemento',comprovante:'Comprovante de protocolo',decisao:'Decisão',anexo:'Anexo enviado'};
-var est={l:null,p:null,id:null,orgao:'',sit:''};
+var est={l:null,p:null,id:null,area:'vigilancia',orgao:'',sit:''};
+var AREA={vigilancia:{tela:'doc-vigilancia',nome:'Vigilância Sanitária',ex:'VISA, ANVISA, Prefeitura'},conselho:{tela:'doc-conselhos',nome:'Conselhos',ex:'CRBM, CRM, COREN'}};
+function areaDaTela(t){return Object.keys(AREA).filter(function(k){return AREA[k].tela===t})[0]}
 
 function pode(){
   var e=D.eu()||{};
@@ -27,14 +29,15 @@ function opts(lista,v,vazio){return (vazio?'<option value="">'+vazio+'</option>'
 function falha(x){$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
 
 function telaLista(){
-  var h=D.titulo('VISA e Conselhos','<button type="button" class="botao" data-proc="novo">Novo processo</button>');
+  var h=D.titulo(AREA[est.area].nome,'<button type="button" class="botao" data-proc="novo">Novo processo</button>');
   if(!est.l) return h+'<div class="tabela"><p class="vazio">Carregando…</p></div>';
-  var org=est.l.processos.map(function(p){return p.orgao}).filter(function(o,i,a){return a.indexOf(o)===i}).sort();
-  var un=D.estado.unidade, l=est.l.processos.filter(function(p){return (!un||p.unidade_id===un)&&(!est.orgao||p.orgao===est.orgao)&&(!est.sit||p.situacao===est.sit)});
+  var daArea=est.l.processos.filter(function(p){return p.area===est.area});
+  var org=daArea.map(function(p){return p.orgao}).filter(function(o,i,a){return a.indexOf(o)===i}).sort();
+  var un=D.estado.unidade, l=daArea.filter(function(p){return (!un||p.unidade_id===un)&&(!est.orgao||p.orgao===est.orgao)&&(!est.sit||p.situacao===est.sit)});
   h+='<div class="filtros"><label class="campo"><span>Órgão</span><select class="sel" data-pproc="orgao">'+opts(org.map(function(o){return [o,o]}),est.orgao,'Todos')+'</select></label>'+
     '<label class="campo"><span>Situação</span><select class="sel" data-pproc="sit">'+opts(Object.keys(SIT).map(function(k){return [k,SIT[k][0]]}),est.sit,'Todas')+'</select></label>'+
     '<span class="contagem">'+D.plural(l.length,'processo','processos')+'</span></div>';
-  if(!l.length) return h+'<div class="tabela"><p class="vazio">Nenhum processo'+(est.l.processos.length?' com esses filtros.':' cadastrado.')+'</p></div>';
+  if(!l.length) return h+'<div class="tabela"><p class="vazio">Nenhum processo'+(daArea.length?' com esses filtros.':' cadastrado.')+'</p></div>';
   return h+'<div class="tabela cartoes"><table><thead><tr><th>Unidade</th><th>Órgão</th><th>Assunto</th><th>Situação</th><th>Prazo</th><th>Conferir</th></tr></thead><tbody>'+
     l.map(function(p){return '<tr><td class="c1"><a href="#doc-processo/'+esc(p.id)+'"><b>'+esc(p.unidade)+'</b></a></td><td class="cl"><span class="rot-m">Órgão: </span>'+esc(p.orgao)+'</td>'+
       '<td class="cl"><a href="#doc-processo/'+esc(p.id)+'">'+esc(p.assunto)+'</a></td><td class="cl">'+selo(p.situacao)+'</td><td class="cl num"><span class="rot-m">Prazo: </span>'+prazo(p,est.l.hoje)+'</td>'+
@@ -45,9 +48,9 @@ function telaProcesso(){
   var r=est.p;
   if(!r||r.processo.id!==est.id) return D.titulo('Processo')+'<p class="vazio">Carregando…</p>';
   var p=r.processo, hoje=est.l?est.l.hoje:new Date().toISOString().slice(0,10);
-  var h=D.titulo(p.assunto,'<a class="botao sec" href="#doc-processos">Voltar</a> <button type="button" class="botao sec" data-proc="editar">Corrigir dados</button> <button type="button" class="botao" data-proc="anexar">Anexar arquivo</button>');
+  var h=D.titulo(p.assunto,'<a class="botao sec" href="#'+AREA[p.area].tela+'">Voltar</a> <button type="button" class="botao sec" data-proc="editar">Corrigir dados</button> <button type="button" class="botao" data-proc="anexar">Anexar arquivo</button>');
   var dado=function(k,v){return v?'<tr><th scope="row">'+k+'</th><td>'+v+'</td></tr>':''};
-  h+='<div class="tabela"><table><tbody>'+dado('Unidade',esc(p.unidade))+dado('Órgão',esc(p.orgao))+dado('Número',esc(p.numero||''))+dado('Profissional',esc(p.profissional||''))+
+  h+='<div class="tabela"><table><tbody>'+dado('Unidade',esc(p.unidade))+dado('Área',AREA[p.area].nome)+dado('Órgão',esc(p.orgao))+dado('Número',esc(p.numero||''))+dado('Profissional',esc(p.profissional||''))+
     dado('Situação',selo(p.situacao)+(p.conferir?' <span class="selo a">Conferir</span>':''))+dado('Prazo',p.situacao==='responder'?prazo(p,hoje):'')+dado('Observação',esc(p.observacao||''))+'</tbody></table></div>';
   h+='<div class="tabela cartoes"><table><thead><tr><th>Data</th><th>Tipo</th><th>Arquivo</th><th></th></tr></thead><tbody>'+
     (r.arquivos.length?r.arquivos.map(function(a){return '<tr><td class="cl num">'+(a.data?D.dt(a.data):'—')+'</td><td class="cl">'+esc(TIPO[a.tipo]||a.tipo)+'</td><td class="c1">'+esc(a.nome)+'</td>'+
@@ -58,9 +61,9 @@ function telaProcesso(){
   return h;
 }
 
-function render(){var t=D.estado.tela;if(!pode())return;if(t==='doc-processos')$('#tela').innerHTML=telaLista();else if(t==='doc-processo')$('#tela').innerHTML=telaProcesso()}
+function render(){var t=D.estado.tela;if(!pode())return;if(areaDaTela(t))$('#tela').innerHTML=telaLista();else if(t==='doc-processo')$('#tela').innerHTML=telaProcesso()}
 function carregaLista(){return api('lista').then(function(r){est.l=r;render()}).catch(falha)}
-function carregaProcesso(){var id=est.id;return api('processo',{id:id}).then(function(r){if(est.id!==id)return;est.p=r;render()}).catch(falha)}
+function carregaProcesso(){var id=est.id;return api('processo',{id:id}).then(function(r){if(est.id!==id)return;est.p=r;marcaArea();render()}).catch(falha)}
 
 function rodape(rot){return '<div id="proc-erro" class="erro" role="alert" hidden></div></div><div class="dlg-pe"><button type="button" class="botao sec" data-proc="fechar">Cancelar</button><button type="submit" class="botao">'+rot+'</button></div></form>'}
 function campo(rot,html){return '<label class="campo"><span>'+rot+'</span>'+html+'</label>'}
@@ -70,7 +73,8 @@ function formProcesso(p){
   if(p.id&&!un.some(function(u){return u[0]===p.unidade_id}))un.unshift([p.unidade_id,p.unidade]);
   D.abrirDlg(p.id?'Corrigir dados':'Novo processo','<form id="proc-form"><div class="dlg-corpo">'+
     campo('Unidade','<select class="sel" name="unidade_id" required>'+opts(un,p.unidade_id||D.estado.unidade,'Escolha')+'</select>')+
-    campo('Órgão',inp('orgao',p.orgao,'required maxlength="60" placeholder="VISA, CRBM, ANVISA, Prefeitura"'))+campo('Número',inp('numero',p.numero,'maxlength="80"'))+
+    campo('Área','<select class="sel" name="area">'+opts(Object.keys(AREA).map(function(k){return [k,AREA[k].nome]}),p.area||est.area)+'</select>')+
+    campo('Órgão',inp('orgao',p.orgao,'required maxlength="60" placeholder="'+AREA[p.area||est.area].ex+'"'))+campo('Número',inp('numero',p.numero,'maxlength="80"'))+
     campo('Assunto',inp('assunto',p.assunto,'required maxlength="200"'))+campo('Profissional envolvido',inp('profissional',p.profissional,'maxlength="120"'))+
     campo('Situação','<select class="sel" name="situacao">'+opts(Object.keys(SIT).map(function(k){return [k,SIT[k][0]]}),p.situacao||'responder')+'</select>')+
     campo('Prazo para responder',inp('prazo',p.prazo,'type="date"'))+
@@ -98,12 +102,14 @@ async function enviaArquivo(f){
   return u.ja?'Este arquivo já estava no processo.':'Arquivo anexado.';
 }
 
-M.telas['doc-processos']={render:render,abrir:function(){if(!pode()){D.ir('doc-inicio');return}render();carregaLista()}};
-M.telas['doc-processo']={render:render,abrir:function(){if(pode()&&est.id){render();carregaProcesso()}else D.ir('doc-processos')}};
+Object.keys(AREA).forEach(function(k){M.telas[AREA[k].tela]={render:render,abrir:function(){if(!pode()){D.ir('doc-inicio');return}if(est.area!==k){est.area=k;est.orgao='';est.sit=''}render();carregaLista()}}});
+// na ficha, o menu marca a área do processo aberto
+function marcaArea(){var p=est.p&&est.p.processo;if(p&&p.id===est.id&&D.estado.tela==='doc-processo'){est.area=p.area;D.estado.menu=AREA[p.area].tela;D.marcaMenu()}}
+M.telas['doc-processo']={render:render,abrir:function(){if(pode()&&est.id){render();carregaProcesso()}else D.ir(AREA[est.area].tela)}};
 M.rotas.push([/^doc-processo\/([0-9a-f-]{36})$/i,function(m){
   if(!pode()){D.ir('doc-inicio');return}
   est.id=m[1].toLowerCase();
-  D.estado.tela='doc-processo';D.estado.menu='doc-processos';D.marcaMenu();render();window.scrollTo(0,0);
+  D.estado.tela='doc-processo';D.estado.menu=AREA[est.area].tela;D.marcaMenu();render();window.scrollTo(0,0);
   if(!est.l) carregaLista(); carregaProcesso();
 }]);
 M.cliques.push(function(b){
@@ -127,7 +133,7 @@ M.envios.push(function(e){
   if(f.id==='proc-anexo') p=enviaArquivo(f).then(function(m){D.fecharDlg();D.avisar(m);carregaProcesso()});
   else{
     var novo=$('#dlg-titulo').textContent==='Novo processo';
-    var d={id:novo?undefined:est.id,unidade_id:f.unidade_id.value,orgao:f.orgao.value,numero:f.numero.value,assunto:f.assunto.value,profissional:f.profissional.value,situacao:f.situacao.value,
+    var d={id:novo?undefined:est.id,unidade_id:f.unidade_id.value,area:f.area.value,orgao:f.orgao.value,numero:f.numero.value,assunto:f.assunto.value,profissional:f.profissional.value,situacao:f.situacao.value,
       prazo:f.prazo.value,observacao:f.observacao.value,conferir:f.conferir.checked,justificativa:f.justificativa?f.justificativa.value:''};
     p=api('salvar',d).then(function(r){D.fecharDlg();D.avisar('Salvo.');est.id=r.id;if(novo){est.p=null;location.hash='#doc-processo/'+r.id}else carregaProcesso();carregaLista()});
   }

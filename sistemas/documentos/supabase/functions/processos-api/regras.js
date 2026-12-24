@@ -1,6 +1,7 @@
 // Regras puras de "VISA e Conselhos" (usadas pela função e testadas com node --test).
 export const SITUACOES = ['responder', 'aguardando', 'encerrado'];
 export const TIPOS = ['notificacao', 'defesa', 'complemento', 'comprovante', 'decisao', 'anexo'];
+export const AREAS = ['vigilancia', 'conselho'];
 export const LIMITE = 26214400;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -21,6 +22,7 @@ const erro = (m) => ({ ok: false, erro: m });
 export function validaProcesso(d = {}) {
   if (!UUID.test(d.unidade_id || '')) return erro('Escolha a unidade.');
   const orgao = texto(d.orgao, 60), assunto = texto(d.assunto, 200);
+  if (!AREAS.includes(d.area)) return erro('Escolha a área.');
   if (!orgao) return erro('Informe o órgão.');
   if (!assunto) return erro('Informe o assunto.');
   if (!SITUACOES.includes(d.situacao)) return erro('Escolha a situação.');
@@ -29,12 +31,12 @@ export function validaProcesso(d = {}) {
     if (!dataValida(d.prazo)) return erro('Prazo inválido.');
     prazo = d.prazo;
   }
-  return { ok: true, valor: { unidade_id: d.unidade_id.toLowerCase(), orgao, numero: texto(d.numero, 80), assunto, profissional: texto(d.profissional, 120),
+  return { ok: true, valor: { unidade_id: d.unidade_id.toLowerCase(), area: d.area, orgao, numero: texto(d.numero, 80), assunto, profissional: texto(d.profissional, 120),
     situacao: d.situacao, prazo, observacao: texto(d.observacao, 2000),
     conferir: d.conferir === true || (d.situacao === 'responder' && !prazo) } };
 }
 
-const CAMPOS = ['unidade_id', 'orgao', 'numero', 'assunto', 'profissional', 'situacao', 'prazo', 'observacao', 'conferir'];
+const CAMPOS = ['unidade_id', 'area', 'orgao', 'numero', 'assunto', 'profissional', 'situacao', 'prazo', 'observacao', 'conferir'];
 // o que mudou numa correção, para o histórico
 export function mudancas(antigo, novo) {
   const v = (x) => (x === null || x === undefined || x === '' ? '(vazio)' : String(x));
