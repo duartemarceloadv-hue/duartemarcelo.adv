@@ -345,6 +345,9 @@ async function carregar(c: Ctx, pedidoId?: string) {
     // laboratório) e o atraso só para na saída pelo rastreio. Situação e atraso vêm do banco (v_pedido, migração 0106).
     p.diasCaminho = p.sit === "C" && p.exp ? dias(p.exp, HOJE) : 0;
     p.labDizEnviou = !!(p.sit === "E" && p.etapa && /^(ENVIADO|RETIRA)/i.test(p.etapa));
+    // (25/12/2026) enviado há mais de 30 dias e sem recebimento registrado: entra no cartão "Confirmar recebimento" (antes só contava o que tinha saída pelo rastreio)
+    p.diasSemRec = !p.teste && !p.rec && (p.sit === "E" || p.sit === "L" || p.sit === "C") && p.env ? dias(p.env, HOJE) : 0;
+    p.semRec30 = p.diasSemRec > 30;
     // regra do dono (09/12/2026): quitada = Omie, ou comprovante cobrindo o valor (sem Omie: pedir a baixa); só a planilha = confirmar
     // com quem pagou. A marcação "pago" do sistema antigo (pag_situacao) não conta: fica só como informação na ficha.
     // situação de cada parcela: sitParcela (Q quitada, P quitada sem baixa na Omie, C confirmar, F forma a confirmar, V, A, X)
@@ -476,6 +479,11 @@ function acoesDo(p: Ped) {
   if (p.pagEspera) a.push({ peso: 22, cor: "--gray", txt: (p.pagEf === "solicitado" ? "Aguardando o financeiro pagar — solicitado" + (p.pagSol ? " em " + dt(p.pagSol) : "") : (p.linkPag && p.linkPag.meio !== "link" ? "Aguardando o sócio pagar (" + (p.linkPag.meio === "pix" ? "PIX" : "máquina do laboratório") + ")" : "Aguardando o pagamento pelo link enviado")) });
   if (p.pedirPag) a.push({ peso: 56, cor: "--blue", txt: "Solicitar pagamento ao " + p.pagador + " — laboratório em " + p.etapa.toLowerCase() });
   if (p.diasCaminho > 7) a.push({ peso: 50, cor: "--amber", txt: "Confirmar recebimento — a caminho há " + p.diasCaminho + " dias" });
+  else if (p.semRec30) {
+    // o motivo diz o que falta: nota fiscal sem coleta na transportadora, ou nenhuma nota no sistema
+    const motivo = /SEM COLETA/i.test(p.rast || "") ? "nota fiscal sem coleta na transportadora" : (!p.temNf && !p.rast ? "sem nota fiscal no sistema" : "sem confirmação de chegada");
+    a.push({ peso: 49, cor: "--amber", txt: "Confirmar recebimento — enviado há " + p.diasSemRec + " dias (" + motivo + ")" });
+  }
   if (p.labDizEnviou) a.push({ peso: 45, cor: "--amber", txt: "Confirmar recebimento — o laboratório marcou “" + p.etapa.toLowerCase() + "”, mas não temos a data de envio" });
   const pb = p.parc.filter((x: Parc) => x.sit === "P");
   if (pb.length) a.push({ peso: 40, cor: "--amber", txt: "Cobrar baixa na Omie ao laboratório — " + plural(pb.length, "parcela quitada", "parcelas quitadas") + " com comprovante, " + R(r2(pb.reduce((t: number, x: Parc) => t + x.valor, 0))) });
@@ -490,7 +498,7 @@ function acoesDo(p: Ped) {
 }
 const FILTRO: Record<string, (p: Ped) => boolean> = {
   atraso: (p) => p.atraso > 0 && p.sit !== "R" && p.sit !== "X",
-  caminho: (p) => p.diasCaminho > 7,
+  caminho: (p) => p.diasCaminho > 7 || p.semRec30,
   semitens: (p) => p.sub === 0 && p.sit !== "X" && p.sit !== "D",
   labEnviou: (p) => p.labDizEnviou,
   pedirPag: (p) => p.pedirPag,
@@ -522,6 +530,12 @@ async function aInicio(c: Ctx, b: any) {
   const [plv] = escopo(c) === null ? await sql`select (count(*) + (select count(*) from pedidos_novo.pv_drive v where v.situacao = 'sem_pedido' and v.num_lab is not null
       and not exists (select 1 from pedidos_novo.planilha_linha l2 where l2.laboratorio_id = 'CP' and l2.num_lab = v.num_lab and l2.situacao = 'validar')))::int n
     from pedidos_novo.planilha_linha where laboratorio_id = 'CP' and situacao = 'validar'` : [{ n: 0 }];
+  // (25/12/2026) pendências que antes ficavam no bloco "Saúde do sistema": agora são cartões. Só para quem vê tudo (Operações).
+  const [omieRs] = escopo(c) === null && !un ? await sql`select resumo from pedidos_novo.execucao_conector where conector = 'omie' and resumo->>'lote' like '%operacoes%' order by inicio desc limit 1` : [null];
+  const lenJ = (k: string) => (omieRs?.resumo && Array.isArray(omieRs.resumo[k]) ? omieRs.resumo[k].length : 0);
+  const omiePend = escopo(c) === null && !un ? { n: lenJ("sem_pedido") + lenJ("cob_vencidas") + lenJ("cob_sem_pedido"), v: 0, sp: lenJ("sem_pedido"), cv: lenJ("cob_vencidas"), cs: lenJ("cob_sem_pedido") } : { n: null, v: null };
+  const [semRtR] = escopo(c) === null && !un ? await sql`select count(*)::int n from nucleo.unidade u where u.ativo and not exists (select 1 from nucleo.unidade_rt x where x.unidade_id = u.id and (x.ate is null or x.ate >= current_date))` : [null];
+  const semRt = semRtR ? { n: semRtR.n, v: 0 } : { n: null, v: null };
   // (21/12/2026) comprovantes novos que o Compras precisa enviar ao laboratório (baixa na Omie); só para quem pode cobrar
   const compNovos = c.perm.includes("cobrar") ? await sql`
     select pe.id pedido_id, pe.num_interno num, pe.num_lab, pe.laboratorio_id lab, la.nome lab_nome, u.nome un,
@@ -547,6 +561,7 @@ async function aInicio(c: Ctx, b: any) {
     cartoes: {
       nfDiv: nt.nfDiv, pvDiv: nt.pvDiv, labDiv: nt.labDiv, rasc: pd((p) => p.sit === "D"),
       planVal: { n: plv.n, v: 0 },
+      omie: omiePend, semRt,
       B: pc((x) => x.sit === "B"), P: pc((x) => x.sit === "P"), N: pc((x) => x.sit === "N"), V: pc((x) => x.sit === "V", true), A7: pc((x) => x.prox7, true),
       C: pc((x) => x.sit === "C"), F: pc((x) => x.sit === "F"),
       Vfin: pc((x) => x.sit === "V" && x.quem === "financeiro", true), Vsoc: pc((x) => x.sit === "V" && x.quem === "sócio", true),

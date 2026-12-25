@@ -1707,12 +1707,6 @@ label.doc-drop{display:block;cursor:pointer}
 .menu-n[hidden]{display:none}
 .app[data-menu="rec"] .menu-n{position:absolute;top:2px;right:2px;margin:0;min-width:16px;height:16px;line-height:16px;font-size:10px}
 .sub a{position:relative}
-/* saúde do sistema (23/12/2026) */
-.saude-lista{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:6px}
-.saude-lista li{padding:7px 10px;border-left:4px solid var(--a);background:var(--a-bg);border-radius:4px;font-size:var(--f3)}
-.saude-lista li.sd-erro{border-left-color:var(--d);background:var(--d-bg)}
-.saude-lista li b{font-weight:700;margin-right:4px}
-
 /* Documentos: lote de 23/12/2026 (dois números, arrastar para anexar, setor fiscal) */
 .doc-2p{display:grid;gap:3px;min-width:190px}
 .doc-2p>span{display:flex;align-items:center;gap:8px}

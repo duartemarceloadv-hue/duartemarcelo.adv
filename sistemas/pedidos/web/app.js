@@ -365,15 +365,17 @@ function defCartoes(d){
     {acao:'Cobrar baixa na Omie ao laboratório',det:'Quitadas com comprovante, mas a Omie ainda não baixou. Pedir ao laboratório a baixa na Omie.',c:'--amber',r:c.P,ir:['pagamentos','P']}]},
    {g:'Laboratório',itens:[
     {acao:'Cobrar laboratório — prazo de entrega vencido',det:'Ainda não chegaram à unidade e o prazo oficial de entrega já passou.',c:'--red',r:c.atraso,ir:['pedidos','atraso']},
-    {acao:'Confirmar recebimento — a caminho há mais de 7 dias',det:'Saíram do laboratório há mais de uma semana e ninguém confirmou a chegada.',c:'--amber',r:c.caminho,ir:['pedidos','caminho']},
+    {acao:'Confirmar recebimento — a caminho há mais de 7 dias ou enviado há mais de 30',det:'Saíram há mais de uma semana, ou foram enviados há mais de 30 dias, e ninguém confirmou a chegada. A lista mostra o motivo de cada um.',c:'--amber',r:c.caminho,ir:['pedidos','caminho']},
     {acao:'Confirmar o envio — pedidos em rascunho',det:'Criados no sistema novo e ainda não enviados ao laboratório.',c:'--blue',r:c.rasc||{n:0,v:0},ir:['pedidos','D'],oculto:!c.rasc||!c.rasc.n},
     {acao:'Validar planilha e pedidos de venda — sem pedido no sistema',det:'O laboratório lançou na planilha, ou colocou no Drive, um pedido que não liga a nenhum do sistema. Ligar ao pedido certo ou criar.',c:'--amber',r:c.planVal||{n:0,v:0},ir:['planilha',''],semValor:'linhas da planilha',oculto:!c.planVal||!c.planVal.n}]},
-   {g:'Notas e pedido de venda',so:!!c.nfDiv,itens:[
+   {g:'Notas e pedido de venda',so:!!(c.nfDiv||(c.omie&&c.omie.n)),itens:[
+    {acao:'Omie: pendências',det:'Notas sem pedido, cobranças manuais sem pedido e parcelas vencidas. Clique para ver a lista da última leitura.',c:'--amber',r:c.omie||{n:null,v:null},ir:['omie',''],semValor:"da última leitura do Omie",oculto:!(c.omie&&c.omie.n)},
     {acao:'Conferir diferenças pedido × nota fiscal',det:'A nota do laboratório não bate com a tabela de preço, com o pedido (itens, frete) ou com o valor cobrado. Decidir: cobrar o laboratório ou corrigir.',c:'--amber',r:c.nfDiv||{n:0,v:0},ir:['notas','nf']},
     {acao:'Conferir diferenças com o pedido de venda',det:'O pedido de venda do laboratório veio diferente do que o sistema tinha (abertas no sistema antigo).',c:'--amber',r:c.pvDiv||{n:0,v:0},ir:['notas','pv'],semValor:'diferenças de itens, datas e valores',oculto:!c.pvDiv},
     {acao:'Cobrar o laboratório — diferenças',det:'Diferenças marcadas para o laboratório corrigir. O valor é o cobrado acima da tabela, mais a bonificação cobrada e a diferença entre o valor cobrado e as notas.',c:'--blue',r:c.labDiv||{n:0,v:0},ir:['notas','lab']},
     {acao:'Cobrado acima da tabela — pedir ao laboratório',det:'Preço da nota maior que a tabela da data de emissão, marcado para cobrar o laboratório.',c:'--amber',r:c.precoAcima||{n:0,v:0},ir:['notas','lab'],oculto:!c.precoAcima}]},
    {g:'Cadastro',itens:[
+    {acao:'Unidades sem responsável técnico',det:'Unidades ativas sem RT vigente. Sem RT não há receita assinada nem pedido. Unidades que ainda não abriram devem ficar inativas.',c:'--amber',r:c.semRt||{n:null,v:null},ir:['unidades',''],semValor:'unidades ativas sem RT',oculto:!(c.semRt&&c.semRt.n)},
     {acao:'Pedidos sem itens — falta a receita',det:'Sem produtos cadastrados e sem itens na nota. Lançar os itens pela receita; quando a nota tiver itens, o sistema completa sozinho.',c:'--gray',r:c.semitens,ir:['pedidos','semitens']},
     {acao:'Confirmar recebimento — enviado sem data de envio',det:'O laboratório marcou como enviado, mas não temos data de envio nem de entrega.',c:'--amber',r:c.labEnviou,ir:['pedidos','labEnviou']}]}];
 }
@@ -660,7 +662,6 @@ function blocosInicio(d){
   if(d&&d.copia&&d.copia.atrasada) av+='<div class="faixa-atencao" role="alert"><span><b>Atenção:</b> A cópia de segurança de '+(d.copia.esperada?dt(d.copia.esperada):'hoje')+' não foi feita. As três tentativas automáticas falharam. A última cópia guardada é de '+(d.copia.ultima?dt(d.copia.ultima):'(nenhuma)')+'. Peça a quem cuida do sistema para conferir.</span></div>';
   if(cardsOk) av+=avisoPlanilha(d)+avisoLinks(d)+avisoComprovantes(d);
   b.aviso=av;
-  b.saude=htmlSaude();
   var h='';
   if(!cardsOk){[3,8,3,4,2].forEach(function(n){h+='<section class="grupo" aria-hidden="true"><span class="sk sk-t"></span><div class="cards">'+skCards(n)+'</div></section>'})}
   else defCartoes(d).forEach(function(g){
@@ -702,20 +703,10 @@ function blocosInicio(d){
   b.graf=pnOk?pnl.graficos:'<section class="grupo" aria-hidden="true"><span class="sk sk-t"></span><div class="pn-grade"><div class="sk sk-box" style="height:360px"></div><div class="sk sk-box" style="height:360px"></div><div class="sk sk-box larga" style="height:380px"></div></div></section>';
   return b;
 }
-/* Saúde do sistema (23/12/2026): verificação diária feita no servidor; só administradores recebem os dados (os demais não veem o bloco) */
-var SAUDE;
+/* (25/12/2026) o bloco "Saúde do sistema" saiu da tela: cada alerta virou cartão ou ficou no módulo dele. A verificação diária segue no banco. */
 function ehAdmin(){return !!(EU&&(EU.papeis||[EU.papel]).some(function(p){return p==='operacoes'||p==='admin'}))}
-function htmlSaude(){
-  if(!SAUDE||!SAUDE.itens) return '';
-  var n=SAUDE.itens.length, quando=SAUDE.tirada_em?dt(String(SAUDE.tirada_em).slice(0,10)):'';
-  if(!n) return '<section class="grupo"><h2>Saúde do sistema</h2><div class="painel"><p class="nota-rodape">Tudo certo: '+SAUDE.ok+' verificações feitas'+(quando?' em '+quando:'')+'.</p></div></section>';
-  var erros=SAUDE.itens.filter(function(x){return x.situacao==='erro'}), aten=SAUDE.itens.filter(function(x){return x.situacao!=='erro'});
-  var lin=function(x){return '<li class="sd-'+(x.situacao==='erro'?'erro':'atencao')+'"><b>'+(x.situacao==='erro'?'Erro':'Atenção')+'</b> '+esc(x.verificacao)+': '+esc(x.detalhe||'')+'</li>'};
-  return '<section class="grupo"><h2>Saúde do sistema</h2><div class="painel"><ul class="saude-lista">'+erros.map(lin).join('')+aten.map(lin).join('')+'</ul>'+
-    '<p class="nota-rodape">'+erros.length+' com erro, '+aten.length+' pedindo atenção, '+SAUDE.ok+' sem problema'+(quando?' · verificação de '+quando:'')+'. A verificação roda todo dia às 06h.</p></div></section>';
-}
 var IB=function(k){return '<div class="ib" data-ib="'+k+'"></div>'};
-function telaInicio(){return IB('topo')+IB('aviso')+IB('saude')+IB('cards')+'<div class="pn-2"><div class="pn-col">'+IB('onde')+IB('kpis')+'</div>'+IB('etapa')+'</div>'+IB('graf')}
+function telaInicio(){return IB('topo')+IB('aviso')+IB('cards')+'<div class="pn-2"><div class="pn-col">'+IB('onde')+IB('kpis')+'</div>'+IB('etapa')+'</div>'+IB('graf')}
 // desenha o Início: na primeira vez monta a casca dos blocos; depois troca só o bloco cujo conteúdo mudou
 function pintaInicio(d){
   var el=$('#tela'); if(!el||estado.tela!=='inicio') return;
@@ -723,7 +714,6 @@ function pintaInicio(d){
   var b=blocosInicio(d); marcaPlanilha(d);
   Object.keys(b).forEach(function(k){var x=el.querySelector('[data-ib="'+k+'"]');if(x&&x._ib!==b[k]){x.innerHTML=b[k];x._ib=b[k]}});
   el.setAttribute('aria-busy',String(!(d&&d.onde&&d._cards!==false&&d.painel!==undefined)));
-  if(SAUDE===undefined&&ehAdmin()){SAUDE=null;api('saude',{},undefined,true).then(function(r){SAUDE=r;if(estado.tela==='inicio')pintaInicio(d)},function(){SAUDE=false})}
 }
 
 /* ---------- Pedidos ---------- */
@@ -2267,6 +2257,8 @@ document.addEventListener('click',function(e){
     else if(c[0]==='receitas'){estado.solFiltro=c[1];ir('receitas')}
     else if(c[0]==='termos'){ir('termos')}
     else if(c[0]==='planilha'){ir('planilha')}
+    else if(c[0]==='omie'){abrirOmie()}
+    else if(c[0]==='unidades'){ir('unidades')}
     else{estado.grupo=c[1];estado.gQuem=c[2]||'';estado.abertos={};ir('pagamentos')}
     return}
   if(b.dataset.sit&&b.classList.contains('barra')){limpaFiltrosPed();estado.sit=b.dataset.sit;ir('pedidos');return}
