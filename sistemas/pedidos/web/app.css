@@ -1726,3 +1726,6 @@ label.doc-drop{display:block;cursor:pointer}
 
 /* Documentos › Acessos: senha mascarada */
 code.doc-senha{font-family:ui-monospace,monospace;letter-spacing:.08em}
+
+/* Processos (24/12/2026): no celular o cartão inteiro abre, não só o nome */
+@media (max-width:860px){.tabela.cartoes.toque tr{position:relative}.tabela.cartoes.toque td.c1 a::after{content:"";position:absolute;inset:0}}

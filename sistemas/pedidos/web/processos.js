@@ -7,7 +7,7 @@ var API=D.procApi;
 function api(a,d){return D.api(a,d,API)}
 var SIT={responder:['Responder','d'],aguardando:['Aguardando órgão','a'],encerrado:['Encerrado','n']};
 var TIPO={notificacao:'Notificação ou auto',defesa:'Defesa ou resposta',complemento:'Complemento',comprovante:'Comprovante de protocolo',decisao:'Decisão',anexo:'Anexo enviado'};
-var est={l:null,p:null,id:null,area:'vigilancia',orgao:'',sit:''};
+var est={l:null,p:null,id:null,un:null,area:'vigilancia',orgao:'',sit:''};
 var AREA={vigilancia:{tela:'doc-vigilancia',nome:'Vigilância Sanitária',ex:'VISA, ANVISA, Prefeitura'},conselho:{tela:'doc-conselhos',nome:'Conselhos Profissionais',ex:'CRBM, CRM, COREN'}};
 function areaDaTela(t){return Object.keys(AREA).filter(function(k){return AREA[k].tela===t})[0]}
 
@@ -28,19 +28,37 @@ function prazo(p,hoje){
 function opts(lista,v,vazio){return (vazio?'<option value="">'+vazio+'</option>':'')+lista.map(function(o){return '<option value="'+esc(o[0])+'"'+(o[0]===v?' selected':'')+'>'+esc(o[1])+'</option>'}).join('')}
 function falha(x){$('#tela').innerHTML='<p class="vazio">'+esc(x.message)+'</p>'}
 
+// Lista por unidade; a unidade abre os processos dela (24/12/2026). Com uma unidade escolhida no topo, já entra direto nela.
 function telaLista(){
-  var h=D.titulo(AREA[est.area].nome,'<button type="button" class="botao" data-proc="novo">Novo processo</button>');
+  var un=D.estado.unidade||est.un, daArea=est.l?est.l.processos.filter(function(p){return p.area===est.area}):[];
+  var nome=un&&est.l&&((daArea.filter(function(p){return p.unidade_id===un})[0]||est.l.unidades.filter(function(u){return u.id===un}).map(function(u){return {unidade:u.nome}})[0]||{}).unidade);
+  var h=D.titulo(nome?nome+' · '+AREA[est.area].nome:AREA[est.area].nome,(est.un&&!D.estado.unidade?'<a class="botao sec" href="#'+AREA[est.area].tela+'">Voltar</a> ':'')+'<button type="button" class="botao" data-proc="novo">Novo processo</button>');
   if(!est.l) return h+'<div class="tabela"><p class="vazio">Carregando…</p></div>';
-  var daArea=est.l.processos.filter(function(p){return p.area===est.area});
   var org=daArea.map(function(p){return p.orgao}).filter(function(o,i,a){return a.indexOf(o)===i}).sort();
-  var un=D.estado.unidade, l=daArea.filter(function(p){return (!un||p.unidade_id===un)&&(!est.orgao||p.orgao===est.orgao)&&(!est.sit||p.situacao===est.sit)});
+  var l=daArea.filter(function(p){return (!un||p.unidade_id===un)&&(!est.orgao||p.orgao===est.orgao)&&(!est.sit||p.situacao===est.sit)});
+  var grupos=[], por={};
+  l.forEach(function(p){if(!por[p.unidade_id]){por[p.unidade_id]=[];grupos.push(por[p.unidade_id])}por[p.unidade_id].push(p)});
   h+='<div class="filtros"><label class="campo"><span>Órgão</span><select class="sel" data-pproc="orgao">'+opts(org.map(function(o){return [o,o]}),est.orgao,'Todos')+'</select></label>'+
     '<label class="campo"><span>Situação</span><select class="sel" data-pproc="sit">'+opts(Object.keys(SIT).map(function(k){return [k,SIT[k][0]]}),est.sit,'Todas')+'</select></label>'+
-    '<span class="contagem">'+D.plural(l.length,'processo','processos')+'</span></div>';
+    '<span class="contagem">'+(un?'':D.plural(grupos.length,'unidade','unidades')+' · ')+D.plural(l.length,'processo','processos')+'</span></div>';
   if(!l.length) return h+'<div class="tabela"><p class="vazio">Nenhum processo'+(daArea.length?' com esses filtros.':' cadastrado.')+'</p></div>';
-  return h+'<div class="tabela cartoes"><table><thead><tr><th>Unidade</th><th>Órgão</th><th>Assunto</th><th>Situação</th><th>Prazo</th><th>Conferir</th></tr></thead><tbody>'+
-    l.map(function(p){return '<tr><td class="c1"><a href="#doc-processo/'+esc(p.id)+'"><b>'+esc(p.unidade)+'</b></a></td><td class="cl"><span class="rot-m">Órgão: </span>'+esc(p.orgao)+'</td>'+
-      '<td class="cl"><a href="#doc-processo/'+esc(p.id)+'">'+esc(p.assunto)+'</a></td><td class="cl">'+selo(p.situacao)+'</td><td class="cl num"><span class="rot-m">Prazo: </span>'+prazo(p,est.l.hoje)+'</td>'+
+  return h+(un?listaDaUnidade(l):listaDeUnidades(grupos));
+}
+function listaDeUnidades(grupos){
+  return '<div class="tabela cartoes toque"><table><thead><tr><th>Unidade</th><th>Processos</th><th>A responder</th><th>Próximo prazo</th><th>Conferir</th></tr></thead><tbody>'+
+    grupos.map(function(g){
+      var resp=g.filter(function(p){return p.situacao==='responder'}), conf=g.filter(function(p){return p.conferir}).length;
+      var prox=resp.filter(function(p){return p.prazo}).sort(function(a,b){return a.prazo.localeCompare(b.prazo)})[0]||resp[0];
+      return '<tr><td class="c1"><a href="#'+AREA[est.area].tela+'/'+esc(g[0].unidade_id)+'"><b>'+esc(g[0].unidade)+'</b></a></td>'+
+        '<td class="cl num">'+D.plural(g.length,'processo','processos')+'</td>'+
+        '<td class="cl">'+(resp.length?'<span class="selo d">'+resp.length+' a responder</span>':'')+'</td>'+
+        '<td class="cl num">'+(prox?'<span class="rot-m">Próximo prazo: </span>'+prazo(prox,est.l.hoje):'')+'</td>'+
+        '<td class="cl">'+(conf?'<span class="selo a">'+conf+' a conferir</span>':'')+'</td></tr>'}).join('')+'</tbody></table></div>';
+}
+function listaDaUnidade(l){
+  return '<div class="tabela cartoes toque"><table><thead><tr><th>Assunto</th><th>Órgão</th><th>Situação</th><th>Prazo</th><th>Conferir</th></tr></thead><tbody>'+
+    l.map(function(p){return '<tr><td class="c1"><a href="#doc-processo/'+esc(p.id)+'"><b>'+esc(p.assunto)+'</b></a></td><td class="cl"><span class="rot-m">Órgão: </span>'+esc(p.orgao)+'</td>'+
+      '<td class="cl">'+selo(p.situacao)+'</td><td class="cl num"><span class="rot-m">Prazo: </span>'+prazo(p,est.l.hoje)+'</td>'+
       '<td class="cl">'+(p.conferir?'<span class="selo a">Conferir</span>':'')+'</td></tr>'}).join('')+'</tbody></table></div>';
 }
 
@@ -48,7 +66,7 @@ function telaProcesso(){
   var r=est.p;
   if(!r||r.processo.id!==est.id) return D.titulo('Processo')+'<p class="vazio">Carregando…</p>';
   var p=r.processo, hoje=est.l?est.l.hoje:new Date().toISOString().slice(0,10);
-  var h=D.titulo(p.assunto,'<a class="botao sec" href="#'+AREA[p.area].tela+'">Voltar</a> <button type="button" class="botao sec" data-proc="editar">Corrigir dados</button> <button type="button" class="botao" data-proc="anexar">Anexar arquivo</button>');
+  var h=D.titulo(p.assunto,'<a class="botao sec" href="#'+AREA[p.area].tela+'/'+esc(p.unidade_id)+'">Voltar</a> <button type="button" class="botao sec" data-proc="editar">Corrigir dados</button> <button type="button" class="botao" data-proc="anexar">Anexar arquivo</button>');
   var dado=function(k,v){return v?'<tr><th scope="row">'+k+'</th><td>'+v+'</td></tr>':''};
   h+='<div class="tabela"><table><tbody>'+dado('Unidade',esc(p.unidade))+dado('Área',AREA[p.area].nome)+dado('Órgão',esc(p.orgao))+dado('Número',esc(p.numero||''))+dado('Profissional',esc(p.profissional||''))+
     dado('Situação',selo(p.situacao)+(p.conferir?' <span class="selo a">Conferir</span>':''))+dado('Prazo',p.situacao==='responder'?prazo(p,hoje):'')+dado('Observação',esc(p.observacao||''))+'</tbody></table></div>';
@@ -72,7 +90,7 @@ function formProcesso(p){
   var un=(est.l?est.l.unidades:[]).map(function(u){return [u.id,u.nome]});
   if(p.id&&!un.some(function(u){return u[0]===p.unidade_id}))un.unshift([p.unidade_id,p.unidade]);
   D.abrirDlg(p.id?'Corrigir dados':'Novo processo','<form id="proc-form"><div class="dlg-corpo">'+
-    campo('Unidade','<select class="sel" name="unidade_id" required>'+opts(un,p.unidade_id||D.estado.unidade,'Escolha')+'</select>')+
+    campo('Unidade','<select class="sel" name="unidade_id" required>'+opts(un,p.unidade_id,'Escolha')+'</select>')+
     campo('Área','<select class="sel" name="area">'+opts(Object.keys(AREA).map(function(k){return [k,AREA[k].nome]}),p.area||est.area)+'</select>')+
     campo('Órgão',inp('orgao',p.orgao,'required maxlength="60" placeholder="'+AREA[p.area||est.area].ex+'"'))+campo('Número',inp('numero',p.numero,'maxlength="80"'))+
     campo('Assunto',inp('assunto',p.assunto,'required maxlength="200"'))+campo('Profissional envolvido',inp('profissional',p.profissional,'maxlength="120"'))+
@@ -102,10 +120,16 @@ async function enviaArquivo(f){
   return u.ja?'Este arquivo já estava no processo.':'Arquivo anexado.';
 }
 
-Object.keys(AREA).forEach(function(k){M.telas[AREA[k].tela]={render:render,abrir:function(){if(!pode()){D.ir('doc-inicio');return}if(est.area!==k){est.area=k;est.orgao='';est.sit=''}render();carregaLista()}}});
+Object.keys(AREA).forEach(function(k){M.telas[AREA[k].tela]={render:render,abrir:function(){if(!pode()){D.ir('doc-inicio');return}est.un=null;if(est.area!==k){est.area=k;est.orgao='';est.sit=''}render();carregaLista()}}});
 // na ficha, o menu marca a área do processo aberto
 function marcaArea(){var p=est.p&&est.p.processo;if(p&&p.id===est.id&&D.estado.tela==='doc-processo'){est.area=p.area;D.estado.menu=AREA[p.area].tela;D.marcaMenu()}}
 M.telas['doc-processo']={render:render,abrir:function(){if(pode()&&est.id){render();carregaProcesso()}else D.ir(AREA[est.area].tela)}};
+M.rotas.push([/^(doc-vigilancia|doc-conselhos)\/([0-9a-f-]{36})$/i,function(m){
+  if(!pode()){D.ir('doc-inicio');return}
+  var k=areaDaTela(m[1].toLowerCase());if(est.area!==k){est.area=k;est.orgao='';est.sit=''}
+  est.un=m[2].toLowerCase();
+  D.estado.tela=D.estado.menu=AREA[k].tela;D.marcaMenu();render();window.scrollTo(0,0);carregaLista();
+}]);
 M.rotas.push([/^doc-processo\/([0-9a-f-]{36})$/i,function(m){
   if(!pode()){D.ir('doc-inicio');return}
   est.id=m[1].toLowerCase();
@@ -115,7 +139,7 @@ M.rotas.push([/^doc-processo\/([0-9a-f-]{36})$/i,function(m){
 M.cliques.push(function(b){
   var a=b.dataset.proc;if(!a)return;
   if(a==='fechar')D.fecharDlg();
-  else if(a==='novo'){if(est.l)formProcesso({})}
+  else if(a==='novo'){if(est.l)formProcesso({unidade_id:D.estado.unidade||est.un})}
   else if(a==='editar')formProcesso(est.p.processo);
   else if(a==='anexar')formArquivo();
   else{
