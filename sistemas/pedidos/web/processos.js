@@ -7,14 +7,17 @@ var API=D.procApi;
 function api(a,d){return D.api(a,d,API)}
 var SIT={responder:['Responder','d'],aguardando:['Aguardando órgão','a'],encerrado:['Encerrado','n']};
 var TIPO={notificacao:'Notificação ou auto',defesa:'Defesa ou resposta',complemento:'Complemento',comprovante:'Comprovante de protocolo',decisao:'Decisão',anexo:'Anexo enviado'};
-var est={l:null,p:null,id:null,un:null,area:'vigilancia',orgao:'',sit:''};
+var est={l:null,p:null,id:null,un:null,area:'vigilancia',orgao:'',sit:'',al:''};
+// alertas da tela inicial de Documentos (25/12/2026): mesmo critério de auditoria.saude_processos()
+var ALERTA={venc:'Prazo de resposta vencido',d7:'Vencem em 7 dias',sem:'Para responder, sem prazo cadastrado',conf:'A conferir'};
+function alerta(p,k,hoje){if(k==='conf')return !!p.conferir;if(p.situacao!=='responder')return false;if(k==='sem')return !p.prazo;if(!p.prazo)return false;var n=dias(hoje,p.prazo);return k==='venc'?n<0:k==='d7'?n>=0&&n<=7:false}
 var AREA={vigilancia:{tela:'doc-vigilancia',nome:'Vigilância Sanitária',ex:'VISA, ANVISA, Prefeitura'},conselho:{tela:'doc-conselhos',nome:'Conselhos Profissionais',ex:'CRBM, CRM, COREN'}};
 function areaDaTela(t){return Object.keys(AREA).filter(function(k){return AREA[k].tela===t})[0]}
 
 function pode(){
   var e=D.eu()||{};
   // trocou a conta na mesma aba: nada do que estava guardado aparece para a próxima pessoa
-  if(est.dono!==e.email){est.dono=e.email;est.l=null;est.p=null;est.id=null}
+  if(est.dono!==e.email){est.dono=e.email;est.l=null;est.p=null;est.id=null;est.al=''}
   return !e.ver_como&&(e.permissoes||[]).indexOf('doc_processos')>=0&&(e.papeis||[e.papel]).some(function(p){return p==='operacoes'||p==='admin'});
 }
 function dias(a,b){return Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/864e5)}
@@ -35,12 +38,15 @@ function telaLista(){
   var h=D.titulo(nome?nome+' · '+AREA[est.area].nome:AREA[est.area].nome,(est.un&&!D.estado.unidade?'<a class="botao sec" href="#'+AREA[est.area].tela+'">Voltar</a> ':'')+'<button type="button" class="botao" data-proc="novo">Novo processo</button>');
   if(!est.l) return h+'<div class="tabela"><p class="vazio">Carregando…</p></div>';
   var org=daArea.map(function(p){return p.orgao}).filter(function(o,i,a){return a.indexOf(o)===i}).sort();
-  var l=daArea.filter(function(p){return (!un||p.unidade_id===un)&&(!est.orgao||p.orgao===est.orgao)&&(!est.sit||p.situacao===est.sit)});
+  var l=daArea.filter(function(p){return (!un||p.unidade_id===un)&&(!est.orgao||p.orgao===est.orgao)&&(!est.sit||p.situacao===est.sit)&&(!est.al||alerta(p,est.al,est.l.hoje))});
+  var outra=Object.keys(AREA).filter(function(k){return k!==est.area})[0], nOutra=est.al?est.l.processos.filter(function(p){return p.area===outra&&(!un||p.unidade_id===un)&&alerta(p,est.al,est.l.hoje)}).length:0;
   var grupos=[], por={};
   l.forEach(function(p){if(!por[p.unidade_id]){por[p.unidade_id]=[];grupos.push(por[p.unidade_id])}por[p.unidade_id].push(p)});
   h+='<div class="filtros"><label class="campo"><span>Órgão</span><select class="sel" data-pproc="orgao">'+opts(org.map(function(o){return [o,o]}),est.orgao,'Todos')+'</select></label>'+
     '<label class="campo"><span>Situação</span><select class="sel" data-pproc="sit">'+opts(Object.keys(SIT).map(function(k){return [k,SIT[k][0]]}),est.sit,'Todas')+'</select></label>'+
-    '<span class="contagem">'+(un?'':D.plural(grupos.length,'unidade','unidades')+' · ')+D.plural(l.length,'processo','processos')+'</span></div>';
+    '<label class="campo"><span>Alerta</span><select class="sel" data-pproc="al">'+opts(Object.keys(ALERTA).map(function(k){return [k,ALERTA[k]]}),est.al,'Todos')+'</select></label>'+
+    '<span class="contagem">'+(un?'':D.plural(grupos.length,'unidade','unidades')+' · ')+D.plural(l.length,'processo','processos')+'</span></div>'+
+    (nOutra?'<p class="nota-rodape">Com este alerta, também há '+D.plural(nOutra,'processo','processos')+' em <button type="button" class="botao sec mini" data-proc="outra">'+esc(AREA[outra].nome)+'</button></p>':'');
   if(!l.length) return h+'<div class="tabela"><p class="vazio">Nenhum processo'+(daArea.length?' com esses filtros.':' cadastrado.')+'</p></div>';
   return h+(un?listaDaUnidade(l):listaDeUnidades(grupos));
 }
@@ -120,7 +126,23 @@ async function enviaArquivo(f){
   return u.ja?'Este arquivo já estava no processo.':'Arquivo anexado.';
 }
 
-Object.keys(AREA).forEach(function(k){M.telas[AREA[k].tela]={render:render,abrir:function(){if(!pode()){D.ir('doc-inicio');return}est.un=null;if(est.area!==k){est.area=k;est.orgao='';est.sit=''}render();carregaLista()}}});
+Object.keys(AREA).forEach(function(k){M.telas[AREA[k].tela]={render:render,abrir:function(){if(!pode()){D.ir('doc-inicio');return}est.un=null;if(est.area!==k){est.area=k;est.orgao='';est.sit='';if(!est.alFica)est.al=''}est.alFica=false;render();carregaLista()}}});
+function vaiAlerta(k,area){est.al=k;est.alFica=true;est.orgao='';est.sit='';D.ir(AREA[area].tela)}
+// tela inicial de Documentos: grupo "Vigilância Sanitária e Conselhos" (só quem tem doc_processos); cartão com zero não aparece
+window.DOC_PROC={
+  inicio:function(){if(!pode())return [];if(!est.l){if(!est.lendo){est.lendo=true;
+      // falha aqui não apaga a tela inicial: só deixa de mostrar o grupo
+      api('lista').then(function(r){est.l=r;if(D.estado.tela==='doc-inicio'&&window.DOC_API)DOC_API.render()}).catch(function(){}).then(function(){est.lendo=false})}return []}
+    var hoje=est.l.hoje, n=function(k){return est.l.processos.filter(function(p){return alerta(p,k,hoje)}).length};
+    var it=[{k:'venc',det:'Situação Responder com o prazo já passado.',c:'--red'},{k:'d7',det:'Situação Responder com prazo nos próximos 7 dias.',c:'--amber'},
+      {k:'sem',det:'Situação Responder sem prazo cadastrado.',c:'--amber'},{k:'conf',det:'Situação ou prazo ainda não confirmados em documento.',c:'--blue'}]
+      .map(function(x){return {acao:ALERTA[x.k],det:x.det,c:x.c,n:n(x.k),ir:'doc-processos:'+x.k,u:'processos'}}).filter(function(x){return x.n});
+    return it.length?[{g:'Vigilância Sanitária e Conselhos',itens:it}]:[];
+  },
+  // cartão clicado: abre a área que tem processo com o alerta (Vigilância primeiro), já filtrada
+  ir:function(q){if(q[0]!=='doc-processos'||!ALERTA[q[1]]||!est.l)return false;var hoje=est.l.hoje;
+    var a=['vigilancia','conselho'].filter(function(k){return est.l.processos.some(function(p){return p.area===k&&alerta(p,q[1],hoje)})})[0]||'vigilancia';vaiAlerta(q[1],a);return true}
+};
 // na ficha, o menu marca a área do processo aberto
 function marcaArea(){var p=est.p&&est.p.processo;if(p&&p.id===est.id&&D.estado.tela==='doc-processo'){est.area=p.area;D.estado.menu=AREA[p.area].tela;D.marcaMenu()}}
 M.telas['doc-processo']={render:render,abrir:function(){if(pode()&&est.id){render();carregaProcesso()}else D.ir(AREA[est.area].tela)}};
@@ -139,6 +161,7 @@ M.rotas.push([/^doc-processo\/([0-9a-f-]{36})$/i,function(m){
 M.cliques.push(function(b){
   var a=b.dataset.proc;if(!a)return;
   if(a==='fechar')D.fecharDlg();
+  else if(a==='outra')vaiAlerta(est.al,Object.keys(AREA).filter(function(k){return k!==est.area})[0]);
   else if(a==='novo'){if(est.l)formProcesso({unidade_id:D.estado.unidade||est.un})}
   else if(a==='editar')formProcesso(est.p.processo);
   else if(a==='anexar')formArquivo();
@@ -148,6 +171,8 @@ M.cliques.push(function(b){
   }
   return true;
 });
+// "Limpar filtros" comum do sistema (datas.js) também zera Órgão, Situação e Alerta destas listas
+document.addEventListener('click',function(e){if(areaDaTela(D.estado.tela)&&e.target.closest&&e.target.closest('#limpa-tudo')&&(est.orgao||est.sit||est.al)){est.orgao='';est.sit='';est.al='';setTimeout(render,0)}},true);
 M.mudancas.push(function(t){if(!t.dataset.pproc)return;est[t.dataset.pproc]=t.value;render();return true});
 M.envios.push(function(e){
   var f=e.target;if(f.id!=='proc-form'&&f.id!=='proc-anexo')return;

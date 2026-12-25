@@ -134,6 +134,7 @@ function telaInicio(){
       {acao:'Enviar a renovação — vencem em 30 dias',det:'Envie antes de vencer.',c:'--amber',n:v30,ir:'doc-vencimentos:30',u:'documentos'}]});
     G.push({g:'Em análise',itens:[{acao:'Aguardando o Departamento de Operações',det:'Documentos enviados que ainda não foram conferidos.',c:'--gray',n:conf,ir:'doc-painel:conf',u:'documentos'}]});
   }
+  if(window.DOC_PROC)G=G.concat(DOC_PROC.inicio());
   if(window.DOC_CERT)G=G.concat(DOC_CERT.inicio(P));
   G.forEach(function(g){h+='<section class="grupo"><h2>'+esc(g.g)+'</h2><div class="cards">'+g.itens.map(cartao).join('')+'</div></section>'});
   // situação por categoria (como "Onde estão os pedidos em aberto" dos Laboratórios)
@@ -717,6 +718,7 @@ M.cliques.push(function(b){
   if(b.dataset.docAbrir){var p=b.dataset.docAbrir.split('/');abrirFicha(p[0],p[1],false);return true}
   if(b.dataset.docU){abrirFicha(b.dataset.docU,'',false);return true}
   if(b.dataset.docIr){var q=b.dataset.docIr.split(':'),t=q[0];
+    if(window.DOC_PROC&&DOC_PROC.ir(q))return true;
     if(t==='doc-painel'){est.sit=q[1]==='cat'?'':q[1];est.cat=q[1]==='cat'?q.slice(2).join(':'):''}
     if(t==='doc-vencimentos') est.vFaixa=q[1]||'';
     if(t==='doc-conferencia'){est.cf=q[1]||'';est.ci=0}
