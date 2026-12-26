@@ -6,7 +6,7 @@
 var D=window.DH, M=D.MOD, $=function(s){return document.querySelector(s)}, esc=D.esc, R=D.R, dt=D.dt;
 var URL_API=D.SUPA_FILTROS.replace('filtros-api','compras-api');
 function api(a,d){return D.api(a,d,URL_API)}
-var est={op:null,lista:null,filtro:{etapa:'abertos',unidade_id:'',prioridade:'',busca:''},ficha:null,aprov:null,pag:null,pagSit:'abertas',novo:null};
+var est={op:null,lista:null,filtro:{etapa:'abertos',unidade_id:'',prioridade:'',busca:'',origem:''},ficha:null,aprov:null,pag:null,pagSit:'abertas',novo:null};
 var ETAPA_COR={rascunho:'n',aguardando_unidade:'a',aguardando_compras:'a',recusado:'d',aguardando_aprovacao:'a',a_enviar:'i',enviado:'i',faturado:'i',recebido:'s',recebido_diferenca:'d',concluido:'s',cancelado:'n'};
 var SIT_COR={cancelada:'n',quitada:'s',retida:'d',prevista:'n',risco_protesto:'d',vencida:'d',solicitada:'i',programar:'a',a_vencer:'n'};
 var FORMA={pix:'PIX',boleto:'Boleto',cartao:'Cartão',transferencia:'Transferência'};
@@ -42,7 +42,7 @@ async function abrirInicio(){
   var acI=(podeLiberar()?'<button type="button" class="btn" id="cp-lib">Unidades liberadas</button>':'')+(pode('comp_pedir')||pode('comp_conferir')?'<button type="button" class="botao" data-cp-ir="compras-novo">Novo pedido</button>':'');
   $('#tela').innerHTML=tit('Compras e estoque',acI)+'<p class="vazio">Carregando…</p>';
   try{var r=await api('inicio');if(D.estado.tela!=='compras')return;
-    var cards=[['Aguardando sua aprovação',r.aprovar,'--a','compras-aprov',''],['Para conferir',r.conferir,'--a','compras-pedidos','aguardando_compras'],['Urgentes em andamento',r.urgentes||0,'--d','compras-pedidos','urgentes'],['Aprovados, a enviar',r.enviar,'--i','compras-pedidos','a_enviar'],
+    var cards=[['Aguardando sua aprovação',r.aprovar,'--a','compras-aprov',''],['Para conferir',r.conferir,'--a','compras-pedidos','aguardando_compras'],['Solicitações novas das unidades',r.sol_novas||0,'--a','compras-pedidos','solicitacoes'],['Urgentes em andamento',r.urgentes||0,'--d','compras-pedidos','urgentes'],['Aprovados, a enviar',r.enviar,'--i','compras-pedidos','a_enviar'],
       ['Chegou? Falta conferir na unidade',r.receber,'--i','compras-pedidos','enviado'],['Transferência a caminho: confirmar a chegada',r.transferencias||0,'--i','compras-transf',''],['Recebidos com diferença',r.diferenca,'--d','compras-pedidos','recebido_diferenca'],
       ['Risco de protesto'+(r.protesto_em?' · cartório em '+dt(r.protesto_em):''),r.protesto,'--d','compras-pag','risco_protesto'],['Parcelas vencidas',r.vencidas,'--d','compras-pag','vencida'],
       ['Programar pagamento (7 dias)',r.programar,'--a','compras-pag','programar'],['Rascunhos e aguardando a unidade',r.unidade,'--n','compras-pedidos','rascunho'],
@@ -162,17 +162,17 @@ function pintaLista(){
   if(!est.lista) return h+'<div class="tabela"><div class="vazio">Carregando…</div></div>';
   if(!est.lista.length) return h+'<div class="tabela"><div class="vazio">Nenhum pedido com esses filtros. '+(pode('comp_pedir')?'<button type="button" class="btn" data-cp-ir="compras-novo">Fazer um pedido</button>':'')+'</div></div>';
   h+='<div class="tabela cartoes"><table data-funil="nao"><thead><tr><th>Pedido</th><th>Unidade</th><th>Fornecedor</th><th>Etapa</th><th class="r">Valor</th><th>Pedido em</th><th>Precisa até</th><th>Enviado em</th><th>Recebido em</th></tr></thead><tbody>';
-  est.lista.forEach(function(p){h+='<tr class="lp" data-cp-ped="'+esc(p.id)+'" tabindex="0"><td class="c1"><b>'+esc(p.num)+'</b>'+(p.origem==='compra_mes'?' <span class="fraco">compra do mês</span>':'')+'</td><td class="cl">'+esc(p.unidade)+'</td><td class="cl">'+esc(p.fornecedor||'A definir')+'</td><td class="cl">'+etapaTag(p)+priorTag(p)+'</td><td class="cl r num"><span class="rot-m">Valor </span>'+R(p.valor)+'</td><td class="cl num"><span class="rot-m">Pedido em </span>'+dtdTz(p.pedido_em)+'</td><td class="cl num'+(p.data_necessaria?'':' vz')+'"><span class="rot-m">Precisa até </span>'+precisa(p)+'</td><td class="cl num'+(p.enviado_em?'':' vz')+'"><span class="rot-m">Enviado em </span>'+dtd(p.enviado_em)+'</td><td class="cl num'+(p.recebido_em?'':' vz')+'"><span class="rot-m">Recebido em </span>'+dtd(p.recebido_em)+'</td></tr>'});
+  est.lista.forEach(function(p){h+='<tr class="lp" data-cp-ped="'+esc(p.id)+'" tabindex="0"><td class="c1"><b>'+esc(p.num)+'</b>'+(p.origem==='compra_mes'?' <span class="fraco">compra do mês</span>':p.origem==='solicitacao'?' <span class="fraco">solicitação da unidade</span>':'')+'</td><td class="cl">'+esc(p.unidade)+'</td><td class="cl">'+esc(p.fornecedor||'A definir')+'</td><td class="cl">'+etapaTag(p)+priorTag(p)+'</td><td class="cl r num"><span class="rot-m">Valor </span>'+R(p.valor)+'</td><td class="cl num"><span class="rot-m">Pedido em </span>'+dtdTz(p.pedido_em)+'</td><td class="cl num'+(p.data_necessaria?'':' vz')+'"><span class="rot-m">Precisa até </span>'+precisa(p)+'</td><td class="cl num'+(p.enviado_em?'':' vz')+'"><span class="rot-m">Enviado em </span>'+dtd(p.enviado_em)+'</td><td class="cl num'+(p.recebido_em?'':' vz')+'"><span class="rot-m">Recebido em </span>'+dtd(p.recebido_em)+'</td></tr>'});
   return h+'</tbody></table></div>';
 }
 async function abrirLista(){
   $('#tela').innerHTML=pintaLista();
-  try{await opcoes();var r=await api('pedidos',{etapa:est.filtro.etapa,unidade_id:est.filtro.unidade_id||null,prioridade:est.filtro.prioridade||null,busca:est.filtro.busca||null});if(D.estado.tela!=='compras-pedidos')return;est.lista=r.itens;$('#tela').innerHTML=pintaLista()}catch(x){erroTela(x)}
+  try{await opcoes();var r=await api('pedidos',{etapa:est.filtro.etapa,unidade_id:est.filtro.unidade_id||null,prioridade:est.filtro.prioridade||null,origem:est.filtro.origem||null,busca:est.filtro.busca||null});if(D.estado.tela!=='compras-pedidos')return;est.lista=r.itens;$('#tela').innerHTML=pintaLista()}catch(x){erroTela(x)}
 }
 
 /* ---------- Ficha do pedido ---------- */
 function linhaTempo(p){
-  var e=[['Pedido',p.pedido_em,p.pedido_por],['Enviado ao Compras'+(p.origem==='compra_mes'?' (confirmado pela unidade)':''),p.confirmado_unidade_em,p.confirmado_unidade_por],['Conferido pelo Compras',p.conferido_em,p.conferido_por]];
+  var e=[['Pedido',p.pedido_em,p.pedido_por],['Enviado ao Compras'+(p.origem==='compra_mes'||p.origem==='solicitacao'?' (confirmado pela unidade)':''),p.confirmado_unidade_em,p.confirmado_unidade_por],['Conferido pelo Compras',p.conferido_em,p.conferido_por]];
   if(p.recusado_em) e.push(['Recusado: '+(p.recusado_motivo||''),p.recusado_em,p.recusado_por]);
   e.push([p.aprovado_como==='compras'?'Autorizado pelo Compras: '+(p.aprovacao_justificativa||''):(p.aprovado_como==='diretor'?'Aprovado pelo Diretor':(p.aprovado_como==='operacoes'?'Aprovado por Operações':(p.aprovado_como==='socio'?'Aprovado pelo sócio':(p.aprovado_como==='direto'?'Aprovado pelo Compras na conferência':'Aprovação do Compras')))),p.aprovado_em,p.aprovado_por]);
   e.push(['Enviado ao fornecedor'+(p.num_fornecedor?' (nº '+p.num_fornecedor+')':''),p.enviado_em,p.enviado_por,1]);
@@ -562,7 +562,7 @@ M.cliques.push(function(b,e){
     else if(c2[0]==='prod')dlgProd(r2.produtos.find(function(x){return x.id===c2[1]}));
     else if(c2[0]==='preco')dlgPreco(r2.produtos.find(function(x){return x.id===c2[1]}));
     return true}
-  if(b.dataset.cpCard){var c=b.dataset.cpCard.split('|');if(c[0]==='compras-pedidos'){var urg=c[1]==='urgentes';est.filtro.etapa=urg?'abertos':c[1]||'abertos';est.filtro.prioridade=urg?'urgente':'';est.lista=null}if(c[0]==='compras-pag'){est.pagSit=c[1]||'abertas'}D.ir(c[0]);return true}
+  if(b.dataset.cpCard){var c=b.dataset.cpCard.split('|');if(c[0]==='compras-pedidos'){var urg=c[1]==='urgentes';var sol=c[1]==='solicitacoes';est.filtro.etapa=urg?'abertos':sol?'aguardando_compras':c[1]||'abertos';est.filtro.prioridade=urg?'urgente':'';est.filtro.origem=sol?'solicitacao':'';est.lista=null}if(c[0]==='compras-pag'){est.pagSit=c[1]||'abertas'}D.ir(c[0]);return true}
   if(b.dataset.cpPed){if(e)e.preventDefault();abrirFicha(b.dataset.cpPed);return true}
   if(b.dataset.cpA){acao(b.dataset.cpA);return true}
   if(b.dataset.cpArq){D.abrirArquivo(b.dataset.cpArq,function(i){return api('arquivo',{arquivo_id:i})});return true}

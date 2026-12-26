@@ -159,7 +159,7 @@ async function opcoes(c: Ctx, _b: any) {
 }
 
 async function inicio(c: Ctx, _b: any) {
-  const peds = await sql`select etapa, aprovador, unidade_id, count(*)::int n from compras.v_pedido where cancelado_em is null and ${escopoSql(c)} group by 1, 2, 3`;
+  const peds = await sql`select etapa, aprovador, unidade_id, origem, count(*)::int n from compras.v_pedido where cancelado_em is null and ${escopoSql(c)} group by 1, 2, 3, 4`;
   const conta = (f: (r: any) => boolean) => peds.filter(f).reduce((s: number, r: any) => s + r.n, 0);
   const parc = await sql`select vp.situacao, count(*)::int n from compras.v_parcela vp join compras.pedido p on p.id = vp.pedido_id
     where ${escopoSql(c, "p.unidade_id")} and vp.situacao in ('risco_protesto','vencida','programar','retida') group by 1`;
@@ -173,6 +173,7 @@ async function inicio(c: Ctx, _b: any) {
       and not exists (select 1 from compras.inventario i where i.unidade_id = u.id and i.mes = date_trunc('month', compras.hoje())::date and i.situacao <> 'descartado')` : [{ n: 0, mes: null }];
   return {
     inv_faltam: invF.n, inv_mes: invF.mes,
+    sol_novas: tem(c, "comp_conferir") ? conta((r) => r.etapa === "aguardando_compras" && r.origem === "solicitacao") : 0,
     aprovar: tem(c, "comp_aprovar") ? conta((r) => r.etapa === "aguardando_aprovacao") : 0,
     conferir: tem(c, "comp_conferir") ? conta((r) => r.etapa === "aguardando_compras") : 0,
     enviar: tem(c, "comp_conferir") ? conta((r) => r.etapa === "a_enviar") : 0,
@@ -187,9 +188,10 @@ async function inicio(c: Ctx, _b: any) {
 async function pedidos(c: Ctx, b: any) {
   const etapa = txt(b?.etapa, 40), un = b?.unidade_id ? uuid(b.unidade_id, "unidade") : null, forn = txt(b?.fornecedor_id, 10);
   const busca = txt(b?.busca, 80), prior = PRIOR[String(b?.prioridade || "")] ? String(b.prioridade) : null;
+  const orig = ["avulso", "compra_mes", "solicitacao"].includes(String(b?.origem || "")) ? String(b.origem) : null; // (26/12/2026) filtro por origem: solicitações das unidades
   const l = await sql`select * from compras.v_pedido where ${escopoSql(c)}
     ${etapa ? (etapa === "abertos" ? sql`and etapa not in ('concluido','cancelado')` : sql`and etapa = ${etapa}`) : sql``}
-    ${prior ? sql`and prioridade = ${prior}` : sql``} ${un ? sql`and unidade_id = ${un}` : sql``} ${forn ? sql`and fornecedor_id = ${forn}` : sql``}
+    ${prior ? sql`and prioridade = ${prior}` : sql``} ${orig ? sql`and origem = ${orig}` : sql``} ${un ? sql`and unidade_id = ${un}` : sql``} ${forn ? sql`and fornecedor_id = ${forn}` : sql``}
     ${busca ? sql`and (num ilike ${"%" + busca + "%"} or unidade_nome ilike ${"%" + busca + "%"} or exists (select 1 from compras.pedido_item i left join pedidos_novo.produto pr on pr.id = i.produto_id where i.pedido_id = v_pedido.id and coalesce(pr.descricao, i.descricao) ilike ${"%" + busca + "%"}))` : sql``}
     order by pedido_em desc limit 500`;
   return { itens: l.map(resumo) };

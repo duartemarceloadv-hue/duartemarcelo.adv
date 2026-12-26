@@ -3,7 +3,8 @@
 // O link leva uma chave (pedidos_novo.parametro 'inventario_chave'); sem a chave certa nada é lido nem gravado.
 // A pessoa escolhe a unidade, digita o nome e as quantidades dos itens que ficam em estoque.
 // A resposta entra "a conferir"; se a unidade já respondeu no mês, entra marcada como repetida (aviso).
-// verify_jwt = false (é público). Só lê unidades ativas e itens de estoque; só grava em compras.inventario*.
+// verify_jwt = false (é público). Só lê unidades ativas e itens de estoque; só grava em compras.inventario* e, na solicitação
+// de reposição (26/12/2026), em compras.pedido e compras.pedido_item.
 // =====================================================================
 import postgres from "npm:postgres@3.4.4";
 
@@ -81,6 +82,87 @@ async function enviar(b: any) {
   });
 }
 
+// ---------------------------------------------------------------------
+// (26/12/2026) Solicitação de reposição pelo mesmo link, sem login (decisão do dono).
+// catalogo: itens que a unidade pode pedir, por fornecedor, com o estoque dela. solicitar: vira pedido de compra
+// (origem 'solicitacao') já confirmado pela unidade, em "aguardando o Compras"; um pedido por fornecedor.
+// Só lê produtos de Compras com fornecedor, ativos e regularizados; só grava em compras.pedido e compras.pedido_item.
+// ---------------------------------------------------------------------
+async function itensPedido(un?: string) {
+  return await sql`select p.id, p.descricao, p.apresentacao, p.multiplo::int multiplo, coalesce(p.minimo, 0)::int minimo,
+      p.laboratorio_id fornecedor_id, l.nome fornecedor, e.saldo::float8 estoque, e.ultimo_inventario::date::text contado_em
+    from pedidos_novo.produto p join pedidos_novo.laboratorio l on l.id = p.laboratorio_id
+      left join compras.v_estoque e on e.produto_id = p.id and e.unidade_id = ${un && UUID.test(un) ? un : null}
+    where p.compra_tipo is not null and p.ativo and p.regularizado and p.laboratorio_id is not null and l.compras_ativo
+    order by l.nome, p.descricao`;
+}
+
+async function catalogo(b: any) {
+  await confereChave(b?.k);
+  const un = String(b?.unidade_id || "");
+  const itens = await itensPedido(un);
+  const forn: Record<string, any> = {};
+  for (const i of itens) (forn[i.fornecedor_id] ||= { id: i.fornecedor_id, nome: i.fornecedor, itens: [] }).itens.push({ id: i.id, descricao: i.descricao, apresentacao: i.apresentacao, multiplo: i.multiplo || 1, minimo: i.minimo, estoque: i.estoque, contado_em: i.contado_em });
+  const unidades = await sql`select id, nome from nucleo.unidade where ativo order by nome`;
+  return { unidades, fornecedores: Object.values(forn) };
+}
+
+async function solicitar(b: any) {
+  await confereChave(b?.k);
+  const un = String(b?.unidade_id || "");
+  if (!UUID.test(un)) throw new Erro(400, "Escolha a unidade.");
+  const nome = String(b?.responsavel || "").replace(/\s+/g, " ").trim().slice(0, 120);
+  if (nome.length < 3) throw new Erro(400, "Digite o seu nome.");
+  const urgente = b?.urgente === true;
+  const motivo = String(b?.motivo || "").replace(/\s+/g, " ").trim().slice(0, 300);
+  if (urgente && motivo.length < 5) throw new Erro(400, "Para pedido urgente, escreva o motivo.");
+  const obs = String(b?.obs || "").trim().slice(0, 1000) || null;
+  const brutos = Array.isArray(b?.itens) ? b.itens.slice(0, 100) : [];
+  const catal = new Map((await itensPedido(un)).map((p: any) => [p.id, p]));
+  const porForn: Record<string, { produto_id: string; qtd: number; preco?: number | null }[]> = {};
+  const vistos = new Set<string>();
+  for (const i of brutos) {
+    const id = String(i?.produto_id);
+    const pr: any = catal.get(id);
+    if (!pr) throw new Erro(400, "Há um item que não pode ser pedido por este link.");
+    if (vistos.has(id)) continue;
+    vistos.add(id);
+    if (i?.qtd === "" || i?.qtd == null) continue;
+    const q = Number(String(i.qtd).replace(",", "."));
+    if (!isFinite(q) || q < 0 || q > 100000 || Math.round(q) !== q) throw new Erro(400, `${pr.descricao}: use um número inteiro, sem vírgula.`);
+    if (q === 0) continue;
+    if (q % (pr.multiplo || 1)) throw new Erro(400, `${pr.descricao}: a quantidade tem de ser múltiplo de ${pr.multiplo}.`);
+    if (pr.minimo && q < pr.minimo) throw new Erro(400, `${pr.descricao}: o mínimo é ${pr.minimo}.`);
+    (porForn[pr.fornecedor_id] ||= []).push({ produto_id: id, qtd: q });
+  }
+  const fornecs = Object.keys(porForn);
+  if (!fornecs.length) throw new Erro(400, "Digite a quantidade de pelo menos um item.");
+  return await sql.begin(async (tx) => {
+    const [u] = await tx`select nome from nucleo.unidade where id = ${un} and ativo`;
+    if (!u) throw new Erro(400, "Unidade inválida.");
+    // limite simples contra envio em massa: até 5 solicitações por unidade no dia
+    const [dia] = await tx`select count(*)::int n from compras.pedido where unidade_id = ${un} and origem = 'solicitacao' and pedido_em > now() - interval '1 day'`;
+    if (dia.n >= 5) throw new Erro(429, "Esta unidade já fez várias solicitações hoje. Fale com o Compras.");
+    await tx`select set_config('request.jwt.claims', ${JSON.stringify({ email: "link de solicitação: " + nome })}, true), set_config('nucleo.origem', 'link', true)`;
+    const feitos: { num: string; fornecedor: string }[] = [];
+    for (const f of fornecs) {
+      const [n] = await tx`select compras.proximo_num(false) n`;
+      const [p] = await tx`insert into compras.pedido (num, unidade_id, fornecedor_id, origem, pedido_por, rascunho, teste, obs, prioridade, prioridade_motivo, confirmado_unidade_em, confirmado_unidade_por)
+        values (${n.n}, ${un}, ${f}, 'solicitacao', ${"link: " + nome}, false, false, ${obs}, ${urgente ? "urgente" : "normal"}, ${urgente ? motivo : null}, now(), ${nome}) returning id, num`;
+      let ordem = 0;
+      for (const i of porForn[f]) {
+        await tx`insert into compras.pedido_item (pedido_id, produto_id, qtd, preco_unit, ordem)
+          values (${p.id}, ${i.produto_id}, ${i.qtd}, (select x.valor from pedidos_novo.preco x where x.produto_id = ${i.produto_id} and x.de <= compras.hoje() order by x.de desc limit 1), ${ordem++})`;
+      }
+      feitos.push({ num: p.num, fornecedor: (catal.get(porForn[f][0].produto_id) as any).fornecedor });
+    }
+    return {
+      ok: true, pedidos: feitos,
+      mensagem: `Solicitação de ${u.nome} recebida${urgente ? " como urgente" : ""}: ${feitos.map((x) => x.num + " (" + x.fornecedor + ")").join(", ")}. O Compras vai conferir e enviar ao fornecedor.`,
+    };
+  });
+}
+
 Deno.serve(async (req) => {
   const origem = req.headers.get("Origin") || "";
   const cors: Record<string, string> = { Vary: "Origin" };
@@ -100,6 +182,8 @@ Deno.serve(async (req) => {
     const acao = String(b?.acao || "");
     if (acao === "form") return resp(200, await form(b));
     if (acao === "enviar") return resp(200, await enviar(b));
+    if (acao === "catalogo") return resp(200, await catalogo(b));
+    if (acao === "solicitar") return resp(200, await solicitar(b));
     throw new Erro(400, "Ação desconhecida.");
   } catch (e) {
     if (e instanceof Erro) return resp(e.status, { erro: e.message });
