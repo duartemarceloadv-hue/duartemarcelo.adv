@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Modelo D — Gestão com impacto</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#0B4F9C}a:hover{color:#083B75}
+td,th{padding:10px 14px;border-bottom:1px solid #EDF0F3;text-align:left}
+th{font-size:11px;color:#667085;font-weight:600;background:#F9FAFB}
+</style>
+</helmet>
+<div style="min-height:100%;background:#F2F4F7;font-family:Roboto,'Segoe UI',Arial,sans-serif;color:#101828;font-size:13px">
+  <header style="background:#040421;color:#FFFFFF">
+    <div style="height:56px;display:flex;align-items:center;gap:28px;padding:0 28px;border-bottom:1px solid #1B1B45">
+      <b style="font-size:16px;color:#DEC87D;letter-spacing:.02em">Dr. Hair</b>
+      <nav aria-label="Módulos" style="display:flex;gap:2px">
+        <a href="#" style="padding:18px 14px;text-decoration:none;color:#FFFFFF;border-bottom:3px solid #DEC87D;font-weight:600">Início</a>
+        <a href="#" style="padding:18px 14px;text-decoration:none;color:#B9B9CF">Pedidos</a>
+        <a href="#" style="padding:18px 14px;text-decoration:none;color:#B9B9CF">Pagamentos</a>
+        <a href="#" style="padding:18px 14px;text-decoration:none;color:#B9B9CF">Receitas</a>
+        <a href="#" style="padding:18px 14px;text-decoration:none;color:#B9B9CF">Termos</a>
+        <a href="#" style="padding:18px 14px;text-decoration:none;color:#B9B9CF">Cadastros</a>
+      </nav>
+      <span style="flex:1"></span>
+      <label style="display:flex;gap:8px;align-items:center;color:#B9B9CF">Unidade <select style="font:inherit;padding:6px 10px;border:1px solid #33335C;border-radius:6px;background:#0E0E33;color:#FFFFFF"><option>Todas as unidades</option></select></label>
+      <span style="width:32px;height:32px;border-radius:50%;background:#DEC87D;color:#040421;display:grid;place-items:center;font-weight:700;font-size:12px">RC</span>
+    </div>
+    <div style="max-width:1380px;margin:0 auto;padding:22px 28px 70px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px">
+        <h1 style="margin:0;font-size:22px;font-weight:500">Laboratórios · visão geral</h1>
+        <span style="color:#B9B9CF;font-size:12px">Atualizado hoje às 13:00 · Omie, planilha e rastreio</span>
+      </div>
+    </div>
+  </header>
+  <main style="max-width:1380px;margin:-56px auto 0;padding:0 28px 40px;display:flex;flex-direction:column;gap:18px">
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px">
+      <a href="#" style="text-decoration:none;color:inherit;background:#FFFFFF;border-radius:10px;padding:18px 20px;box-shadow:0 1px 3px rgba(16,24,40,.08);display:flex;flex-direction:column;gap:6px">
+        <div style="display:flex;justify-content:space-between;align-items:center"><span style="color:#667085">A pagar aos laboratórios</span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B4F9C" stroke-width="1.8" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/></svg></div>
+        <div style="font-size:28px;font-weight:600">R$ 260.332,91</div>
+        <div style="display:flex;gap:6px;align-items:center"><span style="background:#FEE4E2;color:#B42318;border-radius:12px;padding:2px 8px;font-size:12px;font-weight:600">R$ 88.948,97 vencido</span></div>
+        <div style="display:flex;height:6px;border-radius:3px;overflow:hidden;margin-top:6px"><span style="width:34%;background:#D92D20"></span><span style="width:16%;background:#F79009"></span><span style="width:50%;background:#B2CCEA"></span></div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:#667085"><span>vencido</span><span>7 dias</span><span>depois</span></div>
+      </a>
+      <a href="#" style="text-decoration:none;color:inherit;background:#FFFFFF;border-radius:10px;padding:18px 20px;box-shadow:0 1px 3px rgba(16,24,40,.08);display:flex;flex-direction:column;gap:6px">
+        <div style="display:flex;justify-content:space-between;align-items:center"><span style="color:#667085">Gasto em novembro</span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B4F9C" stroke-width="1.8" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg></div>
+        <div style="font-size:28px;font-weight:600">R$ 649.223,88</div>
+        <div><span style="background:#ECFDF3;color:#067647;border-radius:12px;padding:2px 8px;font-size:12px;font-weight:600">−14% que outubro</span></div>
+        <div style="display:flex;align-items:flex-end;gap:5px;height:34px;margin-top:6px"><span style="flex:1;background:#D1E0F2;height:52%"></span><span style="flex:1;background:#D1E0F2;height:100%"></span><span style="flex:1;background:#D1E0F2;height:71%"></span><span style="flex:1;background:#D1E0F2;height:78%"></span><span style="flex:1;background:#D1E0F2;height:94%"></span><span style="flex:1;background:#0B4F9C;height:81%"></span></div>
+      </a>
+      <a href="#" style="text-decoration:none;color:inherit;background:#FFFFFF;border-radius:10px;padding:18px 20px;box-shadow:0 1px 3px rgba(16,24,40,.08);display:flex;flex-direction:column;gap:6px">
+        <div style="display:flex;justify-content:space-between;align-items:center"><span style="color:#667085">Recebidos no prazo</span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+        <div style="font-size:28px;font-weight:600;color:#B42318">26%</div>
+        <div><span style="background:#FEE4E2;color:#B42318;border-radius:12px;padding:2px 8px;font-size:12px;font-weight:600">meta 90%</span></div>
+        <div style="height:6px;border-radius:3px;background:#F2F4F7;margin-top:6px;overflow:hidden"><span style="display:block;width:26%;height:100%;background:#D92D20"></span></div>
+        <div style="font-size:11px;color:#667085">79 de 303 pedidos · últimos 6 meses</div>
+      </a>
+      <a href="#" style="text-decoration:none;color:inherit;background:#FFFFFF;border-radius:10px;padding:18px 20px;box-shadow:0 1px 3px rgba(16,24,40,.08);display:flex;flex-direction:column;gap:6px">
+        <div style="display:flex;justify-content:space-between;align-items:center"><span style="color:#667085">Prazo real do laboratório</span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div>
+        <div style="font-size:28px;font-weight:600;color:#B42318">44 dias</div>
+        <div><span style="background:#FEF0C7;color:#93370D;border-radius:12px;padding:2px 8px;font-size:12px;font-weight:600">14 dias acima do combinado</span></div>
+        <svg viewBox="0 0 200 34" width="100%" height="34" aria-hidden="true" style="margin-top:6px"><line x1="0" y1="20" x2="200" y2="20" stroke="#DEC87D" stroke-dasharray="4 3"/><polyline points="0,30 33,31 66,30 100,22 133,6 166,8 200,10" fill="none" stroke="#D92D20" stroke-width="2"/></svg>
+      </a>
+    </div>
+    <div style="display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;align-items:start">
+      <section style="background:#FFFFFF;border-radius:10px;box-shadow:0 1px 3px rgba(16,24,40,.08);overflow:hidden">
+        <div style="padding:14px 18px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #EDF0F3"><h2 style="margin:0;font-size:16px;font-weight:600">O que precisa de ação</h2><div style="display:flex;gap:6px"><span style="background:#040421;color:#FFFFFF;border-radius:14px;padding:4px 12px;font-size:12px">Todas</span><span style="border:1px solid #D0D5DD;border-radius:14px;padding:4px 12px;font-size:12px;color:#344054">Urgentes 3</span></div></div>
+        <table style="border-collapse:collapse;width:100%">
+          <thead><tr><th>Ação</th><th>Área</th><th style="text-align:right">Qtde.</th><th style="text-align:right">Valor</th></tr></thead>
+          <tbody>
+            <tr><td><b style="color:#B42318">Cobrar atraso do laboratório</b><div style="color:#667085;font-size:12px">o mais antigo há 333 dias</div></td><td><span style="background:#EFF4FF;color:#1D4ED8;border-radius:6px;padding:2px 8px;font-size:12px">Laboratório</span></td><td style="text-align:right;font-size:16px;font-weight:600">83</td><td style="text-align:right">R$ 1.227.810,56</td></tr>
+            <tr><td><b style="color:#B42318">Pagar parcelas vencidas</b><div style="color:#667085;font-size:12px">9 do financeiro · 5 do sócio</div></td><td><span style="background:#ECFDF3;color:#067647;border-radius:6px;padding:2px 8px;font-size:12px">Financeiro</span></td><td style="text-align:right;font-size:16px;font-weight:600">14</td><td style="text-align:right">R$ 88.948,97</td></tr>
+            <tr><td><b>Decidir diferença com a nota</b><div style="color:#667085;font-size:12px">preço, itens ou frete</div></td><td><span style="background:#F4F3FF;color:#5925DC;border-radius:6px;padding:2px 8px;font-size:12px">Notas</span></td><td style="text-align:right;font-size:16px;font-weight:600">13</td><td style="text-align:right">R$ 41.267,20</td></tr>
+            <tr><td><b>Confirmar recebimento</b><div style="color:#667085;font-size:12px">a caminho ou laboratório marcou enviado</div></td><td><span style="background:#EFF4FF;color:#1D4ED8;border-radius:6px;padding:2px 8px;font-size:12px">Laboratório</span></td><td style="text-align:right;font-size:16px;font-weight:600">11</td><td style="text-align:right">R$ 161.391,97</td></tr>
+            <tr><td><b>Cobrar baixa na Omie</b><div style="color:#667085;font-size:12px">quitadas com comprovante</div></td><td><span style="background:#ECFDF3;color:#067647;border-radius:6px;padding:2px 8px;font-size:12px">Financeiro</span></td><td style="text-align:right;font-size:16px;font-weight:600">11</td><td style="text-align:right">R$ 36.508,53</td></tr>
+            <tr><td><b>Anexar receita assinada</b><div style="color:#667085;font-size:12px">pré-pedidos da unidade</div></td><td><span style="background:#FFF6ED;color:#C4320A;border-radius:6px;padding:2px 8px;font-size:12px">Receitas</span></td><td style="text-align:right;font-size:16px;font-weight:600">6</td><td style="text-align:right">R$ 39.932,22</td></tr>
+          </tbody>
+        </table>
+      </section>
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <section style="background:#FFFFFF;border-radius:10px;box-shadow:0 1px 3px rgba(16,24,40,.08);padding:16px 18px">
+          <h2 style="margin:0 0 12px;font-size:16px;font-weight:600">Pedidos em aberto</h2>
+          <div style="display:flex;gap:18px;align-items:center">
+            <svg width="120" height="120" viewBox="0 0 42 42" role="img" aria-label="134 pedidos em aberto"><circle cx="21" cy="21" r="15.9" fill="none" stroke="#EDF0F3" stroke-width="6"/><circle cx="21" cy="21" r="15.9" fill="none" stroke="#D92D20" stroke-width="6" stroke-dasharray="62 38" stroke-dashoffset="25"/><circle cx="21" cy="21" r="15.9" fill="none" stroke="#0B4F9C" stroke-width="6" stroke-dasharray="36 64" stroke-dashoffset="-37"/><text x="21" y="22" text-anchor="middle" font-size="8" font-weight="700" fill="#101828">134</text><text x="21" y="28" text-anchor="middle" font-size="3.4" fill="#667085">em aberto</text></svg>
+            <div style="display:grid;grid-template-columns:auto 1fr auto;gap:8px 10px;font-size:13px;flex:1">
+              <span style="width:10px;height:10px;background:#D92D20;border-radius:2px;margin-top:3px"></span><span>Atrasados</span><b>83</b>
+              <span style="width:10px;height:10px;background:#0B4F9C;border-radius:2px;margin-top:3px"></span><span>No prazo</span><b>49</b>
+              <span style="width:10px;height:10px;background:#12B76A;border-radius:2px;margin-top:3px"></span><span>A caminho</span><b>2</b>
+            </div>
+          </div>
+        </section>
+        <section style="background:#FFFFFF;border-radius:10px;box-shadow:0 1px 3px rgba(16,24,40,.08);padding:16px 18px">
+          <h2 style="margin:0 0 12px;font-size:16px;font-weight:600">Com cada área</h2>
+          <div style="display:grid;grid-template-columns:1fr auto auto;gap:10px 14px;font-size:13px">
+            <span>Laboratório</span><b>154</b><span style="color:#B42318;font-weight:600">83 urgentes</span>
+            <span>Financeiro</span><b>76</b><span style="color:#B42318;font-weight:600">14 urgentes</span>
+            <span>Notas</span><b>47</b><span style="color:#667085">—</span>
+            <span>Receitas</span><b>31</b><span style="color:#667085">—</span>
+          </div>
+        </section>
+      </div>
+    </div>
+    <p style="margin:0;color:#667085;font-size:11px">Modelo D — evolução do A, com mais impacto: faixa marinho da marca no alto, números grandes com o alerta e um mini-gráfico em cada um, etiquetas de área coloridas, gráfico de rosca. Números de exemplo.</p>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

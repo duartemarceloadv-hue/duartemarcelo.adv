@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Início — proposta</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#F3F5F7}
+a{color:#1D5A85}a:hover{color:#040421}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:100%;font-family:Roboto,'Segoe UI',system-ui,Arial,sans-serif;color:#1F2A33;font-size:13px;line-height:1.4;background:#F3F5F7">
+  <nav aria-label="Menu" style="flex:0 0 200px;background:#040421;color:#DADAE6;padding:18px 0;display:flex;flex-direction:column;gap:2px">
+    <div style="padding:0 18px 16px;color:#DEC87D;font-weight:700;font-size:14px">Dr. Hair · Operações</div>
+    <a href="#" style="color:#FFFFFF;background:#16163D;padding:10px 18px;text-decoration:none;font-weight:600">Início</a>
+    <a href="Lista.dc.html" style="color:#DADAE6;padding:10px 18px;text-decoration:none">Pedidos</a>
+    <a href="#" style="color:#DADAE6;padding:10px 18px;text-decoration:none">Pagamentos</a>
+    <a href="#" style="color:#DADAE6;padding:10px 18px;text-decoration:none">Receitas</a>
+    <a href="#" style="color:#DADAE6;padding:10px 18px;text-decoration:none">Termos</a>
+    <a href="#" style="color:#DADAE6;padding:10px 18px;text-decoration:none">Cadastros</a>
+  </nav>
+  <main style="flex:999 1 560px;min-width:0;padding:22px 28px 40px;display:flex;flex-direction:column;gap:18px">
+    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
+      <h1 style="margin:0;font-size:20px;font-weight:600">Início</h1>
+      <div role="tablist" aria-label="Ver como o perfil" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+        <span style="color:#55636F;font-size:12px">Ver como (só no protótipo):</span>
+        <sc-for list="{{perfis}}" as="p" hint-placeholder-count="5">
+          <button type="button" role="tab" onClick="{{p.pick}}" style="{{p.estilo}}">{{p.nome}}</button>
+        </sc-for>
+      </div>
+    </div>
+
+    <section aria-label="Números-chave" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">
+      <sc-for list="{{kpis}}" as="k" hint-placeholder-count="4">
+        <div style="background:#FFFFFF;border:1px solid #DCE2E8;border-radius:8px;padding:12px 16px">
+          <div style="color:#55636F;font-size:12px">{{k.t}}</div>
+          <div style="{{k.estilo}}">{{k.v}}</div>
+          <div style="color:#55636F;font-size:11px">{{k.d}}</div>
+        </div>
+      </sc-for>
+    </section>
+
+    <section aria-label="Para fazer" style="display:flex;flex-direction:column;gap:8px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h2 style="margin:0;font-size:15px;font-weight:600">Para fazer</h2><span style="color:#55636F;font-size:12px">{{totalItens}} · clique para abrir a lista já filtrada</span></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;align-items:start">
+        <sc-for list="{{grupos}}" as="g" hint-placeholder-count="4">
+          <div style="background:#FFFFFF;border:1px solid #DCE2E8;border-radius:8px;overflow:hidden">
+            <div style="padding:10px 14px;border-bottom:1px solid #DCE2E8;display:flex;justify-content:space-between;gap:8px"><b style="font-size:13px">{{g.nome}}</b><span style="color:#55636F;font-size:12px">{{g.quem}}</span></div>
+            <sc-for list="{{g.cards}}" as="c" hint-placeholder-count="3">
+              <a href="Lista.dc.html" title="{{c.det}}" style="display:grid;grid-template-columns:6px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 14px 9px 10px;border-bottom:1px solid #EEF1F4;text-decoration:none;color:#1F2A33">
+                <span style="{{c.marca}}"></span>
+                <span><span style="display:block">{{c.t}}</span><span style="display:block;color:#55636F;font-size:11px">{{c.sub}}</span></span>
+                <span style="text-align:right"><b style="font-size:16px">{{c.n}}</b><span style="display:block;color:#55636F;font-size:11px">{{c.v}}</span></span>
+              </a>
+            </sc-for>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+
+    <sc-if value="{{verPainel}}" hint-placeholder-val="{{ true }}">
+      <section aria-label="Panorama" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+        <div style="background:#FFFFFF;border:1px solid #DCE2E8;border-radius:8px;padding:12px 16px;display:flex;flex-direction:column;gap:8px">
+          <b>Onde estão os pedidos em aberto</b>
+          <sc-for list="{{onde}}" as="o" hint-placeholder-count="3">
+            <div style="display:grid;grid-template-columns:200px minmax(0,1fr) 40px;gap:10px;align-items:center"><span>{{o.t}}</span><span style="height:8px;background:#E9EDF1;border-radius:4px;overflow:hidden"><span style="{{o.barra}}"></span></span><b style="text-align:right">{{o.n}}</b></div>
+          </sc-for>
+          <span style="color:#55636F;font-size:12px">134 em aberto · 83 já passaram do prazo</span>
+        </div>
+        <div style="background:#FFFFFF;border:1px solid #DCE2E8;border-radius:8px;padding:12px 16px;display:flex;flex-direction:column;gap:8px">
+          <b>Etapa no laboratório</b>
+          <sc-for list="{{etapas}}" as="o" hint-placeholder-count="4">
+            <div style="display:grid;grid-template-columns:200px minmax(0,1fr) 40px;gap:10px;align-items:center"><span>{{o.t}}</span><span style="height:8px;background:#E9EDF1;border-radius:4px;overflow:hidden"><span style="{{o.barra}}"></span></span><b style="text-align:right">{{o.n}}</b></div>
+          </sc-for>
+        </div>
+      </section>
+      <section aria-label="Para decidir" style="display:flex;flex-direction:column;gap:8px">
+        <h2 style="margin:0;font-size:15px;font-weight:600">Para decidir</h2>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+          <div style="background:#FFFFFF;border:1px solid #DCE2E8;border-radius:8px;padding:12px 16px;min-height:120px"><b>Quanto pagar e quando</b><p style="margin:6px 0 0;color:#55636F">Mesmo gráfico de hoje.</p></div>
+          <div style="background:#FFFFFF;border:1px solid #DCE2E8;border-radius:8px;padding:12px 16px;min-height:120px"><b>O laboratório cumpre o prazo?</b><p style="margin:6px 0 0;color:#55636F">Mesmo gráfico de hoje.</p></div>
+          <div style="background:#FFFFFF;border:1px solid #DCE2E8;border-radius:8px;padding:12px 16px;min-height:120px"><b>Quanto gastamos por mês</b><p style="margin:6px 0 0;color:#55636F">Mesmo gráfico de hoje.</p></div>
+          <div style="background:#FFFFFF;border:1px solid #DCE2E8;border-radius:8px;padding:12px 16px;min-height:120px"><b>Quais unidades mudaram de ritmo</b><p style="margin:6px 0 0;color:#55636F">Mesmo gráfico de hoje.</p></div>
+        </div>
+      </section>
+    </sc-if>
+    <p style="margin:0;color:#55636F;font-size:11px">Protótipo com números de exemplo.</p>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1500}}'>
+class Component extends DCLogic {
+  constructor(p){ super(p); this.state = { perfil: 'admin' }; }
+  renderVals() {
+    const cor = { r: '#A8231A', a: '#B37400', b: '#1D5A85', n: '#8A96A3' };
+    const C = (t, sub, n, v, c, det, quem) => ({ t, sub, n, v, det, quem, marca: 'width:6px;height:28px;border-radius:3px;background:' + cor[c] });
+    const G = [
+      { nome: 'Receitas', quem: 'Compras e unidade', k: 'rec', cards: [
+        C('Receita assinada para conferir', 'Compras aprova ou devolve', 0, '', 'b', 'Compras: conferir a receita assinada com a digitada.', 'compras'),
+        C('Aguardando a receita assinada', 'unidade anexa ou cancela', 6, 'R$ 39.932,22', 'a', 'Unidade: anexar a receita assinada.', 'unidade'),
+        C('Termos a regularizar', 'não bloqueia o pedido', 25, 'unidades', 'r', 'Sem termo, vencido ou RT fora da unidade.', 'compras') ] },
+      { nome: 'Laboratório', quem: 'Operações e Compras', k: 'lab', cards: [
+        C('Cobrar laboratório — prazo vencido', 'ainda não chegaram', 83, 'R$ 1.227.810,56', 'r', 'O prazo oficial de entrega já passou.', 'lab'),
+        C('Confirmar recebimento', 'a caminho há mais de 7 dias ou laboratório marcou ENVIADO', 11, 'R$ 161.391,97', 'a', 'Junta os dois cartões de hoje.', 'lab'),
+        C('Confirmar o envio — rascunhos', 'ainda não enviados', 1, 'R$ 29.460,00', 'b', 'Criados e não enviados ao laboratório.', 'lab'),
+        C('Validar linhas da planilha', 'sem pedido no sistema', 2, 'linhas', 'a', 'Ligar ao pedido certo ou criar.', 'lab') ] },
+      { nome: 'Notas e pedido de venda', quem: 'Compras e Operações', k: 'nf', cards: [
+        C('Decidir diferenças com a nota', 'preço, itens, frete ou cobrado', 11, 'R$ 41.267,20', 'a', 'Cobrar o laboratório ou corrigir.', 'nf'),
+        C('Decidir diferenças com o pedido de venda', 'itens, datas e valores', 5, '', 'a', 'Pedido de venda diferente do sistema.', 'nf'),
+        C('Cobrar o laboratório — diferenças', 'dessas, 23 por preço acima da tabela: R$ 74.234,45', 29, 'R$ 27.180,65', 'b', 'Junta "Cobrado acima da tabela".', 'nf') ] },
+      { nome: 'Financeiro', quem: 'Financeiro e sócio', k: 'fin', cards: [
+        C('Solicitar pagamento', 'laboratório em FINALIZAÇÃO', 2, 'R$ 37.990,00', 'b', 'Ao financeiro ou ao sócio (cartão).', 'fin'),
+        C('Aguardando o financeiro pagar', 'pagamento já pedido', 10, 'R$ 81.248,68', 'n', 'Solicitado e ainda não pago.', 'fin'),
+        C('Vencidas — financeiro', 'PIX e boleto sem baixa', 9, 'R$ 54.675,97', 'r', 'Pedir pagamento ao financeiro.', 'fin'),
+        C('Vencidas no cartão — sócio', 'comprovante vai ao laboratório', 5, 'R$ 34.273,00', 'r', 'Pedir pagamento ao sócio.', 'soc'),
+        C('Vencem em 7 dias', 'programar', 16, 'R$ 40.470,45', 'b', 'Financeiro ou sócio.', 'fin'),
+        C('Confirmar a forma de pagamento', 'cartão com boleto emitido', 10, 'R$ 42.319,80', 'a', 'Confirmar com o laboratório.', 'fin'),
+        C('Confirmar com quem pagou', 'planilha diz pago, sem comprovante', 3, 'R$ 21.394,00', 'a', 'Pedir o comprovante.', 'fin'),
+        C('Cobrar baixa na Omie', 'quitadas com comprovante', 11, 'R$ 36.508,53', 'a', 'Pedir a baixa ao laboratório.', 'fin') ] },
+      { nome: 'Cadastro', quem: 'Compras', k: 'cad', cards: [
+        C('Pedidos sem itens — falta a receita', 'o sistema completa quando a nota tiver itens', 58, 'R$ 810.620,06', 'n', 'Lançar os itens pela receita.', 'cad') ] }
+    ];
+    const VER = {
+      admin: ['rec', 'lab', 'nf', 'fin', 'cad'],
+      compras: ['rec', 'lab', 'nf', 'cad'],
+      financeiro: ['fin'],
+      socio: 'socio',
+      unidade: ['rec']
+    };
+    const p = this.state.perfil;
+    let grupos;
+    if (p === 'socio') {
+      const quer = { 'Aguardando a receita assinada': 1, 'Termos a regularizar': 1, 'Vencidas no cartão — sócio': 1, 'Cobrar laboratório — prazo vencido': 1, 'Confirmar recebimento': 1 };
+      grupos = G.map(g => ({ ...g, cards: g.cards.filter(c => quer[c.t]) })).filter(g => g.cards.length);
+    } else {
+      grupos = G.filter(g => VER[p].indexOf(g.k) >= 0);
+    }
+    const nItens = grupos.reduce((s, g) => s + g.cards.length, 0);
+    const kpi = (t, v, d, c) => ({ t, v, d, estilo: 'font-size:22px;font-weight:700;color:' + (c || '#1F2A33') });
+    const K = {
+      admin: [kpi('Devemos aos laboratórios', 'R$ 260.362,91', 'parcelas sem pagamento'), kpi('Gasto em novembro', 'R$ 649.223,88', 'notas e pedidos sem nota'), kpi('Recebidos no prazo', '26%', '79 de 303, últimos 6 meses', '#A8231A'), kpi('Prazo real do Centro Paulista', '44 dias', 'combinado: 30 dias', '#A8231A')],
+      compras: [kpi('Atrasados no laboratório', '83', 'R$ 1.227.810,56', '#A8231A'), kpi('Diferenças a decidir', '16', 'nota e pedido de venda'), kpi('Recebidos no prazo', '26%', 'últimos 6 meses', '#A8231A'), kpi('Prazo real do Centro Paulista', '44 dias', 'combinado: 30 dias', '#A8231A')],
+      financeiro: [kpi('Devemos aos laboratórios', 'R$ 260.362,91', 'parcelas sem pagamento'), kpi('Vencido', 'R$ 88.948,97', 'financeiro e sócio', '#A8231A'), kpi('Vence em 7 dias', 'R$ 40.470,45', 'programar'), kpi('Gasto em novembro', 'R$ 649.223,88', 'notas e pedidos sem nota')],
+      socio: [kpi('Sua unidade deve', 'R$ 18.230,00', 'parcelas sem pagamento'), kpi('Pedidos em aberto', '4', '1 atrasado', '#A8231A'), kpi('Gasto em novembro', 'R$ 31.120,00', 'sua unidade'), kpi('Recebidos no prazo', '40%', 'sua unidade, 6 meses')],
+      unidade: [kpi('Receitas para assinar', '2', 'sua unidade', '#B37400'), kpi('Pedidos em aberto', '4', 'sua unidade'), kpi('Termos', 'vigente', 'vence em 08/2027'), kpi('Recebidos no prazo', '40%', 'sua unidade')]
+    };
+    const nomes = [['admin', 'Administrador'], ['compras', 'Compras'], ['financeiro', 'Financeiro'], ['socio', 'Sócio'], ['unidade', 'Gestor / RT']];
+    const barra = (n, m, c) => 'display:block;height:8px;width:' + Math.max(2, Math.round(n / m * 100)) + '%;background:' + c;
+    return {
+      perfis: nomes.map(n => ({ nome: n[1], pick: () => this.setState({ perfil: n[0] }), estilo: n[0] === p ? 'padding:6px 12px;border-radius:6px;border:1px solid #040421;background:#040421;color:#FFFFFF;font-size:12px;font-weight:600;cursor:pointer' : 'padding:6px 12px;border-radius:6px;border:1px solid #8A96A3;background:#FFFFFF;color:#1F2A33;font-size:12px;cursor:pointer' })),
+      kpis: K[p],
+      grupos,
+      totalItens: nItens + ' cartões',
+      verPainel: p === 'admin' || p === 'compras' || p === 'socio',
+      onde: [{ t: 'No laboratório', n: 132, barra: barra(132, 132, '#1D5A85') }, { t: 'A caminho da unidade', n: 2, barra: barra(2, 132, '#1D5A85') }],
+      etapas: [{ t: 'Sem etapa informada', n: 85, barra: barra(85, 85, '#1D5A85') }, { t: 'Rotulagem', n: 24, barra: barra(24, 85, '#1D5A85') }, { t: 'Enviado', n: 10, barra: barra(10, 85, '#1D5A85') }, { t: 'Finalização', n: 3, barra: barra(3, 85, '#1D5A85') }]
+    };
+  }
+}
+</script>
+</body>
+</html>

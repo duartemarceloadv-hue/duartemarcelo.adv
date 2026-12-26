@@ -1,0 +1,2 @@
+-- R115: a Data Pagto da planilha vale só para a 1ª parcela; parcela n>1 com baixa_planilha_em em pedido que não é cartão (parcela n>=100 é título extra da migração).
+select pe.num_interno, pa.n as parcela_n, pa.origem, pa.baixa_planilha_em from pedidos_novo.parcela pa join pedidos_novo.pedido pe on pe.id = pa.pedido_id where pa.n > 1 and pa.baixa_planilha_em is not null and coalesce(pe.pag_forma, '') !~* 'cart' and not coalesce(pe.teste, false);

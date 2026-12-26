@@ -1,0 +1,2 @@
+-- R117: a planilha é lida às 07:00 e 13:00 (Brasília); devolve 1 linha se não houve rodada 'ok' nas últimas 12 h (a conferência diária fica fora desta consulta).
+select 'sem rodada da planilha nas últimas 12 h' as problema, max(inicio) as ultima_rodada from pedidos_novo.execucao_conector where conector = 'planilha' and status = 'ok' having max(inicio) is null or max(inicio) < now() - interval '12 hours';

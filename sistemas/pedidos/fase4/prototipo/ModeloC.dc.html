@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Modelo C — Fila de trabalho</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#111827}a:hover{color:#4B5563}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:100%;background:#FFFFFF;font-family:Roboto,'Segoe UI',Arial,sans-serif;color:#111827;font-size:13px">
+  <nav aria-label="Menu" style="flex:0 0 200px;background:#F9FAFB;border-right:1px solid #E5E7EB;display:flex;flex-direction:column;padding:16px 10px;gap:2px">
+    <div style="padding:4px 10px 18px;font-weight:700">Dr. Hair <span style="color:#9CA3AF;font-weight:400">Operações</span></div>
+    <a href="#" style="padding:7px 10px;border-radius:6px;background:#E5E7EB;text-decoration:none;font-weight:600;display:flex;justify-content:space-between">Início <span style="color:#6B7280;font-weight:400">9</span></a>
+    <a href="#" style="padding:7px 10px;border-radius:6px;text-decoration:none;color:#374151">Pedidos</a>
+    <a href="#" style="padding:7px 10px;border-radius:6px;text-decoration:none;color:#374151;display:flex;justify-content:space-between">Pagamentos <span style="color:#B91C1C">14</span></a>
+    <a href="#" style="padding:7px 10px;border-radius:6px;text-decoration:none;color:#374151">Receitas</a>
+    <a href="#" style="padding:7px 10px;border-radius:6px;text-decoration:none;color:#374151">Termos</a>
+    <a href="#" style="padding:7px 10px;border-radius:6px;text-decoration:none;color:#374151">Cadastros</a>
+  </nav>
+  <main style="flex:999 1 600px;min-width:0;padding:22px 32px 40px;display:flex;flex-direction:column;gap:20px;max-width:1100px">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
+      <h1 style="margin:0;font-size:18px;font-weight:600">Início</h1>
+      <span style="color:#6B7280;font-size:12px">Todas as unidades · atualizado às 13:00</span>
+    </div>
+    <div style="display:flex;gap:32px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid #E5E7EB">
+      <div><div style="color:#6B7280;font-size:12px">A pagar</div><div style="font-size:20px;font-weight:600">R$ 260.332,91</div></div>
+      <div><div style="color:#6B7280;font-size:12px">Vencido</div><div style="font-size:20px;font-weight:600;color:#B91C1C">R$ 88.948,97</div></div>
+      <div><div style="color:#6B7280;font-size:12px">Gasto em novembro</div><div style="font-size:20px;font-weight:600">R$ 649.223,88</div></div>
+      <div><div style="color:#6B7280;font-size:12px">No prazo</div><div style="font-size:20px;font-weight:600;color:#B91C1C">26%</div></div>
+      <div><div style="color:#6B7280;font-size:12px">Prazo real</div><div style="font-size:20px;font-weight:600">44 dias <span style="font-size:12px;color:#6B7280;font-weight:400">de 30</span></div></div>
+    </div>
+    <section style="display:flex;flex-direction:column">
+      <div style="display:flex;gap:16px;align-items:center;border-bottom:1px solid #E5E7EB">
+        <a href="#" style="padding:8px 0;border-bottom:2px solid #111827;text-decoration:none;font-weight:600">Para fazer <span style="color:#6B7280;font-weight:400">9</span></a>
+        <a href="#" style="padding:8px 0;text-decoration:none;color:#6B7280">Com outras áreas <span>4</span></a>
+        <a href="#" style="padding:8px 0;text-decoration:none;color:#6B7280">Acompanhamento</a>
+      </div>
+      <div style="display:grid;grid-template-columns:90px minmax(0,1fr) 120px 80px 140px;gap:12px;padding:8px 4px;color:#6B7280;font-size:11px;border-bottom:1px solid #F3F4F6"><span>Prioridade</span><span>Ação</span><span>Área</span><span style="text-align:right">Qtde.</span><span style="text-align:right">Valor</span></div>
+      <a href="#" style="display:grid;grid-template-columns:90px minmax(0,1fr) 120px 80px 140px;gap:12px;padding:11px 4px;border-bottom:1px solid #F3F4F6;text-decoration:none;align-items:center"><span style="color:#B91C1C;font-weight:600;font-size:12px">Urgente</span><span>Cobrar atraso do laboratório <span style="color:#6B7280">· até 333 dias</span></span><span style="color:#6B7280">Laboratório</span><span style="text-align:right;font-weight:600">83</span><span style="text-align:right">R$ 1.227.810,56</span></a>
+      <a href="#" style="display:grid;grid-template-columns:90px minmax(0,1fr) 120px 80px 140px;gap:12px;padding:11px 4px;border-bottom:1px solid #F3F4F6;text-decoration:none;align-items:center"><span style="color:#B91C1C;font-weight:600;font-size:12px">Urgente</span><span>Pagar parcelas vencidas <span style="color:#6B7280">· 9 financeiro, 5 sócio</span></span><span style="color:#6B7280">Financeiro</span><span style="text-align:right;font-weight:600">14</span><span style="text-align:right">R$ 88.948,97</span></a>
+      <a href="#" style="display:grid;grid-template-columns:90px minmax(0,1fr) 120px 80px 140px;gap:12px;padding:11px 4px;border-bottom:1px solid #F3F4F6;text-decoration:none;align-items:center"><span style="color:#92400E;font-weight:600;font-size:12px">Hoje</span><span>Decidir diferença com a nota</span><span style="color:#6B7280">Notas</span><span style="text-align:right;font-weight:600">13</span><span style="text-align:right">R$ 41.267,20</span></a>
+      <a href="#" style="display:grid;grid-template-columns:90px minmax(0,1fr) 120px 80px 140px;gap:12px;padding:11px 4px;border-bottom:1px solid #F3F4F6;text-decoration:none;align-items:center"><span style="color:#92400E;font-weight:600;font-size:12px">Hoje</span><span>Confirmar recebimento</span><span style="color:#6B7280">Laboratório</span><span style="text-align:right;font-weight:600">11</span><span style="text-align:right">R$ 161.391,97</span></a>
+      <a href="#" style="display:grid;grid-template-columns:90px minmax(0,1fr) 120px 80px 140px;gap:12px;padding:11px 4px;border-bottom:1px solid #F3F4F6;text-decoration:none;align-items:center"><span style="color:#92400E;font-weight:600;font-size:12px">Hoje</span><span>Cobrar baixa na Omie</span><span style="color:#6B7280">Financeiro</span><span style="text-align:right;font-weight:600">11</span><span style="text-align:right">R$ 36.508,53</span></a>
+      <a href="#" style="display:grid;grid-template-columns:90px minmax(0,1fr) 120px 80px 140px;gap:12px;padding:11px 4px;border-bottom:1px solid #F3F4F6;text-decoration:none;align-items:center"><span style="color:#6B7280;font-size:12px">Semana</span><span>Programar parcelas que vencem em 7 dias</span><span style="color:#6B7280">Financeiro</span><span style="text-align:right;font-weight:600">16</span><span style="text-align:right">R$ 40.440,45</span></a>
+      <a href="#" style="display:grid;grid-template-columns:90px minmax(0,1fr) 120px 80px 140px;gap:12px;padding:11px 4px;border-bottom:1px solid #F3F4F6;text-decoration:none;align-items:center"><span style="color:#6B7280;font-size:12px">Semana</span><span>Anexar receita assinada</span><span style="color:#6B7280">Receitas</span><span style="text-align:right;font-weight:600">6</span><span style="text-align:right">R$ 39.932,22</span></a>
+      <a href="#" style="display:grid;grid-template-columns:90px minmax(0,1fr) 120px 80px 140px;gap:12px;padding:11px 4px;border-bottom:1px solid #F3F4F6;text-decoration:none;align-items:center"><span style="color:#6B7280;font-size:12px">Semana</span><span>Lançar itens pela receita</span><span style="color:#6B7280">Laboratório</span><span style="text-align:right;font-weight:600">57</span><span style="text-align:right">R$ 810.416,06</span></a>
+    </section>
+    <p style="margin:0;color:#6B7280;font-size:11px">Modelo C — fila de trabalho limpa: fundo branco, quase sem cor, prioridade escrita (Urgente, Hoje, Semana), indicadores numa linha, gráficos na aba "Acompanhamento". Números de exemplo.</p>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

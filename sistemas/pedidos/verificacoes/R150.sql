@@ -1,0 +1,7 @@
+-- R150: baixa só por quem tem a permissão 'baixa'; criar pedido digitado só com 'ped_criar' (contas de pessoa; contas de teste fora). Devolve contagens.
+with perm as (select lower(up.email) email, pp.permissao from nucleo.usuario_papel up join nucleo.perfil_permissao pp on pp.perfil_id = coalesce(up.perfil_id, (select id from nucleo.perfil where chave = up.papel))
+  where pp.permissao not in (select b.permissao from nucleo.usuario_permissao b where lower(b.email) = lower(up.email) and b.efeito = 'bloquear')
+  union select lower(email), permissao from nucleo.usuario_permissao where efeito = 'liberar')
+select 'parcela baixada sem permissão baixa' as problema, count(*) as qtd from pedidos_novo.parcela pa where pa.baixa_sistema_por like '%@%' and pa.baixa_sistema_por !~ 'teste\.invalid' and not exists (select 1 from perm where perm.email = lower(pa.baixa_sistema_por) and perm.permissao = 'baixa') having count(*) > 0
+union all select 'pagamento registrado sem permissão baixa', count(*) from pedidos_novo.pagamento pg where pg.registrado_por like '%@%' and pg.registrado_por !~ 'teste\.invalid' and not exists (select 1 from perm where perm.email = lower(pg.registrado_por) and perm.permissao = 'baixa') having count(*) > 0
+union all select 'pedido criado sem permissão ped_criar', count(*) from pedidos_novo.pedido p where p.criado_por like '%@%' and p.criado_por !~ 'teste\.invalid' and not coalesce(p.teste, false) and not exists (select 1 from perm where perm.email = lower(p.criado_por) and perm.permissao = 'ped_criar') having count(*) > 0;
