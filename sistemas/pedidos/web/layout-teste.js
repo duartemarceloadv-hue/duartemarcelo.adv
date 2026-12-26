@@ -22,7 +22,7 @@ var COLUNAS={E:{n:'No laboratório',c:'#b45309'},L:{n:'Confirmados pelo laborat�
 var etapaTxt=function(e){e=String(e||'').toLowerCase();return e.charAt(0).toUpperCase()+e.slice(1)};
 var limpa=function(t){return String(t||'').replace(/\s+/g,' ').trim()};
 var tag=function(t,txt){return '<span class="lt-tag '+({s:'o',a:'w',d:'b',i:'i',n:''}[t]||'')+'">'+esc(txt)+'</span>'};
-var est={dados:null,ex:{},vista:'q',busca:'',sit:'',lab:'',un:'',etapa:'',pag:'',parc:'',nf:'',atr:'',de:'',ate:'',ordem:'urgencia',acao:false,nbate:false,filtros:true,mais:{},qtd:0,total:0};
+var est={dados:null,ex:{},vista:'q',busca:'',sit:'',lab:'',un:'',etapa:'',pag:'',parc:'',nf:'',atr:'',de:'',ate:'',ordem:'urgencia',acao:false,nbate:false,filtros:true,mais:{},abre:{},todos:false,qtd:0,total:0};
 var POR=24;
 
 async function chamar(url,corpo){
@@ -125,16 +125,42 @@ function ordenados(l){var f=ORDENS[est.ordem];return f?l.slice().sort(f):l}  // 
 function nFiltros(){return ['sit','lab','un','etapa','pag','parc','nf','atr','de','ate','busca'].filter(function(k){return est[k]}).length+(est.acao?1:0)+(est.nbate?1:0)}
 
 /* ---------- visões ---------- */
+// Dois níveis: o cartão/linha mostra o essencial; clicar abre o detalhe com os 23 campos agrupados (ou "Expandir todos").
+function resumo(p){
+  var q=p.parc||{}, canc=p.sit==='X', sp=SIT_PAG_COL[p.pagSit];
+  var data=p.sit==='R'?'Recebido em '+D(p.rec):p.sit==='C'?(p.exp?'Saiu em '+D(p.exp):'A caminho'):p.sit==='D'?(p.env?'Pedido em '+D(p.env):'Rascunho'):p.prazo?'Prazo '+(p.atraso>0?'<b class="verm">'+D(p.prazo)+'</b>':D(p.prazo)):'Sem prazo';
+  var pagto=(sp?tag(sp[1],sp[0]):'<span class="lt-fr">Sem pagamento</span>')+(!canc&&q.n&&q.falta>0?' <span class="lt-fr">falta '+R(q.falta)+'</span>':'');
+  var valor=p.bonif?tag('n','Bonificação'):((p.sub===0||p.semItens)&&!canc?tag('d','Sem itens'):R(p.total));
+  var a=p.acoes&&p.acoes[0];
+  var acao=a?'<span class="lt-ac" style="--c:var('+esc(a.cor||'--gray')+')" title="'+esc(p.acoes.map(function(z){return z.txt}).join(' | '))+'">'+esc(a.txt)+'</span>'+(p.acoes.length>1?'<span class="lt-fr"> +'+(p.acoes.length-1)+'</span>':''):'<span class="lt-fr">nada a fazer</span>';
+  return {data:data,pagto:pagto,valor:valor,acao:acao};
+}
+function tagsTopo(p){
+  return '<span class="lt-tag">'+esc(p.labNome)+'</span>'+tag(SIT_COR[p.sit]||'a',p.parcial?'Recebimento parcial':(SIT_CURTA[p.sit]||'—'))+
+    (p.atraso>0&&p.sit!=='R'&&p.sit!=='X'?'<span class="lt-tag b">Atrasado '+p.atraso+(p.atraso===1?' dia':' dias')+'</span>':'')+
+    (p.naoBate?'<span class="lt-nb">'+p.naoBate+(p.naoBate>1?' não batem':' não bate')+'</span>':'');
+}
+var GRUPOS=[['Valores e pagamento',['val','pag']],['Datas',['dat']],['Pedido e laboratório',['ped','sit']]];
+function detalhe(p){
+  var c=campos(p);
+  var h='<div class="lt-dt">'+GRUPOS.map(function(g){
+    var l=c.filter(function(x){return g[1].indexOf(x[2])>=0});
+    return '<section><h4>'+g[0]+'</h4>'+(l.length?'<dl>'+l.map(function(x){return '<dt>'+esc(x[0])+'</dt><dd>'+x[1]+'</dd>'}).join('')+'</dl>':'<p class="lt-fr">Sem dados.</p>')+'</section>';
+  }).join('')+
+  '<section><h4>O que fazer</h4>'+((p.acoes&&p.acoes.length)?p.acoes.map(function(z){return '<span class="lt-ac" style="--c:var('+esc(z.cor||'--gray')+')">'+esc(z.txt)+'</span>'}).join(''):'<p class="lt-fr">Nada a fazer.</p>')+
+  '<a class="lt-abrir" href="'+link(p)+'">Abrir a ficha do pedido</a></section></div>'+subitens(p);
+  return h;
+}
+var aberto=function(p){return est.todos||est.abre[p.id]};
 function cartao(p){
-  var c=campos(p), un=p.unidade_id?esc(p.un):esc(p.un);
-  var topo='<span class="lt-tag">'+esc(p.labNome)+'</span>'+tag(SIT_COR[p.sit]||'a',p.parcial?'Recebimento parcial':(SIT_CURTA[p.sit]||'—'))+(p.naoBate?'<span class="lt-nb">'+p.naoBate+(p.naoBate>1?' não batem':' não bate')+'</span>':'')+(p.atraso>0&&p.sit!=='R'?'<span class="lt-tag b">Atrasado '+p.atraso+(p.atraso===1?' dia':' dias')+'</span>':'');
-  // o que já está no cabeçalho não se repete na lista de campos
-  var fora={'Situação':1,'Validação':1,'Dias de atraso':p.sit!=='R'?1:0};
-  var grade=c.filter(function(x){return !fora[x[0]]}).map(function(x){return '<div><dt>'+esc(x[0])+'</dt><dd>'+x[1]+'</dd></div>'}).join('');
-  return '<article class="lt-cd"><div class="lt-t">'+topo+'</div>'+
-    '<a class="lt-tit" href="'+link(p)+'"><b>Pedido '+esc(p.num)+'</b><span>'+un+'</span></a>'+
-    '<dl class="lt-g">'+grade+'</dl>'+
-    '<div class="lt-aca">'+acoesHtml(p)+'</div>'+subitens(p)+'</article>';
+  var r=resumo(p), ab=aberto(p);
+  return '<article class="lt-cd'+(ab?' ab':'')+'" data-abre="'+esc(p.id)+'">'+
+    '<div class="lt-t">'+tagsTopo(p)+'</div>'+
+    '<div class="lt-lin"><b>Pedido '+esc(p.num)+'</b><span class="lt-v">'+r.valor+'</span></div>'+
+    '<div class="lt-mut">'+esc(p.un)+((p.nf||[]).length?' · NF '+esc(p.nf.slice(0,2).join(', '))+(p.nf.length>2?' +'+(p.nf.length-2):''):'')+'</div>'+
+    '<div class="lt-res"><span>'+r.data+'</span><span>'+r.pagto+'</span></div>'+
+    '<div class="lt-aca">'+r.acao+'</div>'+
+    '<div class="lt-mais2">'+(ab?'Ocultar detalhes':'Ver detalhes')+'</div>'+(ab?detalhe(p):'')+'</article>';
 }
 function quadro(l){
   var cols=est.sit?[est.sit]:['E','L','C','R'];
@@ -149,23 +175,22 @@ function quadro(l){
   });
   return h+'</div>';
 }
-function celula(c,g){
-  var l=c.filter(function(x){return x[2]===g});
-  return l.length?l.map(function(x){return '<div class="lt-k"><span>'+esc(x[0])+'</span> '+x[1]+'</div>'}).join(''):'<span class="lt-fr">—</span>';
-}
 function lista(l){
   var cols=est.sit?[est.sit]:['E','L','C','R'];
-  var h='<table class="lt-tab"><thead><tr><th>Pedido</th><th>Unidade</th><th>Valores</th><th>Pagamento</th><th>Datas</th><th>Situação</th><th>O que fazer</th></tr></thead><tbody>';
+  var h='<table class="lt-tab"><thead><tr><th>Pedido</th><th>Unidade</th><th>NF</th><th class="r">Valor</th><th>Pagamento</th><th>Data</th><th>Situação</th><th>O que fazer</th></tr></thead><tbody>';
   cols.forEach(function(s){
     var ps=ordenados(l.filter(function(p){return p.sit===s})), n=est.mais[s]||POR*2;
     if(!ps.length)return;
-    h+='<tr class="g"><td colspan="7">'+esc(COLUNAS[s].n)+' · '+ps.length+'</td></tr>';
+    h+='<tr class="g"><td colspan="8">'+esc(COLUNAS[s].n)+' · '+ps.length+'</td></tr>';
     ps.slice(0,n).forEach(function(p){
-      var c=campos(p);
-      h+='<tr class="l"><td><a class="lt-num" href="'+link(p)+'"><b>'+esc(p.num)+'</b></a><div class="lt-k"><span>Lab.</span> '+esc(p.labNome)+'</div>'+celula(c,'ped')+subitens(p)+'</td>'+
-        '<td>'+esc(p.un)+'</td><td>'+celula(c,'val')+'</td><td>'+celula(c,'pag')+'</td><td>'+celula(c,'dat')+'</td><td>'+celula(c,'sit')+'</td><td class="lt-aca">'+acoesHtml(p)+'</td></tr>';
+      var r=resumo(p), ab=aberto(p);
+      h+='<tr class="l'+(ab?' ab':'')+'" data-abre="'+esc(p.id)+'"><td><b>'+esc(p.num)+'</b><div class="lt-mut">'+esc(p.labNome)+(p.numLab?' · '+esc(p.numLab):'')+'</div></td><td>'+esc(p.un)+'</td>'+
+        '<td>'+esc((p.nf||[]).slice(0,2).join(', '))+((p.nf||[]).length>2?' +'+(p.nf.length-2):'')+'</td><td class="r">'+r.valor+'</td><td>'+r.pagto+'</td><td>'+r.data+'</td>'+
+        '<td>'+tag(SIT_COR[p.sit]||'a',p.parcial?'Recebimento parcial':(SIT_CURTA[p.sit]||'—'))+(p.atraso>0&&p.sit!=='R'&&p.sit!=='X'?' <span class="lt-tag b">'+p.atraso+'d</span>':'')+(p.naoBate?' <span class="lt-nb">'+p.naoBate+'</span>':'')+'</td>'+
+        '<td>'+r.acao+'</td></tr>';
+      if(ab)h+='<tr class="det"><td colspan="8">'+detalhe(p)+'</td></tr>';
     });
-    if(ps.length>n)h+='<tr class="g"><td colspan="7"><button type="button" class="lt-mais" data-mais="'+s+'">Mostrar mais ('+(ps.length-n)+')</button></td></tr>';
+    if(ps.length>n)h+='<tr class="g"><td colspan="8"><button type="button" class="lt-mais" data-mais="'+s+'">Mostrar mais ('+(ps.length-n)+')</button></td></tr>';
   });
   return h+'</tbody></table>';
 }
@@ -202,6 +227,7 @@ function desenha(){
     '<div class="lt-bar"><div class="lt-seg" id="lt-seg"><button data-v="q" class="'+(est.vista==='q'?'on':'')+'">Quadro</button><button data-v="l" class="'+(est.vista==='l'?'on':'')+'">Lista</button><button data-v="t" class="'+(est.vista==='t'?'on':'')+'">Linha do tempo</button></div>'+
     '<input class="lt-in" id="lt-busca" type="search" placeholder="Buscar (use ; para vários: 76908; 75250)" title="Procura em todos os campos; várias palavras juntas restringem" value="'+esc(est.busca)+'">'+
     '<button type="button" class="lt-fil" id="lt-fil">Filtros'+(nf?' ('+nf+')':'')+'</button>'+
+    '<button type="button" class="lt-fil" id="lt-todos">'+(est.todos?'Recolher todos':'Expandir todos')+'</button>'+
     '<select class="lt-sel" id="lt-ordem" title="Ordem">'+opt('urgencia','Mais urgente primeiro',est.ordem)+opt('recentes','Envio mais recente',est.ordem)+opt('antigos','Envio mais antigo',est.ordem)+opt('atraso','Mais dias de atraso',est.ordem)+opt('valor','Maior valor',est.ordem)+opt('unidade','Unidade (A–Z)',est.ordem)+'</select></div>';
   if(est.filtros)h+='<div class="lt-painel">'+
     camp('Situação','<select id="lt-sit">'+opt('','Em andamento e recebidos',est.sit)+opt('E','No laboratório',est.sit)+opt('L','Confirmado pelo lab.',est.sit)+opt('C','A caminho',est.sit)+opt('R','Recebidos',est.sit)+opt('X','Cancelados',est.sit)+opt('D','Rascunhos',est.sit)+'</select>')+
@@ -224,7 +250,10 @@ function desenha(){
 function camp(r,c){return '<label class="lt-cp"><span>'+esc(r)+'</span>'+c+'</label>'}
 
 document.addEventListener('click',function(e){
+  var ab=e.target.closest('[data-abre]');
+  if(ab&&!e.target.closest('a,button,summary,details,select,input')&&!e.target.closest('.lt-dt')){var id=ab.dataset.abre;est.abre[id]=!est.abre[id];desenha();return}
   var b=e.target.closest('button'); if(!b)return;
+  if(b.id==='lt-todos'){est.todos=!est.todos;est.abre={};desenha();return}
   if(b.dataset.v){est.vista=b.dataset.v;desenha()}
   else if(b.dataset.mais){est.mais[b.dataset.mais]=(est.mais[b.dataset.mais]||POR)+POR*2;desenha()}
   else if(b.id==='lt-fil'){est.filtros=!est.filtros;desenha()}

@@ -88,3 +88,28 @@ a{color:inherit}
 .lt-tl .row>span{display:block}.lt-tl .row small{display:block;color:var(--mut);font-size:11px}
 .lt-marca{position:absolute;top:0;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:#14161c}
 @media (max-width:1100px){.lt-board.um{grid-template-columns:1fr}}
+
+/* ---- versão 3: dois níveis (resumo + detalhe agrupado) ---- */
+.lt-cd{cursor:pointer;padding:13px 14px}
+.lt-cd.ab{border-color:#c9ced8;box-shadow:0 4px 14px rgba(16,24,40,.08);cursor:default}
+.lt-lin{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:2px 0 1px}
+.lt-lin b{font-size:15px}.lt-v{font-weight:700;font-size:15px;white-space:nowrap}
+.lt-mut{color:var(--mut);font-size:12px}
+.lt-res{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0;padding:9px 0;border-top:1px solid var(--line);font-size:12px;color:#4b5263}
+.lt-mais2{margin-top:10px;font-size:11.5px;color:var(--acc);font-weight:600}
+.lt-cd .lt-aca{margin:0}
+.lt-dt{display:grid;grid-template-columns:1fr;gap:14px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);cursor:default}
+.lt-dt h4{margin:0 0 6px;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#9aa1ad;font-weight:600}
+.lt-dt dl{display:grid;grid-template-columns:118px 1fr;gap:5px 10px;margin:0}
+.lt-dt dt{color:var(--mut);font-size:12px}.lt-dt dd{margin:0;font-size:12.5px;overflow-wrap:anywhere}
+.lt-dt .lt-ac{display:block;margin-bottom:5px}
+.lt-abrir{display:inline-block;margin-top:8px;font-weight:600;color:var(--acc);text-decoration:none}
+.lt-tab tr.l{cursor:pointer}.lt-tab tr.l.ab td{background:#fafbfd}
+.lt-tab tr.det td{background:#fafbfd;padding:4px 14px 16px;border-bottom:1px solid var(--line)}
+.lt-tab tr.det .lt-dt{grid-template-columns:1.2fr 1fr 1.2fr 1fr;margin-top:6px;border-top:0;padding-top:0}
+.lt-tab tr.det .lt-dt dl{grid-template-columns:130px 1fr}
+.lt-tab td.r,.lt-tab th.r{text-align:right}
+.lt-tab td{vertical-align:middle}.lt-tab .lt-aca{display:table-cell}
+@media (max-width:1100px){.lt-tab tr.det .lt-dt{grid-template-columns:1fr 1fr}}
+.lt-tab td:first-child{min-width:150px}.lt-tab td:nth-child(2){min-width:110px}
+.lt-dt dd{text-align:left}
