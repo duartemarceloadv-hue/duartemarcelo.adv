@@ -168,7 +168,11 @@ async function inicio(c: Ctx, _b: any) {
   const [transf] = tem(c, "comp_receber") ? await sql`select count(*)::int n from compras.transferencia where recebida_em is null and cancelada_em is null and ${escopoSql(c, "para_unidade_id")}` : [{ n: 0 }];
   const [prot] = await sql`select min(vp.protesto_em)::text d from compras.v_parcela vp join compras.pedido p on p.id = vp.pedido_id
     where ${escopoSql(c, "p.unidade_id")} and vp.situacao = 'risco_protesto'`;
+  // (26/12/2026) unidades que ainda não enviaram o inventário do mês (a lista de nomes está em Inventário e Estoque)
+  const [invF] = tem(c, "comp_conferir") ? await sql`select count(*)::int n, to_char(compras.hoje(), 'MM/YYYY') mes from nucleo.unidade u where u.ativo and ${escopoSql(c, "u.id")}
+      and not exists (select 1 from compras.inventario i where i.unidade_id = u.id and i.mes = date_trunc('month', compras.hoje())::date and i.situacao <> 'descartado')` : [{ n: 0, mes: null }];
   return {
+    inv_faltam: invF.n, inv_mes: invF.mes,
     aprovar: tem(c, "comp_aprovar") ? conta((r) => r.etapa === "aguardando_aprovacao") : 0,
     conferir: tem(c, "comp_conferir") ? conta((r) => r.etapa === "aguardando_compras") : 0,
     enviar: tem(c, "comp_conferir") ? conta((r) => r.etapa === "a_enviar") : 0,

@@ -45,7 +45,8 @@ async function abrirInicio(){
     var cards=[['Aguardando sua aprovação',r.aprovar,'--a','compras-aprov',''],['Para conferir',r.conferir,'--a','compras-pedidos','aguardando_compras'],['Urgentes em andamento',r.urgentes||0,'--d','compras-pedidos','urgentes'],['Aprovados, a enviar',r.enviar,'--i','compras-pedidos','a_enviar'],
       ['Chegou? Falta conferir na unidade',r.receber,'--i','compras-pedidos','enviado'],['Transferência a caminho: confirmar a chegada',r.transferencias||0,'--i','compras-transf',''],['Recebidos com diferença',r.diferenca,'--d','compras-pedidos','recebido_diferenca'],
       ['Risco de protesto'+(r.protesto_em?' · cartório em '+dt(r.protesto_em):''),r.protesto,'--d','compras-pag','risco_protesto'],['Parcelas vencidas',r.vencidas,'--d','compras-pag','vencida'],
-      ['Programar pagamento (7 dias)',r.programar,'--a','compras-pag','programar'],['Rascunhos e aguardando a unidade',r.unidade,'--n','compras-pedidos','rascunho']];
+      ['Programar pagamento (7 dias)',r.programar,'--a','compras-pag','programar'],['Rascunhos e aguardando a unidade',r.unidade,'--n','compras-pedidos','rascunho'],
+      ['Inventário '+(r.inv_mes||'')+': unidades que ainda não enviaram',r.inv_faltam||0,'--a','compras-inv','']];
     var h=tit('Compras e estoque',acI,'O que precisa de você no módulo Compras e estoque.')+D.atalhos('comp')+(cards.every(function(c){return !c[1]})?'<p class="nota">Nada pendente em Compras.</p>':'')+'<section class="grupo"><div class="cards">'+cards.map(function(c){
       // cartão zerado fica neutro (cinza): vermelho e amarelo só quando há o que fazer
       return '<button type="button" class="card'+(c[1]?'':' zero')+'" style="--c:var('+(c[1]?c[2]:'--n')+')" data-cp-card="'+c[3]+'|'+c[4]+'"><span class="ac">'+esc(c[0])+'</span><span class="nums"><span class="v">'+c[1]+'</span></span></button>'}).join('')+'</div></section>';
