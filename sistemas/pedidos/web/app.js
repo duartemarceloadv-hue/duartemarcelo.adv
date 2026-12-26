@@ -56,6 +56,7 @@ var API_EM_CURSO={};
 async function api(acao,dados,url,quieto){  // quieto: erro não muda a tela (busca feita em paralelo, antes de saber se a sessão vale)
   var s=(await sb.auth.getSession()).data.session;
   if(!s){mostrarLogin();throw new ErroApi(401,{erro:'Entre com seu e-mail e senha.',codigo:'sem_sessao'})}
+  // 26/12/2026: o "ver como" só vai para as funções que o entendem e aceitam o cabeçalho no CORS (as demais não o conhecem: ver auditoria frontend-01)
   var alvo=url||API, vc=(VC&&(!url||url===API||url===SOL_API||url===REC_API||url===FORN_API||url===PAINEL_API||url===SUPA_URL+'/functions/v1/documentos-api'||url===SUPA_URL+'/functions/v1/processos-api'||url===SUPA_URL+'/functions/v1/compras-api'||url===SUPA_URL+'/functions/v1/estoque-api'))?VC:'';
   var corpoEnv=JSON.stringify(Object.assign({acao:acao},dados||{}));
   var chave=LEITURA_API.hasOwnProperty(acao)?alvo+'\n'+vc+'\n'+s.access_token+'\n'+corpoEnv:null;
@@ -172,7 +173,7 @@ function topoUsuario(){
     '<button type="button" id="sair">Sair</button></div>';
 }
 function mostrarLogin(msg){
-  EU=null; topoUsuario();
+  EU=null; topoUsuario(); try{localStorage.removeItem(CH_ATIV)}catch(e){} // sem sessão não há atividade a medir; o próximo login começa do zero
   telaAcesso('<div class="ac-logo"><img src="img/drhair-logo-horizontal-clara.svg" alt="Dr. Hair" width="240" height="73"></div><h1>Entrar</h1><p>Use o e-mail e a senha do Sistema de Operações.</p>'+(msg?'<div class="alerta">'+esc(msg)+'</div>':'')+
     '<form id="f-login" novalidate><label class="campo"><span>E-mail</span><input class="ent" id="l-email" type="email" autocomplete="username" required></label>'+
     '<label class="campo"><span>Senha</span><input class="ent" id="l-senha" type="password" autocomplete="current-password" required></label>'+
@@ -280,7 +281,15 @@ async function confirmarMfa(e){
   await iniciar();
 }
 function limpaVC(){VC='';try{sessionStorage.removeItem('dh_vc')}catch(e){}}
-async function sair(){limpaVC();document.body.classList.remove('vc-on');await sb.auth.signOut().catch(function(){});cache={inicio:null,pedidos:null,pag:null};EU=null;menuPorAcesso();mostrarLogin()}
+async function sair(aviso){limpaVC();document.body.classList.remove('vc-on');await sb.auth.signOut().catch(function(){});cache={inicio:null,pedidos:null,pag:null};EU=null;menuPorAcesso();mostrarLogin(aviso)}
+
+// 26/12/2026: encerra a sessão depois de 120 minutos sem mouse, teclado ou toque (digitar conta como atividade, então formulário aberto não cai).
+// O último movimento fica no localStorage: vale entre abas e também para quem fecha o navegador e volta depois.
+var CH_ATIV='dh-pedidos-atividade', OCIO_MS=120*60000, ultAtiv=0, AVISO_OCIO='Sessão encerrada por inatividade. Entre de novo.';
+function marcaAtividade(){var t=Date.now();if(t-ultAtiv<30000)return;ultAtiv=t;try{localStorage.setItem(CH_ATIV,String(t))}catch(e){}}
+function ociosoDemais(){var t=0;try{t=+localStorage.getItem(CH_ATIV)||0}catch(e){}return t>0&&Date.now()-t>OCIO_MS}
+['mousemove','mousedown','keydown','touchstart','scroll','wheel'].forEach(function(ev){document.addEventListener(ev,marcaAtividade,{passive:true,capture:true})});
+setInterval(function(){if(EU&&ociosoDemais())sair(AVISO_OCIO)},60000);
 
 var preInicio=null;
 // quem entra só pelo Documentos não tem Início dos Laboratórios: a tela de abertura é a do módulo
@@ -289,6 +298,8 @@ function soDocGuardado(){try{return sessionStorage.getItem('dh_so_doc')==='1'}ca
 async function iniciar(){
   var s=(await sb.auth.getSession()).data.session;
   if(!s){mostrarLogin();return}
+  if(ociosoDemais()){await sair(AVISO_OCIO);return}
+  ultAtiv=0;marcaAtividade();
   // as unidades vêm junto com a sessão (antes era uma depois da outra)
   var pUn=api('unidades',undefined,undefined,true).then(function(r){return r.unidades||[]}).catch(function(){return null});
   // indo para o Início: os números e o painel já saem junto com a sessão (só valem se a unidade e o "ver como" não mudarem)
@@ -1777,7 +1788,34 @@ async function gravarDlg(form,acao,dados,okTxt){
 }
 // correção de pedido já enviado: justificativa obrigatória (vai para o registro de alterações)
 function campoJust(){return campoD('Justificativa da correção','<textarea class="ent" id="e-just" maxlength="500" placeholder="Ex.: o laboratório informou o frete por e-mail em 20/11"></textarea>')}
+// 26/12/2026: o script inline da janela de impressão é bloqueado pela CSP (script-src 'self'); quem abriu a janela chama a impressão por aqui
+function imprimir(w){w.document.close();w.focus();w.print()}
+// sem acesso à área de transferência: mostra o texto já selecionado para a pessoa copiar com Ctrl+C
+function copiaManual(tx){
+  abrirDlg('Copie a linha digitável','<div class="dlg-corpo"><input class="ent" id="copia-txt" readonly value="'+esc(tx)+'"></div><div class="dlg-pe"><button type="button" class="botao" id="dlg-cancela">Fechar</button></div>');
+  var i=$('#copia-txt');if(i)i.select();
+}
 function justOk(){var j=($('#e-just')||{value:''}).value.trim();if(j.length<5){erroDlg('Escreva a justificativa da correção (pelo menos 5 letras).');return null}return j}
+// 26/12/2026: janela única de justificativa e de confirmação (antes prompt()/confirm() do navegador, que podem ser suprimidos e não deixam registro claro)
+// aoConfirmar(justificativa, form) devolve uma promessa; extra = campos a mais no formulário
+var dlgAcao=null;
+function pedeJust(titulo,aviso,extra,rotulo,aoConfirmar){
+  dlgAcao=aoConfirmar;
+  abrirDlg(titulo,'<form id="f-just" novalidate><div class="dlg-corpo">'+(aviso?'<p class="fraco" style="margin:0 0 10px">'+aviso+'</p>':'')+(extra||'')+
+    campoD('Justificativa','<textarea class="ent" id="just-txt" maxlength="500" placeholder="Por que você está fazendo esta mudança?"></textarea>')+'<div id="dlg-erro"></div></div>'+
+    '<div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Cancelar</button><button type="submit" class="botao">'+esc(rotulo)+'</button></div></form>');
+}
+function enviaJust(e){
+  e.preventDefault();
+  var j=$('#just-txt').value.trim(); if(j.length<5) return erroDlg('Escreva a justificativa (pelo menos 5 letras).');
+  var bt=$('#f-just button[type=submit]'),t=bt.textContent; bt.disabled=true; bt.textContent='Gravando…';
+  Promise.resolve(dlgAcao(j,$('#f-just'))).catch(function(x){bt.disabled=false;bt.textContent=t;erroDlg(x)});
+}
+// texto em texto puro (é escapado aqui); aoConfirmar() roda depois que a janela fecha
+function confirma(titulo,texto,rotulo,aoConfirmar){
+  dlgAcao=aoConfirmar;
+  abrirDlg(titulo,'<div class="dlg-corpo"><p style="margin:0">'+esc(texto)+'</p></div><div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Cancelar</button><button type="button" class="botao" id="dlg-confirma">'+esc(rotulo)+'</button></div>');
+}
 var MESES_R=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 // receita ligada ao pedido: a do mês abre a receita do mês; a individual (por paciente) abre a receita REC-xxxx com os pacientes
 function recLigada(r,curto){
@@ -1931,7 +1969,7 @@ function abrirAnexarDoc(tipo){
   anexoDoc={tipo:tipo,repetidoOk:false};
   abrirDlg('Anexar '+nome+' — '+fichaAtual.pedido.num,'<form id="f-doc" novalidate><div class="dlg-corpo">'+
     '<p style="margin:0 0 10px;color:var(--muted)">O arquivo fica ligado a este pedido e aparece em Documentos. Para trocar um arquivo errado, anexe o certo e avise Operações.</p>'+
-    (tipo==='nota_fiscal'?'<label class="campo"><span>Número da nota fiscal</span><input class="ent" id="d-nf" inputmode="numeric" maxlength="12" required></label>':'')+
+    (tipo==='nota_fiscal'?'<label class="campo"><span>Número da nota fiscal</span><input class="ent" id="d-nf" inputmode="numeric" maxlength="12" required></label><label class="campo"><span>Justificativa <small>(registrada no histórico)</small></span><textarea class="ent" id="d-just" maxlength="500" rows="2"></textarea></label>':'')+
     '<label class="campo"><span>Arquivo <small>(PDF, JPG ou PNG, até 10 MB)</small></span><input class="ent" type="file" id="d-arq" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required></label>'+
     '<div id="d-erro"></div></div><div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Cancelar</button><button type="submit" class="botao" id="d-enviar">Anexar</button></div></form>');
 }
@@ -1945,10 +1983,12 @@ async function enviarDoc(e){
   if(!/\.(pdf|jpe?g|png)$/i.test(f.name)) return err('Tipo de arquivo não aceito. Envie PDF, JPG ou PNG.');
   var nfN=$('#d-nf')?$('#d-nf').value.replace(/\D/g,''):'';
   if(anexoDoc.tipo==='nota_fiscal'&&nfN.length<3) return err('Informe o número da nota fiscal.');
+  var dj=$('#d-just')?$('#d-just').value.trim():'';
+  if(anexoDoc.tipo==='nota_fiscal'&&dj.length<5) return err('Escreva a justificativa (pelo menos 5 letras).');
   bt.disabled=true; bt.textContent='Enviando…'; out.innerHTML='';
   try{
     var b64=await lerArquivo(f);
-    var r=await api('ped_anexar_documento',{pedido_id:fichaAtual.pedido.id,tipo:anexoDoc.tipo,nf_numero:nfN||undefined,arquivo:{nome:f.name,tipo:f.type,base64:b64},confirmar_repetido:anexoDoc.repetidoOk},SOL_API);
+    var r=await api('ped_anexar_documento',{pedido_id:fichaAtual.pedido.id,tipo:anexoDoc.tipo,nf_numero:nfN||undefined,justificativa:dj||undefined,arquivo:{nome:f.name,tipo:f.type,base64:b64},confirmar_repetido:anexoDoc.repetidoOk},SOL_API);
     fecharDlg(); avisar(r.mensagem||'Documento anexado.'); aposGravar();
   }catch(x){
     bt.disabled=false; bt.textContent='Anexar';
@@ -2192,12 +2232,13 @@ document.addEventListener('click',function(e){
   if(b.id==='tema'||b.id==='tema2'){trocaTema();return}
   if(b.id==='menu-recolher'){menuEsc=document.querySelector('.app').getAttribute('data-menu')==='rec'?'amp':'rec';try{localStorage.setItem('dh-menu',menuEsc)}catch(e){}aplicaMenu();return}
   if(b.id==='dlg-fechar'||b.id==='dlg-cancela'){fecharDlg();return}
+  if(b.id==='dlg-confirma'){var ac=dlgAcao;fecharDlg();if(ac)ac();return}
   if(b.id==='a-mesmo'){anexo.repetidoOk=true;enviarAnexo();return}
   if(b.id==='d-mesmo'){anexoDoc.repetidoOk=true;enviarDoc();return}
   if(b.dataset.copiar&&document.getElementById(b.dataset.copiar)){copiar(b.dataset.copiar,b);return}
   if(b.dataset.abrir){abrirArquivo(b.dataset.abrir);return}
   if(b.dataset.ancora){var s=$('#'+b.dataset.ancora);if(s){var dd=s.querySelector('details');if(dd)dd.open=true;s.scrollIntoView({block:'start'})}return}
-  if(b.dataset.copiar){var tx=b.dataset.copiar;var ok=function(){avisar('Linha digitável copiada.')};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(tx).then(ok,function(){window.prompt('Copie a linha digitável:',tx)})}else window.prompt('Copie a linha digitável:',tx);return}
+  if(b.dataset.copiar){var tx=b.dataset.copiar;var ok=function(){avisar('Linha digitável copiada.')};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(tx).then(ok,function(){copiaManual(tx)})}else copiaManual(tx);return}
   if(b.id==='b-receber'||b.dataset.receber){formReceber();var bx=$('#f-receber-box');if(bx)bx.scrollIntoView({block:'center'});return}
   if(b.dataset.receberEnt){fichaAtual.recebeId=b.dataset.receberEnt;formReceber('#f-receber-ent-box');var be=$('#f-receber-ent-box');if(be)be.scrollIntoView({block:'center'});return}
   if(b.id==='r-cancela'){var b1=$('#f-receber-box'),b2=$('#f-receber-ent-box');if(b1)b1.innerHTML='';if(b2)b2.innerHTML='';fichaAtual.recebeId=null;return}
@@ -2281,7 +2322,7 @@ $('#dlg-fundo').addEventListener('click',fecharDlg);
 document.addEventListener('submit',function(e){
   var id=e.target.id;
   if(id==='f-lote'){enviarLote(e);return}
-  if(id==='f-login')entrar(e); else if(id==='f-pa')pedirAcesso(e); else if(id==='f-senha')salvarSenha(e); else if(id==='f-mfa')confirmarMfa(e);
+  if(id==='f-login')entrar(e); else if(id==='f-pa')pedirAcesso(e); else if(id==='f-senha')salvarSenha(e); else if(id==='f-mfa')confirmarMfa(e); else if(id==='f-just')enviaJust(e);
   else if(MOD.envios.some(function(f){return f(e)})){}
   else if(id==='f-pacs')enviarPacs(e);
   else if(id==='f-link')enviarLink(e);
@@ -2416,7 +2457,7 @@ function celLista(){
 document.addEventListener('mouseover',function(e){var td=e.target&&e.target.closest&&e.target.closest('.tabela td');if(!td||td.title)return;var c=td.querySelector('.c2l')||td.querySelector('.corta')||td;if(c.scrollWidth>c.clientWidth+1||c.scrollHeight>c.clientHeight+1||td.scrollWidth>td.clientWidth+1)td.title=td.innerText.replace(/\s+/g,' ').trim()});
 window.DH_SB=sb; /* Documentos › Acessos: o cofre pede o código do autenticador com o mesmo login */
 window.DH={atalhos:atalhos,botoesResumo:botoesResumo,SUPA_FILTROS:SUPA_URL+'/functions/v1/filtros-api',SUPA_BUSCA:SUPA_URL+'/functions/v1/busca-api',MOD:MOD,api:api,textoHist:textoHist,porHist:porHist,docApi:SUPA_URL+'/functions/v1/documentos-api',procApi:SUPA_URL+'/functions/v1/processos-api',usuariosApi:SUPA_URL+'/functions/v1/usuarios-api',solApi:SOL_API,recApi:REC_API,fornApi:FORN_API,abrirArquivo:abrirArquivo,ir:ir,nomeUnidade:nomeUnidade,precosApi:SUPA_URL+'/functions/v1/precos-api',datasApi:SUPA_URL+'/functions/v1/datas-api',esc:esc,R:R,dt:dt,dtHora:dtHora,plural:plural,numBR:numBR,titulo:titulo,campo:campo,campoD:campoD,opt:opt,secao:secao,kvi:kvi,tag:tag,
-  abrirDlg:abrirDlg,fecharDlg:fecharDlg,erroDlg:erroDlg,avisar:avisar,navega:navega,rodapeDlg:rodapeDlg,inData:inData,marcaMenu:marcaMenu,ir:ir,
+  abrirDlg:abrirDlg,fecharDlg:fecharDlg,erroDlg:erroDlg,pedeJust:pedeJust,confirma:confirma,imprimir:imprimir,avisar:avisar,navega:navega,rodapeDlg:rodapeDlg,inData:inData,marcaMenu:marcaMenu,ir:ir,
   abrirFicha:function(id){abrirFicha(id)},podeCriar:podeCriar,
   estado:estado,TIT23:TIT23,GCOLS:GCOLS,tdsGrp:tdsGrp,visaoAgrupada:visaoAgrupada,eu:function(){return EU},unidades:function(){return UNIDADES},nomeUnidade:nomeUnidade,escopoTxt:escopoTxt,hoje:function(){return HOJE}};
 document.addEventListener('DOMContentLoaded',function(){iniciar()});

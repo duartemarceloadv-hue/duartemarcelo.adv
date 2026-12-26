@@ -132,7 +132,7 @@ async function salvaNovo(enviar){
   if(n.id&&gs.length>1) return erro('Na edição, o pedido continua com um fornecedor só. Para outro fornecedor, faça um pedido novo.');
   /* (C4) grupo de loja ou marketplace sem cadastro com item exclusivo: pede a justificativa antes de gravar qualquer grupo */
   if(!n.justificativa&&gs.some(function(g3){return g3.forn===DIV&&g3.itens.some(function(it){return it.p&&it.p.tipo==='exclusivo'&&it.p.forn!==DIV})})){
-    var j0=prompt(ROT_EXCL+':');if(!(j0&&j0.trim().length>=5))return erro('Item exclusivo de um fornecedor comprado em loja ou marketplace sem cadastro: escreva o motivo (pelo menos 5 letras).');n.justificativa=j0.trim()}
+    var j0=await new Promise(function(ok){D.pedeJust('Compra fora do cadastro',esc(ROT_EXCL),'','Continuar',function(j){D.fecharDlg();ok(j)})});if(!(j0&&j0.trim().length>=5))return erro('Item exclusivo de um fornecedor comprado em loja ou marketplace sem cadastro: escreva o motivo (pelo menos 5 letras).');n.justificativa=j0.trim()}
   var bts=document.querySelectorAll('#cn-rasc,#cn-env'); bts.forEach(function(b){b.disabled=true});
   var feitos=[];
   try{for(var g2 of gs){
@@ -143,7 +143,7 @@ async function salvaNovo(enviar){
     if(feitos.length===1){D.avisar(feitos[0].mensagem);abrirFicha(feitos[0].id)}
     else{D.avisar(feitos.length+' pedidos '+(enviar?'enviados ao Compras':'salvos como rascunho')+': '+feitos.map(function(x){return x.num}).join(', ')+'.');est.filtro.etapa='abertos';D.ir('compras-pedidos')}
   }catch(x){bts.forEach(function(b){b.disabled=false});
-    if(cod(x)==='exclusivo_div'&&!feitos.length&&!n.justificativa){var j=prompt(x.message);if(j&&j.trim()){n.justificativa=j.trim();return salvaNovo(enviar)}}
+    if(cod(x)==='exclusivo_div'&&!feitos.length&&!n.justificativa){D.pedeJust('Justificativa',esc(x.message),'','Continuar',function(j){D.fecharDlg();n.justificativa=j;return salvaNovo(enviar)});return}
     erro((feitos.length?'Foram gravados '+feitos.map(function(f){return f.num}).join(', ')+'; o restante deu erro: ':'')+x.message)}
 }
 
@@ -242,8 +242,8 @@ function pdfPedido(){
     '<h1>Pedido de compra '+esc(p.num)+'</h1><p>Dr. Hair · Unidade '+esc(p.unidade)+'<br>Fornecedor: '+esc(p.fornecedor||'')+'<br>Data: '+dtd(p.enviado_em||D.hoje())+'</p>'+
     '<table><tr><th>Item</th><th>Quantidade</th></tr>'+f.itens.map(function(i){return '<tr><td>'+esc(i.descricao)+'</td><td class="r">'+(i.qtd_conferida!=null?i.qtd_conferida:i.qtd)+'</td></tr>'}).join('')+'</table>'+
     '<p>Por favor, informe o número deste pedido ('+esc(p.num)+') na nota fiscal, emitida no CNPJ da unidade, com o lote e a validade de cada item.</p>'+
-    (p.condicao?'<p>Condição de pagamento: '+esc(FORMA[p.condicao.forma]||'')+(p.condicao.entrada_pct?', entrada de '+p.condicao.entrada_pct+'%':'')+(p.condicao.parcelas>1?', '+p.condicao.parcelas+' parcelas':'')+'.</p>':'')+'<script>print()<\/script>');
-  w.document.close();
+    (p.condicao?'<p>Condição de pagamento: '+esc(FORMA[p.condicao.forma]||'')+(p.condicao.entrada_pct?', entrada de '+p.condicao.entrada_pct+'%':'')+(p.condicao.parcelas>1?', '+p.condicao.parcelas+' parcelas':'')+'.</p>':'')+'');
+  D.imprimir(w);
 }
 
 /* ---------- diálogos ---------- */
@@ -295,7 +295,7 @@ function nBR(v){var s=String(v||'').trim();if(!s)return '';s=s.indexOf(',')>=0||
 function envia(a,d,semDlg){return api(a,d).then(function(r){if(!semDlg)D.fecharDlg();D.avisar(r.mensagem);recarrega();return r}).catch(function(x){var b=document.querySelector('#dlg button[type=submit]');if(b)b.disabled=false;
   /* justificativa exigida pelo servidor (C3, C4): abre o campo no diálogo; sem diálogo, pede aqui */
   if(cod(x)==='exclusivo_div'||cod(x)==='acima_saldo'||cod(x)==='aprovar_justifica'||cod(x)==='cadastro_justifica'||cod(x)==='nota_difere'){var cx=!semDlg&&document.querySelector('#dlg [data-just-cx]');if(cx){cx.hidden=false;D.erroDlg(x);return}
-    if(semDlg&&!d.justificativa){var j=prompt(x.message);if(j&&j.trim()){d.justificativa=j.trim();return envia(a,d,semDlg)}return}}
+    if(semDlg&&!d.justificativa){D.pedeJust('Justificativa',esc(x.message),'','Continuar',function(j){D.fecharDlg();d.justificativa=j;return envia(a,d,semDlg)});return}}
   if(semDlg)D.avisar(x.message);else D.erroDlg(x)})}
 
 M.envios.push(function(e){
@@ -531,7 +531,7 @@ function pdfMes(){
   w.document.write('<!doctype html><meta charset="utf-8"><title>Compra do mês '+esc(mesNome(m.mes))+'</title><style>body{font:13px Arial,sans-serif;margin:32px;color:#111}h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:22px 0 4px;page-break-after:avoid}table{border-collapse:collapse;width:100%;margin:8px 0}td,th{border:1px solid #999;padding:5px 8px;text-align:left}td.r{text-align:right}section{page-break-inside:avoid}</style>'+
     '<h1>Compra do mês · '+esc(mesNome(m.mes))+'</h1><p>Dr. Hair · Fornecedor: '+esc(m.fornecedor)+'<br>'+peds.length+' pedido(s). Uma nota fiscal por unidade, no CNPJ da unidade, com o número do pedido, o lote e a validade de cada item.</p>'+
     peds.map(function(p){return '<section><h2>Pedido '+esc(p.num)+' · Unidade '+esc(nomeU(p.unidade_id))+'</h2><table><tr><th>Item</th><th>Quantidade</th></tr>'+r.produtos.filter(function(x){return p.qtd&&p.qtd[x.id]}).map(function(x){return '<tr><td>'+esc(x.descricao)+(x.apresentacao?' ('+esc(x.apresentacao)+')':'')+'</td><td class="r">'+p.qtd[x.id]+'</td></tr>'}).join('')+'</table></section>'}).join('')+'<script>print()<\/script>');
-  w.document.close();
+  D.imprimir(w);
 }
 
 /* ---------- cliques e campos ---------- */

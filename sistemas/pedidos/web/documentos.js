@@ -289,7 +289,7 @@ function telaVenc(){
 }
 
 // ---------- Cobranças (o sistema prepara; só saem depois da aprovação de quem confere) ----------
-var COBST={rascunho:'Para revisar',aprovada:'Aprovada',enviada:'Enviada',descartada:'Descartada',falha:'Falhou'};
+var COBST={rascunho:'Para revisar',aprovada:'Aprovada',enviando:'Enviando',enviada:'Enviada',descartada:'Descartada',falha:'Falhou'};
 var COBTIPO={pendencias:'Documentos que faltam',vencimento:'Vencimentos'};
 function carregaCob(){return api('cobrancas_lista',{status:est.cobSt}).then(function(r){est.cob=r;if(D.estado.tela==='doc-cobrancas')render()}).catch(function(x){D.avisar(x.message)})}
 var COBAC={sem_login:['Sem login no sistema','d'],nunca_entrou:['Nunca entrou','a']};
@@ -330,8 +330,7 @@ function cobAcao(b){
   if(a==='marcartodas'){[].forEach.call(document.querySelectorAll('.doc-cm'),function(c){c.checked=true});return}
   if(a==='aprovarmarcadas'){var ids=[].map.call(document.querySelectorAll('.doc-cm:checked'),function(c){return c.dataset.id});
     if(!ids.length){D.avisar('Marque as cobranças que quer aprovar.');return}
-    if(!window.confirm('Aprovar '+ids.length+' cobrança(s)? '+(est.cob.email_ligado?'Elas serão enviadas agora.':'Elas ficam aprovadas para você enviar.'))) return;
-    api('cobranca_aprovar',{ids:ids}).then(ok).catch(er);return}
+    D.confirma('Aprovar cobranças','Aprovar '+ids.length+' cobrança(s)? '+(est.cob.email_ligado?'Elas serão enviadas agora.':'Elas ficam aprovadas para você enviar.'),'Aprovar',function(){api('cobranca_aprovar',{ids:ids}).then(ok).catch(er)});return}
   if(a==='copiar'){var t=$('#cob-tx');if(t&&navigator.clipboard)navigator.clipboard.writeText(t.value).then(function(){D.avisar('Texto copiado.')});return}
   var dados=function(){return {id:id,assunto:($('#cob-ass')||{}).value,texto:($('#cob-tx')||{}).value,destinatario:($('#cob-dest')||{}).value}};
   if(a==='salvar'){api('cobranca_salvar',dados()).then(ok).catch(er);return}

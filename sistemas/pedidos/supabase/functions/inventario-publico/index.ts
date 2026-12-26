@@ -7,6 +7,7 @@
 // de reposição (26/12/2026), em compras.pedido e compras.pedido_item.
 // =====================================================================
 import postgres from "npm:postgres@3.4.4";
+import { timingSafeEqual } from "node:crypto";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2, idle_timeout: 20 });
 const ORIGENS = [
@@ -22,7 +23,9 @@ const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julh
 
 async function confereChave(k: unknown) {
   const [p] = await sql`select valor#>>'{}' v from pedidos_novo.parametro where chave = 'inventario_chave'`;
-  if (!p?.v || typeof k !== "string" || k.length !== p.v.length || k !== p.v) throw new Erro(403, "Link inválido. Peça o link atualizado ao Compras.");
+  // 26/12/2026: comparação em tempo constante (não revela quantos caracteres da chave estão certos)
+  const a = new TextEncoder().encode(typeof k === "string" ? k : ""), z = new TextEncoder().encode(p?.v || "");
+  if (!p?.v || typeof k !== "string" || a.length !== z.length || !timingSafeEqual(a, z)) throw new Erro(403, "Link inválido. Peça o link atualizado ao Compras.");
 }
 async function mesAtual() {
   const [h] = await sql`select date_trunc('month', (now() at time zone 'America/Sao_Paulo'))::date::text m`;
@@ -143,6 +146,16 @@ async function solicitar(b: any) {
     // limite simples contra envio em massa: até 5 solicitações por unidade no dia
     const [dia] = await tx`select count(*)::int n from compras.pedido where unidade_id = ${un} and origem = 'solicitacao' and pedido_em > now() - interval '1 day'`;
     if (dia.n >= 5) throw new Erro(429, "Esta unidade já fez várias solicitações hoje. Fale com o Compras.");
+    // 26/12/2026: duplo toque ou reenvio: recusa solicitação igual (mesma unidade, itens e quantidades) feita nos últimos 10 minutos;
+    // o bloqueio por unidade faz dois envios simultâneos esperarem um pelo outro
+    await tx`select pg_advisory_xact_lock(hashtext('compras.solicitacao'), hashtext(${un}))`;
+    const recentes = await tx`select p.id, p.fornecedor_id, i.produto_id, i.qtd::float8 qtd from compras.pedido p join compras.pedido_item i on i.pedido_id = p.id
+      where p.unidade_id = ${un} and p.origem = 'solicitacao' and p.cancelado_em is null and p.pedido_em > now() - interval '10 minutes'`;
+    const assinatura = (l: { produto_id: string; qtd: number }[]) => l.map((x) => x.produto_id + ":" + Number(x.qtd)).sort().join("|");
+    const jaFeitos = new Map<string, { fornecedor_id: string; itens: { produto_id: string; qtd: number }[] }>();
+    for (const x of recentes) (jaFeitos.get(x.id) || jaFeitos.set(x.id, { fornecedor_id: x.fornecedor_id, itens: [] }).get(x.id)!).itens.push(x);
+    const repetida = fornecs.every((f) => [...jaFeitos.values()].some((o) => o.fornecedor_id === f && assinatura(o.itens) === assinatura(porForn[f])));
+    if (repetida) throw new Erro(409, "Esta solicitação já foi enviada.");
     await tx`select set_config('request.jwt.claims', ${JSON.stringify({ email: "link de solicitação: " + nome })}, true), set_config('nucleo.origem', 'link', true)`;
     const feitos: { num: string; fornecedor: string }[] = [];
     for (const f of fornecs) {

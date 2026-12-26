@@ -54,6 +54,8 @@ async function sessao(req: Request): Promise<Ctx> {
   const u = data.user, email = u.email!.toLowerCase();
   const [usu] = await sql`select nucleo.acesso(u.email, 'laboratorios') a from nucleo.usuario u where u.email = ${email} and nucleo.usuario_ativo(u.email)`;
   if (!usu) throw new Erro(403, "Este e-mail não tem acesso ao sistema. Peça liberação ao administrador.", "sem_acesso");
+  // 26/12/2026: o autenticador exigido é o do usuário real, mesmo no "Ver como" (o acesso do alvo não o dispensa)
+  const mfaReal = usu.a.mfa === true;
   let acc = usu.a, vc: string | undefined, quem = email;
   const alvo = (req.headers.get("x-ver-como") || "").trim().toLowerCase();
   if (alvo && alvo !== email) {
@@ -73,7 +75,7 @@ async function sessao(req: Request): Promise<Ctx> {
   const acrescentar = perm.includes("doc_acrescentar");
   // nível da sessão (aal2 = confirmou o código do autenticador), lido do próprio token já validado acima
   let aal = "aal1"; try { aal = String(JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).aal || "aal1"); } catch { /* fica aal1 */ }
-  return { email: quem, perm, aal, precisaMfa: !vc && acc.mfa === true, unidades: acc.unidades || [], todas: acc.unidades === null,
+  return { email: quem, perm, aal, precisaMfa: mfaReal, unidades: acc.unidades || [], todas: acc.unidades === null,
     trocar: (u.app_metadata as Record<string, unknown>)?.trocar_senha === true, vc, ver, conferir, consulta, enviar, acrescentar };
 }
 const exigeVer = (c: Ctx) => { if (!c.ver) throw new Erro(403, "Seu acesso não inclui o módulo Documentos regulatórios.", "sem_permissao"); };
@@ -81,18 +83,19 @@ const escopo = (c: Ctx): string[] | null => (c.todas ? null : c.unidades);
 const noEscopo = (c: Ctx, id: string) => { if (!c.todas && !c.unidades.includes(id)) throw new Erro(403, "Você não tem acesso a esta unidade.", "sem_permissao"); };
 const arr = (l: string[]) => "{" + l.join(",") + "}";
 
+// 26/12/2026: unidade inativa (nucleo.unidade.ativo, fonte única) fica fora do painel, das contagens e das mensagens gerais
 async function unidadesDe(c: Ctx, comTeste = false) {
   const e = escopo(c), t = comTeste && c.conferir;
   return e === null
-    ? await sql`select id, nome, cidade, uf, razao_social, cnpj, responsavel, email, whatsapp, prazo, enviado_em, ultimo_acesso, teste from public.unidades where (not teste or ${t}) order by uf, nome`
-    : await sql`select id, nome, cidade, uf, razao_social, cnpj, responsavel, email, whatsapp, prazo, enviado_em, ultimo_acesso, teste from public.unidades where (not teste or ${t}) and id = any(${arr(e)}::uuid[]) order by uf, nome`;
+    ? await sql`select id, nome, cidade, uf, razao_social, cnpj, responsavel, email, whatsapp, prazo, enviado_em, ultimo_acesso, teste from public.unidades where (not teste or ${t}) and not exists (select 1 from nucleo.unidade n where n.doc_unidade_id = public.unidades.id and not n.ativo) order by uf, nome`
+    : await sql`select id, nome, cidade, uf, razao_social, cnpj, responsavel, email, whatsapp, prazo, enviado_em, ultimo_acesso, teste from public.unidades where (not teste or ${t}) and not exists (select 1 from nucleo.unidade n where n.doc_unidade_id = public.unidades.id and not n.ativo) and id = any(${arr(e)}::uuid[]) order by uf, nome`;
 }
 
 const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
   // Cobranças preparadas pelo sistema (rascunho), aprovadas, enviadas ou descartadas. Só quem confere documentos vê.
   async cobrancas_lista(c, b) {
     if (!c.conferir) throw new Erro(403, "Seu acesso não inclui as cobranças de documentos.", "sem_permissao");
-    const st = ["rascunho", "aprovada", "enviada", "descartada", "falha"].includes(b?.status) ? b.status : null;
+    const st = ["rascunho", "aprovada", "enviando", "enviada", "descartada", "falha"].includes(b?.status) ? b.status : null;
     const e = escopo(c);
     const l = await sql`select c.id, c.unidade_id, u.nome unidade, c.tipo, c.assunto, c.texto, c.destinatario, c.status, c.itens, c.gerada_em, c.aprovada_por, c.aprovada_em, c.enviada_em, c.erro,
         case when coalesce(c.destinatario, '') = '' then 'sem_email'
@@ -247,6 +250,12 @@ async function garanteItem(q: any, unidade: string, k: string) {
   await q`insert into public.itens (unidade_id, item_key) values (${unidade}, ${k}) on conflict do nothing`;
 }
 
+// 26/12/2026: chave de idempotência do e-mail = id + resumo do conteúdo; corrigir assunto, texto ou destinatário depois de uma falha gera chave nova
+async function chaveEnvio(x: any): Promise<string> {
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode([x.assunto, x.texto, x.destinatario].join("\u0001")));
+  return x.id + "-" + Array.from(new Uint8Array(h)).slice(0, 8).map((n) => n.toString(16).padStart(2, "0")).join("");
+}
+
 const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
   // Cobranças: o sistema prepara os rascunhos todo dia útil; nada sai sem a aprovação de quem confere.
   async cobranca_gerar(c, _b) {
@@ -280,30 +289,38 @@ const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
   async cobranca_aprovar(c, b) {
     exigeConferir(c);
     const ids = (Array.isArray(b.ids) ? b.ids : [b.id]).slice(0, 60).map((i: unknown) => uuid(i, "cobrança"));
-    const l = await sql`select id, unidade_id, assunto, texto, destinatario from public.cobrancas where id = any(${arr(ids)}::uuid[]) and status in ('rascunho','falha','aprovada')`;
-    l.forEach((x: any) => noEscopo(c, x.unidade_id));
+    // 26/12/2026: só entra quem está em rascunho, falha ou aprovada e é de unidade ativa; o escopo é conferido antes de reservar
+    const ELEG = "status in ('rascunho','falha','aprovada') and not exists (select 1 from nucleo.unidade n where n.doc_unidade_id = public.cobrancas.unidade_id and not n.ativo)";
+    const el = await sql`select id, unidade_id from public.cobrancas where id = any(${arr(ids)}::uuid[]) and ${sql.unsafe(ELEG)}`;
+    el.forEach((x: any) => noEscopo(c, x.unidade_id));
     const chave = Deno.env.get("RESEND_API_KEY"), de = Deno.env.get("EMAIL_FROM");
-    let enviadas = 0, falhas = 0, aguardando = 0;
+    let enviadas = 0, falhas = 0, aguardando = 0, semRegistro = 0;
+    // reserva atômica: com o e-mail ligado, 'enviando' impede que dois cliques ou duas pessoas enviem a mesma cobrança
+    const l = await sql`update public.cobrancas set status = ${chave && de ? "enviando" : "aprovada"}, aprovada_por = ${c.email}, aprovada_em = now(), erro = null, atualizada_em = now()
+      where id = any(${arr(el.map((x: any) => x.id))}::uuid[]) and ${sql.unsafe(ELEG)} returning id, unidade_id, assunto, texto, destinatario`;
     for (const x of l) {
-      await sql`update public.cobrancas set status = 'aprovada', aprovada_por = ${c.email}, aprovada_em = now(), erro = null, atualizada_em = now() where id = ${x.id}`;
       if (!chave || !de) { aguardando++; continue; }
       if (!x.destinatario) { await sql`update public.cobrancas set status = 'falha', erro = 'A unidade não tem e-mail cadastrado.' where id = ${x.id}`; falhas++; continue; }
       try {
-        const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
+        const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json", "Idempotency-Key": await chaveEnvio(x) },
           body: JSON.stringify({ from: de, to: [x.destinatario], subject: x.assunto, text: x.texto }) });
         if (!r.ok) throw new Error(`o serviço de e-mail recusou (${r.status})`);
+      } catch (e) {
+        await sql`update public.cobrancas set status = 'falha', erro = ${String((e as Error).message).slice(0, 300)} where id = ${x.id}`; falhas++; continue;
+      }
+      // o e-mail já saiu: se a gravação falhar, a cobrança fica 'enviando' (não volta a 'falha') para não ser enviada de novo
+      try {
         await sql.begin(async (q: any) => {
           await q`update public.cobrancas set status = 'enviada', enviada_em = now(), enviada_por = ${c.email}, erro = null where id = ${x.id}`;
           await log(q, x.unidade_id, autorOp(c), "Cobrança enviada por e-mail", x.assunto);
         });
-        enviadas++;
-      } catch (e) {
-        await sql`update public.cobrancas set status = 'falha', erro = ${String((e as Error).message).slice(0, 300)} where id = ${x.id}`; falhas++;
-      }
+      } catch (e) { console.error(e); semRegistro++; }
+      enviadas++;
     }
     const partes = [];
     if (enviadas) partes.push(`${enviadas} enviada(s)`);
     if (aguardando) partes.push(`${aguardando} aprovada(s), aguardando a ligação do e-mail (você pode copiar o texto ou marcar como enviada)`);
+    if (semRegistro) partes.push(`${semRegistro} saiu por e-mail mas o registro não foi gravado: ela fica em "Enviando"; use "Marcar como enviada"`);
     if (falhas) partes.push(`${falhas} com falha`);
     return { ok: true, mensagem: partes.join("; ") || "Nada para aprovar." };
   },
@@ -313,7 +330,8 @@ const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     const [x] = await sql`select unidade_id, assunto, status from public.cobrancas where id = ${id}`;
     if (!x) throw new Erro(404, "Cobrança não encontrada.");
     noEscopo(c, x.unidade_id);
-    if (!["aprovada", "falha", "rascunho"].includes(x.status)) throw new Erro(409, "Esta cobrança já foi enviada ou descartada.");
+    // 26/12/2026: "enviando" que ficou presa (e-mail saiu, registro falhou) também pode ser marcada como enviada à mão
+    if (!["aprovada", "falha", "rascunho", "enviando"].includes(x.status)) throw new Erro(409, "Esta cobrança já foi enviada ou descartada.");
     await sql.begin(async (q: any) => {
       await q`update public.cobrancas set status = 'enviada', enviada_em = now(), enviada_por = ${c.email}, aprovada_por = coalesce(aprovada_por, ${c.email}), aprovada_em = coalesce(aprovada_em, now()), erro = null where id = ${id}`;
       await log(q, x.unidade_id, autorOp(c), "Cobrança enviada (manual)", x.assunto);
@@ -459,7 +477,7 @@ const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     const p = data(b.prazo), j = justif(b.justificativa);
     if (!p) throw new Erro(400, "Informe a data.");
     const n = await sql.begin(async (q: any) => {
-      const un = await q`select id, prazo::text prazo from public.unidades where not teste`;
+      const un = await q`select id, prazo::text prazo from public.unidades where not teste and not exists (select 1 from nucleo.unidade n where n.doc_unidade_id = public.unidades.id and not n.ativo)`;
       for (const u of un) {
         await q`update public.unidades set prazo = ${p} where id = ${u.id}`;
         await log(q, u.id, autorOp(c), "Alterou o prazo de envio (prazo geral)", `${u.prazo ?? "—"} → ${p}. Justificativa: ${j}`);

@@ -391,6 +391,11 @@ async function pedAnexarDocumento(c: Ctx, b: any) {
   const id = uuid(b.pedido_id, "pedido");
   const t = DOC_TIPO[String(b.tipo || "")];
   if (!t) throw new Erro(400, "Escolha o tipo de documento: receita, pedido de venda ou nota fiscal.");
+  // 26/12/2026: mesmas permissões e justificativa do pedidos-api (nf_pedido pede "notas"; receita pede "rec_ver"; nota e pedido de venda pedem "notas")
+  const assunto = b.tipo === "receita" ? "rec_ver" : "notas";
+  if (!c.perm.includes(assunto)) throw new Erro(403, "Você não tem permissão para esta ação.", "sem_permissao", { permissao: assunto });
+  const just = b.tipo === "nota_fiscal" ? txt(b.justificativa, 500) : null;
+  if (b.tipo === "nota_fiscal" && (!just || just.length < 5)) throw new Erro(400, "Escreva a justificativa da correção (pelo menos 5 letras).", "justificativa");
   const nfNum = String(b.nf_numero ?? "").replace(/\D/g, "").replace(/^0+/, "");
   const chave = String(b.nf_chave ?? "").replace(/\D/g, "");
   if (b.tipo === "nota_fiscal") {
@@ -447,7 +452,7 @@ async function pedAnexarDocumento(c: Ctx, b: any) {
         return { ok: true, arquivo_id: arq.id, repetido: rep.length > 0, mensagem: `Nota fiscal ${nfNum} anexada e ligada ao pedido ${p.num_interno || ""}.` };
       }
       return { ok: true, arquivo_id: arq.id, repetido: rep.length > 0, mensagem: `${t.nome} anexado ao pedido ${p.num_interno || ""}.` };
-    });
+    }, just || undefined);
   } catch (err) {
     await admin.storage.from(BUCKET).remove([path]).catch(() => {});
     throw err;

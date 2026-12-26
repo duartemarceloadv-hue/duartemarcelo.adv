@@ -55,11 +55,12 @@ async function grava<T>(c: Ctx, b: any, fn: (tx: postgres.TransactionSql) => Pro
 }
 
 async function lista(c: Ctx) {
-  const labs = await sql`select id, nome, cnpj, ativo, prazo_envio_dias prazo from pedidos_novo.laboratorio order by id <> 'CP', nome`;
+  // 26/12/2026: fornecedores e itens do módulo Compras têm cadastro próprio (compras-api) e não aparecem nem se alteram aqui
+  const labs = await sql`select id, nome, cnpj, ativo, prazo_envio_dias prazo from pedidos_novo.laboratorio where modulo = 'laboratorios' order by id <> 'CP', nome`;
   const produtos = await sql`select p.id, p.laboratorio_id lab, p.codigo, p.descricao, p.ativo,
       coalesce((select json_agg(json_build_object('id', v.id, 'de', v.de, 'valor', v.valor, 'obs', v.obs, 'por', coalesce(u.nome, v.criado_por)) order by v.de desc)
         from pedidos_novo.preco v left join nucleo.usuario u on u.email = v.criado_por where v.produto_id = p.id), '[]'::json) precos
-    from pedidos_novo.produto p order by p.ativo desc, p.descricao`;
+    from pedidos_novo.produto p where p.compra_tipo is null order by p.ativo desc, p.descricao`;
   const [h] = await sql`select pedidos_novo.hoje()::text h`;
   return { hoje: h.h, pode_editar: c.edita && !c.vc, labs, produtos };
 }
@@ -98,8 +99,9 @@ async function precoSalvar(c: Ctx, b: any) {
   if (!isFinite(valor) || valor <= 0 || valor > 100000) throw new Erro(400, "Informe o preço (maior que zero).");
   const obs = txt(b.obs, 300) || null;
   return await grava(c, b, async (tx) => {
-    const [p] = await tx`select descricao from pedidos_novo.produto where id = ${b.produto_id}`;
+    const [p] = await tx`select descricao, compra_tipo from pedidos_novo.produto where id = ${b.produto_id}`;
     if (!p) throw new Erro(404, "Produto não encontrado.");
+    if (p.compra_tipo) throw new Erro(403, "Preço de Compras não se altera por aqui.");
     await tx`insert into pedidos_novo.preco (produto_id, de, valor, obs, criado_por) values (${b.produto_id}, ${de}, ${valor}, ${obs}, ${c.email})
       on conflict (produto_id, de) do update set valor = excluded.valor, obs = excluded.obs, criado_por = excluded.criado_por, criado_em = now()`;
     return { ok: true, mensagem: "Preço gravado." };
@@ -109,7 +111,7 @@ async function precoSalvar(c: Ctx, b: any) {
 async function precoExcluir(c: Ctx, b: any) {
   if (!UUID.test(String(b.id || ""))) throw new Erro(400, "Escolha o preço.");
   return await grava(c, b, async (tx) => {
-    const r = await tx`delete from pedidos_novo.preco where id = ${b.id} returning id`;
+    const r = await tx`delete from pedidos_novo.preco v using pedidos_novo.produto p where v.id = ${b.id} and p.id = v.produto_id and p.compra_tipo is null returning v.id`;
     if (!r.length) throw new Erro(404, "Preço não encontrado.");
     return { ok: true, mensagem: "Preço retirado da tabela. Ele continua no histórico." };
   });
@@ -121,7 +123,7 @@ async function produtoSalvar(c: Ctx, b: any) {
   if (b.id) {
     if (!UUID.test(String(b.id))) throw new Erro(400, "Produto inválido.");
     return await grava(c, b, async (tx) => {
-      const r = await tx`update pedidos_novo.produto set descricao = ${descricao}, ativo = ${ativo} where id = ${b.id} returning id`;
+      const r = await tx`update pedidos_novo.produto set descricao = ${descricao}, ativo = ${ativo} where id = ${b.id} and compra_tipo is null returning id`;
       if (!r.length) throw new Erro(404, "Produto não encontrado.");
       return { ok: true, mensagem: "Produto atualizado." };
     });
@@ -129,7 +131,7 @@ async function produtoSalvar(c: Ctx, b: any) {
   const lab = String(b.laboratorio_id || "");
   const codigo = (txt(b.codigo, 40) || descricao.normalize("NFD").replace(/[̀-ͯ]/g, "")).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
   return await grava(c, b, async (tx) => {
-    const [l] = await tx`select id from pedidos_novo.laboratorio where id = ${lab}`;
+    const [l] = await tx`select id from pedidos_novo.laboratorio where id = ${lab} and modulo = 'laboratorios'`;
     if (!l) throw new Erro(400, "Escolha o fornecedor.");
     await tx`insert into pedidos_novo.produto (laboratorio_id, codigo, descricao, ativo) values (${lab}, ${codigo}, ${descricao}, ${ativo})`;
     return { ok: true, mensagem: "Produto cadastrado. Agora informe o preço dele." };
@@ -144,7 +146,7 @@ async function fornecedorSalvar(c: Ctx, b: any) {
   if (!(prazo >= 1 && prazo <= 365)) throw new Erro(400, "Prazo de envio inválido.");
   if (b.id) {
     return await grava(c, b, async (tx) => {
-      const r = await tx`update pedidos_novo.laboratorio set nome = ${nome}, cnpj = ${cnpj}, ativo = ${ativo}, prazo_envio_dias = ${prazo} where id = ${String(b.id)} returning id`;
+      const r = await tx`update pedidos_novo.laboratorio set nome = ${nome}, cnpj = ${cnpj}, ativo = ${ativo}, prazo_envio_dias = ${prazo} where id = ${String(b.id)} and modulo = 'laboratorios' returning id`;
       if (!r.length) throw new Erro(404, "Fornecedor não encontrado.");
       return { ok: true, mensagem: "Fornecedor atualizado." };
     });

@@ -2,10 +2,10 @@
    Quem vê: permissão usr_ver. Quem muda: usr_gerir. Toda mudança pede justificativa e fica no histórico. Chama a função usuarios-api. */
 (function(){
 "use strict";
-var D=window.DH, M=D.MOD, $=function(s,r){return (r||document).querySelector(s)}, esc=D.esc;
+var D=window.DH, M=D.MOD, $=function(s,r){return (r||document).querySelector(s)}, esc=D.esc, pedeJust=D.pedeJust;
 function api(a,d){return D.api(a,d,D.usuariosApi)}
 function apiLib(a,d){return D.api(a,d,D.usuariosApi.replace('usuarios-api','acesso-liberacao'))}
-var est={pend:null,cat:null,lista:null,busca:'',fPerfil:'',fSit:'ativos',f:null,ed:null,ped:null,dj:null};
+var est={pend:null,cat:null,lista:null,busca:'',fPerfil:'',fSit:'ativos',f:null,ed:null,ped:null};
 
 // uma pessoa só: quem tem ficha em Pessoas abre por lá; só login sem cadastro abre a ficha de acesso
 function abreUsuarioOuPessoa(email){
@@ -54,20 +54,6 @@ function erroTela(x,tela){if(D.estado.tela===tela&&x.status!==401&&x.status!==40
 function nomeUn(id){var u=(est.cat.unidades||[]).filter(function(x){return x.id===id})[0];return u?u.nome:''}
 function lblPerm(){return '<span class="fraco">marque para liberar, desmarque para bloquear</span>'}
 
-/* ---------- janela única de justificativa ---------- */
-// aoConfirmar(justificativa, form) devolve uma promessa; extra = campos a mais no formulário
-function pedeJust(titulo,aviso,extra,rotulo,aoConfirmar){
-  est.dj=aoConfirmar;
-  D.abrirDlg(titulo,'<form id="f-us-j" novalidate><div class="dlg-corpo">'+(aviso?'<p class="fraco" style="margin:0 0 10px">'+aviso+'</p>':'')+(extra||'')+
-    D.campoD('Justificativa','<textarea class="ent" id="us-j" maxlength="500" placeholder="Por que você está fazendo esta mudança?"></textarea>')+'<div id="dlg-erro"></div></div>'+
-    '<div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Cancelar</button><button type="submit" class="botao">'+esc(rotulo)+'</button></div></form>');
-}
-function enviaJust(e){
-  e.preventDefault();
-  var j=$('#us-j').value.trim(); if(j.length<5) return D.erroDlg('Escreva a justificativa (pelo menos 5 letras).');
-  var bt=$('#f-us-j button[type=submit]'),t=bt.textContent; bt.disabled=true; bt.textContent='Gravando…';
-  Promise.resolve(est.dj(j,$('#f-us-j'))).catch(function(x){bt.disabled=false;bt.textContent=t;D.erroDlg(x)});
-}
 function mostraSenha(r){
   D.abrirDlg('Senha provisória','<div class="dlg-corpo"><p>'+esc(r.mensagem)+'</p>'+(r.senha_provisoria?'<p class="nota">Esta senha aparece só agora. Anote ou copie e entregue à pessoa por um canal seguro.</p><p><span class="segredo" id="us-senha-v">'+esc(r.senha_provisoria)+'</span></p>':'')+'</div><div class="dlg-pe"><button type="button" class="botao" id="dlg-cancela">Fechar</button></div>');
 }
@@ -331,7 +317,7 @@ async function criarPessoa(conf){
   if(dar){d.cargo_id=est.ed.cargo||null;d.perfil_id=est.ed.perfil;d.todas=est.ed.todas;d.unidades=est.ed.unidades;d.ajustes=ajustesEd()}
   try{var r=await api('pessoa_criar',d); D.avisar(r.mensagem); if(r.senha_provisoria||dar) mostraSenha(r); D.abrirPessoa(r.id)}
   catch(x){bt.disabled=false;m.textContent=x.message;
-    if(x.corpo&&x.corpo.codigo==='nome_repetido'&&window.confirm(x.message+'\n\nÉ outra pessoa com o mesmo nome?')) criarPessoa(true)}
+    if(x.corpo&&x.corpo.codigo==='nome_repetido') D.confirma('Nome repetido',x.message+' É outra pessoa com o mesmo nome?','Sim, é outra pessoa',function(){criarPessoa(true)})}
 }
 
 /* ---------- registro na casca ---------- */
@@ -359,10 +345,6 @@ M.cliques.push(function(b){
   if(b.dataset.pfdup){var o=perfilPor(b.dataset.pfdup);pedeJust('Duplicar perfil — '+o.nome,'Cria um perfil novo com as mesmas permissões; você pode editar depois.',D.campoD('Nome do novo perfil','<input class="ent" id="pf-dnome" maxlength="60" value="'+esc(o.nome+' (cópia)')+'">'),'Duplicar',function(j){return api('perfil_duplicar',{id:o.id,nome:$('#pf-dnome').value,justificativa:j}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);return carregaCat().then(function(){iniciaPerfil(perfilPor(r.id));$('#tela').innerHTML=telaPerfis()})})});return true}
   if(b.dataset.pfdel){var p=perfilPor(b.dataset.pfdel);pedeJust('Apagar perfil — '+p.nome,p.pessoas?'Este perfil está em uso e não pode ser apagado.':'O perfil e as permissões dele serão apagados.','','Apagar perfil',function(j){return api('perfil_excluir',{id:p.id,justificativa:j}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);est.ped=null;return carregaCat().then(function(){$('#tela').innerHTML=telaPerfis()})})});return true}
   if(b.id==='cg-novo'){var c=est.cat;pedeJust('Novo cargo ou função','','<div class="duas">'+D.campoD('Nome','<input class="ent" id="cg-nome" maxlength="60">')+D.campoD('Perfil sugerido','<select class="ent" id="cg-perfil">'+D.opt('','Nenhum','')+c.perfis.map(function(p){return D.opt(p.id,p.nome,'')}).join('')+'</select>')+'</div>','Criar cargo',function(j){return api('cargo_salvar',{nome:$('#cg-nome').value,perfil_id:$('#cg-perfil').value||null,justificativa:j}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);return carregaCat().then(function(){$('#tela').innerHTML=telaPerfis()})})});return true}
-  return false;
-});
-M.envios.push(function(e){
-  if(e.target.id==='f-us-j'){enviaJust(e);return true}
   return false;
 });
 M.mudancas.push(function(t){

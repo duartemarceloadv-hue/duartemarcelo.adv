@@ -119,13 +119,25 @@ const numT = (n: number) => "TERMO-" + String(n).padStart(4, "0");
 
 // regra do dono (12/12/2026, C03): receita cancelada cancela o pedido ligado a ela; receita substituída não cancela.
 // Pedido que ainda tem outra receita válida ligada (receita individual de vários pacientes) não é cancelado.
+// 26/12/2026: pedido já enviado, recebido, com NF ou com pagamento não é cancelado junto: recusa com 409 e lista os números.
 async function cancelaPedidosDaReceita(tx: any, receita: string, motivo: string): Promise<string[]> {
-  const l = await tx`update pedidos_novo.pedido p set cancelado_em = now(), cancelado_motivo = ${"Receita cancelada: " + motivo}
-    where p.cancelado_em is null
-      and (p.id in (select pr.pedido_id from pedidos_novo.pedido_receita pr where pr.receita_id = ${receita})
+  const ligado = tx`(p.id in (select pr.pedido_id from pedidos_novo.pedido_receita pr where pr.receita_id = ${receita})
            or p.id in (select s.pedido_id from pedidos_novo.solicitacao s where s.receita_id = ${receita} and s.pedido_id is not null))
       and not exists (select 1 from pedidos_novo.pedido_receita pr join pedidos_novo.receita r on r.id = pr.receita_id
-                       where pr.pedido_id = p.id and r.id <> ${receita} and r.status <> 'cancelada')
+                       where pr.pedido_id = p.id and r.id <> ${receita} and r.status <> 'cancelada')`;
+  const andados = await tx`select coalesce(p.num_interno, 'rascunho') num_interno from pedidos_novo.pedido p
+    where p.cancelado_em is null and ${ligado}
+      and (not p.rascunho or p.enviado_em is not null or p.recebido_em is not null
+           or exists (select 1 from pedidos_novo.nota_pedido np where np.pedido_id = p.id)
+           or exists (select 1 from pedidos_novo.parcela pa where pa.pedido_id = p.id and pa.cancelada_motivo is null)
+           or exists (select 1 from pedidos_novo.pagamento_parcela pg join pedidos_novo.parcela pa on pa.id = pg.parcela_id where pa.pedido_id = p.id))
+    order by p.num_interno`;
+  if (andados.length) {
+    const nums = andados.map((x: any) => x.num_interno).join(", ");
+    throw new Erro(409, `Não dá para cancelar a receita: ${andados.length === 1 ? "o pedido" : "os pedidos"} ${nums} já ${andados.length === 1 ? "foi enviado, recebido ou tem" : "foram enviados, recebidos ou têm"} nota fiscal ou pagamento. Cancele ${andados.length === 1 ? "o pedido" : "os pedidos"} pela ficha, com o motivo, e depois cancele a receita.`);
+  }
+  const l = await tx`update pedidos_novo.pedido p set cancelado_em = now(), cancelado_motivo = ${"Receita cancelada: " + motivo}
+    where p.cancelado_em is null and ${ligado}
     returning p.num_interno`;
   return l.map((x: any) => x.num_interno as string);
 }

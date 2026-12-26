@@ -755,6 +755,9 @@ async function receber(c: Ctx, b: any) {
       if (!(q >= 0)) throw new Erro(400, "Quantidade recebida inválida.");
       if (prob) comProblema = true;
       if (!prob && Math.abs(q - it.q) > 0.0001) throw new Erro(400, "Quantidade diferente do pedido: marque o problema (faltou ou veio a mais).");
+      // 26/12/2026: "faltou" e "veio a mais" precisam de quantidade no sentido certo; senão a entrada no estoque sairia integral
+      if (prob === "faltou" && !(q < it.q - 0.0001)) throw new Erro(400, "Item marcado como \"faltou\": informe a quantidade que chegou, menor que a do pedido.");
+      if (prob === "a_mais" && !(q > it.q + 0.0001)) throw new Erro(400, "Item marcado como \"veio a mais\": informe a quantidade que chegou, maior que a do pedido.");
       const foto = e.foto ? (await subir(tx, c, e.foto, "outro")).id : null;
       if ((prob === "avariado" || prob === "errado") && !foto) throw new Erro(400, "Avaria e produto errado precisam de foto.");
       if (e.validade && !dataOk(e.validade)) throw new Erro(400, "Validade inválida.");
@@ -762,8 +765,9 @@ async function receber(c: Ctx, b: any) {
         values (${r.id}, ${it.id}, ${q}, ${prob}, ${txt(e.obs, 300)}, ${foto}, ${txt(e.lote, 60)}, ${e.validade || null}, ${e.lote_nao_veio === true})`;
       const entra = prob === "avariado" || prob === "errado" ? 0 : q;
       if (it.produto_id && it.fica_estoque && entra > 0)
-        await tx`insert into compras.estoque_mov (unidade_id, produto_id, tipo, qtd, lote, validade, por, origem, origem_id)
-          values (${p.unidade_id}, ${it.produto_id}, 'entrada', ${entra}, ${txt(e.lote, 60)}, ${e.validade || null}, ${c.email}, 'recebimento', ${r.id})`;
+        // 26/12/2026: a entrada leva a data de chegada informada (meio-dia, nunca no futuro), para ficar antes de contagem posterior
+        await tx`insert into compras.estoque_mov (unidade_id, produto_id, tipo, qtd, lote, validade, em, por, origem, origem_id)
+          values (${p.unidade_id}, ${it.produto_id}, 'entrada', ${entra}, ${txt(e.lote, 60)}, ${e.validade || null}, least(now(), (${em}::date + time '12:00') at time zone 'America/Sao_Paulo'), ${c.email}, 'recebimento', ${r.id})`;
     }
     if (!tudo && !comProblema) await tx`update compras.recebimento set tudo_certo = true where id = ${r.id}`;
     // saldo previsto: liberado (vence no recebimento) ou retido se houve problema

@@ -23,6 +23,10 @@ async function sessao(req: Request) {
   const email = d.user.email.toLowerCase();
   const [u] = await sql`select nucleo.acesso(u.email, 'laboratorios') a from nucleo.usuario u where u.email = ${email} and nucleo.usuario_ativo(u.email)`;
   if (!u) throw new Erro(403, "Este e-mail não tem acesso ao sistema.");
+  // 26/12/2026: mesma regra das outras funções do módulo: senha temporária trocada e autenticador confirmado antes de qualquer ação
+  if ((d.user.app_metadata as Record<string, unknown>)?.trocar_senha === true) throw new Erro(403, "Antes de continuar, troque a senha temporária.");
+  let aal0 = "aal1"; try { aal0 = String(JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).aal || "aal1"); } catch { /* fica aal1 */ }
+  if (u.a.mfa === true && aal0 !== "aal2") throw new Erro(403, "Confirme o código do aplicativo autenticador para continuar.");
   const perm: string[] = u.a.permissoes || [];
   if (req.headers.get("x-ver-como")) throw new Erro(403, "No modo Ver como esta prévia não abre.");
   let aal = "aal1"; try { aal = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).aal || "aal1"; } catch { /* sem aal */ }

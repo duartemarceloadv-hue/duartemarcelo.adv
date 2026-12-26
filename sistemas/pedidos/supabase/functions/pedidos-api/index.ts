@@ -1508,10 +1508,14 @@ async function aSalvarParcela(c: Ctx, b: any) {
       if (p.cancelado_em) throw new Erro(409, "Pedido cancelado: não é possível lançar ou alterar parcelas.");
       const dados = { n, de, vencimento: venc, valor, forma, baixa_omie_em: bOmie, baixa_planilha_em: bPlan };
       if (id) {
-        const [a] = await tx`select pa.*, coalesce((select sum(valor) from pedidos_novo.pagamento_parcela where parcela_id = pa.id), 0)::float8 pago
+        const [a] = await tx`select pa.*, pa.vencimento::text venc_t, pa.valor::float8 valor_t, pa.baixa_omie_em::text baixa_t,
+          coalesce((select sum(valor) from pedidos_novo.pagamento_parcela where parcela_id = pa.id), 0)::float8 pago
           from pedidos_novo.parcela pa where pa.id = ${id} and pa.pedido_id = ${pedidoId} for update`;
         if (!a) throw new Erro(404, "Parcela não encontrada.");
         if (a.cancelada_motivo) throw new Erro(409, "Parcela cancelada não pode ser editada.");
+        // 26/12/2026: parcela que vem da Omie tem vencimento, valor e baixa regravados a cada sincronização; a correção à mão sumiria sem aviso
+        if (a.chave_omie && (venc !== a.venc_t || Math.abs(valor - a.valor_t) > 0.004 || (bOmie || null) !== (a.baixa_t || null)))
+          throw new Erro(409, "Esta parcela vem da Omie: vencimento, valor e baixa na Omie não podem ser alterados aqui. Corrija na Omie; a próxima sincronização traz o valor certo.", "parcela_omie");
         if (valor < a.pago - 0.005) throw new Erro(400, `O valor não pode ser menor do que já foi pago com comprovante (${R(a.pago)}).`);
         await tx`update pedidos_novo.parcela set ${tx(dados)} where id = ${id}`;
         await recalcula(tx, pedidoId);
