@@ -350,6 +350,8 @@ async function anexa(f: any, res: R) {
     const alvo = C().cc[nf] || xml?.pedido || (f.ped ? dig(f.ped) : null);
     if (alvo) ped = await pedidoPorNum(t, alvo);
     if (!ped) [ped] = await t`select p.id, p.num_interno from pedidos_novo.nota_pedido np join pedidos_novo.pedido p on p.id = np.pedido_id where np.nota_id = ${notaId} limit 1`;
+    // (27/12/2026) a nota já está na lista "sem pedido" desta rodada: a pendência é essa; o anexo dela não é falha da leitura (deixava a conta sempre em "parcial")
+    if (!ped && res.semPedido.some((x) => x.startsWith(`NF ${nf} (`))) return;
     if (!ped) { res.erros.push(`anexo NF ${nf}: pedido não identificado${alvo ? ` (${alvo} não existe no sistema)` : ""}`); return; }
     if (await ligar(t, notaId, ped.id)) res.ligadas.push(`NF ${nf} → ${ped.num_interno}`);
     let [arq] = await t`select id from pedidos_novo.arquivo where sha256 = ${sha} limit 1`;

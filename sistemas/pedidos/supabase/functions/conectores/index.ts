@@ -96,6 +96,7 @@ const ALIAS: Record<string, string[]> = {
   dh: ["n pedido dr hair", "no pedido dr hair", "pedido dr hair", "n dh", "numero dh"],
 };
 
+const plural1 = (n: number) => (n === 1 ? "1 nota" : n + " notas"); // (27/12/2026) texto do alerta de notas divergentes da planilha
 type Ctx = { simular: boolean; mudancas: string[]; erros: string[]; alertas: string[] };
 
 async function comAuditoria<T>(por: string, fn: (tx: postgres.TransactionSql) => Promise<T>, justificativa?: string) {
@@ -175,7 +176,7 @@ async function planilha(c: Ctx) {
       .sort((x, y) => dist(x) - dist(y)).slice(0, 5)
       .map((x) => ({ pedido_id: x.id, num_interno: x.num_interno, unidade: x.un, enviado_em: x.env, rascunho: x.rascunho }));
   };
-  const vistos = new Set<string>(); let lidos = 0, aplicados = 0; const validar: string[] = []; const repetidas: string[] = [];
+  const vistos = new Set<string>(); let lidos = 0, aplicados = 0; const validar: string[] = []; const repetidas: string[] = []; const divergentes: string[] = [];
   for (let i = hi + 1; i < linhas.length; i++) {
     const L = linhas[i]; const g = (k: string) => (col[k] === undefined ? "" : L[col[k]] ?? "");
     const num = g("num").replace(/\D/g, "").slice(0, 9);
@@ -276,9 +277,13 @@ async function planilha(c: Ctx) {
               }
             }
           }
-          const [ja] = await tx`select n.id, exists(select 1 from pedidos_novo.nota_pedido np where np.nota_id = n.id and np.pedido_id = ${p.id}) ligada
+          const [ja] = await tx`select n.id, exists(select 1 from pedidos_novo.nota_pedido np where np.nota_id = n.id and np.pedido_id = ${p.id}) ligada,
+              (select string_agg(p2.num_interno, ', ') from pedidos_novo.nota_pedido np2 join pedidos_novo.pedido p2 on p2.id = np2.pedido_id where np2.nota_id = n.id and np2.pedido_id <> ${p.id}) em_outro
             from pedidos_novo.nota_fiscal n where n.laboratorio_id = 'CP' and n.numero = ${n}`;
           if (ja?.ligada) continue;
+          // (27/12/2026) a NF já está ligada a OUTRO pedido: o banco não deixa a mesma NF em dois pedidos e a ligação nunca era feita, mas a rodada
+          // anunciava "ligada" e contava como aplicada a cada rodada. Agora vira alerta: a planilha e o sistema divergem, pedir a correção ao laboratório.
+          if (ja?.em_outro) { divergentes.push(`NF ${n}: a planilha a põe no pedido ${p.num_interno}, mas no sistema ela está no ${ja.em_outro}`); continue; }
           mud.push(`NF ${n} ligada ao pedido`);
           if (c.simular) continue;
           const id = ja?.id ?? (await tx`insert into pedidos_novo.nota_fiscal (laboratorio_id, numero, origem) values ('CP', ${n}, 'planilha') returning id`)[0].id;
@@ -329,6 +334,7 @@ async function planilha(c: Ctx) {
   const novas = colsAntes.size ? cab.filter((k) => !colsAntes.has(k)) : [];
   if (novas.length) c.alertas.push(`Planilha: coluna(s) nova(s) ${novas.join(", ")}. Já guardadas; ver com Operações se mudam alguma regra.`);
   if (validar.length) c.alertas.push(`${validar.length} linha(s) da planilha sem pedido no sistema — validar no Início (Validar linhas da planilha): ${validar.slice(0, 30).join(", ")}${validar.length > 30 ? "…" : ""}`);
+  if (divergentes.length) c.alertas.push(`Planilha e sistema divergem em ${plural1(divergentes.length)}: ${divergentes.slice(0, 12).join("; ")}. O sistema não foi alterado (confira o valor da nota com o do pedido); pedir a correção ao laboratório.`);
   if (repetidas.length) c.alertas.push(`Nº do laboratório repetido em mais de uma linha da planilha (vale a primeira): ${[...new Set(repetidas)].join(", ")}. Pedir a correção ao laboratório.`);
   // conferência das notas dos pedidos que a planilha mudou refeita na hora (o cron fica como rede de segurança; auditoria 11/12/2026)
   if (!c.simular && tocados.length) {
