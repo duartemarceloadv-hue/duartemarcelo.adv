@@ -279,8 +279,12 @@ async function carregar(c: Ctx, pedidoId?: string) {
   // pedidos-mãe (tipo 'mae'), na mesma ordem em que eram juntados antes: o saldo já vai junto na 2ª leva
   const idsMae = peds.filter((a: any) => a.tipo === "mae").map((a: any) => a.id);
   let salMaes: Record<string, any> = {};
+  // quem anexa é o Compras: só calcula para quem pode anexar e vê notas e pagamentos
+  const docs: Record<string, any> = {};
+  const idsSemInt = ["anexar", "notas", "pagamentos"].every((x) => c.perm.includes(x))
+    ? peds.filter((a: any) => LABS[a.lab]?.omie === false && a.situacao !== "cancelado").map((a: any) => a.id) : [];
   if (idsPed.length) {
-    const [rRegs, rAvs, rAvi, rNf, rBonif, rSal] = await Promise.all([
+    const [rRegs, rAvs, rAvi, rNf, rBonif, rSal, rDocs] = await Promise.all([
       // situação do pagamento pela regra da auditoria (0008/0009, 11/12/2026): view v_pedido_pagamento
       sql`select v.pedido_id, v.situacao, v.pago_em::text pago_em, v.informado_pago_em::text inf, x.pag_confirmar_motivo mot
       from pedidos_novo.v_pedido_pagamento v join pedidos_novo.pedido x on x.id = v.pedido_id where v.pedido_id = any(${idsPed}::uuid[])`,
@@ -295,7 +299,13 @@ async function carregar(c: Ctx, pedidoId?: string) {
       sql`select np.pedido_id from pedidos_novo.nota_pedido np join pedidos_novo.nota_fiscal n on n.id = np.nota_id and not n.cancelada
         join pedidos_novo.nota_item i on i.nota_id = n.id where np.pedido_id = any(${idsPed}::uuid[]) group by 1 having bool_and(coalesce(i.cfop, '') ~ '^[56]910$')`,
       idsMae.length ? saldoMaes(idsMae) : null,
+      // (27/12/2026) laboratório sem integração (Injemed): o que já foi anexado em cada pedido
+      idsSemInt.length ? sql`select p.id, exists (select 1 from pedidos_novo.pedido_arquivo pa join pedidos_novo.arquivo a on a.id = pa.arquivo_id where pa.pedido_id = p.id and a.categoria in ('pedido_venda', 'espelho')) pv,
+          exists (select 1 from pedidos_novo.pedido_arquivo pa join pedidos_novo.arquivo a on a.id = pa.arquivo_id where pa.pedido_id = p.id and a.categoria = 'boleto') bol,
+          coalesce((select array_agg(x.id::text) from pedidos_novo.parcela x where x.pedido_id = p.id and x.boleto_arquivo_id is not null), '{}') parc_bol
+        from pedidos_novo.pedido p where p.id = any(${idsSemInt}::uuid[])` : [],
     ]);
+    for (const r of rDocs as any[]) docs[r.id] = r;
     for (const r of rRegs) regs[r.pedido_id] = r;
     for (const r of rAvs) (avs[r.pedido_id] ||= []).push(r);
     for (const r of rAvi) (avi[r.pedido_id] ||= []).push(r.texto);
@@ -400,6 +410,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
     }
     p.avisos = avi[p.id] || [];
     p.temNf = temNfP.has(p.id);
+    p.faltaDoc = docs[p.id] ? faltaDocs(p, docs[p.id]) : [];
     p.acoes = acoesDo(p);
     // sem a permissão "pagamentos", a pessoa não vê as ações de pagamento (pagar, solicitar, aguardar, cobrar baixa)
     if (!c.perm.includes("pagamentos")) p.acoes = p.acoes.filter((x) => !ACAO_PAG_MASC.test(x.txt));
@@ -415,6 +426,7 @@ async function carregar(c: Ctx, pedidoId?: string) {
     for (const r of remessas) {
       const m = maes[r.maeId];
       m.entregas.push({ id: r.id, num: r.num, numLab: r.numLab, env: r.env, exp: r.exp, rec: r.rec, rast: r.rast, sit: r.sit, total: r.total, etapa: r.etapa, diasCaminho: r.diasCaminho, parcial: r.parcial });
+      if (r.faltaDoc.length) m.temEntregaSemDoc = true;
       for (const a of r.acoes) if (!ACAO_PAG.test(a.txt)) m.acoes.push({ ...a, txt: "Entrega " + r.num + ": " + a.txt });
     }
     for (const m of Object.values(maes)) {
@@ -450,6 +462,22 @@ async function saldoMaes(ids: string[]) {
 }
 // valor que ainda falta pagar de um conjunto de parcelas (desconta pagamento parcial): fonte única para ações, cartões do Início e lista
 const faltaPagar = (l: Parc[]) => r2(l.reduce((t: number, x: Parc) => t + (x.livre || 0), 0));
+// (27/12/2026, pedido do dono) laboratório sem integração (Injemed): o Compras anexa pedido, nota, boleto e comprovante.
+// Entrega de pedido-mãe: só pedido e nota (o pagamento é do mãe); mãe: a nota é de cada entrega. Boleto só quando a forma é boleto e ainda não foi pago;
+// comprovante quando a parcela venceu. Sem parcela lançada e sem pagamento: faltam os dois.
+function faltaDocs(p: Ped, d: any): string[] {
+  if (p.sit === "X" || p.sit === "D" || p.teste) return [];
+  const f: string[] = [];
+  if (!d.pv) f.push("pedido");
+  if (!p.temNf && p.tipo !== "mae") f.push("nota");
+  if (p.tipo === "remessa") return f;
+  const at = p.parc.filter((x: Parc) => x.sit !== "X");
+  if (!at.length) { if (p.pagReg?.situacao !== "pago") { if (!d.bol) f.push("boleto"); f.push("comprovante"); } return f; }
+  if (at.some((x: Parc) => x.forma === "boleto" && x.sit !== "Q" && !d.parc_bol.includes(x.id))) f.push("boleto");
+  if (at.some((x: Parc) => x.sit === "V")) f.push("comprovante");
+  return f;
+}
+const junta = (l: string[]) => l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l[l.length - 1] : l.join("");
 function acoesDo(p: Ped) {
   const a: { peso: number; cor: string; txt: string; msg?: string; para?: string }[] = [];
   if (p.sit === "X") return a;
@@ -508,6 +536,11 @@ function acoesDo(p: Ped) {
     else a.push({ peso: 24, cor: "--gray", txt: (p.linkPag.meio === "pix" ? "PIX pago" : "Cartão pago") + ", com comprovante — aguardando a nota para lançar" });
   }
   if (p.sub === 0) a.push({ peso: 25, cor: "--gray", txt: p.temNf ? "Completar itens — completar pelos itens da nota" : "Pedido sem itens — falta a receita" });
+  if (p.faltaDoc?.length) {
+    const doLab = p.faltaDoc.filter((x: string) => x !== "comprovante").map((x: string) => ({ pedido: "o pedido de venda", nota: "a nota fiscal", boleto: "o boleto" } as Record<string, string>)[x]);
+    a.push({ peso: 47, cor: "--amber", txt: "Anexar documentos (Compras) — falta " + junta(p.faltaDoc), para: p.labNome,
+      msg: doLab.length ? ola(p.labNome) + "Do pedido " + ped + ", da unidade " + p.un + (p.env ? ", enviado em " + dt(p.env) : "") + ", ainda não recebemos: " + junta(doLab) + ". Podem nos enviar, por favor? Obrigado!" : undefined });
+  }
   for (const t of p.avisos || []) a.push({ peso: 30, cor: "--amber", txt: "Conferir — " + t });
   a.sort((x, y) => y.peso - x.peso);
   return a;
@@ -517,6 +550,7 @@ const FILTRO: Record<string, (p: Ped) => boolean> = {
   caminho: (p) => p.diasCaminho > 7 || p.semRec30,
   semitens: (p) => p.sub === 0 && p.sit !== "X" && p.sit !== "D",
   labEnviou: (p) => p.labDizEnviou,
+  faltaDoc: (p) => !!p.faltaDoc?.length || !!p.temEntregaSemDoc,
   pedirPag: (p) => p.pedirPag,
   pagEspera: (p) => p.pagEspera,
   linkAguarda: (p) => p.linkAberto,
@@ -582,7 +616,7 @@ async function aInicio(c: Ctx, b: any) {
       C: pc((x) => x.sit === "C"), F: pc((x) => x.sit === "F"),
       Vfin: pc((x) => x.sit === "V" && x.quem === "financeiro", true), Vsoc: pc((x) => x.sit === "V" && x.quem === "sócio", true),
       A7fin: pc((x) => x.prox7 && x.quem === "financeiro", true), A7soc: pc((x) => x.prox7 && x.quem === "sócio", true),
-      atraso: pd(FILTRO.atraso), caminho: pd(FILTRO.caminho), semitens: pd(FILTRO.semitens), labEnviou: pd(FILTRO.labEnviou), pedirPag: pd(FILTRO.pedirPag), pagEspera: pd(FILTRO.pagEspera),
+      atraso: pd(FILTRO.atraso), caminho: pd(FILTRO.caminho), semitens: pd(FILTRO.semitens), labEnviou: pd(FILTRO.labEnviou), faltaDoc: pd(FILTRO.faltaDoc), pedirPag: pd(FILTRO.pedirPag), pagEspera: pd(FILTRO.pagEspera),
     },
     onde: {
       E: ab.filter((p) => p.sit === "E").length, L: ab.filter((p) => p.sit === "L").length, C: ab.filter((p) => p.sit === "C").length,

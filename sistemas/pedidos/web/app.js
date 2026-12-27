@@ -388,9 +388,10 @@ function defCartoes(d){
    {g:'Cadastro',itens:[
     {acao:'Unidades sem responsável técnico',det:'Unidades ativas sem RT vigente. Sem RT não há receita assinada nem pedido. Unidades que ainda não abriram devem ficar inativas.',c:'--amber',r:c.semRt||{n:null,v:null},ir:['unidades',''],semValor:'unidades ativas sem RT',oculto:!(c.semRt&&c.semRt.n)},
     {acao:'Pedidos sem itens — falta a receita',det:'Sem produtos cadastrados e sem itens na nota. Lançar os itens pela receita; quando a nota tiver itens, o sistema completa sozinho.',c:'--gray',r:c.semitens,ir:['pedidos','semitens']},
-    {acao:'Confirmar recebimento — enviado sem data de envio',det:'O laboratório marcou como enviado, mas não temos data de envio nem de entrega.',c:'--amber',r:c.labEnviou,ir:['pedidos','labEnviou']}]}];
+    {acao:'Confirmar recebimento — enviado sem data de envio',det:'O laboratório marcou como enviado, mas não temos data de envio nem de entrega.',c:'--amber',r:c.labEnviou,ir:['pedidos','labEnviou']},
+    {acao:'Injemed: anexar documentos (Compras)',det:'A Injemed não tem integração: pedido, nota, boleto e comprovante são anexados na ficha do pedido.',c:'--amber',r:c.faltaDoc||{n:0,v:0},ir:['pedidos','faltaDoc'],oculto:!(c.faltaDoc&&c.faltaDoc.n)}]}];
 }
-var FILTRO_NOME={atraso:'Prazo de entrega vencido',caminho:'A caminho há mais de 7 dias',semitens:'Pedidos sem itens',labEnviou:'Confirmar recebimento — enviado sem data de envio',pedirPag:'Solicitar pagamento (laboratório em finalização)',pagEspera:'Aguardando o financeiro pagar'};
+var FILTRO_NOME={atraso:'Prazo de entrega vencido',caminho:'A caminho há mais de 7 dias',semitens:'Pedidos sem itens',labEnviou:'Confirmar recebimento — enviado sem data de envio',faltaDoc:'Injemed: faltam documentos',pedirPag:'Solicitar pagamento (laboratório em finalização)',pagEspera:'Aguardando o financeiro pagar'};
 // atalhos das telas de um módulo (só no celular, onde o menu lateral não aparece): os mesmos links do menu, respeitando o acesso
 function atalhos(grupo){var mi=document.querySelector('.mi[data-grupo="'+grupo+'"]'),mod=mi&&mi.closest('.mod');if(!mod)return '';
   var l=[].filter.call(mod.querySelectorAll('.sub a[data-ir]'),function(a){return !a.hidden&&a.dataset.ir!==mi.dataset.ir});
@@ -1402,7 +1403,7 @@ function ficha(d,hist){
       if(x.sit==='X') nosC='<span class="corta2" title="'+esc(nosC.replace(/<[^>]+>/g,''))+'">'+nosC+'</span>';
       var bol=x.boleto?(porId[x.boleto]||null):null, lb=[];
       if(bol){if(bolVisto[bol.id]) lb.push('mesmo boleto da parcela '+bolVisto[bol.id]); else{lb.push(abre(bol,'PDF'));bolVisto[bol.id]=rot}}
-      else if(x.forma==='boleto') lb.push('<span class="fraco">sem arquivo</span>');
+      else if(x.forma==='boleto') lb.push(p.lab!=='CP'&&pode&&x.livre>0?'<button type="button" class="btn pri" data-anexar-doc="boleto" data-parc-bol="'+esc(x.id)+'">Anexar boleto</button>':'<span class="fraco">sem arquivo</span>');
       if(x.bolNum) lb.push('nº '+esc(x.bolNum));
       if(x.bolLinha) lb.push('<button type="button" class="btn" data-copiar="'+esc(x.bolLinha)+'" title="Copiar a linha digitável: '+esc(x.bolLinha)+'">copiar linha</button>');
       var tg=x.prox7?['Vence em 7 dias','a']:[SIT_PC_CURTA[x.sit]||s[0],s[1]];
@@ -1420,7 +1421,7 @@ function ficha(d,hist){
   // observação de pagamento a maior: preço cobrado na nota acima da tabela de preços da data de emissão (vem da conferência da nota)
   var maiorTab=((p.confNova&&p.confNova.diverg)||[]).filter(function(t){return typeof t==='string'&&/^Preço /.test(t)&&/a mais\s*$/.test(t)});
   if(maiorTab.length) sPag+='<span class="nota"><b>Cobrado acima da tabela de preços</b> — o preço da nota ficou maior que o da tabela vigente na data da emissão. Vale cobrar o laboratório.</span><ul class="arqs">'+maiorTab.map(function(t){return '<li><span class="nm">'+esc(t)+'</span></li>'}).join('')+'</ul>';
-  var acPag=(ed?'<button type="button" class="btn" id="nova-parc">Lançar parcela</button>':'')+(pode&&livres.length?'<button type="button" class="btn" data-anexar-ped="1">Anexar comprovante</button>':'')+(temP&&!/data-cob-ped/.test(bPg)?'<button type="button" class="btn" data-cob-ped="'+esc(p.id)+'">Mensagem ao laboratório</button>':'');
+  var acPag=(ed?'<button type="button" class="btn" id="nova-parc">Lançar parcela</button>':'')+(ed&&p.lab!=='CP'&&temPerm('pagamentos')?'<button type="button" class="btn" data-anexar-doc="boleto">Anexar boleto</button>':'')+(pode&&livres.length?'<button type="button" class="btn" data-anexar-ped="1">Anexar comprovante</button>':'')+(temP&&!/data-cob-ped/.test(bPg)?'<button type="button" class="btn" data-cob-ped="'+esc(p.id)+'">Mensagem ao laboratório</button>':'');
   // (0010) pedido-mãe: entregas (uma linha por remessa) e saldo por fórmula; pagamento só aqui no mãe
   if(p.tipo==='mae'&&p.entregas){
     var ents=p.entregas, sal=p.saldo;
@@ -1968,10 +1969,14 @@ function enviarItens(e){
 
 /* receita assinada e pedido de venda do laboratório: anexados pela ficha (ação anexar_documento) */
 var anexoDoc=null;
-function abrirAnexarDoc(tipo){
-  var nome=tipo==='receita'?'receita assinada':tipo==='nota_fiscal'?'nota fiscal (PDF)':'pedido de venda do laboratório';
+function abrirAnexarDoc(tipo,parcId){
+  var nome=tipo==='receita'?'receita assinada':tipo==='nota_fiscal'?'nota fiscal (PDF)':tipo==='boleto'?'boleto':'pedido de venda do laboratório';
   anexoDoc={tipo:tipo,repetidoOk:false};
-  abrirDlg('Anexar '+nome+' — '+fichaAtual.pedido.num,'<form id="f-doc" novalidate><div class="dlg-corpo">'+
+  // 27/12/2026: boleto anexado à mão (Injemed), ligado à parcela dele
+  var pcsB=tipo==='boleto'?fichaAtual.pedido.parc.filter(function(x){return x.sit!=='X'&&x.livre>0}):[];
+  var escP=tipo!=='boleto'?'':pcsB.length?'<label class="campo"><span>Parcela deste boleto</span><select class="ent" id="d-parc">'+pcsB.map(function(x){return '<option value="'+esc(x.id)+'"'+(x.id===parcId?' selected':'')+'>'+x.n+'/'+x.de+' · vence '+dt(x.venc)+' · '+R(x.valor)+(x.boleto?' · já tem boleto':'')+'</option>'}).join('')+'</select></label>':
+    '<p class="nota">Este pedido não tem parcela em aberto. O boleto fica guardado; depois use “Lançar parcela” para o vencimento e o valor entrarem em Pagamentos.</p>';
+  abrirDlg('Anexar '+nome+' — '+fichaAtual.pedido.num,'<form id="f-doc" novalidate><div class="dlg-corpo">'+escP+
     '<p style="margin:0 0 10px;color:var(--muted)">O arquivo fica ligado a este pedido e aparece em Documentos. Para trocar um arquivo errado, anexe o certo e avise Operações.</p>'+
     (tipo==='nota_fiscal'?'<label class="campo"><span>Número da nota fiscal</span><input class="ent" id="d-nf" inputmode="numeric" maxlength="12" required></label><label class="campo"><span>Justificativa <small>(registrada no histórico)</small></span><textarea class="ent" id="d-just" maxlength="500" rows="2"></textarea></label>':'')+
     '<label class="campo"><span>Arquivo <small>(PDF, JPG ou PNG, até 10 MB)</small></span><input class="ent" type="file" id="d-arq" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required></label>'+
@@ -1992,7 +1997,7 @@ async function enviarDoc(e){
   bt.disabled=true; bt.textContent='Enviando…'; out.innerHTML='';
   try{
     var b64=await lerArquivo(f);
-    var r=await api('ped_anexar_documento',{pedido_id:fichaAtual.pedido.id,tipo:anexoDoc.tipo,nf_numero:nfN||undefined,justificativa:dj||undefined,arquivo:{nome:f.name,tipo:f.type,base64:b64},confirmar_repetido:anexoDoc.repetidoOk},SOL_API);
+    var r=await api('ped_anexar_documento',{pedido_id:fichaAtual.pedido.id,tipo:anexoDoc.tipo,nf_numero:nfN||undefined,parcela_id:$('#d-parc')?$('#d-parc').value:undefined,justificativa:dj||undefined,arquivo:{nome:f.name,tipo:f.type,base64:b64},confirmar_repetido:anexoDoc.repetidoOk},SOL_API);
     fecharDlg(); avisar(r.mensagem||'Documento anexado.'); aposGravar();
   }catch(x){
     bt.disabled=false; bt.textContent='Anexar';
@@ -2258,7 +2263,7 @@ document.addEventListener('click',function(e){
   }
   if(b.dataset.itens){abrirItens();return}
   if(b.dataset.nfLigar){abrirNfPedido('ligar','');return}
-  if(b.dataset.anexarDoc){abrirAnexarDoc(b.dataset.anexarDoc);return}
+  if(b.dataset.anexarDoc){abrirAnexarDoc(b.dataset.anexarDoc,b.dataset.parcBol);return}
   if(b.id==='ed-pedido'){abrirEditarPedido();return}
   if(b.id==='canc-pedido'){abrirCancelar('pedido',fichaAtual.pedido.id,'Cancelar pedido '+fichaAtual.pedido.num,'O pedido continua no sistema, marcado como cancelado, com o motivo. Só o administrador pode reabrir.');return}
   if(b.id==='excl-pedido'){abrirCancelar('excluir',fichaAtual.pedido.id,'Excluir pedido '+fichaAtual.pedido.num,'Este pedido foi cancelado antes de ir ao laboratório. Ao excluir, ele some do sistema e o número '+fichaAtual.pedido.num+' não é reaproveitado: o próximo pedido gerado segue para o número seguinte.');return}

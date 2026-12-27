@@ -1723,3 +1723,6 @@ code.doc-senha{font-family:ui-monospace,monospace;letter-spacing:.08em}
 
 /* Processos (24/12/2026): no celular o cartão inteiro abre, não só o nome */
 @media (max-width:860px){.tabela.cartoes.toque tr{position:relative}.tabela.cartoes.toque td.c1 a::after{content:"";position:absolute;inset:0}}
+/* (27/12/2026) ficha do pedido: mensagens prontas para copiar, no mesmo quadro das demais seções */
+.msgs{background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:12px 14px 2px;margin:0 0 12px}
+.msgs .msg-pronta{margin-top:10px}.msgs .txt-cob{margin:6px 0}

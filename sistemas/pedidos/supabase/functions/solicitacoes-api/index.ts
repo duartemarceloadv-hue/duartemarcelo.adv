@@ -385,14 +385,17 @@ const DOC_TIPO: Record<string, { cat: string; pasta: string; nome: string }> = {
   pedido_venda: { cat: "pedido_venda", pasta: "pedidos-venda", nome: "Pedido de venda" },
   // nota fiscal em PDF (DANFE), com o número informado (10/12/2026): liga a nota ao pedido; a mesma nota pode valer para vários pedidos
   nota_fiscal: { cat: "nota_fiscal", pasta: "notas", nome: "Nota fiscal" },
+  // (27/12/2026) boleto anexado à mão pelo Compras: no Centro Paulista vem da Omie; a Injemed não tem integração
+  boleto: { cat: "boleto", pasta: "boletos", nome: "Boleto" },
 };
 async function pedAnexarDocumento(c: Ctx, b: any) {
   if (!c.gravar) throw new Erro(403, "Seu acesso é só de consulta; não é possível gravar.", "so_leitura");
   const id = uuid(b.pedido_id, "pedido");
   const t = DOC_TIPO[String(b.tipo || "")];
-  if (!t) throw new Erro(400, "Escolha o tipo de documento: receita, pedido de venda ou nota fiscal.");
+  if (!t) throw new Erro(400, "Escolha o tipo de documento: receita, pedido de venda, nota fiscal ou boleto.");
   // 26/12/2026: mesmas permissões e justificativa do pedidos-api (nf_pedido pede "notas"; receita pede "rec_ver"; nota e pedido de venda pedem "notas")
-  const assunto = b.tipo === "receita" ? "rec_ver" : "notas";
+  const assunto = b.tipo === "receita" ? "rec_ver" : b.tipo === "boleto" ? "pagamentos" : "notas";
+  const parcelaId = b.tipo === "boleto" && b.parcela_id ? uuid(b.parcela_id, "parcela") : null;
   if (!c.perm.includes(assunto)) throw new Erro(403, "Você não tem permissão para esta ação.", "sem_permissao", { permissao: assunto });
   const just = b.tipo === "nota_fiscal" ? txt(b.justificativa, 500) : null;
   if (b.tipo === "nota_fiscal" && (!just || just.length < 5)) throw new Erro(400, "Escreva a justificativa da correção (pelo menos 5 letras).", "justificativa");
@@ -441,6 +444,11 @@ async function pedAnexarDocumento(c: Ctx, b: any) {
       const [arq] = await tx`insert into pedidos_novo.arquivo (bucket, path, nome, tipo, tamanho, sha256, categoria, enviado_por)
         values (${BUCKET}, ${path}, ${nome}, ${tipo.mime}, ${bytes.length}, ${sha}, ${t.cat}, ${c.email}) returning id`;
       await tx`insert into pedidos_novo.pedido_arquivo (pedido_id, arquivo_id) values (${p.id}, ${arq.id}) on conflict do nothing`;
+      if (parcelaId) {
+        const [pa] = await tx`update pedidos_novo.parcela set boleto_arquivo_id = ${arq.id} where id = ${parcelaId} and pedido_id = ${p.id} and cancelada_motivo is null returning n, de`;
+        if (!pa) throw new Erro(404, "Parcela não encontrada neste pedido (ou cancelada).");
+        return { ok: true, arquivo_id: arq.id, repetido: rep.length > 0, mensagem: `Boleto da parcela ${pa.n}/${pa.de} anexado ao pedido ${p.num_interno || ""}.` };
+      }
       if (b.tipo === "nota_fiscal") {
         const [pl] = await tx`select laboratorio_id lab from pedidos_novo.pedido where id = ${p.id}`;
         let [n] = await tx`select id, cancelada from pedidos_novo.nota_fiscal where laboratorio_id = ${pl.lab} and numero = ${nfNum} for update`;
