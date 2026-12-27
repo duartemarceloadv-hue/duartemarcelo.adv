@@ -54,8 +54,14 @@ function erroTela(x,tela){if(D.estado.tela===tela&&x.status!==401&&x.status!==40
 function nomeUn(id){var u=(est.cat.unidades||[]).filter(function(x){return x.id===id})[0];return u?u.nome:''}
 function lblPerm(){return '<span class="fraco">marque para liberar, desmarque para bloquear</span>'}
 
-function mostraSenha(r){
-  D.abrirDlg('Senha provisória','<div class="dlg-corpo"><p>'+esc(r.mensagem)+'</p>'+(r.senha_provisoria?'<p class="nota">Esta senha aparece só agora. Anote ou copie e entregue à pessoa por um canal seguro.</p><p><span class="segredo" id="us-senha-v">'+esc(r.senha_provisoria)+'</span></p>':'')+'</div><div class="dlg-pe"><button type="button" class="botao" id="dlg-cancela">Fechar</button></div>');
+function mostraSenha(r,email){
+  // 27/12/2026 (decisão do dono): mensagem de convite pronta para copiar; o sistema não envia nada sozinho
+  var msg='';
+  if(r.senha_provisoria&&email){
+    var end=location.origin+location.pathname.replace(/[^/]*$/,'');
+    msg='Olá! O seu acesso ao Sistema de Operações da Dr. Hair está pronto.\n\nEndereço: '+end+'\nE-mail: '+email+'\nSenha provisória: '+r.senha_provisoria+'\n\nNo primeiro acesso, toque em \u201cPrimeiro acesso? Escolha a sua senha\u201d, digite o e-mail, a senha provisória e crie a sua senha (mínimo de 10 caracteres, com letras e números). Depois toque em \u201cPedir liberação do acesso\u201d e aguarde a liberação da Operações. Não compartilhe a senha com ninguém.';
+  }
+  D.abrirDlg('Senha provisória','<div class="dlg-corpo"><p>'+esc(r.mensagem)+'</p>'+(r.senha_provisoria?'<p class="nota">Esta senha aparece só agora. O sistema não envia nada: confira a mensagem abaixo, copie e entregue à pessoa por um canal seguro.</p><p><span class="segredo" id="us-senha-v">'+esc(r.senha_provisoria)+'</span></p>':'')+(msg?'<textarea class="txt-cob" id="us-msg" readonly rows="11" style="min-height:0;overflow:auto">'+esc(msg)+'</textarea>':'')+'</div><div class="dlg-pe"><button type="button" class="botao sec" id="dlg-cancela">Fechar</button>'+(msg?'<button type="button" class="botao" data-copiar="us-msg">Copiar mensagem</button>':'')+'</div>')
 }
 
 /* ---------- pedidos de acesso (primeiro acesso: a pessoa escolheu a senha, a Operações libera) ---------- */
@@ -279,7 +285,7 @@ async function criarAcessoPessoa(){
   if(j.length<5){m.textContent='Escreva a justificativa (pelo menos 5 letras).';return}
   var bt=$('#pa-criar'); bt.disabled=true; m.textContent='Criando…';
   try{var r=await api('usuario_criar',{pessoa_id:est.emb.id,email:em,cargo_id:est.ed.cargo||null,perfil_id:est.ed.perfil,todas:est.ed.todas,unidades:est.ed.unidades,ajustes:ajustesEd(),justificativa:j});
-    mostraSenha(r); D.acessoPessoa(est.emb);
+    mostraSenha(r,em); D.acessoPessoa(est.emb);
   }catch(x){bt.disabled=false;m.textContent=x.message}
 }
 function editarDatas(){
@@ -315,7 +321,7 @@ async function criarPessoa(conf){
   var bt=$('#np-criar'); bt.disabled=true; m.textContent='Cadastrando…';
   var d={nome:$('#np-nome').value,email:$('#np-email').value,telefone:$('#np-fone').value,obs:$('#np-obs').value,data_contratacao:$('#np-c').value||null,data_desligamento:$('#np-d').value||null,justificativa:j,dar_acesso:dar,confirmar_repetida:conf===true};
   if(dar){d.cargo_id=est.ed.cargo||null;d.perfil_id=est.ed.perfil;d.todas=est.ed.todas;d.unidades=est.ed.unidades;d.ajustes=ajustesEd()}
-  try{var r=await api('pessoa_criar',d); D.avisar(r.mensagem); if(r.senha_provisoria||dar) mostraSenha(r); D.abrirPessoa(r.id)}
+  try{var r=await api('pessoa_criar',d); D.avisar(r.mensagem); if(r.senha_provisoria||dar) mostraSenha(r,d.email); D.abrirPessoa(r.id)}
   catch(x){bt.disabled=false;m.textContent=x.message;
     if(x.corpo&&x.corpo.codigo==='nome_repetido') D.confirma('Nome repetido',x.message+' É outra pessoa com o mesmo nome?','Sim, é outra pessoa',function(){criarPessoa(true)})}
 }
@@ -337,7 +343,7 @@ M.cliques.push(function(b){
   if(b.id==='pa-datas'){editarDatas();return true}
   if(b.id==='np-criar'){criarPessoa();return true}
   if(b.dataset.novaPessoa!==undefined){abrirNovaPessoa();return true}
-  if(b.id==='us-senha'){var em=est.f.usuario.email;pedeJust('Redefinir senha — '+est.f.usuario.nome,'Gera uma nova senha provisória e a pessoa troca no próximo acesso.','','Redefinir senha',function(j){return api('usuario_senha',{email:em,justificativa:j}).then(function(r){D.fecharDlg();mostraSenha(r)})});return true}
+  if(b.id==='us-senha'){var em=est.f.usuario.email;pedeJust('Redefinir senha — '+est.f.usuario.nome,'Gera uma nova senha provisória e a pessoa troca no próximo acesso.','','Redefinir senha',function(j){return api('usuario_senha',{email:em,justificativa:j}).then(function(r){D.fecharDlg();mostraSenha(r,em)})});return true}
   if(b.id==='us-ativar'){var u=est.f.usuario,at=!u.ativo;pedeJust((at?'Reativar':'Desativar')+' — '+u.nome,at?'A pessoa volta a entrar no sistema.':'A pessoa deixa de entrar no sistema. Nada do que ela fez é apagado.','',at?'Reativar':'Desativar',function(j){return api('usuario_ativar',{email:u.email,ativo:at,justificativa:j}).then(function(r){D.fecharDlg();D.avisar(r.mensagem);recarrega(u.email)})});return true}
   if(b.dataset.perf){iniciaPerfil(perfilPor(b.dataset.perf));$('#tela').innerHTML=telaPerfis();var ed=$('#pf-editor');if(ed)ed.scrollIntoView({block:'start'});return true}
   if(b.id==='pf-novo'){iniciaPerfil(null);$('#tela').innerHTML=telaPerfis();var ed2=$('#pf-editor');if(ed2)ed2.scrollIntoView({block:'start'});return true}

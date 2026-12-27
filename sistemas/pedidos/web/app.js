@@ -1230,7 +1230,11 @@ function ficha(d,hist){
     '<ol class="linha-tempo" id="lt-passos">'+passos+'</ol>'+
     (podeReceber?'<div class="lt-bloco"><span class="bts"><button type="button" class="btn pri" id="b-receber">Receber</button></span></div>':'')+
     '<div id="f-receber-box"></div>';
-  h=migalha+qd(1,'sec-pedido','fcab',q1);
+  // 27/12/2026 (decisão do dono): mensagens prontas para copiar; o sistema não envia nada sozinho
+  var comMsg=(p.acoes||[]).filter(function(a){return a.msg}), msgsH='';
+  if(!canc&&comMsg.length) msgsH='<section class="msgs"><div class="sh2"><h3>Mensagens prontas</h3><span class="q">Confira o texto, copie e envie por e-mail ou WhatsApp. O sistema não envia nada sozinho.</span></div>'+comMsg.map(function(a,i){
+    return '<div class="msg-pronta"><b>'+esc(a.txt)+'</b> <span class="fraco">· para '+esc(a.para||'')+'</span><textarea class="txt-cob" id="msg-ped-'+i+'" readonly rows="'+Math.min(9,Math.ceil(a.msg.length/95)+1)+'" style="min-height:0;overflow:auto">'+esc(a.msg)+'</textarea><div class="acoes-f" style="margin:0 0 14px"><button type="button" class="botao mini" data-copiar="msg-ped-'+i+'">Copiar mensagem</button></div></div>'}).join('')+'</section>';
+  h=migalha+qd(1,'sec-pedido','fcab',q1)+msgsH;
 
   // ----- QUADRO 2: situação e ações de cada frente
   var cel=function(k,alvo,c,t,dd,bts){return '<div class="cel '+c+'"><button type="button" class="rot" data-ancora="'+alvo+'">'+esc(k)+' ›</button><span class="v">'+t+'</span>'+(dd?'<span class="d">'+dd+'</span>':'')+'<span class="bts">'+(bts||'<span class="fraco">Nada a fazer</span>')+'</span></div>'};

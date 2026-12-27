@@ -108,7 +108,7 @@ const LEITURA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
       order by case c.status when 'rascunho' then 0 when 'aprovada' then 1 when 'falha' then 2 else 3 end, u.nome, c.tipo limit 400`;
     const [n] = await sql`select count(*) filter (where status = 'rascunho')::int rascunho, count(*) filter (where status = 'aprovada')::int aprovada,
       count(*) filter (where status = 'falha')::int falha, count(*) filter (where status = 'enviada')::int enviada from public.cobrancas`;
-    return { itens: l, contagem: n, email_ligado: !!Deno.env.get("RESEND_API_KEY") && !!Deno.env.get("EMAIL_FROM") };
+    return { itens: l, contagem: n, email_ligado: false /* decisão do dono (27/12/2026): o sistema não envia e-mail sozinho */ };
   },
   // quem é e o que pode no módulo
   async eu(c) {
@@ -250,12 +250,6 @@ async function garanteItem(q: any, unidade: string, k: string) {
   await q`insert into public.itens (unidade_id, item_key) values (${unidade}, ${k}) on conflict do nothing`;
 }
 
-// 26/12/2026: chave de idempotência do e-mail = id + resumo do conteúdo; corrigir assunto, texto ou destinatário depois de uma falha gera chave nova
-async function chaveEnvio(x: any): Promise<string> {
-  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode([x.assunto, x.texto, x.destinatario].join("\u0001")));
-  return x.id + "-" + Array.from(new Uint8Array(h)).slice(0, 8).map((n) => n.toString(16).padStart(2, "0")).join("");
-}
-
 const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
   // Cobranças: o sistema prepara os rascunhos todo dia útil; nada sai sem a aprovação de quem confere.
   async cobranca_gerar(c, _b) {
@@ -285,44 +279,18 @@ const GRAVA: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     await sql`update public.cobrancas set status = 'descartada', atualizada_em = now() where id = any(${arr(l.map((x: any) => x.id))}::uuid[])`;
     return { ok: true, mensagem: l.length === 1 ? "Cobrança descartada." : `${l.length} cobranças descartadas.` };
   },
-  // Aprovar = autorizar o envio. Com o serviço de e-mail ligado, sai na hora; sem ele, fica "aprovada" e dá para marcar como enviada à mão.
+  // 27/12/2026 (decisão do dono): o sistema NUNCA envia e-mail sozinho. Aprovar só deixa a cobrança pronta; a pessoa copia o texto,
+  // confere, envia por fora (e-mail ou WhatsApp) e usa "Marcar como enviada".
   async cobranca_aprovar(c, b) {
     exigeConferir(c);
     const ids = (Array.isArray(b.ids) ? b.ids : [b.id]).slice(0, 60).map((i: unknown) => uuid(i, "cobrança"));
-    // 26/12/2026: só entra quem está em rascunho, falha ou aprovada e é de unidade ativa; o escopo é conferido antes de reservar
+    // só entra quem está em rascunho, falha ou aprovada e é de unidade ativa; o escopo é conferido antes de gravar
     const ELEG = "status in ('rascunho','falha','aprovada') and not exists (select 1 from nucleo.unidade n where n.doc_unidade_id = public.cobrancas.unidade_id and not n.ativo)";
     const el = await sql`select id, unidade_id from public.cobrancas where id = any(${arr(ids)}::uuid[]) and ${sql.unsafe(ELEG)}`;
     el.forEach((x: any) => noEscopo(c, x.unidade_id));
-    const chave = Deno.env.get("RESEND_API_KEY"), de = Deno.env.get("EMAIL_FROM");
-    let enviadas = 0, falhas = 0, aguardando = 0, semRegistro = 0;
-    // reserva atômica: com o e-mail ligado, 'enviando' impede que dois cliques ou duas pessoas enviem a mesma cobrança
-    const l = await sql`update public.cobrancas set status = ${chave && de ? "enviando" : "aprovada"}, aprovada_por = ${c.email}, aprovada_em = now(), erro = null, atualizada_em = now()
-      where id = any(${arr(el.map((x: any) => x.id))}::uuid[]) and ${sql.unsafe(ELEG)} returning id, unidade_id, assunto, texto, destinatario`;
-    for (const x of l) {
-      if (!chave || !de) { aguardando++; continue; }
-      if (!x.destinatario) { await sql`update public.cobrancas set status = 'falha', erro = 'A unidade não tem e-mail cadastrado.' where id = ${x.id}`; falhas++; continue; }
-      try {
-        const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json", "Idempotency-Key": await chaveEnvio(x) },
-          body: JSON.stringify({ from: de, to: [x.destinatario], subject: x.assunto, text: x.texto }) });
-        if (!r.ok) throw new Error(`o serviço de e-mail recusou (${r.status})`);
-      } catch (e) {
-        await sql`update public.cobrancas set status = 'falha', erro = ${String((e as Error).message).slice(0, 300)} where id = ${x.id}`; falhas++; continue;
-      }
-      // o e-mail já saiu: se a gravação falhar, a cobrança fica 'enviando' (não volta a 'falha') para não ser enviada de novo
-      try {
-        await sql.begin(async (q: any) => {
-          await q`update public.cobrancas set status = 'enviada', enviada_em = now(), enviada_por = ${c.email}, erro = null where id = ${x.id}`;
-          await log(q, x.unidade_id, autorOp(c), "Cobrança enviada por e-mail", x.assunto);
-        });
-      } catch (e) { console.error(e); semRegistro++; }
-      enviadas++;
-    }
-    const partes = [];
-    if (enviadas) partes.push(`${enviadas} enviada(s)`);
-    if (aguardando) partes.push(`${aguardando} aprovada(s), aguardando a ligação do e-mail (você pode copiar o texto ou marcar como enviada)`);
-    if (semRegistro) partes.push(`${semRegistro} saiu por e-mail mas o registro não foi gravado: ela fica em "Enviando"; use "Marcar como enviada"`);
-    if (falhas) partes.push(`${falhas} com falha`);
-    return { ok: true, mensagem: partes.join("; ") || "Nada para aprovar." };
+    const l = await sql`update public.cobrancas set status = 'aprovada', aprovada_por = ${c.email}, aprovada_em = now(), erro = null, atualizada_em = now()
+      where id = any(${arr(el.map((x: any) => x.id))}::uuid[]) and ${sql.unsafe(ELEG)} returning id`;
+    return { ok: true, mensagem: l.length ? `${l.length} aprovada(s). Abra cada uma, copie o texto, envie por fora e use "Marcar como enviada".` : "Nada para aprovar." };
   },
   async cobranca_marcar_enviada(c, b) {
     exigeConferir(c);

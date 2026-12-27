@@ -451,8 +451,12 @@ async function saldoMaes(ids: string[]) {
 // valor que ainda falta pagar de um conjunto de parcelas (desconta pagamento parcial): fonte única para ações, cartões do Início e lista
 const faltaPagar = (l: Parc[]) => r2(l.reduce((t: number, x: Parc) => t + (x.livre || 0), 0));
 function acoesDo(p: Ped) {
-  const a: { peso: number; cor: string; txt: string }[] = [];
+  const a: { peso: number; cor: string; txt: string; msg?: string; para?: string }[] = [];
   if (p.sit === "X") return a;
+  // 27/12/2026 (decisão do dono): o sistema não envia mensagem nenhuma; cada ação que pede contato traz o texto pronto (msg) e a quem (para)
+  // para a pessoa conferir, copiar e enviar. Sem nome de paciente e sem valor além do que a própria ação já mostra.
+  const ped = p.num + (p.numLab ? " (nº " + p.numLab + " no laboratório)" : "");
+  const ola = (para: string) => "Olá" + (para ? ", " + para : "") + "! ";
   if (p.sit === "D") {
     a.push({ peso: 30, cor: "--blue", txt: p.sub === 0 ? "Completar o rascunho — incluir os produtos" : "Confirmar o envio — pedido ainda em rascunho" });
     return a;
@@ -464,29 +468,41 @@ function acoesDo(p: Ped) {
   // vencidas e a vencer em 7 dias: pedir a quem paga (financeiro: PIX e boleto; sócio: cartão) — regra de 09/12/2026
   const porQuem = (l: Parc[]) => { const o: Record<string, Parc[]> = {}; l.forEach((x) => (o[x.quem || "financeiro"] ||= []).push(x)); return Object.entries(o); };
   for (const [q, l] of porQuem(p.parc.filter((x: Parc) => x.sit === "V")))
-    a.push({ peso: 100, cor: "--red", txt: "Pedir pagamento ao " + q + " — " + plural(l.length, "parcela vencida", "parcelas vencidas") + " — " + R(faltaPagar(l)) });
-  if (p.atraso > 0) a.push({ peso: 60 + Math.min(p.atraso, 39), cor: "--red", txt: "Cobrar laboratório — " + plural(p.atraso, "dia", "dias") + " além do prazo" });
+    a.push({ peso: 100, cor: "--red", txt: "Pedir pagamento ao " + q + " — " + plural(l.length, "parcela vencida", "parcelas vencidas") + " — " + R(faltaPagar(l)), para: q,
+      msg: ola("") + "Pode providenciar o pagamento do pedido " + ped + " do laboratório " + p.labNome + " (unidade " + p.un + ")? " + plural(l.length, "parcela está vencida", "parcelas estão vencidas") + ", no valor de " + R(faltaPagar(l)) + ". Se já pagou, me envie o comprovante, por favor. Obrigado!" });
+  if (p.atraso > 0) a.push({ peso: 60 + Math.min(p.atraso, 39), cor: "--red", txt: "Cobrar laboratório — " + plural(p.atraso, "dia", "dias") + " além do prazo", para: p.labNome,
+    msg: ola(p.labNome) + "Poderiam nos informar a previsão de envio do pedido " + ped + ", da unidade " + p.un + "? O prazo era " + dt(p.prazo) + " e já passaram " + plural(p.atraso, "dia", "dias") + ". Obrigado!" });
   for (const [q, l] of porQuem(p.parc.filter((x: Parc) => x.prox7)))
-    a.push({ peso: 58, cor: "--blue", txt: "Pedir ao " + q + " para programar até " + dt(l[0].venc) + " — " + R(faltaPagar(l)) });
+    a.push({ peso: 58, cor: "--blue", txt: "Pedir ao " + q + " para programar até " + dt(l[0].venc) + " — " + R(faltaPagar(l)), para: q,
+      msg: ola("") + "Pode programar o pagamento do pedido " + ped + " do laboratório " + p.labNome + " (unidade " + p.un + ") até " + dt(l[0].venc) + "? Valor: " + R(faltaPagar(l)) + ". Obrigado!" });
   const pf = p.parc.filter((x: Parc) => x.sit === "F");
-  if (pf.length) a.push({ peso: 48, cor: "--amber", txt: "Confirmar a forma de pagamento com o laboratório e o que já foi pago — " + plural(pf.length, "parcela", "parcelas") + ", " + R(r2(pf.reduce((t: number, x: Parc) => t + x.valor, 0))) });
+  if (pf.length) a.push({ peso: 48, cor: "--amber", txt: "Confirmar a forma de pagamento com o laboratório e o que já foi pago — " + plural(pf.length, "parcela", "parcelas") + ", " + R(r2(pf.reduce((t: number, x: Parc) => t + x.valor, 0))), para: p.labNome,
+    msg: ola(p.labNome) + "Podem confirmar a forma de pagamento e o que já foi pago do pedido " + ped + ", da unidade " + p.un + "? Temos " + plural(pf.length, "parcela", "parcelas") + " em aberto, no total de " + R(r2(pf.reduce((t: number, x: Parc) => t + x.valor, 0))) + ". Obrigado!" });
   for (const [q, l] of porQuem(p.parc.filter((x: Parc) => x.sit === "C")))
-    a.push({ peso: 46, cor: "--amber", txt: "Confirmar pagamento com o " + q + " — a planilha do laboratório diz pago, sem comprovante e sem baixa na Omie — " + plural(l.length, "parcela", "parcelas") + ", " + R(r2(l.reduce((t: number, x: Parc) => t + x.valor, 0))) });
+    a.push({ peso: 46, cor: "--amber", txt: "Confirmar pagamento com o " + q + " — a planilha do laboratório diz pago, sem comprovante e sem baixa na Omie — " + plural(l.length, "parcela", "parcelas") + ", " + R(r2(l.reduce((t: number, x: Parc) => t + x.valor, 0))), para: q,
+      msg: ola("") + "A planilha do laboratório " + p.labNome + " mostra o pedido " + ped + " (unidade " + p.un + ") como pago, mas não temos o comprovante nem a baixa. Pode me enviar o comprovante do pagamento de " + R(r2(l.reduce((t: number, x: Parc) => t + x.valor, 0))) + "? Obrigado!" });
   // (0009) pedido sem parcela: confirmar o pagamento (o sistema antigo ou a planilha disse pago, sem comprovante nem data)
   if (p.pagEf === "confirmar" && !p.parc.some((x: Parc) => x.sit !== "X"))
     a.push({ peso: 46, cor: "--amber", txt: "Confirmar pagamento — " + (p.pagAntigo?.aviso || "sem comprovante e sem data de pagamento na planilha") });
   for (const t of p.avisosAvulsa || []) a.push({ peso: 44, cor: "--amber", txt: "Confirmar com o laboratório — " + t });
   if (p.pagEspera) a.push({ peso: 22, cor: "--gray", txt: (p.pagEf === "solicitado" ? "Aguardando o financeiro pagar — solicitado" + (p.pagSol ? " em " + dt(p.pagSol) : "") : (p.linkPag && p.linkPag.meio !== "link" ? "Aguardando o sócio pagar (" + (p.linkPag.meio === "pix" ? "PIX" : "máquina do laboratório") + ")" : "Aguardando o pagamento pelo link enviado")) });
-  if (p.pedirPag) a.push({ peso: 56, cor: "--blue", txt: "Solicitar pagamento ao " + p.pagador + " — laboratório em " + p.etapa.toLowerCase() });
-  if (p.diasCaminho > 7) a.push({ peso: 50, cor: "--amber", txt: "Confirmar recebimento — a caminho há " + p.diasCaminho + " dias" });
+  if (p.pedirPag) a.push({ peso: 56, cor: "--blue", txt: "Solicitar pagamento ao " + p.pagador + " — laboratório em " + p.etapa.toLowerCase(), para: p.pagador,
+    msg: ola("") + "O pedido " + ped + " do laboratório " + p.labNome + " (unidade " + p.un + ") está em " + p.etapa.toLowerCase() + " e já pode ser pago. Pode providenciar o pagamento? Valor: " + R(p.total) + ". Obrigado!" });
+  if (p.diasCaminho > 7) a.push({ peso: 50, cor: "--amber", txt: "Confirmar recebimento — a caminho há " + p.diasCaminho + " dias", para: "Unidade " + p.un,
+    msg: ola("equipe da unidade " + p.un) + "O pedido " + ped + " (" + p.labNome + ") saiu do laboratório há " + p.diasCaminho + " dias e ainda não consta como recebido no sistema. Vocês já receberam? Se sim, me respondam com a data em que chegou. Se ainda não chegou, me avisem para eu cobrar a transportadora. Obrigado!" });
   else if (p.semRec30) {
     // o motivo diz o que falta: nota fiscal sem coleta na transportadora, ou nenhuma nota no sistema
     const motivo = /SEM COLETA/i.test(p.rast || "") ? "nota fiscal sem coleta na transportadora" : (!p.temNf && !p.rast ? "sem nota fiscal no sistema" : "sem confirmação de chegada");
-    a.push({ peso: 49, cor: "--amber", txt: "Confirmar recebimento — enviado há " + p.diasSemRec + " dias (" + motivo + ")" });
+    a.push({ peso: 49, cor: "--amber", txt: "Confirmar recebimento — enviado há " + p.diasSemRec + " dias (" + motivo + ")", para: "Unidade " + p.un,
+      msg: ola("equipe da unidade " + p.un) + "O pedido " + ped + " (" + p.labNome + ") foi enviado" + (p.env ? " em " + dt(p.env) : "") + " (há " + p.diasSemRec + " dias) e ainda não consta como recebido no sistema." +
+        (/SEM COLETA/i.test(p.rast || "") ? " A nota fiscal está sem coleta registrada na transportadora." : "") +
+        " Vocês já receberam? Se sim, me respondam com a data em que chegou. Se ainda não chegou, me avisem para eu cobrar o laboratório e a transportadora. Obrigado!" });
   }
-  if (p.labDizEnviou) a.push({ peso: 45, cor: "--amber", txt: "Confirmar recebimento — o laboratório marcou “" + p.etapa.toLowerCase() + "”, mas não temos a data de envio" });
+  if (p.labDizEnviou) a.push({ peso: 45, cor: "--amber", txt: "Confirmar recebimento — o laboratório marcou “" + p.etapa.toLowerCase() + "”, mas não temos a data de envio", para: p.labNome,
+    msg: ola(p.labNome) + "Na planilha, o pedido " + ped + " (unidade " + p.un + ") está como “" + p.etapa.toLowerCase() + "”, mas não temos a data de envio. Poderiam informar quando foi enviado e o código de rastreio? Obrigado!" });
   const pb = p.parc.filter((x: Parc) => x.sit === "P");
-  if (pb.length) a.push({ peso: 40, cor: "--amber", txt: "Cobrar baixa na Omie ao laboratório — " + plural(pb.length, "parcela quitada", "parcelas quitadas") + " com comprovante, " + R(r2(pb.reduce((t: number, x: Parc) => t + x.valor, 0))) });
+  if (pb.length) a.push({ peso: 40, cor: "--amber", txt: "Cobrar baixa na Omie ao laboratório — " + plural(pb.length, "parcela quitada", "parcelas quitadas") + " com comprovante, " + R(r2(pb.reduce((t: number, x: Parc) => t + x.valor, 0))), para: p.labNome,
+    msg: ola(p.labNome) + "O pedido " + ped + " (unidade " + p.un + ") tem " + plural(pb.length, "parcela paga", "parcelas pagas") + ", no total de " + R(r2(pb.reduce((t: number, x: Parc) => t + x.valor, 0))) + ", com comprovante. Poderiam dar a baixa no título? Obrigado!" });
   if (p.linkPag?.pagoEm && !p.linkPag.lancado) {
     if (p.parc.some((x: Parc) => x.livre > 0)) a.push({ peso: 70, cor: "--amber", txt: "Lançar nas parcelas o comprovante " + (p.linkPag.meio === "pix" ? "do PIX" : "do cartão") + " enviado pelo sócio" });
     else a.push({ peso: 24, cor: "--gray", txt: (p.linkPag.meio === "pix" ? "PIX pago" : "Cartão pago") + ", com comprovante — aguardando a nota para lançar" });
@@ -584,7 +600,7 @@ const linhaPedido = (p: Ped, nfs: Record<string, string[]>, nfDet: Record<string
   return {
     id: p.id, num: p.num, ant: p.ant, numLab: p.numLab, lab: p.lab, labNome: p.labNome, un: p.un, unidade_id: p.unidade_id,
     env: p.env, prazo: p.prazo, prazoDias: p.prazoDias, exp: p.exp, rec: p.rec, parcial: p.parcial, rast: p.rast, etapa: p.etapa, obsLab: p.obsLab, pagEf: p.pagEf, bonif: p.bonif || false, expPelaNf: p.expPelaNf || false, pagSit: p.bonif ? "bonificacao" : (p.pagReg?.situacao || null), pagSitEm: p.pagReg?.pago_em || null, pagQtd: p.pagQtd, pagAntigo: p.pagAntigo, pagSol: p.pagSol, pagPago: p.pagPago, pagForma: p.pagForma, sit: p.sit,
-    sub: p.sub, inf: p.inf, frete: p.frete, total: p.total, atraso: p.atraso, diasCaminho: p.diasCaminho, acoes: p.acoes, teste: p.teste,
+    sub: p.sub, inf: p.inf, frete: p.frete, total: p.total, atraso: p.atraso, diasCaminho: p.diasCaminho, acoes: p.acoes.map(({ msg: _m, ...x }: any) => x), teste: p.teste, // a mensagem pronta só vai na ficha do pedido (a lista fica leve)
     parc: {
       n: ativas.length,
       ok: ativas.filter((x: Parc) => x.sit === "Q" || x.sit === "P").length,
