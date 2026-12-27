@@ -16,3 +16,4 @@ Só o que o histórico do git comprova (data do commit entre parênteses). Detal
 - 24/12: certificados e acessos no site oficial (`certificados-api`).
 - 25/12: cartões de saúde e de Documentos no Início.
 - 26/12: solicitação de reposição pelo link das unidades, sem login (origem `solicitacao`, migração 0140 registrada no repositório); inventário do mês no Início; mapa do ecossistema, runbook e cópia das funções publicadas (`sistemas/_publicado`).
+- 27/12: comprovante que chegou antes da nota é lançado sozinho quando o valor bate, e parcela digitada paga é trocada pelos títulos da Omie mesmo quando a cobrança vem em mais de uma nota (0157); alarme falso de validade retirado da saúde (0158).
