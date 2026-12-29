@@ -1,0 +1,2 @@
+-- 0062: as 104 receitas do sistema antigo entram em pedidos_novo.receita/receita_item (legado_ref 'receitas:<id>').
+-- Carga aplicada no banco pela migração trazer_receitas_do_sistema_antigo, a partir de pedidos_novo.legado_doc.

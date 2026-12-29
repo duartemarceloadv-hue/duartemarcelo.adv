@@ -1,0 +1,5 @@
+-- R134: toda gravação tem evento com autor; evento sem autor, ou pedido/parcela/item sem nenhum evento.
+select 'evento sem autor' as problema, e.id::text as ref from pedidos_novo.evento e where e.por is null or btrim(e.por) = ''
+union all select 'pedido sem evento recente', p.num_interno from pedidos_novo.pedido p where not coalesce(p.teste, false) and not exists (select 1 from pedidos_novo.evento e where e.tabela = 'pedido' and e.registro_id = p.id::text and e.em >= p.atualizado_em - interval '1 minute')
+union all select 'parcela sem evento', p.num_interno from pedidos_novo.parcela pa join pedidos_novo.pedido p on p.id = pa.pedido_id where not coalesce(p.teste, false) and not exists (select 1 from pedidos_novo.evento e where e.tabela = 'parcela' and e.registro_id = pa.id::text)
+union all select 'item sem evento', p.num_interno from pedidos_novo.pedido_item i join pedidos_novo.pedido p on p.id = i.pedido_id where not coalesce(p.teste, false) and not exists (select 1 from pedidos_novo.evento e where e.tabela = 'pedido_item' and e.registro_id = i.id::text);

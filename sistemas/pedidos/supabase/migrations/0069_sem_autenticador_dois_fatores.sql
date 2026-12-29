@@ -1,0 +1,3 @@
+-- Decisão do dono (06/12/2026): ninguém é obrigado a usar o autenticador (dois fatores).
+-- Só o campo 'mfa' de nucleo.acesso() passou a ser false; o resto da função é igual (ver migração aplicada no banco).
+-- Efeito colateral: "ver como outra pessoa" exige sessão aal2 e deixa de funcionar para quem não usa autenticador.

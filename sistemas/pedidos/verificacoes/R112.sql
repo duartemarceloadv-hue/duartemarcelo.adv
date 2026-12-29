@@ -1,0 +1,2 @@
+-- R112: a observação geral do pedido só é preenchida quando vazia; o robô da planilha não pode trocar um pedido.obs que já tinha texto.
+select p.num_interno, e.em from pedidos_novo.evento e join pedidos_novo.pedido p on p.id::text = e.registro_id where e.tabela = 'pedido' and e.acao = 'update' and e.por like 'robo-planilha%' and coalesce(btrim(e.antes->>'obs'), '') <> '' and (e.antes->>'obs') is distinct from (e.depois->>'obs') and not coalesce(p.teste, false);

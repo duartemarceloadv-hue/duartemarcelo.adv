@@ -1,0 +1,1692 @@
+/* Laboratórios (Pedidos novo) — casca do sistema único (kit r2-designer, seção B):
+   menu lateral navy + cabeçalho fixo de 56 px + página que rola inteira (sem rolagem interna, sem gaveta).
+   Roboto guardada no próprio sistema (pasta fonts/, licença OFL): a mesma letra em qualquer aparelho, sem baixar nada da internet.
+   É a fonte padrão de todo o sistema (decisão do dono, 28/11/2026). Tamanho fixo: 10 px no computador, 14 px no celular.
+   5 cores de situação, sempre com texto. */
+@font-face{font-family:"Roboto";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/roboto-latin-400-normal.woff2") format("woff2")}
+@font-face{font-family:"Roboto";font-style:normal;font-weight:600 700;font-display:swap;src:url("fonts/roboto-latin-700-normal.woff2") format("woff2")}
+:root{
+  --f1:18px; --f2:14px; --f3:12px; --f4:11px; --h:30px;
+  --font:"Roboto","Segoe UI",system-ui,-apple-system,"Noto Sans","Helvetica Neue",Arial,sans-serif;
+  --bg:#F3F5F7; --surface:#FFFFFF; --surface-2:#F8FAFB;
+  --fg:#1F2A33; --muted:#55636F; --line:#DCE2E8; --field:#8A96A3;
+  --menu:#040421; --menu-fg:#DADAE6; --menu-hover:#16163D; --gold:#DEC87D;
+  --primary:#040421; --primary-ink:#FFFFFF; --focus:#1D5A85;
+  --n:#4F5C69; --n-bg:#E9EDF1; --i:#1D5A85; --i-bg:#E2EDF6; --s:#1B6E41; --s-bg:#E0F1E6;
+  --a:#855400; --a-bg:#FBEFD6; --d:#A8231A; --d-bg:#FBE7E5;
+  --shadow:0 1px 2px rgba(20,35,45,.06); --overlay:rgba(16,24,32,.4);
+  /* nomes antigos das cores usados pela API nas ações (--red etc.) apontam para as 5 cores do kit */
+  --red:var(--d); --amber:var(--a); --blue:var(--i); --green:var(--s); --gray:var(--n); --teal:var(--i);
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#11161C; --surface:#19212A; --surface-2:#1E2731; --fg:#E3E9EE; --muted:#A2AFBC; --line:#2A3540; --field:#6E7C8A;
+  --menu:#040421; --menu-fg:#C9C9D9; --menu-hover:#16163D; --primary:#8CC2EA; --primary-ink:#0D1A25; --focus:#8CC2EA;
+  --n:#B3BEC9; --n-bg:#26303A; --i:#8CC2EA; --i-bg:#1D3346; --s:#86D3A4; --s-bg:#173323; --a:#F0C46F; --a-bg:#3A2D14; --d:#F29B92; --d-bg:#3D1F1C;
+  --shadow:none; --overlay:rgba(0,0,0,.6); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11161C; --surface:#19212A; --surface-2:#1E2731; --fg:#E3E9EE; --muted:#A2AFBC; --line:#2A3540; --field:#6E7C8A;
+  --menu:#040421; --menu-fg:#C9C9D9; --menu-hover:#16163D; --primary:#8CC2EA; --primary-ink:#0D1A25; --focus:#8CC2EA;
+  --n:#B3BEC9; --n-bg:#26303A; --i:#8CC2EA; --i-bg:#1D3346; --s:#86D3A4; --s-bg:#173323; --a:#F0C46F; --a-bg:#3A2D14; --d:#F29B92; --d-bg:#3D1F1C;
+  --shadow:none; --overlay:rgba(0,0,0,.6); color-scheme:dark}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:var(--f3);line-height:1.45;font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%}
+h1,h2,h3,p{margin:0}
+h1{font-size:var(--f1);font-weight:600}
+h2{font-size:var(--f2);font-weight:600}
+h3{font-size:var(--f3);font-weight:600}
+small,.small{font-size:var(--f4)}
+b,strong{font-weight:600}
+a{color:var(--i)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ---------- casca ---------- */
+.app{display:flex;min-height:100vh}
+.menu{width:188px;flex:none;background:var(--menu);color:var(--menu-fg);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding-left:env(safe-area-inset-left,0px)}
+.logo{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:14px 12px 12px;border-bottom:1px solid rgba(255,255,255,.08)}
+.logo .lg-t{color:var(--gold);font-size:var(--f3);font-weight:600;letter-spacing:.2px;white-space:nowrap}
+.logo .lg-g{height:70px;width:auto;display:block}
+.logo .lg-s{display:none;height:40px;width:auto}
+.mk{width:28px;height:28px;border:1.5px solid var(--gold);color:var(--gold);border-radius:6px;display:grid;place-items:center;font-size:var(--f4);font-weight:600;flex:none}
+.menu nav{display:flex;flex-direction:column;padding:10px 8px;gap:2px}
+.mi{display:flex;align-items:center;gap:12px;height:40px;padding:0 10px;border-radius:6px;color:var(--menu-fg);text-decoration:none;white-space:nowrap}
+.mi:hover{background:var(--menu-hover)}
+.mi svg,.barinf svg{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.mi.on{color:var(--gold);background:var(--menu-hover);font-weight:600}
+.mod{position:relative;display:flex;flex-direction:column}
+.sub{display:flex;flex-direction:column;padding:2px 0 6px 14px}
+.sub-t{display:none}
+.sub a{display:flex;align-items:center;gap:10px;color:var(--menu-fg);text-decoration:none;font-size:var(--f3);height:30px;padding:0 10px;border-radius:4px;white-space:nowrap}
+.sub a svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.sub a:hover{background:var(--menu-hover)}
+.sub a.on{color:var(--gold);font-weight:600}
+.menu .rod{margin-top:auto;padding:12px 18px;font-size:var(--f4);opacity:.8}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+header.cab{position:sticky;top:var(--vc,0px);z-index:9;height:56px;background:var(--surface);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px))}
+.cab .esp{flex:1}
+.mk-m{display:none;width:34px;height:34px;border-radius:8px;background:#040421;place-items:center;flex:none}
+.mk-m img{height:24px;width:auto;display:block}
+.unid{display:flex;align-items:center;gap:8px;min-width:0}
+.unid .lb{font-size:var(--f4);color:var(--muted)}
+.unid select{height:var(--h);border:1px solid var(--field);border-radius:6px;background:var(--surface);padding:0 8px;font-weight:600;max-width:300px;min-width:0}
+.unid.rest select{background:var(--i-bg);border-color:var(--i)}
+.uwrap{position:relative}
+.usr{width:36px;height:36px;border-radius:50%;border:1px solid var(--field);background:var(--surface-2);display:grid;place-items:center;font-weight:600;font-size:var(--f4);cursor:pointer;flex:none}
+.usrpop{position:absolute;right:0;top:44px;z-index:20;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:6px;width:220px}
+.usrpop .nm{padding:6px 10px;font-weight:600;overflow-wrap:anywhere}
+.usrpop .pf{padding:0 10px 6px;color:var(--muted);font-size:var(--f4);overflow-wrap:anywhere}
+.usrpop button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:4px;cursor:pointer}
+.usrpop button:hover{background:var(--surface-2)}
+.faixa{background:var(--a-bg);color:var(--a);font-size:var(--f4);padding-block:6px;padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px));border-bottom:1px solid var(--line)}
+.pg{padding-block:14px 40px;padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:10px;min-width:0}
+.tit{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap}
+.tit .ac{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.atual{color:var(--muted);font-size:var(--f4);margin-top:-10px}
+.migalha{font-size:var(--f4);color:var(--muted);margin-bottom:-8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.migalha button{border:0;background:none;padding:0;color:var(--i);cursor:pointer;font-size:var(--f4);text-decoration:underline}
+.barinf{display:none}
+
+/* ---------- botões, selos, textos ---------- */
+.btn,.botao{height:var(--h);border-radius:6px;border:1px solid var(--field);background:var(--surface);color:var(--fg);padding:0 14px;cursor:pointer;font-weight:600;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
+.btn:hover,.botao.sec:hover{background:var(--surface-2)}
+.btn.pri,.botao{background:var(--primary);border-color:var(--primary);color:var(--primary-ink)}
+.botao.sec{background:var(--surface);border-color:var(--field);color:var(--fg)}
+.btn.pri:hover,.botao:not(.sec):hover{filter:brightness(1.08)}
+.btn.sm,.botao.mini{height:28px;padding:0 10px;font-size:var(--f4)}
+.btn.lnk{border-color:transparent;background:none;color:var(--i);padding:0 6px}
+.botao.grande{width:100%;height:40px}
+.btn[disabled],.botao[disabled]{opacity:.5;cursor:not-allowed}
+.btn.perigo{color:var(--d)}
+.link{background:none;border:0;color:var(--i);cursor:pointer;padding:0;font-size:inherit;text-decoration:underline;font-weight:600}
+.link.perigo{color:var(--d)}
+.selo,.tag{display:inline-flex;align-items:center;min-height:20px;padding:0 8px;border-radius:10px;font-size:var(--f4);font-weight:400;white-space:nowrap;background:var(--n-bg);color:var(--n)}
+.selo.n{color:var(--n);background:var(--n-bg)} .selo.i{color:var(--i);background:var(--i-bg)}
+.selo.s{color:var(--s);background:var(--s-bg)} .selo.a{color:var(--a);background:var(--a-bg)}
+.selo.d{color:var(--d);background:var(--d-bg)}
+.fraco{color:var(--muted)}
+.vermelho{color:var(--d)}
+.ok{color:var(--s)}
+.nao{color:var(--d)}
+.num{font-variant-numeric:tabular-nums}
+.r{text-align:right}
+.nw{white-space:nowrap}
+.sub2{display:block;font-size:var(--f4);color:var(--muted)}
+.vazio{padding:28px 16px;text-align:center;color:var(--muted)}
+.mais{display:block;margin:0 auto;border:1px solid var(--field);background:var(--surface);border-radius:6px;height:36px;padding:0 16px;cursor:pointer;font-weight:600}
+.aviso{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;max-width:min(520px,calc(100% - 32px));opacity:0;transition:all .2s;z-index:40;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.aviso.on{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- filtros e campos ---------- */
+.filtros{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;box-shadow:var(--shadow)}
+.filtros .contagem{margin-left:auto;align-self:center;font-size:var(--f4);color:var(--muted)}
+.campo{display:flex;flex-direction:column;gap:2px;min-width:0}
+.campo>span{font-size:var(--f4);color:var(--muted)}
+.campo>span small{font-size:var(--f4)}
+.campo.chk{flex-direction:row;align-items:center;gap:6px;height:var(--h)}
+.campo.chk>span{font-size:var(--f3);color:var(--fg)}
+.campo.c-busca{flex:1 1 240px}
+.sel,.busca,.ent{height:var(--h);border:1px solid var(--field);border-radius:6px;background:var(--surface);color:var(--fg);padding:0 10px;max-width:100%;min-width:0}
+.busca{width:100%}
+.sel{max-width:200px}
+textarea.ent{height:auto;min-height:72px;padding:8px 10px;width:100%;resize:vertical}
+.ent{width:100%}
+.dlg .campo,.acesso .campo{margin-bottom:12px}
+.dlg .campo>span,.acesso .campo>span{font-size:var(--f3);color:var(--fg);font-weight:600}
+.dlg .campo>span small,.acesso .campo>span small{color:var(--muted);font-weight:400}
+
+/* ---------- tabelas (sem rolagem própria; no celular viram cartões) ---------- */
+.tabela{background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow)}
+.tabela.sem-borda{border:0;border-radius:0;box-shadow:none}
+table{width:100%;border-collapse:collapse}
+th{font-size:var(--f4);font-weight:600;color:var(--muted);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--surface-2)}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+tbody tr:last-child td{border-bottom:0}
+th.r,td.r{text-align:right;white-space:nowrap}
+td.num{white-space:nowrap}
+tr.lp{cursor:pointer}
+tr.lp:hover td{background:var(--surface-2)}
+tr.lp:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+tr.canc td{opacity:.6}
+td .dh{font-weight:600;white-space:nowrap}
+td.acao b{font-weight:400;color:var(--c,var(--fg))}
+td.sel-c,th.sel-c{width:36px;padding-right:0}
+td.sel-c input{width:18px;height:18px;cursor:pointer}
+tfoot td{font-weight:600;border-top:1px solid var(--line);border-bottom:0;background:var(--surface-2)}
+.rot-m{display:none}
+/* listas largas (Pedidos, Pagamentos): letra de 12 px no computador para caber uma informação por coluna */
+@media (min-width:861px){.tabela.t12 td{font-size:var(--f3);overflow-wrap:break-word}.tabela.t12 th,.tabela.t12 td{padding-left:6px;padding-right:6px}.tabela.t12 th{white-space:normal}}
+
+/* ---------- Início ---------- */
+.grupo{display:flex;flex-direction:column;gap:8px}
+.grupo>h2{color:var(--muted);font-size:var(--f4);text-transform:uppercase;letter-spacing:.05em}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--c,var(--primary));border-radius:8px;padding:12px 14px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:4px;box-shadow:var(--shadow);width:100%}
+.card:hover{border-color:var(--field);border-left-color:var(--c,var(--primary))}
+.card .ac{font-weight:600}
+.card .nums{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.card .v{font-size:var(--f1);font-weight:600}
+.card .val{color:var(--muted)}
+.card .det{color:var(--muted);font-size:var(--f4)}
+.card.zero{opacity:.55;box-shadow:none}
+/* lote B (20/12/2026): cartões em grade que se ajusta à quantidade (a última linha estica, sem buracos); cartão zerado
+   fica com a borda cinza (vermelho e amarelo só quando há o que fazer); selos com 4 cores fixas: verde, amarelo, vermelho
+   e cinza (o azul informativo passa a cinza). */
+.cards{display:flex;flex-wrap:wrap}
+.cards>.card{flex:1 1 240px;width:auto;min-width:0}
+.selo.i{color:var(--n);background:var(--n-bg)}
+/* Início: esqueleto (blocos cinza claros na altura aproximada) enquanto as chamadas não chegam; cada bloco é trocado sozinho */
+.ib{display:contents}
+.pn-2>.ib>.grupo{min-width:0}
+.sk{display:block;background:var(--n-bg);border-radius:6px;animation:sk-pulsa 1.4s ease-in-out infinite}
+.sk-t{width:180px;height:14px}
+.sk-box{border-radius:8px}
+.sk-box.larga{grid-column:1 / -1}
+.sk-kpi{height:92px;border:1px solid var(--line);border-radius:8px}
+.sk-card{cursor:default;height:112px;border-left-color:var(--line);box-shadow:none}
+.sk-card .sk-l{width:75%;height:14px}
+.sk-card .sk-n{width:40%;height:22px;margin-top:6px}
+.sk-card .sk-l2{width:90%;height:12px;margin-top:6px}
+@keyframes sk-pulsa{0%,100%{opacity:1}50%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){.sk{animation:none}}
+.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.painel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px;box-shadow:var(--shadow)}
+.barras{display:grid;gap:8px}
+.barra{display:grid;grid-template-columns:minmax(120px,240px) 1fr 54px;align-items:center;gap:12px;cursor:pointer;background:none;border:0;padding:4px 0;text-align:left;width:100%}
+.barra .trilho{height:12px;background:var(--surface-2);border:1px solid var(--line);border-radius:99px;overflow:hidden}
+.barra .ench{display:block;height:100%;background:var(--c,var(--primary));border-radius:99px}
+.barra .n{text-align:right;font-weight:600}
+.nota-rodape{color:var(--muted);font-size:var(--f4);margin-top:10px}
+
+/* ---------- Pagamentos ---------- */
+.gp{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:8px;box-shadow:var(--shadow)}
+.gp.vazio-g{opacity:.55}
+.gp-cab{display:flex;gap:12px;align-items:flex-start;padding:12px 16px;flex-wrap:wrap;cursor:pointer;background:none;border:0;width:100%;text-align:left}
+.gp-cab .t{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.gp-cab .t span{color:var(--muted);font-size:var(--f4)}
+.gp-cab .t .gn{font-size:var(--f2)}
+.gp-cab .t .faz{color:var(--fg);font-weight:600;font-size:var(--f3)}
+.gp-cab .tot{text-align:right;display:flex;flex-direction:column}
+.gp-cab .tot b{font-size:var(--f2)}
+.gp-cab .tot span{color:var(--muted);font-size:var(--f4)}
+.gp-corpo{border-top:1px solid var(--line)}
+.gp-acoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 16px;border-bottom:1px solid var(--line);background:var(--surface-2);font-size:var(--f4);color:var(--muted)}
+.baixas{display:flex;flex-direction:column;gap:0;font-size:var(--f4)}
+.lote{position:sticky;bottom:max(12px,env(safe-area-inset-bottom,0px));z-index:5;background:var(--primary);color:var(--primary-ink);border-radius:8px;padding:8px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.lote span{flex:1 1 200px;min-width:0}
+.lote .botao.sec{background:transparent;color:var(--primary-ink);border-color:var(--primary-ink)}
+.lote .botao:not(.sec){background:var(--primary-ink);color:var(--primary);border-color:var(--primary-ink)}
+
+/* ---------- ficha do pedido (página própria) ---------- */
+.fcab{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 14px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--shadow)}
+.fcab .l1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.fcab .l1 .ac{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;position:relative}
+.kv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 20px;margin:0}
+.kv>div{display:flex;flex-direction:column;min-width:0}
+.kv dt{font-size:var(--f4);color:var(--muted)}
+.kv dd{margin:0;overflow-wrap:anywhere}
+.kv dd.valor{font-weight:600;font-size:var(--f2)}
+.kv2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.kv3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.nota{font-size:var(--f4);color:var(--muted)}
+.cancelado{background:var(--n-bg);border-radius:6px;padding:8px 12px}
+.maispop{position:absolute;right:0;top:42px;z-index:6;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:6px;width:220px}
+.maispop button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:4px;cursor:pointer}
+.maispop button:hover{background:var(--surface-2)}
+.maispop .perigo{color:var(--d)}
+.sec{background:var(--surface);border:1px solid var(--line);border-radius:8px;scroll-margin-top:72px;box-shadow:var(--shadow)}
+.sec>.sh{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;padding:7px 12px;border-bottom:1px solid var(--line)}
+.sec>.sh h2{margin-right:auto}
+.sec>.sh .q{font-size:var(--f4);color:var(--muted)}
+.sec .cp{padding:8px 12px;display:flex;flex-direction:column;gap:6px}
+.sec .tabela{border:0;box-shadow:none;border-radius:0}
+.sec .sub-t{padding:10px 16px 4px;font-weight:600;border-top:1px solid var(--line)}
+.arqs{list-style:none;margin:0;padding:0}
+.arqs li{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;min-height:28px;padding:3px 12px;border-bottom:1px solid var(--line)}
+.arqs li:last-child{border-bottom:0}
+.arqs .nm{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+.arqs .mt{color:var(--muted);font-size:var(--f4)}
+.cp .arqs li{padding-left:0;padding-right:0}
+.etapas{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.etapas li{border-top:3px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.etapas li.ok{border-top-color:var(--s)}
+.etapas li.at{border-top-color:var(--a)}
+.etapas li.ru{border-top-color:var(--d)}
+.etapas li.x{border-top-color:var(--n)}
+.etapas .k{font-size:var(--f4);color:var(--muted)}
+.etapas .v{font-weight:600}
+.etapas .e{font-size:var(--f4);color:var(--muted);overflow-wrap:anywhere}
+.parcs{display:flex;flex-direction:column}
+.parc{padding:12px 16px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}
+.parc:last-child{border-bottom:0}
+.parc .v{text-align:right;font-weight:600;font-size:var(--f2)}
+.parc .d{font-size:var(--f4);color:var(--muted);grid-column:1 / -1;overflow-wrap:anywhere}
+.parc .d b{color:var(--fg)}
+.parc .a{grid-column:1 / -1;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.parc .tres{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:var(--f4)}
+.parc.canc{opacity:.65}
+.hist{list-style:none;margin:0;padding:0}
+.hist li{display:grid;grid-template-columns:150px minmax(0,1fr);gap:2px 16px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.hist li:last-child{border-bottom:0}
+.hist .q{font-size:var(--f4);color:var(--muted)}
+.hist .t{overflow-wrap:anywhere}
+.hist .o{grid-column:2;font-size:var(--f4);color:var(--muted)}
+.lista-simples{margin:4px 0 0;padding-left:18px;font-size:var(--f4)}
+.form-in{border-top:1px solid var(--line);padding:12px 16px}
+.acoes-f{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+
+/* ---------- acesso ---------- */
+.acesso{width:100%;max-width:420px;margin:24px auto;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:24px 22px;box-shadow:var(--shadow)}
+.acesso h1{margin-bottom:6px}
+.acesso p{color:var(--muted);margin:0 0 16px}
+.erro{background:var(--d-bg);color:var(--d);border-radius:6px;padding:8px 12px;margin-bottom:12px}
+.ok-msg{background:var(--s-bg);color:var(--s);border-radius:6px;padding:8px 12px;margin-bottom:12px}
+.alerta{background:var(--a-bg);color:var(--a);border-radius:6px;padding:8px 12px;margin-bottom:12px}
+/* faixa de atenção no topo da tela Pedidos (rascunhos aguardando envio; Administrador e Superadministrador) */
+.faixa-atencao{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--a-bg);color:var(--a);border:1px solid var(--a);border-left-width:6px;border-radius:6px;padding:10px 14px;margin:0 0 12px;font-size:15px}
+.faixa-atencao b{font-weight:700}
+.qr{display:flex;justify-content:center;background:#fff;border-radius:8px;padding:12px;margin:0 auto 12px;width:max-content;max-width:100%}
+.qr img{width:200px;height:200px;display:block;max-width:100%}
+.segredo{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:var(--f4);background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-wrap:anywhere;margin-bottom:12px}
+.passos{margin:0 0 14px;padding-left:20px;color:var(--muted)}
+.codigo{letter-spacing:.3em;font-size:var(--f1);text-align:center}
+
+/* ---------- janelas (sem rolagem própria: a janela fica na página, que rola) ---------- */
+.dlg-fundo{position:fixed;inset:0;background:var(--overlay);z-index:30;display:none}
+.dlg-fundo.on{display:block}
+.dlg-caixa{position:absolute;left:0;right:0;z-index:31;display:none;justify-content:center;padding:0 16px 24px}
+.dlg-caixa.on{display:flex}
+.dlg{background:var(--bg);border:1px solid var(--line);border-radius:8px;width:min(580px,100%);box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.dlg.larga{width:min(900px,100%)}
+.dlg-cab{display:flex;gap:10px;align-items:center;padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--line);border-radius:8px 8px 0 0}
+.dlg-cab h2{flex:1}
+.fechar{border:1px solid var(--line);background:var(--surface-2);border-radius:6px;width:36px;height:36px;cursor:pointer;font-size:var(--f1);line-height:1;flex:none}
+.dlg-corpo{padding:16px}
+.dlg-corpo .erro{margin-top:8px}
+.dlg-pe{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:0 16px 16px}
+.escolha{border:1px solid var(--line);border-radius:6px;background:var(--surface);margin-bottom:12px}
+.escolha label{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer}
+.escolha label:last-child{border-bottom:0}
+.escolha .v{font-weight:600;text-align:right}
+.escolha small{display:block;color:var(--muted)}
+.duas{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.txt-cob{width:100%;min-height:260px;font-family:inherit;line-height:1.5;padding:10px 12px;border:1px solid var(--field);border-radius:6px;background:var(--surface);color:var(--fg);resize:vertical;margin-bottom:10px;overflow:hidden}
+.itens-ed td{vertical-align:middle}
+.itens-ed .it-qtd{width:90px}
+.itens-ed .it-preco{width:110px}
+.carregando{opacity:.6;pointer-events:none}
+
+/* ---------- larguras ---------- */
+@media (max-width:1279px){
+  .kv{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .etapas{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:860px){
+  :root{--f1:20px; --f2:16px; --f3:14px; --f4:12px; --h:36px}
+  .menu{display:none}
+  .mk-m{display:grid}
+  header.cab,.pg,.faixa{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  header.cab{gap:8px}
+  .pg{padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
+  .unid .lb{display:none}
+  .unid select{max-width:190px}
+  #tema{display:none}
+  .barinf{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:12;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+  .barinf[hidden]{display:none!important}
+  .barinf a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:56px;color:var(--muted);text-decoration:none;font-size:var(--f4);position:relative}
+  .barinf a.on{color:var(--fg);font-weight:600}
+  .barinf a.on::before{content:"";position:absolute;top:0;left:25%;right:25%;height:2px;background:var(--gold)}
+  .lote{bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+  .aviso{bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+  .kv,.kv3{grid-template-columns:1fr 1fr}
+  .etapas{grid-template-columns:1fr 1fr}
+  .duas{grid-template-columns:1fr}
+  .filtros .contagem{margin-left:0;flex-basis:100%}
+  .campo{flex:1 1 140px}
+  .sel{max-width:none;width:100%}
+  .hist li{grid-template-columns:1fr}
+  .hist .o{grid-column:1}
+  .barra{grid-template-columns:110px 1fr 40px;gap:8px}
+  .gp-cab .tot{text-align:left}
+  /* tabela vira cartão */
+  .tabela.cartoes table,.tabela.cartoes tbody,.tabela.cartoes tr,.tabela.cartoes td,.tabela.cartoes tfoot{display:block}
+  .tabela.cartoes thead{display:none}
+  .tabela.cartoes tbody{display:flex;flex-direction:column}
+  .tabela.cartoes tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  .tabela.cartoes tr:last-child{border-bottom:0}
+  .tabela.cartoes td{padding:0;border:0}
+  .tabela.cartoes td.c1{grid-column:1}
+  .tabela.cartoes td.c2{grid-column:2;grid-row:1;text-align:right}
+  .tabela.cartoes td.cl{grid-column:1 / -1}
+  .tabela.cartoes td.so-d{display:none}
+  .tabela.cartoes td.vz{display:none}
+  .tabela.cartoes td.cl.r{text-align:left}
+  .tabela.cartoes td.vazio{grid-column:1 / -1;padding:20px 0}
+  .tabela.cartoes .rot-m{display:inline;color:var(--muted);font-size:var(--f4)}
+  .tabela.cartoes.com-sel tr{grid-template-columns:28px minmax(0,1fr) auto}
+  .tabela.cartoes.com-sel td.sel-c{grid-row:1 / span 6;grid-column:1;width:auto}
+  .tabela.cartoes.com-sel td.c1,.tabela.cartoes.com-sel td.cl{grid-column:2 / -1}
+  .tabela.cartoes.com-sel td.c1{grid-column:2}
+  .tabela.cartoes.com-sel td.c2{grid-column:3}
+  .itens-ed thead{display:none}
+  .itens-ed,.itens-ed tbody,.itens-ed tr,.itens-ed td,.itens-ed tfoot{display:block}
+  .itens-ed tr.it-l{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;padding:8px 0;border-bottom:1px solid var(--line)}
+  .itens-ed tr.it-l td{padding:0;border:0}
+  .itens-ed tr.it-l td:first-child{grid-column:1 / -1}
+  .itens-ed .it-qtd,.itens-ed .it-preco{width:100%}
+  .itens-ed tfoot tr{display:flex;justify-content:space-between;gap:8px;padding:8px 0}
+  .itens-ed tfoot td{padding:0;border:0;background:none}
+}
+
+/* ---------- Cadastros (núcleo) e Receitas ---------- */
+.pd-par{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pd-lado{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:6px;padding:10px 12px;min-width:0;overflow-wrap:anywhere;background:var(--surface-2)}
+.escolha input[type=radio]{width:18px;height:18px}
+@media (max-width:860px){.pd-par{grid-template-columns:1fr}}
+
+/* ---------- Novo pedido (rascunho) e Notas e PV ---------- */
+#np-dados .duas,#f-np .duas{row-gap:10px}
+.sub-t .nota{font-weight:400}
+.lista-rel{margin:4px 0 12px 18px;padding:0}.lista-rel li{margin:2px 0;overflow-wrap:anywhere}.dlg-corpo h3{font-size:15px;margin:14px 0 4px}
+
+/* lista de Pedidos: tabela de larguras fixas; observação e ação longas ficam cortadas, inteiras ao passar o mouse e na ficha */
+@media (min-width:861px){
+  .tabela.lped table{table-layout:fixed;width:100%}
+  .tabela.lped th,.tabela.lped td{padding-left:6px;padding-right:6px}
+  .tabela.lped .corta{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
+}
+
+/* filtros compactos (padrão de tela de gestão): o nome do filtro fica dentro do campo, tudo numa linha só quando cabe */
+.filtros .campo{flex-direction:row;align-items:center;gap:0;height:var(--h);border:1px solid var(--field);border-radius:5px;background:var(--surface);padding-left:8px}
+.filtros .campo>span{margin-right:6px;white-space:nowrap}
+.filtros .campo .sel,.filtros .campo .busca{border:0;background:transparent;height:calc(var(--h) - 2px);padding:0 6px;border-radius:0}
+.filtros .campo .sel{max-width:170px}
+.filtros .campo input.sel[type=date]{width:116px;padding:0 4px}
+.filtros .campo.c-busca{flex:1 1 230px}
+.filtros .campo.chk{border:0;background:none;padding-left:0}
+.filtros .campo:focus-within{outline:2px solid var(--focus);outline-offset:1px}
+.filtros .campo :focus-visible{outline:0}
+
+/* lista de Pedidos baixa: uma linha por pedido sempre que couber */
+@media (min-width:861px){
+  .tabela.lped thead th{position:sticky;top:calc(var(--vc,0px) + 56px);z-index:3;padding:5px 5px}
+  .tabela.lped td{padding-top:3px;padding-bottom:3px;line-height:1.3;vertical-align:middle}
+  .tabela.lped td.r,.tabela.lped td.num{white-space:nowrap}
+  .tabela.lped .corta{-webkit-line-clamp:2}
+  .tabela.lped td.acao{overflow-wrap:break-word}
+}
+/* computador estreito (notebook): todas as colunas aparecem (Lab. e Prazo também); o texto longo quebra em mais linhas */
+@media (min-width:861px) and (max-width:1899px){
+  .tabela.lped .c-lab,.tabela.lped .c-pz{display:table-cell}
+  .tabela.lped .w-dh{width:8.2%}.tabela.lped .w-un{width:6.4%}.tabela.lped .w-lab{width:3.2%}.tabela.lped .w-nl{width:5%}.tabela.lped .w-nf{width:6.6%}
+  .tabela.lped .w-dt{width:6%}.tabela.lped .w-at{width:3.2%}.tabela.lped .w-sit{width:8.4%}.tabela.lped .w-et{width:6.2%}
+  .tabela.lped .w-obs{width:6.4%}.tabela.lped .w-pag{width:5.2%}.tabela.lped .w-val{width:6.8%}.tabela.lped .w-ac{width:15.6%}
+}
+/* tela larga: todas as colunas, larguras proporcionais à letra (acompanham o tamanho escolhido), texto em uma linha; "Próxima ação" fica com o que sobra */
+@media (min-width:1900px){
+  .tabela.lped .c-lab,.tabela.lped .c-pz{display:table-cell}
+  .tabela.lped .w-dh{width:calc(var(--f3)*9.3)}.tabela.lped .w-un{width:calc(var(--f3)*9.7)}.tabela.lped .w-lab{width:calc(var(--f3)*3.7)}
+  .tabela.lped .w-nl{width:calc(var(--f3)*6.2)}.tabela.lped .w-nf{width:calc(var(--f3)*9.7)}.tabela.lped .w-dt{width:calc(var(--f3)*7.3)}
+  .tabela.lped .w-at{width:calc(var(--f3)*4.9)}.tabela.lped .w-sit{width:calc(var(--f3)*10.5)}.tabela.lped .w-et{width:calc(var(--f3)*11.9)}
+  .tabela.lped .w-obs{width:calc(var(--f3)*15.9)}.tabela.lped .w-pag{width:calc(var(--f3)*7.5)}.tabela.lped .w-val{width:calc(var(--f3)*9)}
+  .tabela.lped .w-ac{width:auto}
+  .tabela.lped td .corta{-webkit-line-clamp:1}
+  .tabela.lped td.acao .corta{-webkit-line-clamp:2}
+}
+
+.ambar{color:var(--a)}
+.quebra{flex-basis:100%;height:0}
+/* filtros: larguras próprias para caberem em 2 linhas (a lista de opções abre inteira) */
+.filtros .sel[data-pf=lab]{width:66px}.filtros .sel[data-pf=sit]{width:108px}.filtros .sel[data-pf=pEtapa]{width:118px}
+.filtros .sel[data-pf=pSitPag]{width:84px}.filtros .sel[data-pf=pPag]{width:112px}.filtros .sel[data-pf=pNf]{width:72px}
+.filtros .sel[data-pf=pAtraso]{width:80px}.filtros .sel[data-pf=pOrdem]{width:152px}
+@media (min-width:861px){.tabela.lped td.nf{white-space:normal;overflow-wrap:anywhere}}
+
+/* tamanho fixo: 10 px no computador e 14 px no celular (o zoom do navegador continua valendo) */
+html[data-tam="10"]{--f1:16px;--f2:12px;--f3:10px;--f4:10px;--h:26px}
+html[data-tam="14"]{--f1:20px;--f2:16px;--f3:14px;--f4:12px;--h:36px}
+.tabela.lped td .tag,.tabela.lped td .selo{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;line-height:1.7;vertical-align:middle}
+
+
+/* regra de destaque: cor ou fundo já destacam, então não leva negrito; negrito só no que não tem cor (nº DH, títulos, valores e totais) */
+b.vermelho,b.ok,b.nao,b.ambar,.vermelho b,.parc .f{font-weight:400}
+
+/* botão de recolher o menu */
+.recolher{display:flex;align-items:center;gap:12px;height:34px;margin:0 8px 6px;padding:0 10px;border:0;background:none;color:var(--menu-fg);border-radius:6px;cursor:pointer;white-space:nowrap;margin-top:auto}
+.recolher:hover{background:var(--menu-hover)}
+.recolher svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.menu .rod{margin-top:0}
+/* menu recolhido: só ícones; ao passar o mouse (ou focar pelo teclado) abre um painel com o nome do módulo e as páginas, cada uma com ícone */
+.app[data-menu="rec"] .menu{width:56px}
+.app[data-menu="rec"] .logo .lg-g,.app[data-menu="rec"] .logo .lg-t{display:none}
+.app[data-menu="rec"] .logo .lg-s{display:block}
+.app[data-menu="rec"] .mi .tx,.app[data-menu="rec"] .recolher .tx,.app[data-menu="rec"] .menu .rod{display:none}
+.app[data-menu="rec"] .logo{padding:10px 0;justify-content:center}
+.app[data-menu="rec"] .mi{justify-content:center;padding:0}
+.app[data-menu="rec"] .recolher{justify-content:center;padding:0}
+.app[data-menu="rec"] .recolher svg{transform:rotate(180deg)}
+.app[data-menu="rec"] .sub{display:flex;flex-direction:column;align-items:center;gap:2px;padding:2px 0 8px}
+.app[data-menu="rec"] .sub a{width:40px;height:34px;justify-content:center;padding:0}
+.app[data-menu="rec"] .sub a>span,.app[data-menu="rec"] .sub-t{display:none}
+.app[data-menu="rec"] .mod:hover>.mi,.app[data-menu="rec"] .mod:focus-within>.mi{background:var(--menu-hover)}
+/* lote B (20/12/2026): o menu cabe no notebook (1366x768). A faixa escura ocupa sempre a altura toda da janela;
+   por segurança só a lista de links rola (sem empurrar a página) e o botão de recolher fica no rodapé do menu. */
+.menu{overflow:hidden}
+.menu nav{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+.menu .logo,.menu .recolher,.menu .rod{flex:none}
+/* reticências nos subitens só no notebook baixo; no monitor o nome aparece inteiro */
+@media (min-width:861px) and (max-height:920px){.sub a>span{min-width:0;overflow:hidden;text-overflow:ellipsis}}
+.recolher{margin-top:4px}
+@media (min-width:861px) and (max-height:920px){
+  .logo{gap:4px;padding:8px 12px 6px}
+  .logo .lg-g{height:42px}
+  .menu nav{padding:6px 8px;gap:0}
+  .mi{height:32px}
+  .sub{padding:0 0 4px 6px}
+  .sub a{height:25px}
+  .recolher{height:30px;margin:2px 8px 2px}
+  .menu .rod{padding:4px 18px 8px}
+  .app[data-menu="rec"] .logo{padding:6px 0}
+  .app[data-menu="rec"] .logo .lg-s{height:32px}
+  .app[data-menu="rec"] .sub{gap:0;padding:0 0 4px}
+  .app[data-menu="rec"] .sub a{height:27px}
+}
+
+/* ficha do pedido: decisão no topo, ordem receita, pedido, nota, pagamento */
+.kv6{grid-template-columns:repeat(6,minmax(0,1fr))}
+.kv4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.obs-p{display:flex;gap:8px;align-items:baseline}
+@media (max-width:1279px){.kv6,.kv4{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:860px){.kv6,.kv4{grid-template-columns:1fr 1fr}}
+
+/* ---------- ficha do pedido: 5 quadros fixos, tudo aberto (desenho aprovado em 28/11/2026) ----------
+   Regras: tabelas em 100% da largura; 8 px de cada lado nas células (16 px entre colunas); números à direita;
+   negrito só onde não há cor ou fundo; informação do mesmo item na mesma linha, separada por " · ". */
+.fq{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px;display:flex;flex-direction:column;gap:6px;box-shadow:var(--shadow);scroll-margin-top:72px}
+.fq h3{font-size:var(--f2);font-weight:600}
+.fq .btn{height:calc(var(--h) - 6px);padding:0 12px;font-weight:400}
+.fq .btn.pri{font-weight:400}
+.fq .btn.sm{font-size:inherit}
+.fq .link{font-weight:400}
+.fq .sh2{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;min-height:calc(var(--h) - 6px)}
+.fq .sh2 .q{color:var(--muted);font-size:var(--f4)}
+.fq .sh2 .acs{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.fq .sep{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.fq .nota{display:block}
+.fq .tabela{background:none;border:0;border-radius:0;box-shadow:none}
+.fq .alerta,.fq .cancelado{margin:0}
+.fq .obs-p{margin:0}
+/* identificação: pares rótulo/valor do tamanho do conteúdo, 28 px entre eles; valor total na borda direita */
+.kvf{display:flex;flex-wrap:wrap;gap:6px 28px;margin:0}
+.kvf>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.kvf dt{font-size:var(--f4);color:var(--muted)}
+.kvf dd{margin:0;overflow-wrap:anywhere}
+.kvf dd.valor{font-weight:600;font-size:var(--f2);text-align:right}
+.kvf>div:has(dd.valor){margin-left:auto;align-items:flex-end}
+/* linha do tempo única */
+.fq .tl5{list-style:none;margin:0;padding:8px 0 0;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr);gap:8px}
+.fq .tl5 li{border-top:3px solid var(--line);padding-top:4px;display:flex;flex-direction:column;gap:1px;min-width:0}
+.fq .tl5 li.ok{border-top-color:var(--s)}.fq .tl5 li.at{border-top-color:var(--a)}.fq .tl5 li.ru{border-top-color:var(--d)}.fq .tl5 li.x{border-top-color:var(--n)}
+.fq .tl5 .k{color:var(--muted);font-size:var(--f4)}
+.fq .tl5 .v{font-weight:600}
+.fq .tl5 .e{color:var(--muted);font-size:var(--f4);overflow-wrap:anywhere}
+.fq .tl5 .hist{display:flex;flex-direction:column;gap:2px;margin-top:4px;padding-top:4px;border-top:1px dashed var(--line);color:var(--muted);font-size:var(--f4)}
+.fq .tl5 .hist .k{color:var(--fg)}
+.fq .tl5 .bts{margin-top:4px}
+/* quadro 2: situação e ações */
+.fsit{background:var(--bg);padding:6px}
+.cels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18em),1fr));gap:6px}
+.cel{background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--line);border-radius:6px;padding:6px 8px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.cel.ok{border-top-color:var(--s)}.cel.at{border-top-color:var(--a)}.cel.ru{border-top-color:var(--d)}.cel.x{border-top-color:var(--n)}
+.cel .rot{align-self:flex-start;border:0;background:none;padding:0;color:var(--i);cursor:pointer;text-decoration:underline;text-transform:uppercase;letter-spacing:.04em;font-size:var(--f4)}
+.cel .v{font-weight:600;overflow-wrap:anywhere}
+.cel.ru .v,.cel.at .v,.cel.ok .v{font-weight:400}
+.cel.ru .v{color:var(--d)}.cel.at .v{color:var(--a)}.cel.ok .v{color:var(--s)}
+.cel .d{color:var(--muted);font-size:var(--f4);overflow-wrap:anywhere}
+.cel .bts{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:4px;align-items:center}
+/* tabelas dos quadros 3 a 5 */
+.ft{width:100%;border-collapse:collapse}
+.ft th{background:none;padding:3px 8px;font-weight:400;white-space:nowrap}
+.ft td{padding:3px 8px;vertical-align:middle;overflow-wrap:normal}
+.ft th:first-child,.ft td:first-child{padding-left:0}
+.ft th:last-child,.ft td:last-child{padding-right:0}
+.ft th.w100,.ft td.w100{width:100%}
+.ft td.num,.ft td.r{white-space:nowrap}
+.ft tfoot td{background:none;font-weight:600;border-top:1px solid var(--line)}
+.ft tbody tr:last-child td{border-bottom:0}
+.docs td:first-child,.docs td:nth-child(3){white-space:nowrap}
+@media (min-width:861px){.docs td:nth-child(2),.hist-t td:last-child{white-space:nowrap}}
+.docs .btn{width:16em}
+.docs td.c2{text-align:right}
+.docs td.c2 .btn{display:inline-flex}
+.duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,46em),1fr));gap:12px 24px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.duo .col{min-width:0;display:flex;flex-direction:column;gap:6px}
+.tparc .acs{display:flex;gap:4px 8px;flex-wrap:wrap;align-items:center}
+.tparc .acs .btn{width:14em}
+.tparc td.ac-p{white-space:normal}
+.fq .arqs li{padding:3px 0;border:0;min-height:0}
+.fq .arqs .nm{flex:0 1 auto}
+.fq .hist-t td{vertical-align:top;overflow-wrap:anywhere}
+@media (max-width:1279px){.fq .tl5{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:860px){
+  .fq .tl5{grid-template-columns:1fr 1fr}
+  .docs .btn,.tparc .acs .btn{width:auto;min-width:10em}
+  .ft th.w100,.ft td.w100{width:auto}
+  .ft td{overflow-wrap:anywhere}
+  .tabela.cartoes .ft tfoot td{background:none}
+  .tparc td.ac-p .acs{margin-top:4px}
+}
+@media (max-width:520px){.fq .tl5{grid-template-columns:1fr}}
+.kvf:empty{display:none}
+/* ficha: dados curtos de uma célula ficam numa linha só (só o texto livre quebra) */
+@media (min-width:861px){
+  .tparc td:nth-child(-n+5){white-space:nowrap}
+  .duo .col:last-child .ft td:first-child{white-space:nowrap}
+}
+/* listas: dados curtos numa linha só; selo não engorda a linha */
+@media (min-width:861px){.tabela.ter td:not(:nth-child(7)){white-space:nowrap}}
+.tabela td .selo,.tabela td .tag{display:inline-block;min-height:0;line-height:1.7;vertical-align:middle}
+/* mesma altura compacta de linha em todas as listas (a da lista de pedidos) */
+@media (min-width:861px){.tabela:not(.lped):not(.sem-borda) td{padding-top:3px;padding-bottom:3px;line-height:1.3;vertical-align:middle}}
+@media (min-width:861px){.tabela.com-sel td{padding-top:3px;padding-bottom:3px;line-height:1.3;vertical-align:middle}}
+
+/* ---------- revisão de layout (Cadastros, Novo pedido e janelas) — 28/11/2026 ----------
+   Tabelas em toda a largura; dados curtos numa linha só (quebra só nome, RT, sócio e "onde atua"); linhas de ~24 px;
+   rótulos alinhados à esquerda nas janelas e formulários, campos do tamanho do conteúdo; botões de ação à direita no rodapé. */
+.tabela.lcad td,.tabela.lcad th{overflow-wrap:normal}
+@media (min-width:861px){
+  .tabela.lcad td{white-space:nowrap}
+  .tabela.lcad td.w{white-space:normal;overflow-wrap:anywhere}
+}
+.tabela.lcad.lpd td{vertical-align:top}
+.tabela .pd-lado{display:block;border:0;border-radius:0;padding:0;background:none;overflow-wrap:anywhere}
+.tabela .pd-lado+.pd-lado{margin-top:2px}
+.pdb{display:inline-flex;gap:8px;justify-content:flex-end}
+.pdb .botao,.pdb .pdv{width:11em;flex:none}
+@media (min-width:861px){.tabela.lpd td.acs{width:1%}}
+@media (max-width:860px){.pdb{flex-wrap:wrap;justify-content:flex-start}.pdb .pdv{display:none}.pdb .botao{width:auto}}
+/* "O que falta" e "Pendências de cadastro" */
+.falta{background:var(--a-bg);color:var(--a);border-radius:8px;padding:6px 12px;display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}
+.falta h2{font-size:var(--f3);font-weight:600;color:inherit}
+.falta ul{margin:0;padding-left:16px}
+.falta .link{color:inherit;font-weight:400}
+/* cabeçalho de seção: o botão fica junto do título, todos com a mesma largura; contagem à direita */
+.sec>.sh h2{margin-right:0}
+.sec>.sh .q{order:3;margin-left:auto}
+.sec>.sh .botao{order:2;width:11em}
+.sec>.sh .botao.rx{width:15em}
+/* listas das fichas: nome · período · ações em colunas alinhadas, linha de ~24 px */
+.arqs.cad li{display:grid;grid-template-columns:minmax(0,1fr) auto 14em;gap:0 16px;align-items:center;min-height:24px;padding:2px 12px}
+.arqs.cad.sa li{grid-template-columns:minmax(0,1fr) auto}
+.arqs.cad .nm{min-width:0}
+.arqs.cad .mt{text-align:right;white-space:nowrap}
+.arqs.cad .ac{display:flex;gap:16px;justify-content:flex-end}
+.sec .sub-t{padding:6px 12px 2px}
+@media (min-width:861px){
+  .hist li{grid-template-columns:11em minmax(0,1fr) auto;gap:0 16px;padding:3px 12px;align-items:baseline}
+  .hist .o{grid-column:auto;text-align:right}
+}
+@media (max-width:860px){.arqs.cad li,.arqs.cad.sa li{grid-template-columns:1fr;gap:2px}.arqs.cad .mt{text-align:left;white-space:normal}.arqs.cad .ac{justify-content:flex-start}}
+/* janelas e formulários: rótulo à esquerda (largura fixa), campo do tamanho do conteúdo */
+.dlg{width:min(640px,100%)}
+.dlg-corpo{padding:12px 16px}
+.dlg-pe{padding:0 16px 12px}
+.dlg .campo,#np-dados .campo,#np-itens .campo,#f-np .campo{display:grid;grid-template-columns:12em minmax(0,1fr);column-gap:16px;align-items:center;margin-bottom:6px}
+.dlg .campo>span,#np-dados .campo>span,#np-itens .campo>span,#f-np .campo>span{font-size:var(--f3);color:var(--fg);font-weight:400}
+.dlg .campo>span small,#np-dados .campo>span small,#np-itens .campo>span small,#f-np .campo>span small{color:var(--muted);font-weight:400}
+.dlg .duas,#np-dados .duas,#f-np .duas{display:block}
+.dlg .duas>span:empty,#np-dados .duas>span:empty,#f-np .duas>span:empty{display:none}
+.dlg .campo .ent,#np-dados .campo .ent,#np-itens .campo .ent,#f-np .campo .ent{width:100%;max-width:24em}
+.dlg .campo input[type=date],#np-dados .campo input[type=date],#np-itens .campo input[type=date]{width:11em}
+.dlg .campo input.num,#np-dados .campo input.num,#np-itens .campo input.num{width:12em}
+.dlg .campo input[maxlength="2"]{width:4em}
+.dlg .campo textarea.ent,#np-dados .campo textarea.ent,#np-itens .campo textarea.ent{max-width:none;min-height:48px}
+#np-dados .campo .ent,#np-itens .campo .ent,#f-np .campo .ent{max-width:36em}
+.dlg .campo.chk{display:flex;gap:6px;padding-left:calc(12em + 16px);height:var(--h);margin-bottom:0}
+.dlg .campo.chk>span,.dlg .campo.chk{font-weight:400}
+.escolha label{padding:3px 10px}
+.escolha small{display:inline;color:var(--muted)}
+.dlg .escolha .v{font-weight:400}
+.dlg .acoes-f{justify-content:flex-end}
+.itens-ed{table-layout:fixed}
+.itens-ed th:nth-child(2){width:8em}.itens-ed th:nth-child(3),.itens-ed th:nth-child(4){width:10em}.itens-ed th:nth-child(5){width:3em}
+.itens-ed .ent{height:22px;width:100%}
+.itens-ed td{padding:1px 8px}
+.itens-ed .it-qtd,.itens-ed .it-preco{text-align:right;width:100%}
+.itens-ed th,.itens-ed td{text-align:left}.itens-ed th.r,.itens-ed td.r{text-align:right}
+/* itens do rascunho do Novo pedido: colunas alinhadas, números à direita */
+@media (min-width:861px){
+  .np-t{table-layout:fixed}
+  .np-t th.w-q{width:9em}.np-t th.w-v{width:12em}.np-t th.w-x{width:6em}
+  .np-t td{padding:1px 8px;line-height:1.3;vertical-align:middle}
+  .np-t .ent{height:22px}
+  .np-t .np-qtd{text-align:right}
+  .np-t td.nq{text-align:right}
+  .np-t td:last-child{text-align:right}
+}
+@media (max-width:860px){
+  .dlg .campo,#np-dados .campo,#np-itens .campo,#f-np .campo{grid-template-columns:1fr;row-gap:2px}
+  .dlg .campo .ent,#np-dados .campo .ent,#np-itens .campo .ent,#f-np .campo .ent{max-width:none}
+  .dlg .campo input[type=date],.dlg .campo input.num,#np-dados .campo input[type=date],#np-itens .campo input[type=date],#np-dados .campo input.num,#np-itens .campo input.num{width:100%}
+  .dlg .campo.chk{padding-left:0}
+}
+.mb{display:none}
+@media (max-width:860px){.dk{display:none}.mb{display:inline}.filtros .campo:has(#u-termo),.filtros .campo:has(#p-reg){flex-basis:100%}}
+.tabela .pd-lado .link{text-align:left}
+@media (max-width:860px){.pdb{display:flex}.pdb .botao{flex:1 1 40%}}
+.arqs .link,.hist .link{text-align:left}
+
+/* ---------- Receitas por laboratório (Gerar receitas e ficha com todos os produtos) ---------- */
+#rg-prev{margin-top:12px}
+#rg-prev .alerta{margin-bottom:0}
+.rq-cab{flex-direction:row!important;align-items:center;justify-content:space-between;gap:16px!important;flex-wrap:wrap}
+.rq-q{width:7em;text-align:right}
+td.r .rq-q{display:inline-block}
+.rq-ac{display:flex;flex-wrap:wrap;gap:8px 16px}
+.rq-ac .botao,.rq-cab .botao{width:15em;flex:none}
+@media (max-width:860px){
+  .rq-q{width:8em;text-align:left}
+  .rq-ac .botao,.rq-cab .botao{width:100%}
+  .rg-t .rg-modo{width:100%}
+  .tabela.cartoes tfoot tr{grid-template-columns:minmax(0,1fr) auto}
+  .tabela.cartoes tfoot td.so-d{display:none}
+}
+.campo.chk{max-width:100%}
+.campo.chk>span{white-space:normal;min-width:0}
+.campo.chk input{flex:none}
+td.sel-c,th.sel-c{width:40px}
+
+.gera-un{display:inline-flex;gap:6px;align-items:center;flex-wrap:nowrap;white-space:nowrap}
+.gera-un .sel{width:auto;max-width:15em}
+
+.ac-logo{background:#040421;border-radius:8px;padding:16px;margin:-8px 0 18px;display:flex;justify-content:center}
+.ac-logo img{width:240px;max-width:100%;height:auto;display:block}
+
+/* tabelas: título clicável para ordenar; cabeçalho fixo nas tabelas longas (computador) */
+th.ord{cursor:pointer;user-select:none;position:relative}
+th.ord:hover{color:var(--fg)}
+th.ord:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+th.ord::after{content:"\2195";margin-left:4px;font-size:.9em;opacity:0}
+th.ord:hover::after{opacity:.45}
+th.ord[aria-sort]{color:var(--fg)}
+th.ord[aria-sort="ascending"]::after{content:"\25B2";opacity:.9;font-size:.7em}
+th.ord[aria-sort="descending"]::after{content:"\25BC";opacity:.9;font-size:.7em}
+@media (min-width:861px){.tabela.fixa thead th{position:sticky;top:calc(var(--vc,0px) + 56px + var(--fh,0px));z-index:3;background:var(--surface-2);box-shadow:0 1px 0 var(--line)}
+.fx-topo{position:sticky;top:calc(var(--vc,0px) + 56px);z-index:4;background:var(--bg);display:flex;flex-direction:column;gap:10px;padding-bottom:6px}}
+
+.fx-topo{display:contents}
+@media (min-width:861px){.fx-topo{display:flex}}
+
+/* nada é cortado: o texto longo (observação, etapa, ação) quebra em quantas linhas precisar e a linha cresce */
+.tabela .corta,.tabela.lped td .corta,.tabela.lped td.acao .corta{display:block;-webkit-line-clamp:unset;line-clamp:unset;overflow:visible;overflow-wrap:anywhere}
+.tabela.lped td .tag,.tabela.lped td .selo{overflow:visible;text-overflow:clip;white-space:normal;max-width:100%}
+
+/* usuários, perfis e permissões */
+.us-perm .grupo{padding:6px 16px;font-size:var(--f4);font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;background:var(--surface-2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.us-perm .perm{display:grid;grid-template-columns:24px 1fr auto;gap:8px;align-items:center;padding:7px 16px;border-bottom:1px solid var(--line);cursor:pointer}
+.us-perm .perm input{width:18px;height:18px;accent-color:var(--primary)}
+.us-perm .perm.mais{background:var(--s-bg)}.us-perm .perm.menos{background:var(--d-bg)}
+.us-perm .perm small{color:var(--muted)}
+.resumo-us{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 16px;background:var(--surface-2);border-bottom:1px solid var(--line)}
+.us-uns{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:4px 14px;margin-top:8px;max-height:none}
+.chk-un{display:flex;align-items:center;gap:6px}
+tr.lp.sel td{background:var(--i-bg)}
+
+/* Ver como outra pessoa: faixa fixa no alto da área de trabalho */
+.vcbar{position:sticky;top:0;z-index:11;min-height:40px;background:#8a1c1c;color:#fff;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:6px max(16px,env(safe-area-inset-right,0px)) 6px max(24px,env(safe-area-inset-left,0px));font-size:var(--f4)}
+.vcbar[hidden]{display:none}
+.vcbar .t{flex:1 1 320px;line-height:1.35}
+.vcbar button{background:#fff;color:#8a1c1c;border:0;border-radius:6px;padding:5px 12px;font:inherit;font-weight:600;cursor:pointer}
+body.vc-on{--vc:40px}
+@media (max-width:860px){body.vc-on{--vc:64px}}
+
+/* Solicitações de pedido */
+.so-msg{border-left:3px solid var(--line);padding:2px 0 2px 12px;margin:0 0 14px}.so-cab{font-size:var(--f4);color:var(--muted,inherit);margin-bottom:2px}.so-msg p{margin:4px 0}.so-arqs{margin-top:6px}
+
+/* ---- revisão de layout (05/12/2026) ---- */
+/* bloco de datas/valores direto na seção (ex.: Contratação e desligamento na ficha de pessoa) com o mesmo recuo das outras seções */
+.sec>.kv{padding:8px 12px}
+/* opções com descrição na mesma linha: separador entre o título e a descrição */
+.escolha small::before{content:" \2014  "}
+/* botões lado a lado com espaço entre eles */
+.bts{display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center}
+.linha-bts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+/* texto longo resumido em 2 linhas (o completo aparece ao passar o mouse) */
+.corta2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* lista de pedidos: o selo "informado" vai para baixo do valor, sem invadir a coluna ao lado */
+@media (max-width:860px){.tabela.lped td.r .selo{display:block;width:max-content;max-width:100%;margin:2px 0 0 auto}}
+/* notebook: selos da lista em uma linha só (o texto inteiro aparece ao passar o mouse) */
+@media (min-width:861px) and (max-width:1899px){.tabela.lped td .selo{white-space:nowrap;padding:0 6px;max-width:100%;overflow:hidden;text-overflow:ellipsis}}
+/* cadastros em tela média: a tabela rola dentro do próprio cartão, e não a página inteira */
+@media (min-width:861px){.tabela.lcad:not(.fixa){overflow-x:auto}}
+@media (min-width:861px) and (max-width:1279px){.tabela.lcad td.w{min-width:130px}}
+
+/* ---- altura igual das linhas das tabelas no computador (05/12/2026, revisto a pedido do dono) ----
+   Toda linha de tabela tem a MESMA altura (40 px = até 2 linhas de texto), em vez de cortar tudo numa linha só:
+   o texto quebra em até 2 linhas e quase nada é cortado; o que ainda passar de 2 linhas termina em "…" e aparece
+   inteiro ao passar o mouse (app.js embrulha o conteúdo em .c2l e põe o texto completo no title).
+   Tabelas com botões de ação na linha (parcelas da ficha) têm 52 px em todas as linhas. No celular nada muda (cartões). */
+@media (min-width:861px){
+  .tabela table tbody tr{height:40px}
+  .tabela table:has(td.ac-p) tbody tr{height:52px}
+  .tabela table tbody td{vertical-align:middle!important;line-height:16px;padding-top:3px!important;padding-bottom:3px!important}
+  .tabela table tbody td .c2l{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;overflow-wrap:anywhere}
+  .tabela table tbody td .c2l .corta,.tabela table tbody td .c2l .corta2{display:inline;-webkit-line-clamp:unset;white-space:normal;overflow:visible}
+  .tabela table tbody td .c2l br{display:none}
+  .tabela tbody td .corta2::before{content:" \00B7  "}
+  .tabela.lped td.nf,.tabela.lped td.acao,.tabela.lcad td.w{white-space:nowrap!important;overflow-wrap:normal!important}
+  .tabela tbody td .botao,.tabela tbody td .btn,.tabela tbody td .sel,.tabela tbody td select,.tabela tbody td input.ent{height:24px;min-height:24px;line-height:22px;padding-top:0;padding-bottom:0}
+  .tabela tbody td input[type=checkbox]{margin:0}
+  .tabela tbody td .selo,.tabela tbody td .tag{line-height:18px;min-height:18px}
+  .tabela td.ac-p .acs{flex-direction:row;flex-wrap:nowrap;align-items:center;gap:6px}
+  .tabela td.ac-p .acs>*{margin:0}
+  /* "informado" (valor informado no sistema antigo): bolinha ao lado do valor; a explicação aparece ao passar o mouse */
+  .tabela.lped td.r .selo{display:inline-block;font-size:0;width:8px;height:8px;min-height:0;padding:0;border-radius:50%;margin:0 0 0 4px;vertical-align:middle;background:var(--n)}
+}
+/* notebook: colunas da lista de pedidos redistribuídas para caber em 2 linhas */
+@media (min-width:861px) and (max-width:1899px){.tabela.lped .w-pag{width:8.4%}.tabela.lped .w-dh{width:7%}.tabela.lped .w-ac{width:13.6%}.tabela.lped .w-sit{width:7.6%}.tabela.lped .w-obs{width:7.4%}.tabela.lped .w-et{width:7%}}
+@media (min-width:861px) and (max-width:1279px){.tabela{overflow-x:auto}
+  /* tela média: a lista rola para o lado em vez de cortar o texto das colunas */
+  .tabela.lped table{min-width:1240px}.tabela.lcad table{min-width:1180px}}
+
+/* aba Pedidos: cabe na largura do notebook, sem esconder colunas (datas: Pedido em, Prazo, Saída) */
+@media (min-width:861px) and (max-width:1899px){
+  .tabela.lped .w-dh{width:7%}.tabela.lped .w-un{width:6.5%}.tabela.lped .w-nl{width:4.8%}.tabela.lped .w-nf{width:6%}
+  .tabela.lped .w-dt{width:5.9%}.tabela.lped .w-at{width:3.4%}.tabela.lped .w-sit{width:7.8%}.tabela.lped .w-et{width:6.5%}
+  .tabela.lped .w-obs{width:6%}.tabela.lped .w-pag{width:7.2%}.tabela.lped .w-val{width:6.2%}.tabela.lped .w-ac{width:14.7%}
+}
+/* ficha: datas do pedido em linha do tempo */
+.linha-tempo{display:flex;list-style:none;margin:0;padding:8px 12px;text-align:center}
+.linha-tempo li{flex:1 1 0;min-width:0;border-top:3px solid var(--field);padding:6px 4px 0;display:flex;flex-direction:column;gap:2px}
+.linha-tempo li b{font-size:1.15em}
+.linha-tempo li small,.linha-tempo li .n{opacity:.75}
+.linha-tempo li.feito{border-top-color:var(--blue)}
+.linha-tempo li.bom{border-top-color:#2e7d32}
+.linha-tempo li.ruim{border-top-color:#b3261e}.linha-tempo li.ruim b{color:#b3261e}
+.linha-tempo li.prev,.linha-tempo li.sem{border-top-style:dashed}
+.fcab .linha-tempo{border-top:1px solid var(--line);margin-top:10px;padding:12px 0 4px}
+.lt-bloco{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+.lt-cab{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px}.lt-cab h3{margin:0;font-size:var(--f2)}.lt-cab .bts{margin-left:auto}
+.lt-rol{overflow-x:auto}.lt-tab{width:100%;border-collapse:collapse}.lt-tab th,.lt-tab td{text-align:left;padding:5px 10px 5px 0;border-top:1px solid var(--line);vertical-align:top}.lt-tab th{color:var(--muted);font-weight:400}
+.fcab .btn{min-width:128px}
+@media (max-width:860px){.linha-tempo{flex-direction:column;text-align:left}.linha-tempo li{border-top:0;border-left:3px solid var(--field);padding:4px 0 4px 10px}.linha-tempo li.feito{border-left-color:var(--blue)}.linha-tempo li.bom{border-left-color:#2e7d32}.linha-tempo li.ruim{border-left-color:#b3261e}}
+/* ficha: preços e valores nunca quebram; nome de arquivo ganha largura */
+@media (min-width:861px){#tela .tabela table.ft tbody td.num,#tela .tabela table.ft tbody td.num *{white-space:nowrap;overflow-wrap:normal}
+  #tela table.docs td:nth-child(2){min-width:300px}#tela table.docs td:nth-child(1){white-space:nowrap}}
+
+/* ficha: receita e pedido de venda lado a lado */
+.docs2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-bottom:10px}
+.dc{border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-width:0;overflow-wrap:anywhere}
+.dc-cab{display:flex;justify-content:space-between;align-items:center;gap:8px}.dc-cab h3{margin:0;font-size:var(--f2)}
+.dc-acao{margin-top:auto}.dc-acao .btn{min-width:128px}
+
+/* ficha: unidade, laboratório, nº do pedido e nota fiscal em destaque */
+.fcab .kvf{column-gap:32px;row-gap:8px;margin-top:10px}
+.fcab .kvf dd{font-size:var(--f1);font-weight:700;line-height:1.25}
+
+/* ficha: detalhes do andamento recolhidos, botões do rastreio sempre à vista */
+.lt-linha{border-top:1px solid var(--line);margin-top:10px;padding-top:8px;position:relative}
+.lt-det>summary{cursor:pointer;min-height:var(--h);line-height:var(--h);font-weight:600}
+.lt-acoes{position:absolute;right:0;top:8px;display:flex;align-items:center;gap:10px}
+@media (max-width:860px){.lt-acoes{position:static;flex-wrap:wrap;margin-top:6px}}
+/* ficha: mais respiro entre os dados do cabeçalho */
+@media (min-width:861px){.fcab .kvf{column-gap:64px;row-gap:14px;margin-top:20px}
+  .fcab .kvf dd{margin-top:4px}.fcab .obs-p{margin-top:16px}.fcab .linha-tempo{margin-top:18px;padding-top:16px}}
+
+/* Início: diferenças com a planilha */
+.dif-plan{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--a);border-radius:8px;padding:10px 14px;margin:12px 0}
+.dif-plan>summary{cursor:pointer}.dif-plan .lt-rol{margin-top:8px}.dif-plan tr.lp{cursor:pointer}
+
+/* visor de arquivos */
+.visor{width:min(1100px,94vw);height:92vh;max-width:94vw;max-height:92vh;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--fg);flex-direction:column}
+.visor[open]{display:flex}.visor::backdrop{background:rgba(0,0,0,.55)}
+.visor-cab{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.visor-nome{overflow-wrap:anywhere}.visor-cab .btn{min-width:110px}
+.visor-corpo{flex:1;min-height:0;overflow:auto}
+.visor-corpo iframe{width:100%;height:100%;border:0;display:block}
+.visor-corpo img{max-width:100%;display:block;margin:0 auto}
+.visor-corpo pre{margin:0;padding:12px 14px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+.kvf dd.bts .btn{height:var(--h);min-height:var(--h)}
+
+/* lista de Pedidos: até 3 ações por pedido, na mesma altura de linha */
+@media (min-width:861px){
+  .tabela.lped table tbody td.acao{padding-top:0!important;padding-bottom:0!important}
+  .tabela.lped table tbody td.acao .c2l{display:block;-webkit-line-clamp:unset}
+  .tabela.lped td.acao .acoes3{display:block;max-height:39px;overflow:hidden}
+  .tabela.lped td.acao .acoes3>span{display:block;font-size:10.5px;line-height:13px;white-space:normal}
+  .tabela.lped table tbody td.acao{white-space:normal!important}
+}
+
+/* ficha: receita, pedido de venda, itens e notas — quatro quadros separados, nas mesmas posições */
+.fq.fdoc{background:transparent;border:0;box-shadow:none;padding:0;gap:12px}
+.fdoc .docs2{gap:12px;margin:0}
+.fdoc .docs2 .dc,.fdoc .duo .col{background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:10px 14px}
+.fdoc .duo{border-top:0;margin:0;padding:0;gap:12px}
+
+/* padrão único de botão no sistema (pedido do dono, 05/12/2026): mesma altura, canto, letra e respiro em todas as telas */
+#tela .btn:not(.lnk),#tela .botao,#dlg .btn:not(.lnk),#dlg .botao,.visor .btn{height:var(--h)!important;min-height:var(--h)!important;line-height:1;border-radius:6px!important;font-weight:600!important;font-size:var(--f3)!important;padding:0 14px!important}
+#tela .botao.grande{height:40px!important}
+#tela .fq .btn:not(.lnk){min-width:128px}
+#tela .tabela table:has(.btn) tbody tr{height:auto}
+#tela td .bts,#tela .tparc .acs{gap:6px}
+
+/* botões sempre à esquerda, embaixo do conteúdo; principal primeiro, cancelar/excluir por último e afastado */
+.ac-esq{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-start;margin-top:10px}
+.ac-esq .bts,.ac-esq .acs{display:contents}
+.ac-esq .btn.pri{order:-1}.ac-esq .btn.perigo{order:9;margin-left:24px}
+/* linha "Falta fazer" */
+.fq.falta{border-left:4px solid var(--d)}.fq.falta h3{margin:0;font-size:var(--f2)}
+.falta-lin{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:4px 0;border-top:1px solid var(--line)}
+.falta-lin .bts{display:inline-flex;gap:8px;flex-wrap:wrap}
+
+/* campo de arquivo no padrão do sistema: rótulo em cima, botão igual aos outros e nome do arquivo alinhado ao centro do botão */
+.campo:has(>input[type=file]),.campo:has(input[type=file]):not(.chk){display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:6px!important;grid-column:1/-1;height:auto!important}
+.campo:has(input[type=file])>span{white-space:normal}
+input[type=file].ent{display:block;width:100%!important;max-width:none!important;height:auto!important;min-height:var(--h);border:0!important;background:transparent!important;padding:0!important;line-height:var(--h);font-size:var(--f3);color:var(--muted);cursor:pointer}
+input[type=file].ent::file-selector-button{height:var(--h);margin:0 12px 0 0;padding:0 14px;border:1px solid var(--field);border-radius:6px;background:var(--surface);color:var(--fg);font:inherit;font-weight:600;line-height:1;cursor:pointer;vertical-align:top}
+input[type=file].ent::file-selector-button:hover{background:var(--surface-2)}
+
+/* janelas: botões à esquerda, principal primeiro, perigo por último */
+.dlg .dlg-pe{justify-content:flex-start!important}
+.dlg .dlg-pe>.botao:not(.sec),.dlg .dlg-pe>.btn.pri{order:-1}
+.dlg .dlg-pe>.perigo{order:9;margin-left:24px}
+
+/* lista de Pedidos: cada ação começa com um marcador quando há mais de uma */
+@media (min-width:861px){
+  .tabela.lped td.acao .acoes3>span{padding-left:10px;position:relative}
+  .tabela.lped td.acao .acoes3>span::before{content:"•";position:absolute;left:0;top:0;font-weight:700;color:var(--c)}
+  .tabela.lped td.acao>.fraco,.tabela.lped td.acao .c2l>.fraco{padding-left:10px}
+}
+
+/* Falta fazer numa linha só; diferenças da nota uma por linha */
+.falta-lin{border-top:0!important;gap:8px 28px!important}
+.falta-item{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap}
+.difs{margin:6px 0 0;padding-left:16px;color:var(--d);font-size:var(--f4)}.difs li{margin:3px 0}
+
+/* receita e pedido de venda compactos: campos lado a lado */
+.dc-campos{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:flex-start}
+.dc-campos .dc-campo{min-width:0;max-width:100%}.dc-campos .dc-campo:first-child{flex:0 1 260px}
+.fdoc .docs2 .dc{gap:8px}.dc .dc-acao{margin-top:auto}
+
+/* cancelar/excluir o pedido: sozinho no canto direito, para não ser clicado por engano (os "cancelar" de linha de tabela ficam na linha) */
+#tela .ac-esq>.btn.perigo,#dlg .dlg-pe>.perigo{margin-left:auto!important}
+
+/* aba Pedidos: uma informação por coluna, com rolagem para o lado; Nº DH, unidade, "O que fazer" e os títulos ficam fixos */
+.verde{color:var(--s)}
+@media (min-width:861px){
+  .tabela.lped.larga{overflow:auto!important;max-height:calc(100vh - 190px);min-height:320px}
+  .tabela.lped.larga table{table-layout:auto!important;width:max-content!important;min-width:100%!important;border-collapse:separate;border-spacing:0}
+  .tabela.lped.larga th,.tabela.lped.larga td{white-space:nowrap;padding-left:8px;padding-right:8px;width:auto}
+  .tabela.lped.larga td .c2l{white-space:nowrap}
+  .tabela.lped.larga td.obs .c2l,.tabela.lped.larga td.obs .corta{display:block;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tabela.lped.larga thead th{position:sticky!important;top:0!important;z-index:3;background:var(--surface-2)}
+  .tabela.lped.larga thead tr.grp th{top:0!important;height:26px;box-sizing:border-box;border-left:1px solid var(--line);font-size:var(--f4)}
+  .tabela.lped.larga .fx1{position:sticky;left:0;z-index:2;background:var(--surface);min-width:112px;max-width:112px}
+  .tabela.lped.larga .fx2{position:sticky;left:112px;z-index:2;background:var(--surface);min-width:130px;max-width:130px;overflow:hidden;text-overflow:ellipsis;box-shadow:1px 0 0 var(--line)}
+  .tabela.lped.larga .fxd{position:sticky;right:0;z-index:2;background:var(--surface);min-width:250px;max-width:250px;box-shadow:-1px 0 0 var(--line)}
+  .tabela.lped.larga td.fxd,.tabela.lped.larga td.fxd .c2l{white-space:normal!important}
+  .tabela.lped.larga thead th.fx1,.tabela.lped.larga thead th.fx2,.tabela.lped.larga thead th.fxd{z-index:5;background:var(--surface-2)}
+}
+
+/* filtro no título da coluna */
+.funil{margin-left:6px;width:16px;height:16px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--muted);cursor:pointer;vertical-align:middle;opacity:.55}
+.funil::before{content:"▾";font-size:12px;line-height:16px}
+.funil:hover,.funil.on{opacity:1;background:var(--line)}.funil.on{background:var(--primary);color:var(--primary-ink)}
+.fc-pop{position:fixed;z-index:60;width:260px;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:8px;display:flex;flex-direction:column;gap:6px}
+.fc-lista{max-height:240px;overflow:auto;display:flex;flex-direction:column}
+.fc-lista button{display:flex;justify-content:space-between;gap:8px;border:0;background:transparent;color:var(--fg);text-align:left;padding:5px 6px;border-radius:4px;cursor:pointer}
+.fc-lista button:hover,.fc-lista button.on{background:var(--surface-2)}.fc-lista button.on{font-weight:700}.fc-lista small{color:var(--muted)}
+
+
+.filtros.extras{margin-top:-4px}.filtros.extras>.fraco{align-self:center}
+
+/* observação do laboratório: quebra em até 3 linhas, sem aumentar a altura */
+@media (min-width:861px){
+  .tabela.lped.larga table tbody td.obs{white-space:normal!important;padding-top:0!important;padding-bottom:0!important;min-width:200px;max-width:230px}
+  .tabela.lped.larga table tbody td.obs .c2l,.tabela.lped.larga table tbody td.obs .corta{display:block!important;-webkit-line-clamp:unset;white-space:normal!important;max-width:230px;max-height:39px;overflow:hidden;font-size:10.5px;line-height:13px;text-overflow:clip}
+}
+
+/* notas fiscais: uma por linha (até três), sem aumentar a altura */
+@media (min-width:861px){
+  .tabela.lped.larga table tbody td.nfl{padding-top:0!important;padding-bottom:0!important}
+  .tabela.lped.larga table tbody td.nfl .c2l{display:block!important;-webkit-line-clamp:unset;max-height:39px;overflow:hidden}
+  .tabela.lped.larga table tbody td.nfl .c2l>span:not(.rot-m){display:block;font-size:10.5px;line-height:13px}
+}
+
+/* lista de Pedidos: sem linhas verticais, mais respiro entre as colunas; filtros não ficam por cima do cabeçalho */
+@media (min-width:861px){
+  .tabela.lped.larga th,.tabela.lped.larga td{padding-left:14px!important;padding-right:14px!important;border-left:0!important;border-right:0!important}
+  .tabela.lped.larga .fx2,.tabela.lped.larga .fxd,.tabela.lped.larga thead tr.grp th{box-shadow:none!important}
+  .tabela.lped.larga .fx1{min-width:124px;max-width:124px}
+  .tabela.lped.larga .fx2{left:124px;min-width:140px;max-width:140px}
+}
+#tela:has(.lped.larga) .filtros{position:static!important}
+
+/* o botão único substitui os antigos 'Limpar filtros' de cada tela */
+#tela:has(#limpa-tudo) :is(#limpar-filtros,#limpar-g,#nt-limpar,#u-limpar,#p-limpar){display:none}
+#limpa-tudo{margin-left:auto}#limpa-tudo.ativo{background:var(--primary);border-color:var(--primary);color:var(--primary-ink)}
+
+/* lista de Pedidos: mesmo alinhamento e mesmo espaço em todas as colunas */
+@media (min-width:861px){
+  .tabela.lped.larga table th,.tabela.lped.larga table td,.tabela.lped.larga table td.r,.tabela.lped.larga table th.r,.tabela.lped.larga table td.num,.tabela.lped.larga table td .c2l{text-align:left!important}
+  .tabela.lped.larga table th,.tabela.lped.larga table td{padding-left:12px!important;padding-right:12px!important}
+  .tabela.lped.larga table td.obs,.tabela.lped.larga table th.obs{min-width:200px}
+  .tabela.lped.larga table thead th{white-space:nowrap}
+}
+
+/* Unidade e Etapa quebram em até três linhas, para ficarem estreitas */
+@media (min-width:861px){
+  .tabela.lped.larga table tbody td.quebra3{white-space:normal!important;padding-top:0!important;padding-bottom:0!important}
+  .tabela.lped.larga table tbody td.quebra3 .c2l{display:block!important;-webkit-line-clamp:unset;white-space:normal!important;max-height:39px;overflow:hidden;line-height:13px;font-size:10.5px}
+  .tabela.lped.larga table .fx2{min-width:104px!important;max-width:104px!important}
+  .tabela.lped.larga table tbody td.etapa{min-width:112px;max-width:112px}
+}
+
+/* aba Pedidos: busca e filtros numa linha só (os campos encolhem para caber) */
+@media (min-width:1100px){
+  #tela .filtros.umalinha{flex-wrap:nowrap;gap:6px;align-items:center}
+  #tela .filtros.umalinha>.campo{flex:1 1 90px;min-width:0}
+  #tela .filtros.umalinha>.campo.c-busca{flex:2.2 1 180px}
+  #tela .filtros.umalinha .campo .sel,#tela .filtros.umalinha .campo .busca{width:100%;max-width:none;min-width:0}
+  #tela .filtros.umalinha .campo:has(select)>span,#tela .filtros.umalinha .campo.c-busca>span{display:none}
+  #tela .filtros.umalinha>.campo:has(input[type=date]){flex:0 0 auto}
+  #tela .filtros.umalinha>.campo.chk{flex:0 0 auto}#tela .filtros.umalinha>.campo.chk>span{white-space:nowrap}
+  #tela .filtros.umalinha>.btn,#tela .filtros.umalinha>.botao{flex:0 0 auto;margin-left:0}
+}
+
+
+/* lista de Pedidos: sem selo no valor (a pendência já está em "O que fazer") */
+.tabela.lped.larga td.r .selo{display:none!important}
+
+/* lista de Pedidos: a mesma linha sob todos os títulos (inclusive nas colunas fixas) e o destaque do mouse na linha inteira */
+.tabela.lped.larga table thead th{border-bottom:0!important;box-shadow:inset 0 -1px 0 var(--line)!important}
+.tabela.lped.larga table tbody tr.lp:hover td,.tabela.lped.larga table tbody tr.lp:hover td.fx1,.tabela.lped.larga table tbody tr.lp:hover td.fx2,.tabela.lped.larga table tbody tr.lp:hover td.fxd{background:var(--surface-2)!important}
+
+/* larguras fixas por coluna; títulos em até duas linhas */
+@media (min-width:861px){
+  .tabela.lped.larga table{table-layout:fixed!important;min-width:0!important}
+  .tabela.lped.larga table th,.tabela.lped.larga table td,.tabela.lped.larga table .fx1,.tabela.lped.larga table .fx2,.tabela.lped.larga table .fxd,.tabela.lped.larga table td.obs,.tabela.lped.larga table th.obs,.tabela.lped.larga table td.etapa{min-width:0!important;max-width:none!important}
+  .tabela.lped.larga table th,.tabela.lped.larga table td{padding-left:8px!important;padding-right:8px!important;overflow:hidden;text-overflow:ellipsis}
+  .tabela.lped.larga table .fx2{left:112px!important}
+  .tabela.lped.larga table thead tr th{height:36px;white-space:normal!important;line-height:13px;vertical-align:middle;padding-top:2px!important;padding-bottom:2px!important}
+  .tabela.lped.larga table thead .funil{margin-left:2px;width:13px;height:13px}
+  .tabela.lped.larga table td .c2l{overflow:hidden;text-overflow:ellipsis}
+}
+
+/* títulos numa linha só; "O que fazer" fixo com borda, para ficar claro que a lista passa por baixo */
+@media (min-width:861px){
+  .tabela.lped.larga table thead tr th{height:32px;white-space:nowrap!important}
+  .tabela.lped.larga table .fxd{border-left:1px solid var(--line)!important;box-shadow:-6px 0 8px -6px rgba(0,0,0,.18)!important}
+}
+
+/* filtros com várias opções */
+.fc-pop{width:280px}.fc-lista label{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:4px;cursor:pointer}
+.fc-lista label span{flex:1;overflow-wrap:anywhere}.fc-lista label small{color:var(--muted)}.fc-lista label:hover,.fc-lista label.on{background:var(--surface-2)}.fc-lista label.on span{font-weight:700}
+.fc-pe{display:flex;gap:6px;justify-content:flex-start}
+button.sel.multi{cursor:pointer;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button.sel.multi::after{content:" ▾";color:var(--muted)}button.sel.multi.ativo{border-color:var(--primary);font-weight:700}
+@media (min-width:1100px){#tela .filtros.umalinha>button.multi{flex:1 1 90px;min-width:0;height:var(--h)}}
+
+/* modalidade também quebra em até três linhas */
+@media (min-width:861px){
+  .tabela.lped.larga table tbody td:has([data-c=forma]){white-space:normal!important;padding-top:0!important;padding-bottom:0!important}
+  .tabela.lped.larga table tbody td:has([data-c=forma]) .c2l{display:block!important;-webkit-line-clamp:unset;white-space:normal!important;max-height:39px;overflow:hidden;line-height:13px;font-size:10.5px}
+}
+
+/* colunas fixas com a mesma aparência das outras: linha igual sob todos os títulos e nada de sombra ou moldura */
+.tabela.lped.larga table thead tr th,.tabela.lped.larga table thead tr th.fx1,.tabela.lped.larga table thead tr th.fx2,.tabela.lped.larga table thead tr th.fxd{box-shadow:inset 0 -1px 0 var(--line)!important;border:0!important}
+.tabela.lped.larga table tbody tr td,.tabela.lped.larga table tbody tr td.fx1,.tabela.lped.larga table tbody tr td.fx2,.tabela.lped.larga table tbody tr td.fxd{box-shadow:none!important;border:0!important;border-bottom:1px solid var(--line)!important}
+
+/* tudo na tela: letra e espaços menores, texto em até três linhas, sem rolagem lateral */
+@media (min-width:861px){
+  #tela .tabela.lped.larga.cabe{overflow-x:hidden!important}
+  #tela .tabela.lped.larga.cabe table{width:100%!important;min-width:0!important}
+  #tela .tabela.lped.larga.cabe table th,#tela .tabela.lped.larga.cabe table td{padding-left:3px!important;padding-right:3px!important;font-size:var(--lf,10px)!important}
+  #tela .tabela.lped.larga.cabe table th:first-child,#tela .tabela.lped.larga.cabe table td:first-child{padding-left:8px!important}
+  #tela .tabela.lped.larga.cabe table tbody .fx1,#tela .tabela.lped.larga.cabe table tbody .fx2,#tela .tabela.lped.larga.cabe table tbody .fxd{position:static!important}
+  #tela .tabela.lped.larga.cabe table thead tr th{position:sticky!important;top:0!important;white-space:normal!important;line-height:12px;height:34px}
+  #tela .tabela.lped.larga.cabe table tbody td{white-space:normal!important;padding-top:0!important;padding-bottom:0!important}
+  #tela .tabela.lped.larga.cabe table tbody td .c2l{display:block!important;-webkit-line-clamp:unset;white-space:normal!important;max-width:none!important;max-height:39px;overflow:hidden;line-height:1.3;overflow-wrap:break-word;font-size:var(--lf,10px)}
+  #tela .tabela.lped.larga.cabe table tbody td .c2l .corta{max-width:none!important;white-space:normal!important}
+  #tela .tabela.lped.larga.cabe table tbody td .selo,#tela .tabela.lped.larga.cabe table tbody td .tag{font-size:10px;padding:0 5px;white-space:nowrap;overflow:visible}
+  #tela .tabela.lped.larga.cabe table .dh{font-size:var(--lf,10px)}
+  #tela .tabela.lped.larga.cabe table td.acao .acoes3>span{font-size:10px}
+  #tela .tabela.lped.larga.cabe table thead .funil{margin-left:0;width:11px;height:11px}
+}
+
+/* títulos sempre em uma linha: o filtro e a seta de ordem ficam presos no canto, sem empurrar o texto */
+@media (min-width:861px){
+  #tela .tabela.lped.larga table thead tr th{white-space:nowrap!important;height:30px!important;padding-right:12px!important;vertical-align:middle!important;overflow:hidden;text-overflow:clip}
+  #tela .tabela.lped.larga table thead tr th .funil{position:absolute!important;right:0;top:50%;margin:-6px 0 0 0!important;width:11px;height:12px}
+  #tela .tabela.lped.larga table thead tr th.ord::after{position:absolute;left:3px;bottom:0;margin:0!important;font-size:7px!important;line-height:8px}
+}
+
+/* títulos: nome, seta de ordem e filtro juntos, numa linha só, dentro da própria coluna (todas filtram e ordenam) */
+@media (min-width:861px){
+  #tela .tabela.lped.larga table thead tr th,#tela .tabela.lped.larga table thead tr th.fx1,#tela .tabela.lped.larga table thead tr th.fx2,#tela .tabela.lped.larga table thead tr th.fxd{position:sticky!important;top:0!important;padding-right:3px!important;white-space:nowrap!important}
+  #tela .tabela.lped.larga table thead tr th .funil{position:static!important;margin:0 0 0 2px!important;width:12px;height:12px;vertical-align:middle;opacity:.8}
+  #tela .tabela.lped.larga table thead tr th.ord::after{position:static!important;margin-left:1px!important;font-size:7px!important}
+  #tela .tabela.lped.larga.cabe table thead tr th{font-size:9.5px!important}
+  #tela .tabela.lped.larga:not(.cabe) table thead tr th.fx1{left:0}
+}
+
+#tela .tabela.lped.larga.cabe table tbody td.inteiro .c2l,#tela .tabela.lped.larga.cabe table tbody td.inteiro .c2l>span{white-space:nowrap!important;overflow-wrap:normal!important}
+#tela .tabela.lped.larga.cabe table tbody td.nfl .c2l>span:not(.rot-m){display:block!important}
+#tela .tabela.lped.larga.cabe table tbody td.nfl .c2l>span.rot-m{display:none!important}
+
+/* data da entrega embaixo da situação */
+@media (min-width:861px){.tabela.lped td .entregue{display:block;font-size:10px;line-height:13px;color:var(--muted);white-space:nowrap}}
+
+/* na tela que cabe não há rolagem lateral: o título não pode ser empurrado (deixava um vão entre Nº DH e Unidade) */
+@media (min-width:861px){#tela .tabela.lped.larga.cabe table thead tr th.fx1,#tela .tabela.lped.larga.cabe table thead tr th.fx2,#tela .tabela.lped.larga.cabe table thead tr th.fxd{left:auto!important;right:auto!important;min-width:0!important;max-width:none!important}}
+/* nome do fornecedor aparece inteiro */
+#tela .filtros .campo .sel#pr-lab{max-width:none!important;width:340px!important}
+#tela .filtros .campo:has(#pr-lab){width:auto!important;max-width:none!important;flex:0 0 auto!important}
+
+/* Receitas, novo termo e pré-pedido */
+.rc-fora{display:none!important}
+.rc-cp{display:block}
+.rc-cp>.acoes-f{margin-top:10px}
+.acoes-f .rc-fim{margin-left:auto}
+.rc-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.rc-grade .campo input[type=file]{width:100%}
+.rc-lab{font-size:var(--f3);margin:10px 0 4px}
+.rc-q{width:90px;text-align:right}
+.rc-tot{margin:10px 0 0}
+.rc-corta{display:block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tela .tabela tr.pre-ped td{opacity:.5;font-style:italic}
+#tela .filtros #rc-busca{flex:1 1 420px;max-width:640px;width:auto}
+#tela .filtros #t-busca{flex:1 1 360px;max-width:560px;width:auto}
+#tela .filtros #rc-busca{flex:1 1 320px;max-width:460px}
+/* a linha embaixo do título é a mesma em todas as colunas */
+@media (min-width:861px){#tela .tabela.lped.larga table thead tr th,#tela .tabela.lped.larga table thead tr th.fx1,#tela .tabela.lped.larga table thead tr th.fx2,#tela .tabela.lped.larga table thead tr th.fxd{box-shadow:none!important;border:0!important;border-bottom:1px solid var(--line)!important;background:var(--surface-2)!important}
+#tela .tabela.lped.larga table{border-collapse:separate!important;border-spacing:0}}
+
+/* vários pedidos de uma vez: caixinha discreta; a barra só existe com algo marcado */
+#tela input.selped{width:14px;height:14px;margin:0 8px 0 0;padding:0;vertical-align:-2px;cursor:pointer;opacity:.55}
+#tela input.selped:checked,#tela input.selped:hover,#tela input.selped:focus-visible{opacity:1}
+.barra-marcados{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:40;display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;background:var(--surface);color:var(--text,inherit);border:1px solid var(--line);border-radius:10px;padding:10px 14px;box-shadow:0 6px 24px rgba(0,0,0,.18);width:max-content;max-width:94vw}
+@media (max-width:860px){.barra-marcados{bottom:70px}}
+.num-ant{display:block;font-size:11px;line-height:1.25;white-space:nowrap}
+
+/* receita por paciente */
+.rc-pac{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:0 0 8px}
+.rc-pac summary{cursor:pointer}
+.rc-pac-cab{display:flex;gap:12px;flex-wrap:wrap;margin:10px 0}
+.rc-pac-cab label{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.rc-pac-cab label:first-child{flex:1;min-width:220px}
+
+/* histórico recolhido */
+details.recolhe>summary{cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 14px;list-style:none}
+details.recolhe>summary::-webkit-details-marker{display:none}
+details.recolhe>summary::before{content:"▸";color:var(--muted,#666)}
+details.recolhe[open]>summary::before{content:"▾"}
+details.recolhe>summary h2{margin:0;font-size:15px}
+
+/* campos de quantidade sem as setas de aumentar/diminuir (pedido do dono, 06/12/2026) */
+input[type=number]{-moz-appearance:textfield;appearance:textfield}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+
+/* Receitas: colunas com largura fixa, não mudam com filtro nem atualização */
+@media (min-width:861px){
+  #tela .tabela.rc-lista table{table-layout:fixed!important;width:100%!important;min-width:0!important}
+  #tela .tabela.rc-lista table th:nth-child(1),#tela .tabela.rc-lista table td:nth-child(1){width:7%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table th:nth-child(2),#tela .tabela.rc-lista table td:nth-child(2){width:7%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table th:nth-child(3),#tela .tabela.rc-lista table td:nth-child(3){width:11%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table th:nth-child(4),#tela .tabela.rc-lista table td:nth-child(4){width:10%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table th:nth-child(5),#tela .tabela.rc-lista table td:nth-child(5){width:11%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table th:nth-child(6),#tela .tabela.rc-lista table td:nth-child(6){width:16%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table th:nth-child(7),#tela .tabela.rc-lista table td:nth-child(7){width:6%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table th:nth-child(8),#tela .tabela.rc-lista table td:nth-child(8){width:14%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table th:nth-child(9),#tela .tabela.rc-lista table td:nth-child(9){width:8%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table th:nth-child(10),#tela .tabela.rc-lista table td:nth-child(10){width:10%!important;min-width:0!important;max-width:none!important}
+  #tela .tabela.rc-lista table td{white-space:normal!important;overflow:hidden;overflow-wrap:break-word;vertical-align:middle}
+  #tela .tabela.rc-lista table td .selo,#tela .tabela.rc-lista table td .tag{white-space:nowrap}
+  
+}
+html{scrollbar-gutter:stable}
+
+/* aviso de termo */
+.aviso-termos{border:1px solid #d9a21b;background:#fff8e6;color:#4a3500;border-radius:8px;padding:10px 14px;margin:0 0 14px}
+.aviso-termos.urgente{border:1px solid #c0392b;border-left-width:6px;background:#fdeeec;color:#7d1d13}
+.aviso-termos summary{cursor:pointer}
+.aviso-termos ul{list-style:none;margin:8px 0 0;padding:0}
+.aviso-termos li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:5px 0;border-top:1px solid rgba(0,0,0,.08)}
+
+/* leitura de PDF anexado */
+.li-doc{border:1px solid var(--line);border-left:4px solid #2e7d32;background:var(--surface-2,#f6f7f8);border-radius:8px;padding:10px 12px;margin:8px 0}
+.li-doc.li-aviso{border-left-color:#d9a21b}
+.li-doc dl{margin:6px 0}
+.li-doc .li-ok{color:#1b5e20;margin:4px 0}
+.li-doc .li-dif{color:#b3261e;font-weight:600;margin:4px 0}
+
+#tela .tabela td .selo,#tela .tabela td .tag{white-space:nowrap}
+@media (min-width:861px){.tabela.lped .w-dh{width:calc(var(--f3)*7.6)}.tabela.lped .w-sit{min-width:calc(var(--f3)*11.2)}}
+
+.us-perm .perm .exp,.perm .exp{display:block;font-style:normal;font-family:inherit;font-size:var(--f4);line-height:1.4;color:var(--muted);margin-top:2px;font-weight:400}
+/* nome da unidade em azul na tabela de Pedidos (azul do tema: #1D5A85 no claro, azul claro no escuro) */
+#tela .tabela.lped td.fx2{color:var(--focus);font-weight:600}
+
+/* unidade em destaque no azul da marca (segue o tema: azul-marinho no claro, azul claro no escuro) */
+.unid .lb{color:var(--primary);font-weight:600}
+#unid-sel{background:var(--primary);color:var(--primary-ink);border:1px solid var(--primary);font-weight:600;border-radius:6px}
+#unid-sel option{background:var(--surface);color:var(--fg);font-weight:400}
+
+/* Pedidos: clicar na unidade filtra por ela; Nº DH e Unidade um pouco separados (só estas duas colunas) */
+#tela .tabela.lped td.fx2 button.un-filtro{background:none;border:0;padding:0;margin:0;font:inherit;font-weight:600;color:inherit;text-align:left;cursor:pointer}
+#tela .tabela.lped td.fx2 button.un-filtro:hover{text-decoration:underline}
+#tela .tabela.lped.larga table th.fx1,#tela .tabela.lped.larga table td.fx1{border-right:1px solid var(--line)}
+#tela .tabela.lped.larga table th.fx2,#tela .tabela.lped.larga table td.fx2{padding-left:14px!important}
+
+/* permissões organizadas: blocos e subpermissões recuadas */
+.us-perm .subgrupo{padding:10px 16px 2px;font-size:var(--f4);font-weight:600;color:var(--muted);letter-spacing:.02em}
+.us-perm .perm.filho{padding-left:44px}
+.us-perm .perm.filho>span::before{content:"\21B3  ";color:var(--muted)}
+
+/* página contínua (pedido do dono, 08/12/2026): a lista de pedidos não tem rolagem própria; a página inteira rola
+   e o título das colunas fica preso logo abaixo do topo do site e do bloco de filtros */
+@media (min-width:861px){
+  #tela .tabela.lped.larga{max-height:none!important;min-height:0!important}
+  #tela .tabela.lped.larga.cabe{overflow:visible!important}
+  #tela .tabela.lped.larga.cabe table thead tr th,#tela .tabela.lped.larga.cabe table thead tr th.fx1,#tela .tabela.lped.larga.cabe table thead tr th.fx2,#tela .tabela.lped.larga.cabe table thead tr th.fxd{top:calc(var(--vc,0px) + 56px + var(--fh,0px))!important}
+}
+
+/* bloco do alto fixo em todas as telas (pedido do dono, 08/12/2026); alto demais (aviso aberto) volta a rolar com a página */
+@media (min-width:861px){
+  #tela>.fx-topo{padding-top:8px;margin-top:-8px}
+  #tela>.fx-topo.solto{position:static}
+  #tela>.fx-topo>*{margin-top:0;margin-bottom:0}
+}
+@media (min-width:861px){
+  #tela>.cab-flut{position:fixed!important;z-index:6;overflow:hidden!important;max-height:none!important;min-height:0!important;margin:0!important;background:var(--surface);box-shadow:0 2px 4px -2px rgba(0,0,0,.18)}
+  #tela>.cab-flut table thead tr th{position:static!important}
+  #tela>.cab-flut table thead tr th.fx1,#tela>.cab-flut table thead tr th.fx2,#tela>.cab-flut table thead tr th.fxd{position:sticky!important}
+}
+@media (max-width:860px){#cab-flut{display:none!important}}
+/* painéis de decisão do Início (08/12/2026): números-chave e gráficos em quadros lado a lado, nas cores do sistema */
+:root{--g1:#1D5A85;--g2:#C2621B;--g3:#55636F}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--g1:#8CC2EA;--g2:#F0A060;--g3:#B3BEC9}}
+:root[data-theme="dark"]{--g1:#8CC2EA;--g2:#F0A060;--g3:#B3BEC9}
+.pn-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.pn-2>.grupo{min-width:0}
+.pn-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.pn-kpi{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:2px}
+.pn-kpi .q{font-weight:600}
+.pn-kpi b{font-size:22px;letter-spacing:-.01em;white-space:nowrap}
+.pn-kpi span{color:var(--muted);font-size:var(--f4)}
+.pn-kpi .q{color:var(--fg);font-size:var(--f3)}
+.ruim{color:var(--d)}.bom{color:var(--s)}
+.pn-grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:4px}
+.pn-q{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px;box-shadow:var(--shadow);min-width:0}
+.pn-q.larga{grid-column:1/-1}
+.pn-q h3{font-size:var(--f2);font-weight:600;margin:0 0 2px}
+.pn-q h4{font-size:var(--f3);font-weight:600;margin:0 0 8px}
+.pn-sub{color:var(--muted);font-size:var(--f4);margin:0 0 10px}
+.pn-dec{font-size:var(--f3);border-top:1px solid var(--line);margin:12px 0 0;padding-top:10px}
+.pn-leg{display:flex;gap:14px;flex-wrap:wrap;font-size:var(--f4);color:var(--muted);margin-bottom:6px}
+.pn-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.pn-fig{position:relative;width:100%}
+.pn-fig svg{display:block}
+.pn-fig text{font:11px var(--font);fill:var(--muted)}
+.pn-fig text.v{fill:var(--fg);font-weight:600}
+.pn-fig text.ruim{fill:var(--d)}
+.pn-fig .grade{stroke:var(--line)}
+.pn-fig .meta{stroke:var(--field);stroke-width:2;stroke-dasharray:5 4}
+.pn-2c{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.pn-lin{display:grid;grid-template-columns:minmax(90px,150px) minmax(0,1fr) 52px;align-items:center;gap:10px;font-size:var(--f3);padding:3px 0}
+.pn-lin .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pn-lin .t{text-align:right;font-weight:600;white-space:nowrap}
+.pn-trilha{position:relative;height:14px}
+.pn-trilha .ln{position:absolute;top:6px;height:2px;opacity:.4}
+.pn-trilha .pa,.pn-trilha .pb{position:absolute;top:3px;width:8px;height:8px;border-radius:50%;margin-left:-4px}
+.pn-trilha .pa{background:var(--field)}
+@media (max-width:960px){.pn-2,.pn-grade,.pn-2c{grid-template-columns:minmax(0,1fr)}}
+/* lista que não cabe (tela estreita): o título fixo é a cópia flutuante; o original não gruda no alto (evita sobrepor o bloco fixo) */
+@media (min-width:861px){#tela .tabela.lped.larga:not(.cabe):not(.cab-flut) thead th{top:auto!important}}
+@media (min-width:861px){#tela .tabela.lped.larga.cabe table td .selo{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;height:auto;line-height:1.25}}
+/* tudo na mesma letra da lista (a que cabe na tela): nada fica maior que o resto e empurra as colunas */
+@media (min-width:861px){#tela .tabela.lped.larga.cabe table tbody td *{font-size:inherit!important;line-height:1.3!important}
+  #tela .tabela.lped.larga.cabe table tbody td .c2l{max-height:3.9em!important}}
+.pn-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.pn-col .pn-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:520px){.pn-col .pn-kpis{grid-template-columns:minmax(0,1fr)}}
+
+/* subitens de notas do pedido (10/12/2026): mesma linha do pedido, mais clara */
+tr.sub-nf>td{background:var(--surface-2);font-size:.95em;font-style:italic}
+.seta-nf{border:0;background:none;color:var(--fg);cursor:pointer;padding:0 0 0 6px;font-size:1em;line-height:1}
+/* revisão 10/12/2026 — celular: "O que fazer" quebra linha; tabelas largas da ficha rolam dentro do quadro em vez de empurrar a página */
+@media (max-width:860px){
+  .lped .acao .acoes3,.lped .acao .acoes3 span,.lped .acao .acoes3 b{white-space:normal!important;overflow:visible!important;max-height:none!important;text-overflow:clip!important}
+  #sec-itens .tabela,.planilha .tabela,#tela .rc-cp .tabela{max-width:100%;overflow-x:auto}
+  .filtros .sel,.filtros select{max-width:100%}
+}
+/* revisão 11/12/2026: subitens das notas com o mesmo fundo também nas colunas fixas; planilha e selects no celular; valor completo */
+tr.sub-nf>td.fx1,tr.sub-nf>td.fx2,tr.sub-nf>td.fxd{background:var(--surface-2)!important}
+.pl-val td.r{white-space:nowrap;overflow:visible;text-overflow:clip;max-width:none}
+/* lote B (20/12/2026): Validar linhas da planilha cabe no notebook. Títulos podem quebrar, valor em R$ numa linha só,
+   "Por que validar" com até 3 linhas e uma só ação por linha ("Resolver", que abre a escolha entre ligar e criar). */
+.pl-val th{white-space:normal;vertical-align:bottom}
+.pl-val td.r .c2l{white-space:nowrap;overflow:visible}
+.pl-val td.pv{min-width:200px}
+.pl-val td.pv .c2l{-webkit-line-clamp:3}
+/* correção lote B: no notebook não partir palavras nem datas/números no meio; um pedido sugerido por linha (até 3) */
+@media (min-width:861px){
+  .tabela.pl-val table tbody td .c2l{overflow-wrap:normal;word-break:normal}
+  .pl-val td.num .c2l{white-space:nowrap}
+  .pl-val td.sg .c2l{-webkit-line-clamp:3}
+  .pl-val td.sg .c2l br{display:inline}
+  .pl-val td.pv{max-width:240px}
+}
+.pl-esc{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+@media (max-width:860px){
+  .pl-val{overflow-x:auto;max-width:100%}
+  label.campo{min-width:0;max-width:100%}
+  label.campo select,label.campo .sel,label.campo .ent{max-width:100%;min-width:0}
+}
+.ft tr.foco td{background:var(--amber-bg,#fff4d6)}
+.difs{margin:4px 0 0;padding-left:18px}.difs li{margin:2px 0}
+/* (12/12/2026) selo na tabela: texto centrado na altura do selo (antes ficava no alto, com sobra embaixo) */
+#tela .tabela td .selo,#tela .tabela td .tag{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;line-height:1.2;padding-top:2px;padding-bottom:2px}
+.nbate{display:block;color:var(--red,#b42318);font-size:var(--f4);margin-top:2px}
+.nbate{white-space:nowrap}
+/* (12/12/2026) desempenho no celular: a lista de pedidos tem centenas de cartões; o navegador só desenha os que estão
+   perto da tela (a aparência não muda). Antes, abrir a lista travava o celular por 3 a 4 segundos. */
+@media (max-width:860px){
+  .tabela.cartoes.lped tbody tr{content-visibility:auto;contain-intrinsic-size:auto 260px}
+}
+/* quadro de validação da ficha fechado até ser aberto (13/12/2026) */
+details.val-det>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}
+details.val-det>summary::-webkit-details-marker{display:none}
+details.val-det>summary::before{content:"▸";color:var(--muted)}
+details.val-det[open]>summary::before{content:"▾"}
+details.val-det>summary .sh2{flex:1;margin:0}
+/* (14/12/2026, pedido do dono) lista de Pedidos: títulos alinhados embaixo, todos do mesmo jeito (filtro e ordem embaixo do nome, lado a lado);
+   "O que fazer" mostra as ações inteiras (a sobra de largura vai para ela: ver datas.js, cabeTudo) */
+@media (min-width:861px){
+  #tela .tabela.lped.larga.cabe table thead tr th{white-space:normal!important;vertical-align:bottom!important;height:auto!important;padding:4px 3px 5px!important;line-height:11px!important;overflow:visible}
+  #tela .tabela.lped.larga.cabe table thead tr th{padding-right:3px!important;padding-bottom:20px!important}
+  /* filtro e ordem lado a lado, embaixo do nome, sempre visíveis (14/12/2026): funil = filtrar; setas = ordenar */
+  #tela .tabela.lped.larga.cabe table thead tr th .funil{position:absolute!important;left:3px;bottom:4px;margin:0!important;width:14px!important;height:14px!important;opacity:.7;display:inline-flex!important;align-items:center;justify-content:center}
+  #tela .tabela.lped.larga.cabe table thead tr th:first-child .funil{left:8px}
+  #tela .tabela.lped.larga.cabe table thead tr th .funil::before{content:"";width:9px;height:9px;background:currentColor;clip-path:polygon(0 0,100% 0,62% 48%,62% 100%,38% 82%,38% 48%)}
+  #tela .tabela.lped.larga.cabe table thead tr th .funil.on{opacity:1}
+  #tela .tabela.lped.larga.cabe table thead tr th.ord::after{content:"\2195"!important;position:absolute!important;left:20px;bottom:4px;margin:0!important;width:14px;height:14px;line-height:14px;text-align:center;font-size:11px!important;opacity:.55!important;border-radius:4px}
+  #tela .tabela.lped.larga.cabe table thead tr th.ord:first-child::after{left:25px}
+  #tela .tabela.lped.larga.cabe table thead tr th.ord[aria-sort="ascending"]::after{content:"\2191"!important;opacity:1!important;background:var(--primary);color:var(--primary-ink)}
+  #tela .tabela.lped.larga.cabe table thead tr th.ord[aria-sort="descending"]::after{content:"\2193"!important;opacity:1!important;background:var(--primary);color:var(--primary-ink)}
+  #tela .tabela.lped.larga.cabe table tbody td.acao .acoes3{max-height:none!important;overflow:visible!important}
+  #tela .tabela.lped.larga.cabe table tbody td .c2l,#tela .tabela.lped.larga.cabe table tbody td .corta{max-height:none!important;-webkit-line-clamp:unset!important;line-clamp:unset!important;overflow:visible!important;display:block!important}
+}
+/* (14/12/2026, pedido do dono) links de pagamento aguardando o sócio: faixa em destaque, colunas alinhadas */
+.lk-aguarda h2{display:flex;align-items:center;gap:8px}
+.lk-aguarda .lk-n{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--a);color:var(--surface);font-size:var(--f4);font-weight:700;letter-spacing:0}
+.lk-painel{background:var(--a-bg);border:1px solid var(--a);border-left-width:6px;border-radius:8px;padding:6px 14px}
+.lk-tab{width:100%;border-collapse:collapse;font-size:var(--f3);color:var(--fg)}
+.lk-tab th,.lk-tab thead,.lk-tab thead tr,.lk-tab td{background:transparent!important}
+.lk-tab th{text-align:left;font-size:var(--f4);font-weight:600;color:var(--a);padding:6px 10px 4px;border-bottom:1px solid var(--a)}
+.lk-tab td{padding:7px 10px;vertical-align:middle;border-bottom:1px solid rgba(133,84,0,.18)}
+.lk-tab tr:last-child td{border-bottom:0}
+.lk-tab .r{text-align:right;white-space:nowrap}
+.lk-tab td:first-child,.lk-tab th:first-child{padding-left:0}.lk-tab td:last-child,.lk-tab th:last-child{padding-right:0}
+@media (max-width:860px){
+  .lk-tab thead{display:none}
+  .lk-tab,.lk-tab tbody,.lk-tab tr,.lk-tab td{display:block;width:auto}
+  .lk-tab tr{padding:8px 0;border-bottom:1px solid rgba(133,84,0,.18)}.lk-tab tr:last-child{border-bottom:0}
+  .lk-tab td{padding:2px 0;border:0;text-align:left!important}
+  .lk-tab td .btn{margin-top:6px}
+}
+/* (14/12/2026, escolha do dono: opção 2) títulos centralizados na coluna, com filtro e ordem centralizados embaixo; o conteúdo segue à esquerda */
+@media (min-width:861px){
+  #tela .tabela.lped.larga.cabe table thead tr th{text-align:center!important;padding-left:3px!important}
+  #tela .tabela.lped.larga.cabe table thead tr th .funil,#tela .tabela.lped.larga.cabe table thead tr th:first-child .funil{left:calc(50% - 16px)!important}
+  #tela .tabela.lped.larga.cabe table thead tr th.ord::after,#tela .tabela.lped.larga.cabe table thead tr th.ord:first-child::after{left:calc(50% + 2px)!important}
+}
+/* (14/12/2026, pedido do dono) conteúdo centralizado como o título; Unidade, Observação do laboratório e "O que fazer"
+   (textos de tamanho variável) ficam à esquerda, com o título também à esquerda */
+@media (min-width:861px){
+  #tela .tabela.lped.larga.cabe table tbody td,#tela .tabela.lped.larga.cabe table tbody td .c2l{text-align:center!important}
+  #tela .tabela.lped.larga.cabe table tbody td:nth-child(2),#tela .tabela.lped.larga.cabe table tbody td:last-child,#tela .tabela.lped.larga.cabe table tbody td:nth-last-child(2),
+  #tela .tabela.lped.larga.cabe table tbody td:nth-child(2) *,#tela .tabela.lped.larga.cabe table tbody td:last-child *,#tela .tabela.lped.larga.cabe table tbody td:nth-last-child(2) *{text-align:left!important}
+  #tela .tabela.lped.larga.cabe table thead tr th:nth-child(2),#tela .tabela.lped.larga.cabe table thead tr th:last-child,#tela .tabela.lped.larga.cabe table thead tr th:nth-last-child(2){text-align:left!important}
+  #tela .tabela.lped.larga.cabe table thead tr th:nth-child(2) .funil,#tela .tabela.lped.larga.cabe table thead tr th:last-child .funil,#tela .tabela.lped.larga.cabe table thead tr th:nth-last-child(2) .funil{left:3px!important}
+  #tela .tabela.lped.larga.cabe table thead tr th.ord:nth-child(2)::after,#tela .tabela.lped.larga.cabe table thead tr th.ord:last-child::after,#tela .tabela.lped.larga.cabe table thead tr th.ord:nth-last-child(2)::after{left:20px!important}
+}
+/* Compras e estoque (16/12/2026): ficha em duas colunas, linha do tempo e blocos de item nos diálogos */
+.cp-acoes{margin:8px 0 12px}
+.cp-duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-bottom:12px}
+.cp-duo.cp-mes{grid-template-columns:minmax(0,2.2fr) minmax(0,1fr)}
+.cp-duo>div{display:flex;flex-direction:column;gap:12px;min-width:0}
+@media(max-width:900px){.cp-duo,.cp-duo.cp-mes{grid-template-columns:1fr}}
+.cp-tl{list-style:none;margin:0;padding:0}
+.cp-tl li{display:grid;grid-template-columns:16px minmax(0,1fr);gap:8px;padding:5px 0}
+.cp-tl i{width:11px;height:11px;border-radius:50%;margin-top:4px;background:var(--line)}
+.cp-tl li.ok i{background:var(--s)} .cp-tl li.ag i{background:var(--surface);border:2px solid var(--i)}
+.cp-tl small{color:var(--muted)}
+.cp-fs{border:1px solid var(--line);border-radius:6px;padding:6px 10px 10px;margin:8px 0}
+.cp-fs legend{font-weight:600;padding:0 4px}
+.cp-bl{display:block}
+.cp-mot{display:block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-nw{white-space:nowrap!important}
+.np-t .cn-qtd{text-align:right}
+.np-t .cn-desc{margin-top:4px}
+/* Inventário mensal (página pública, sem login) */
+body.inv-pub{background:var(--bg)}
+.inv-cab{display:flex;align-items:center;gap:12px;background:var(--menu,#040421);color:#fff;padding:12px max(16px,env(safe-area-inset-left,0px));font-weight:600}
+.inv-main{max-width:820px;margin:0 auto;padding:16px}
+.inv-main h1{font-size:20px;margin:8px 0 4px}
+.inv-t .inv-q{width:110px;text-align:right}
+.inv-t tr.inv-g td{background:var(--surface-2,var(--bg));font-weight:600}
+.es-t th{white-space:normal;font-size:12px;line-height:1.2;vertical-align:bottom}
+
+/* celular: um botão por módulo na barra de baixo e atalhos das telas no início de cada módulo */
+.atalhos{display:none}
+.barinf a.bm{display:none}
+@media (max-width:860px){
+  .barinf.modulos a.bl{display:none}
+  .barinf.modulos a.bm{display:flex}
+  .atalhos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 16px}
+  .atalhos a{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--fg);text-decoration:none;font-size:var(--f3)}
+  .atalhos svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .barinf a{font-size:11px}
+}
+/* celular (17/12/2026): lista de pedidos em cartões separados, sem linha entre os campos; cada aviso do "o que fazer" em sua linha */
+@media (max-width:860px){
+  #tela .tabela.cartoes.lped{border:0;background:none;box-shadow:none;overflow:visible}
+  #tela .tabela.cartoes.lped table{background:none}
+  #tela .tabela.cartoes.lped table tbody{display:flex;flex-direction:column;gap:12px}
+  #tela .tabela.cartoes.lped table tbody tr{background:var(--surface);border:1px solid var(--line)!important;border-radius:10px;padding:12px 14px;gap:6px 12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+  #tela .tabela.cartoes.lped table tbody td{border:0!important;background:none!important;box-shadow:none!important}
+  #tela .tabela.cartoes.lped table tbody td.c1{font-size:var(--f2)}
+  #tela .tabela.cartoes.lped td.acao .acoes3>span{display:block!important;margin-top:4px}
+}
+/* celular (17/12/2026): parcelas dos pagamentos em cartões separados, sem linha nem fundo entre os campos */
+@media (max-width:860px){
+  #tela section.gp .tabela.cartoes{padding:12px}
+  #tela section.gp .tabela.cartoes table{background:none}
+  #tela section.gp .tabela.cartoes table tbody{display:flex;flex-direction:column;gap:12px}
+  #tela section.gp .tabela.cartoes table tbody tr{background:var(--surface);border:1px solid var(--line)!important;border-radius:10px;padding:12px 14px;gap:6px 12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+  #tela section.gp .tabela.cartoes table tbody td{border:0!important;background:none!important;box-shadow:none!important}
+}
+
+/* tela de entrada em duas metades (17/12/2026) */
+html:has(.acesso-split){overflow:hidden;scrollbar-gutter:auto}body:has(.acesso-split){overflow:hidden}
+.acesso-split .acesso .ent:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(4,4,33,.12)}
+.acesso-split{position:fixed;inset:0;z-index:30;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);background:var(--surface);overflow-y:auto}
+.acesso-marca{position:relative;overflow:hidden;background:radial-gradient(120% 80% at 0% 100%,#24245A 0%,rgba(36,36,90,0) 60%),linear-gradient(165deg,#03031A 0%,#080829 50%,#12123D 100%);color:#fff;display:flex;flex-direction:column;justify-content:center;padding:56px 10%}
+.acesso-marca::after{content:"";position:absolute;right:-120px;bottom:-120px;width:360px;height:360px;border-radius:50%;border:1px solid rgba(222,200,125,.18);box-shadow:0 0 0 40px rgba(222,200,125,.04),0 0 0 90px rgba(222,200,125,.025)}
+.am-in{position:relative;z-index:1;display:flex;flex-direction:column;gap:16px;max-width:420px}
+.acesso-marca img{width:300px;max-width:90%;height:auto;display:block}
+.am-fio{display:block;width:56px;height:3px;border-radius:2px;background:var(--gold);margin:8px 0 4px}
+.acesso-marca h2{margin:0;font-size:32px;line-height:1.15;color:#fff;font-weight:700;letter-spacing:-.01em}
+.acesso-marca p{margin:0;color:#C9C9DC;font-size:16px;line-height:1.5}
+.am-rod{position:absolute;left:10%;bottom:28px;z-index:1;color:#8E8EAE;font-size:12px;letter-spacing:.04em}
+.acesso-form{display:flex;align-items:center;justify-content:center;padding:40px 32px}
+.acesso-split .acesso{border:0;box-shadow:none;background:none;margin:0;width:100%;max-width:380px;padding:0}
+.acesso-split .ac-logo{display:none}
+.acesso-split .acesso h1{font-size:28px;margin-bottom:6px;letter-spacing:-.01em}
+.acesso-split .acesso>p{font-size:14px;margin-bottom:24px}
+.acesso-split .acesso .campo{margin-bottom:16px}
+.acesso-split .acesso .campo>span{font-size:13px;margin-bottom:6px}
+.acesso-split .acesso .ent{height:46px!important;font-size:15px!important;padding:0 14px;border-radius:8px}
+#tela .acesso-split .acesso .botao.grande{height:48px!important;min-height:48px!important;font-size:15px!important;border-radius:8px;margin-top:8px;width:100%}
+.acesso-split .acesso .nota{font-size:13px}
+.acesso-seg{display:flex;align-items:center;gap:6px;margin:20px 0 0!important;padding-top:16px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.acesso-seg svg{width:14px;height:14px;fill:none;stroke:var(--gold);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:860px){
+  .acesso-split{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .acesso-marca{padding:40px 24px 32px}
+  .acesso-marca::after{display:none}
+  .am-in{gap:10px}
+  .acesso-marca img{width:210px}
+  .am-fio{width:40px;margin:4px 0 0}
+  .acesso-marca h2{font-size:22px}
+  .acesso-marca p{font-size:14px}
+  .am-rod{display:none}
+  .acesso-form{align-items:flex-start;padding:28px 24px 40px}
+  .acesso-split .acesso h1{font-size:24px}
+}
+
+/* ---- lista de Pedidos agrupada (20/12/2026, decisão do dono): 11 colunas, os 23 campos empilhados com o nome na frente ----
+   Cabe em 1.245 px (notebook 1366x768) sem rolagem lateral e sem coluna fixa; número e data nunca quebram; palavra nunca é partida.
+   A visão de 23 colunas (botão "Ver as 23 colunas") continua com as regras de antes. */
+#ver-colunas{white-space:nowrap}
+@media (max-width:860px){#ver-colunas{display:none}}
+@media (min-width:861px){
+  .tabela.lped.grp{max-height:none;min-height:0}
+  .tabela.lped.grp table{table-layout:fixed;width:100%;min-width:1100px;border-collapse:collapse}
+  .tabela.lped.grp thead th{font-size:calc(var(--f3)*1.05);font-weight:600;text-align:left;white-space:normal;padding:7px 6px;vertical-align:middle;color:var(--muted)}
+  .tabela.lped.grp thead th{background:var(--surface-2);box-shadow:0 -8px 0 var(--surface-2),0 1px 0 var(--line)}
+  .tabela.lped.grp thead th.gm{cursor:pointer;user-select:none}
+  .tabela.lped.grp thead th.gm:hover,.tabela.lped.grp thead th.gm.on{color:var(--fg);background:var(--surface-2)}
+  .tabela.lped.grp thead th.gm:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+  .tabela.lped.grp thead th.gm .gcar{opacity:.65}
+  .tabela.lped.grp thead th.gm .gord{color:var(--fg);font-weight:700;font-size:.92em}
+  .tabela.lped.grp thead th.gm.on .gt::after{content:" \25CF";font-size:.7em;color:var(--primary)}
+  .tabela.lped.grp thead th.ord{white-space:nowrap}
+  .tabela.lped.grp table tbody tr{height:auto}
+  .tabela.lped.grp table tbody td{vertical-align:top!important;padding:6px 6px!important;font-size:calc(var(--f3)*1.1);line-height:1.45;white-space:normal!important;overflow:visible;border-top:1px solid var(--line)}
+  .tabela.lped.grp table tbody tr:first-child td{border-top:0}
+  .tabela.lped.grp .ln{white-space:normal;overflow-wrap:normal;word-break:normal;text-indent:0}
+  .tabela.lped.grp .ln.c1 b{font-weight:700}
+  .tabela.lped.grp .ln .rt{color:var(--muted);font-size:.92em;font-weight:400;font-style:normal}
+  .tabela.lped.grp .ln .fraco{color:var(--muted)}
+  /* número e data sempre em uma linha só */
+  .tabela.lped.grp .ln:is([data-k="0"],[data-k="2"],[data-k="4"],[data-k="5"],[data-k="6"],[data-k="7"],[data-k="9"],[data-k="10"],[data-k="12"],[data-k="13"],[data-k="14"],[data-k="15"],[data-k="16"],[data-k="17"]){white-space:nowrap}
+  .tabela.lped.grp .ln[data-k="3"]>span{display:block;overflow-wrap:anywhere}
+  /* Valor total: o valor numa linha só; o selo "a confirmar" (valor informado sem itens) vai para a linha de baixo, escrito */
+  #tela .tabela.lped.grp .ln[data-k="4"] .selo{display:block;width:max-content;margin:1px 0 0;font-size:.9em}
+  .tabela.lped.grp .ln[data-k="1"] .un-filtro{white-space:normal;text-align:left;font-weight:600;overflow-wrap:normal;max-width:100%}
+  .tabela.lped.grp .ln .seta-nf{margin-left:4px}
+  #tela .tabela.lped.grp td .selo,#tela .tabela.lped.grp td .tag{display:inline-block;white-space:normal;overflow:visible;text-overflow:clip;max-width:100%;line-height:1.5;min-height:0;padding:0 6px;vertical-align:baseline}
+  .tabela.lped.grp td .corta{display:inline;overflow:visible;overflow-wrap:normal}
+  .tabela.lped.grp td .nbate{white-space:nowrap}
+  /* "O que fazer": uma ação por linha, com marcador e cor, inteiras */
+  .tabela.lped.grp table tbody td.acao{padding-top:6px!important;padding-bottom:6px!important;font-size:calc(var(--f3)*1.05)}
+  .tabela.lped.grp td.acao .acoes3{display:block;max-height:none;overflow:visible}
+  .tabela.lped.grp td.acao .acoes3>span{display:block;font-size:inherit;line-height:1.4;white-space:normal;margin:0 0 3px;overflow-wrap:normal}
+  .tabela.lped.grp tr.sub-nf td{background:var(--surface-2)}
+}
+/* tablet (861 a 1279 px): a lista rola para o lado dentro do quadro, e o título das colunas rola junto */
+@media (min-width:861px) and (max-width:1279px){.tabela.lped.grp thead th{position:static}}
+/* menu do título das colunas de vários campos: uma linha por campo, com ▲ ▼ e Filtrar */
+.gm-pop{position:fixed;z-index:70;width:262px;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.22);padding:10px 12px;font-size:var(--f3)}
+.gm-tit{color:var(--muted);font-size:var(--f4);margin-bottom:4px}
+.gm-lin{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
+.gm-lin:first-of-type{border-top:0}
+.gm-n{font-weight:600}
+.gm-bts{display:inline-flex;gap:6px}
+.gm-b{min-width:28px;height:24px;padding:0 8px;border:1px solid var(--field);background:var(--surface);color:var(--fg);border-radius:6px;font:inherit;font-weight:600;line-height:1;cursor:pointer}
+.gm-b:hover{background:var(--surface-2)}
+.gm-b.on{background:var(--primary);color:var(--primary-ink);border-color:var(--primary)}
+.gm-b:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+
+/* C-celular: estoque inicio */
+@media (max-width:860px){
+  .tabela.cartoes.es-c tr{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 14px}
+  .tabela.cartoes.es-c td.c1{grid-column:1 / -1;font-weight:700;font-size:var(--f2);margin-bottom:2px}
+  .tabela.cartoes.es-c td.cl{grid-column:auto;display:flex;justify-content:space-between;gap:8px;border-bottom:1px dotted var(--line);padding:2px 0;text-align:left}
+  .tabela.cartoes.es-c td.cl:last-child{grid-column:1 / -1}
+  .tabela.cartoes.es-c td.cl{min-width:0;align-items:baseline}
+  .tabela.cartoes.es-c td.cl.vz{display:none}
+  .tabela.cartoes.es-c .rot-m{flex:1 1 0;min-width:0;white-space:normal;overflow-wrap:break-word}
+  .tabela.cartoes.es-c td.cl>:not(.rot-m){flex:0 0 auto}
+  .tabela.cartoes.es-c td.c1 a{overflow-wrap:normal;word-break:normal}
+}
+/* C-celular: estoque fim */
+/* C-celular: compras inicio */
+@media (max-width:860px){
+  .sec .cp>.campo,.sec .cp>.campo.chk{flex:0 0 auto}
+}
+@media (max-width:860px){
+  .tabela.cartoes.cp-it td.c1,.tabela.cartoes.cp-it td.c2{grid-column:1 / -1;grid-row:auto;text-align:left}
+  .tabela.cartoes.cp-it td.c1{font-weight:600}
+  .tabela.cartoes.cp-it td.c1 small{font-weight:400}
+  .tabela.cartoes.cp-it td.c2 .tag{white-space:normal}
+}
+/* C-celular: compras fim */
+/* C-celular: pedidos inicio */
+/* lista de Pedidos no celular (só abaixo de 861 px; o computador não muda): cartão com Nº DH e valor no topo, unidade, lab. e NFs
+   numa linha de apoio, os selos de pagamento e situação, e os demais campos em 2 colunas com o nome pequeno em cima do valor.
+   Campo vazio não aparece. Os cartões além dos 30 mostrados esperam o botão "Mostrar mais 30". */
+@media (max-width:860px){
+  #tela .tabela.cartoes.lped table tbody tr.cel-alem{display:none!important}
+  #tela .tabela.cartoes.lped table tbody tr.lp{display:flex;flex-wrap:wrap;align-items:flex-start;column-gap:12px;row-gap:0;position:relative;padding:12px 14px}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td{order:50;flex:0 0 calc(50% - 6px);min-width:0;margin:0 0 8px;padding-left:0!important;font-size:var(--f3);line-height:1.35;text-align:left;overflow-wrap:anywhere}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td>.rot-m{display:block;font-size:var(--f4);color:var(--muted);line-height:1.3;margin:0 0 1px;font-style:inherit}
+  /* campo completado depois que voltou vazio (modalidade, nova previsão): não aparece no celular */
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:has(>[data-c]>.fraco:only-child){display:none}
+  /* topo: Nº DH em negrito e o valor total à direita */
+  /* as duas larguras somam a linha inteira: o que vem depois (unidade) começa sempre na linha de baixo */
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(1){order:1;flex:0 0 calc(100% - 12.5px - 9em);margin-bottom:4px;font-size:var(--f2);overflow-wrap:normal}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(1) .dh{font-weight:700}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(5){order:1;flex:0 0 9em;margin:0 0 4px;text-align:right;font-weight:700;font-size:var(--f2);white-space:normal!important;overflow-wrap:normal}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(5) .selo{font-weight:400;max-width:none!important;width:auto!important;display:inline-flex!important;margin:2px 0 0!important}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(9),:nth-child(19),:nth-child(23))>.rot-m{display:none}
+  /* linha de apoio: unidade · lab. · NF */
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:is(:nth-child(2),:nth-child(3),:nth-child(4)){flex:0 1 auto;margin:0 0 8px;color:var(--muted);overflow-wrap:normal}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(2){order:2}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(3){order:3}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(4){order:4}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(3)::before{content:"· lab. "}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(3).cel-ent::before{content:"· "}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(4)::before{content:"· NF "}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(4) span{white-space:nowrap}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:is(:nth-child(2),:nth-child(3)){margin-right:-8px}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(2) .un-filtro{font-weight:600;text-decoration:underline;text-align:left;white-space:normal;padding:0;margin:0;min-height:0;height:auto}
+  #tela .tabela.cartoes.lped table tbody tr.lp::before{content:"";order:5;flex:0 0 100%;height:0}
+  /* selos de pagamento e de situação */
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:is(:nth-child(9),:nth-child(19)){flex:0 1 auto;margin:0 0 10px}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(9){order:6}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(19){order:7}
+  #tela .tabela.cartoes.lped table tbody tr.lp::after{content:"";order:8;flex:0 0 100%;height:0;border-top:1px solid var(--line);margin:0 0 10px}
+  /* 2 colunas: parcelas pagas, valor pago, falta pagar, pago em, próximo vencimento, modalidade, pedido em, prazo, nova previsão,
+     saída, entrega, dias de atraso, etapa, validação e (linha inteira) observação do laboratório */
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(6){order:10}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(7){order:11}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(8){order:12}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(10){order:13}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(11){order:14}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(12){order:15}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(13){order:16}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(14){order:17}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(15){order:18}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(16){order:19}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(17){order:20}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(18){order:21}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(21){order:22}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(20){order:23}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(22){order:24;flex-basis:100%}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(20) .nbate{display:inline;font-size:inherit;margin:0}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td .selo{display:inline-flex;width:auto;margin:0;max-width:100%;white-space:normal}
+  /* "O que fazer": linha inteira, uma ação por linha, separada dos campos */
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(23){order:30;flex:0 0 100%;margin:2px 0 0;padding-top:8px!important;border-top:1px solid var(--line)!important}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(23) .acoes3>span{display:block!important;position:relative;padding-left:12px;margin:0 0 4px}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(23) .acoes3>span::before{content:"•";position:absolute;left:0;top:0;font-weight:700;color:var(--c)}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(23) .acoes3 b{font-weight:400;color:var(--c)}
+  #tela .tabela.cartoes.lped table tbody tr.lp.pre-ped>td{opacity:.6}
+  #maisCel{width:100%;height:auto;min-height:44px;margin:12px 0 0;font-size:var(--f3)}
+}
+/* tela bem estreita (até 359 px): a coluna do valor encolhe para o Nº DH e a seta das NFs caberem inteiros na linha */
+@media (max-width:359px){
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(1){flex-basis:calc(100% - 12.5px - 7em)}
+  #tela .tabela.cartoes.lped table tbody tr.lp>td:nth-child(5){flex-basis:7em}
+}
+@media (min-width:861px){#maisCel{display:none}}
+/* C-celular: pedidos fim */
+
+/* lote D (20/12/2026, ajustado em 21/12/2026): menu colado à lateral, como antes, mas com grupos que abrem e fecham (seta) e nome da tela ao passar o mouse no menu recolhido. Só computador (>=861 px). */
+@media (min-width:861px){
+  .mod-t{position:absolute;top:0;right:4px;width:30px;height:40px;border:0;background:none;color:var(--menu-fg);cursor:pointer;display:grid;place-items:center;opacity:.65;border-radius:6px}
+  .mod-t:hover{opacity:1;background:var(--menu-hover)}
+  .mod-t svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .25s}
+  .mod.fechado .mod-t svg{transform:rotate(-90deg)}
+  .app[data-menu="amp"] .mod.fechado .sub{display:none}
+  .app[data-menu="amp"] .mod .mi{padding-right:34px}
+  .app[data-menu="rec"] .mod-t{display:none}
+  #dica-menu{position:fixed;z-index:60;background:#0b1535;color:#fff;border:1px solid rgba(255,255,255,.18);padding:6px 11px;border-radius:6px;font-size:var(--f3);font-weight:500;white-space:nowrap;box-shadow:0 8px 20px rgba(0,0,0,.35);pointer-events:none;transform:translateY(-50%)}
+}
+@media (min-width:861px) and (max-height:920px){
+  .mod-t{height:32px}
+}
+
+/* lote D (21/12/2026): barra de filtros de Pedidos sem campos espremidos. Cada campo tem largura mínima para o texto aparecer inteiro;
+   o que não couber numa linha desce para a segunda (todos os filtros continuam na tela). */
+@media (min-width:1100px){
+  #tela .filtros.umalinha{flex-wrap:wrap;gap:8px 8px}
+  #tela .filtros.umalinha>.campo{flex:1 1 150px;min-width:150px}
+  #tela .filtros.umalinha>.campo.c-busca{flex:3 1 300px;min-width:240px}
+  #tela .filtros.umalinha>.campo:has(input[type=date]){flex:0 0 auto;min-width:0}
+  #tela .filtros.umalinha>.campo:has([data-pf=pOrdem]){flex:1 1 200px;min-width:200px}
+  #tela .filtros.umalinha>.campo.chk{flex:0 0 auto;min-width:0}
+  #tela .filtros.umalinha>button.multi{flex:1 1 100px;min-width:100px}
+}
+
+/* lote D (21/12/2026): tabela de parcelas da ficha do pedido sem cortes. Botões pequenos (largura do texto), texto da coluna Parcela inteiro e coluna Ações sem estourar a caixa. */
+@media (min-width:861px){
+  #tela .fq .tparc td .btn:not(.lnk){width:auto;min-width:0;height:28px;padding:0 10px;font-size:var(--f4)}
+  .tparc .acs{gap:4px 6px;flex-wrap:wrap}
+  #tela .fq .tparc .acs .btn:not(.lnk){width:auto;min-width:0}
+  .tparc td.c1{min-width:150px}
+  .tparc td .c2l{display:block;-webkit-line-clamp:unset;line-clamp:unset;overflow:visible;white-space:normal}
+  .tparc td .corta2{display:block;-webkit-line-clamp:unset;overflow:visible}
+  .tparc td.ac-p{min-width:150px}
+}
+
+/* ---------- Documentos regulatórios (15/12/2026) ---------- */
+.doc-teste{margin:6px 0 10px;padding:6px 10px;border:1px solid var(--line);border-left:4px solid var(--a);border-radius:6px;background:var(--surface)}
+.doc-cards{margin:10px 0}
+.doc-pts{display:inline-flex;flex-wrap:wrap;gap:3px;max-width:420px}
+.doc-pts i{display:block;width:10px;height:10px;border-radius:2px;background:var(--n-bg);border:1px solid var(--line)}
+.doc-pts i.s{background:var(--s);border-color:var(--s)} .doc-pts i.d{background:var(--d);border-color:var(--d)}
+.doc-pts i.a{background:var(--a);border-color:var(--a)} .doc-pts i.n{background:var(--n-bg)} .doc-pts i.i{background:var(--i);border-color:var(--i)}
+.doc-pct{display:inline-flex;align-items:center;gap:8px;min-width:140px}
+.doc-pct .trilho{flex:1;height:8px;background:var(--surface-2);border:1px solid var(--line);border-radius:99px;overflow:hidden;min-width:80px}
+.doc-pct .ench{display:block;height:100%;background:var(--i)}
+.doc-al{display:flex;flex-wrap:wrap;gap:4px}
+.doc-texto{white-space:pre-wrap;background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:8px}
+.doc-inc{color:var(--a)} .doc-rec{color:var(--d)}
+.doc-avisos{border-left:3px solid var(--i);padding:4px 10px;background:var(--surface-2);border-radius:4px}
+.doc-avisos p{margin:4px 0}
+.doc-obs{border-left:3px solid var(--n);padding:4px 10px;background:var(--surface-2);border-radius:4px}
+.doc-obs.at{border-left-color:var(--d)}
+.doc-obs p{margin:4px 0;white-space:pre-wrap}
+.doc-sub{display:block;font-weight:400}
+/* Documentos regulatórios — desenho de 15/12/2026 */
+.nd{color:var(--d);font-weight:600}.na{color:var(--a);font-weight:600}
+.doc-split{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:12px;align-items:start;margin-bottom:12px}
+.doc-visor{background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow:hidden;box-shadow:var(--shadow)}
+.doc-vcab{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line)}
+.doc-vac{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.doc-vcorpo{min-height:520px;display:flex;align-items:stretch;justify-content:center;background:var(--surface-2)}
+.doc-vcorpo iframe{width:100%;min-height:640px;border:0}.doc-vcorpo img{max-width:100%;object-fit:contain}
+.doc-vcorpo .vazio{align-self:center}
+.doc-dec{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:10px;box-shadow:var(--shadow)}
+.doc-dec h2{margin:2px 0 4px}
+.doc-g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.doc-acoes{display:flex;flex-wrap:wrap;gap:6px;border-top:1px solid var(--line);padding-top:10px}
+.doc-dan{color:var(--d);border-color:var(--d)}
+.doc-acao{border-left:4px solid var(--d)}
+.doc-cat>summary{cursor:pointer;list-style:none}.doc-cat>summary::-webkit-details-marker{display:none}
+.doc-cat>summary::before{content:"";width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);margin-right:4px}
+.doc-cat[open]>summary::before{transform:rotate(45deg)}
+.doc-cat:not([open])>summary{border-bottom:0}
+section.sec+section.sec,section.sec+details.sec,details.sec+section.sec,details.sec+details.sec{margin-top:10px}
+.doc-envio{gap:10px}
+.doc-recusa{border-left:3px solid var(--d);background:var(--d-bg);padding:6px 10px;border-radius:4px}.doc-recusa p{margin:4px 0}
+.doc-opts{display:flex;flex-wrap:wrap;gap:6px}.doc-opts label{display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}
+.doc-opts label.on{border-color:var(--primary);background:var(--i-bg)}
+.doc-drop{border:2px dashed var(--field);border-radius:8px;padding:18px;text-align:center;color:var(--muted)}
+.doc-pe{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:10px;box-shadow:var(--shadow)}
+tr.lp.sel td{background:var(--i-bg)}
+@media (max-width:860px){.doc-split{grid-template-columns:1fr}.doc-g2{grid-template-columns:1fr}.doc-vcorpo{min-height:360px}}
+.doc-lin{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;margin-top:-4px}
+.card.doc-on{background:var(--i-bg);border-color:var(--c)}
+.doc-teste{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;border:1px dashed var(--a);background:var(--a-bg);border-radius:8px;padding:8px 12px}
+tr.lp.doc-atual td{background:var(--i-bg)}
+label.doc-drop{display:block;cursor:pointer}
+.doc-zbar{height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden;margin:6px 0}.doc-zbar i{display:block;height:100%;width:0;background:var(--primary);transition:width .2s}
+.mod[data-acesso="documentos"]>.mi .tx{white-space:normal;line-height:1.15}

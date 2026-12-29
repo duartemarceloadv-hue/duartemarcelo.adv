@@ -1,0 +1,3 @@
+-- 0061: a limpeza dos pedidos de teste (virada) retira antes as solicitações ligadas a eles.
+-- Aplicada no banco por substituição no corpo de pedidos_novo.apagar_pedidos_teste (migração troca_apaga_solicitacoes_de_teste):
+-- apaga solicitacao_msg_arquivo, solicitacao_msg e solicitacao dos pedidos de teste antes de apagar pedido_receita e pedido.

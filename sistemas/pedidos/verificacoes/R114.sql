@@ -1,0 +1,3 @@
+-- R114: Data Envio da planilha fica só em saida_informada_em; pedido sem rastreio com expedido_em igual a ela, ou data informada antes de 2025 / futura, viola.
+select p.num_interno, 'saída = data informada, sem rastreio' as problema from pedidos_novo.pedido p where not coalesce(p.teste, false) and p.expedido_em is not null and p.expedido_em = p.saida_informada_em and coalesce(p.rastreio_situacao, '') = '' and coalesce(p.rastreio, '') = ''
+union all select p.num_interno, 'data informada fora do aceito' from pedidos_novo.pedido p where not coalesce(p.teste, false) and p.saida_informada_em is not null and (p.saida_informada_em < date '2025-01-01' or p.saida_informada_em > date '2026-12-12');

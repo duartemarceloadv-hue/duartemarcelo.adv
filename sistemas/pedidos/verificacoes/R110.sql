@@ -1,0 +1,2 @@
+-- R110: linha que sumiu da planilha (sumiu_em) precisa ter o registro 'Linha: retirada da planilha' no histórico (planilha_mudanca).
+select l.num_lab, l.sumiu_em from pedidos_novo.planilha_linha l where l.sumiu_em is not null and not exists (select 1 from pedidos_novo.planilha_mudanca m where m.laboratorio_id = l.laboratorio_id and m.num_lab = l.num_lab and m.coluna = 'Linha' and m.depois = 'retirada da planilha');

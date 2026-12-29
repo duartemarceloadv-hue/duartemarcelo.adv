@@ -1,0 +1,3 @@
+-- R136: nada é apagado; exclusão de pedido não-teste sem justificativa, e exclusão de parcela (devia ser cancelada com motivo).
+select 'pedido apagado sem justificativa' as problema, e.antes->>'num_interno' as num_interno, e.em from pedidos_novo.evento e where e.tabela = 'pedido' and e.acao = 'delete' and coalesce(e.antes->>'teste', 'false') <> 'true' and (e.justificativa is null or btrim(e.justificativa) = '')
+union all select 'parcela apagada (não cancelada)', (select p.num_interno from pedidos_novo.pedido p where p.id::text = e.antes->>'pedido_id'), e.em from pedidos_novo.evento e where e.tabela = 'parcela' and e.acao = 'delete';

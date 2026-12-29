@@ -1,0 +1,589 @@
+{
+ "gerado_em": "26/12/2026",
+ "projeto": "projeto Supabase de Operações (id no README)",
+ "nota": "sha256_informado é o ezbr_sha256 que o servidor devolve para o pacote publicado; vale para conferir contra o servidor, não contra o arquivo exportado. Cópia por get_edge_function: não conferida byte a byte. Variáveis de ambiente não fazem parte do código e não foram exportadas. Em 26/12/2026 o código exportado foi mantido fora do repositório público; o manifesto lista o que está no ar e a versão.",
+ "funcoes_com_codigo_no_repositorio": [
+  "acesso-liberacao",
+  "acesso-solicitar",
+  "api",
+  "auditoria",
+  "avisos",
+  "busca-api",
+  "certificados-api",
+  "compras-api",
+  "conectores",
+  "conferencia-planilha",
+  "copia-api",
+  "datas-api",
+  "documentos-api",
+  "estoque-api",
+  "filtros-api",
+  "fornecedores-api",
+  "importar-legado",
+  "inventario-publico",
+  "leitura-api",
+  "omie",
+  "painel-api",
+  "pedidos-api",
+  "pedidos-historico",
+  "precos-api",
+  "processos-api",
+  "quality-programada",
+  "receitas-api",
+  "revisao",
+  "solicitacoes-api",
+  "usuarios-api"
+ ],
+ "funcoes_sem_codigo_no_repositorio": [
+  {
+   "slug": "acesso-solicitar-t1",
+   "verify_jwt": true,
+   "versao": 2,
+   "sha256_informado": "c2b22286002dc0b44b337637d9400b8551d0c87bc37871c9ffac1f9f4a93f8e4",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "analise-doc-temp",
+   "verify_jwt": true,
+   "versao": 10,
+   "sha256_informado": "39f42a087957ae2421772120be475b46be5cc77be1d895c979ba86b8dccd5dfb",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "apoio-compressao-teste",
+   "verify_jwt": true,
+   "versao": 10,
+   "sha256_informado": "6bb58a2e3b6ae381106634d7186342159c39097dd848b0461f24b162c4717e5a",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "arquivos",
+   "verify_jwt": false,
+   "versao": 1,
+   "sha256_informado": "4d65e9d7df8593b5d8e5e8b08cd58a5441bcd0785bdf6adbf3b72bb82697e61e",
+   "exportado": false,
+   "situacao": "exportado",
+   "arquivos": [
+    "index.ts"
+   ],
+   "observacao": null,
+   "obs": "função pública antiga: código mantido fora do repositório público"
+  },
+  {
+   "slug": "busca-api-t1",
+   "verify_jwt": true,
+   "versao": 2,
+   "sha256_informado": "201f40e2c598dabed0216feaecda2534bf1d4e7d36aacd1d1191745506a8fb5d",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "carga-processos-temp",
+   "verify_jwt": true,
+   "versao": 2,
+   "sha256_informado": "757df7127874427559f04df91248e212b1f6cce8483f2ea0e9c9cee83a8060d8",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "comparacao",
+   "verify_jwt": true,
+   "versao": 9,
+   "sha256_informado": "64f598341cc5f4b38e18886faf0b7445490e411f133f1a08bd6fc356a3a1756b",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "compras-api-t1",
+   "verify_jwt": true,
+   "versao": 10,
+   "sha256_informado": "69aaf9f766f0171bf562039bbed4cabc7b632a9e942b19d0744aff88086e75a3",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "conectores-t1",
+   "verify_jwt": true,
+   "versao": 6,
+   "sha256_informado": "507605e5ec595d6a1c8f372dbf1d7ed1fd7ba21ff480a01fb411bfaa895f06c5",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "consultor",
+   "verify_jwt": false,
+   "versao": 2,
+   "sha256_informado": "55f8707e6b5f49a932207abfd44674ec0e1bc619f50e62cc9f8b06ea6788fd20",
+   "exportado": false,
+   "situacao": "não exportado",
+   "arquivos": [],
+   "observacao": "contém segredo: não exportado (hash de chave de acesso fixo no código)"
+  },
+  {
+   "slug": "contato",
+   "verify_jwt": false,
+   "versao": 1,
+   "sha256_informado": "c6084eeffb65ce32d007dfecd7df66627d9bb344fddce283e709cacb837d056e",
+   "exportado": false,
+   "situacao": "exportado",
+   "arquivos": [
+    "index.ts"
+   ],
+   "observacao": null,
+   "obs": "função pública antiga: código mantido fora do repositório público"
+  },
+  {
+   "slug": "datas-api-t1",
+   "verify_jwt": true,
+   "versao": 2,
+   "sha256_informado": "ea382041927e929c62449943b691d9e89e4278de660616bd8805c19eec399bf9",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "documentos-teste-api",
+   "verify_jwt": true,
+   "versao": 3,
+   "sha256_informado": "1863a930b082b879ea04b8991d7d93a0194006cbde569e5e6adad70f72eb4ab4",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "estoque-api-t1",
+   "verify_jwt": true,
+   "versao": 6,
+   "sha256_informado": "0361dde644b16eb2f446b02bb5aac5a735be1588bea86d7841755c423b3dd1db",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "exportar-docs",
+   "verify_jwt": false,
+   "versao": 1,
+   "sha256_informado": "fbeccc3f369a6c211695d1451c8019ad7bf4af720c98d5a079904e807b8a62f1",
+   "exportado": false,
+   "situacao": "não exportado",
+   "arquivos": [],
+   "observacao": "contém segredo: não exportado (chave fixa no código)"
+  },
+  {
+   "slug": "filtros-api-t1",
+   "verify_jwt": true,
+   "versao": 2,
+   "sha256_informado": "43f5d2a159f5ddd2cabe546512515eb6ca55e8cc54d495eb6da2d75c8834f4b7",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "fiscal",
+   "verify_jwt": false,
+   "versao": 2,
+   "sha256_informado": "ac0c1523d9c7ffd324066067b74b9f1af7328887837618e39cddd763467fe650",
+   "exportado": false,
+   "situacao": "não exportado",
+   "arquivos": [],
+   "observacao": "contém segredo: não exportado (hash de chave de acesso fixo no código)"
+  },
+  {
+   "slug": "folha",
+   "verify_jwt": false,
+   "versao": 6,
+   "sha256_informado": "d727eac27a366a70b60ef8744cde230b1c4ca27e70e396df29b84028f8740657",
+   "exportado": false,
+   "situacao": "não exportado",
+   "arquivos": [],
+   "observacao": "não exportado: código grande demais para cópia confiável por esta ferramenta (precisaria ser retranscrito à mão); exportar com a CLI do Supabase (functions download) numa próxima rodada"
+  },
+  {
+   "slug": "fornecedor-doc-temp",
+   "verify_jwt": true,
+   "versao": 8,
+   "sha256_informado": "fcb2f80d4f489c78236176bab3c78be4d1e6ac233e7491f75b92720c31fbc5a1",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "fornecedores-api-t1",
+   "verify_jwt": true,
+   "versao": 2,
+   "sha256_informado": "7466c3d6520ad881ca46b07f12e7ed1fbbb201570754b44bf60ba8d24f23ea4b",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "leitura-cartao-cnpj-temp",
+   "verify_jwt": true,
+   "versao": 2,
+   "sha256_informado": "671eacea8730e058e2f4f5f7a7c1aa94158bb2802dc68bff1f89480b103c5537",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "obs",
+   "verify_jwt": false,
+   "versao": 1,
+   "sha256_informado": "d39993b2ee04c4cf6a5c7c7edd2b68820450e78e33820eae655da125be9845fb",
+   "exportado": false,
+   "situacao": "exportado",
+   "arquivos": [
+    "index.ts"
+   ],
+   "observacao": null,
+   "obs": "função pública antiga: código mantido fora do repositório público"
+  },
+  {
+   "slug": "omie-t1",
+   "verify_jwt": true,
+   "versao": 4,
+   "sha256_informado": "271d4b69648bfdbc547323f049e85c14ba4daaf79a3ce6899653c93361403a89",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "p27",
+   "verify_jwt": false,
+   "versao": 1,
+   "sha256_informado": "585c1cdd1898ee0eb06e5ab0788413fa94dac3c5b0e0f8d7d30fbb9b78f3268e",
+   "exportado": false,
+   "situacao": "não exportado",
+   "arquivos": [],
+   "observacao": "não exportado: código grande demais para cópia confiável por esta ferramenta (precisaria ser retranscrito à mão); exportar com a CLI do Supabase (functions download) numa próxima rodada"
+  },
+  {
+   "slug": "painel",
+   "verify_jwt": false,
+   "versao": 1,
+   "sha256_informado": "37ab0a90c1e3b11df791428ddafed3ed38183cbcb376f9f47bd25279d26a6385",
+   "exportado": false,
+   "situacao": "exportado",
+   "arquivos": [
+    "index.ts"
+   ],
+   "observacao": null,
+   "obs": "função pública antiga: código mantido fora do repositório público"
+  },
+  {
+   "slug": "pedidos-api-prev",
+   "verify_jwt": true,
+   "versao": 5,
+   "sha256_informado": "a7e1b5e356f233bbf781734bf239f77fb8b0f4d2c3c2593867c202246a8fd660",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "pedidos-api-t1",
+   "verify_jwt": true,
+   "versao": 16,
+   "sha256_informado": "524bd2eb932c842a1293b1abbff2f6ad1aa0657f50be53e6f56bf2813beb9713",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "pedidos-historico-t1",
+   "verify_jwt": true,
+   "versao": 4,
+   "sha256_informado": "21e7618e94166fb762d0fde2c6e964dcabd87b278903a3b55e90217264e9af1d",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "pedidos-novo-setup",
+   "verify_jwt": true,
+   "versao": 3,
+   "sha256_informado": "bab72e3744dd3683c15cfd105e3cf089f5817b8f201e47309eba0c76c50aa4ec",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "pops",
+   "verify_jwt": false,
+   "versao": 12,
+   "sha256_informado": "25dca1be991623fd624209d6d6c172179c72b9045632bc210836a9b228ac1825",
+   "exportado": false,
+   "situacao": "não exportado",
+   "arquivos": [],
+   "observacao": "não exportado: código grande demais para cópia confiável por esta ferramenta (precisaria ser retranscrito à mão); exportar com a CLI do Supabase (functions download) numa próxima rodada"
+  },
+  {
+   "slug": "premiacao",
+   "verify_jwt": false,
+   "versao": 61,
+   "sha256_informado": "57f7065e5ada2b953439c74b8d0e3ec0d764ce03ea591bf7b098f12d5ab739b8",
+   "exportado": false,
+   "situacao": "exportado",
+   "arquivos": [
+    "engine.ts",
+    "index.ts"
+   ],
+   "observacao": null,
+   "obs": "função pública antiga: código mantido fora do repositório público"
+  },
+  {
+   "slug": "premiacao-deb",
+   "verify_jwt": false,
+   "versao": 2,
+   "sha256_informado": "096e52c9289948b654e05d032d49f5cd9570548ea836c61bcde32bdee5a46c1f",
+   "exportado": false,
+   "situacao": "não exportado",
+   "arquivos": [],
+   "observacao": "não exportado: código grande demais para cópia confiável por esta ferramenta (precisaria ser retranscrito à mão); exportar com a CLI do Supabase (functions download) numa próxima rodada"
+  },
+  {
+   "slug": "premiacao-import",
+   "verify_jwt": false,
+   "versao": 1,
+   "sha256_informado": "68b3343ba4646301619f08fe4c95ee32d66963a95dd621aea2e110f9579fa7a0",
+   "exportado": false,
+   "situacao": "exportado",
+   "arquivos": [
+    "index.ts"
+   ],
+   "observacao": null,
+   "obs": "função pública antiga: código mantido fora do repositório público"
+  },
+  {
+   "slug": "premiacao-metas",
+   "verify_jwt": false,
+   "versao": 1,
+   "sha256_informado": "d95630798478d9a1f9318e7dc44e14447be434f853f30fb21f5cb26aff270421",
+   "exportado": false,
+   "situacao": "exportado",
+   "arquivos": [
+    "index.ts"
+   ],
+   "observacao": null,
+   "obs": "função pública antiga: código mantido fora do repositório público"
+  },
+  {
+   "slug": "premiacao-rel",
+   "verify_jwt": false,
+   "versao": 4,
+   "sha256_informado": "297f73dbb622ff696574b4c627f55edc0e1f4ef456dd3a75bcd9d90d9ea92f8e",
+   "exportado": false,
+   "situacao": "não exportado",
+   "arquivos": [],
+   "observacao": "não exportado: código grande demais para cópia confiável por esta ferramenta (precisaria ser retranscrito à mão); exportar com a CLI do Supabase (functions download) numa próxima rodada"
+  },
+  {
+   "slug": "receber-anexo-temp",
+   "verify_jwt": true,
+   "versao": 12,
+   "sha256_informado": "bf0dfb3448e6ad2ff125c51f36395fd37a1baa86e752db17294aa3183f04aa6e",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "receber-copia-temp",
+   "verify_jwt": true,
+   "versao": 3,
+   "sha256_informado": "759d3e9a52fec7c5ebb2d2a59a5a9f6854a6bd3fc7cc7a68743c8143f42e6e81",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "receitas-api-t1",
+   "verify_jwt": true,
+   "versao": 6,
+   "sha256_informado": "c0927c68848754c95a7f5c3794a1a51fe47036063976badeabfd506d894b49e2",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "recrutamento-api",
+   "verify_jwt": false,
+   "versao": 5,
+   "sha256_informado": "48ceffe69b76852642797bac999100ad7915cf4f38c32fdd2a2cc45db0d22ab5",
+   "exportado": false,
+   "situacao": "exportado",
+   "arquivos": [
+    "base.ts",
+    "index.ts"
+   ],
+   "observacao": null,
+   "obs": "função pública antiga: código mantido fora do repositório público"
+  },
+  {
+   "slug": "recrutamento-carga-inicial",
+   "verify_jwt": true,
+   "versao": 1,
+   "sha256_informado": "b935fdb766b5b529f98516e8fa48b5fe0ec0236a6f038150c431372664baa500",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "recrutamento-carga-quickin",
+   "verify_jwt": true,
+   "versao": 2,
+   "sha256_informado": "0107f8de5d2bcecf044a92a785eb90939d93ff2c81cf969f56e5987e4ccd3bfe",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "recrutamento-espelho",
+   "verify_jwt": false,
+   "versao": 13,
+   "sha256_informado": "1c55cc61b2e0e5cf2b520d9e277faedb1d9d1ca87f106d96d1dc39524f453079",
+   "exportado": false,
+   "situacao": "não exportado",
+   "arquivos": [],
+   "observacao": "não exportado: código grande demais para cópia confiável por esta ferramenta (precisaria ser retranscrito à mão); exportar com a CLI do Supabase (functions download) numa próxima rodada"
+  },
+  {
+   "slug": "recrutamento-importa-planilha",
+   "verify_jwt": true,
+   "versao": 2,
+   "sha256_informado": "1445b5db1466d4058e648129efefb73d3277ab143d5d3cfdfb3cc1c0d0067b71",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "recrutamento-lidos",
+   "verify_jwt": true,
+   "versao": 1,
+   "sha256_informado": "8d09852307df6247dc03ad11aa8254b5a5be94c3f5d9c3bd14128a2f3c8a4b83",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "recrutamento-processo",
+   "verify_jwt": false,
+   "versao": 10,
+   "sha256_informado": "633c5f411404407c46ed141c0101c7abfe12602f823da4a52b3536f6abc4433b",
+   "exportado": false,
+   "situacao": "exportado",
+   "arquivos": [
+    "base.ts",
+    "index.ts"
+   ],
+   "observacao": null,
+   "obs": "função pública antiga: código mantido fora do repositório público"
+  },
+  {
+   "slug": "recrutamento-quickin",
+   "verify_jwt": false,
+   "versao": 1,
+   "sha256_informado": "f32e6098ba8e8a1439fa38aefd77d7c2e28be6b16310df6f6de7e0e134f6d964",
+   "exportado": false,
+   "situacao": "não exportado",
+   "arquivos": [],
+   "observacao": "contém identificador fixo de conta de terceiro (Quickin): não exportado por cautela, repositório público"
+  },
+  {
+   "slug": "recrutamento-vagas",
+   "verify_jwt": false,
+   "versao": 1,
+   "sha256_informado": "9394d901cda30b0c267546703a6acbb0eeadb437d873edeb62ba0dcced97d722",
+   "exportado": false,
+   "situacao": "não exportado",
+   "arquivos": [],
+   "observacao": "contém segredo: não exportado (hash de chave interna fixo no código)"
+  },
+  {
+   "slug": "rt-contas-temp",
+   "verify_jwt": true,
+   "versao": 2,
+   "sha256_informado": "c004fa128f02a004d0f5fa1a5edd1420f381519e1ec5ced0cc025c949b276d7f",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "solicitacoes-api-t1",
+   "verify_jwt": true,
+   "versao": 2,
+   "sha256_informado": "9c6220a83a1c7ad2846fea0041341ce706af17e9851de742ac0f2b74eba23e76",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "tmp-copiar-comp",
+   "verify_jwt": true,
+   "versao": 2,
+   "sha256_informado": "400956d39f4e253bef2e6b65db9c212103393a30b72f4c3e86fb1d9d80bc7866",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "usuarios-api-t1",
+   "verify_jwt": true,
+   "versao": 4,
+   "sha256_informado": "fb7567d1e95a1d376b4bac7fdb6b87009bdbd833fa2c15b558f2157c14f2de55",
+   "exportado": false,
+   "situacao": "código não versionado (cópia de teste ou função antiga; mantida fora do repositório público)",
+   "arquivos": [],
+   "observacao": null
+  },
+  {
+   "slug": "zuria-robo",
+   "verify_jwt": false,
+   "versao": 3,
+   "sha256_informado": "242126c9b5b9c84d2ac2e279a2ac59c1e7acdc8b45a92cd3f607835c61c6d3ce",
+   "exportado": false,
+   "situacao": "não exportado",
+   "arquivos": [],
+   "observacao": "não exportado: código grande demais para cópia confiável por esta ferramenta (precisaria ser retranscrito à mão); exportar com a CLI do Supabase (functions download) numa próxima rodada"
+  }
+ ]
+}

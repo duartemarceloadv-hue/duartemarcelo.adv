@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Lista de pedidos</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#F3F5F7}
+a{color:#1D5A85}a:hover{color:#040421}
+th,td{padding:8px 8px;text-align:left;white-space:nowrap;border-bottom:1px solid #EEF1F4}
+th{font-weight:600;color:#55636F;background:#F8FAFB;font-size:11px}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:100%;font-family:Roboto,'Segoe UI',system-ui,Arial,sans-serif;color:#1F2A33;font-size:12px;line-height:1.4;background:#F3F5F7">
+  <nav aria-label="Menu" style="flex:0 0 200px;background:#040421;color:#DADAE6;padding:18px 0;display:flex;flex-direction:column;gap:2px">
+    <div style="padding:0 18px 16px;color:#DEC87D;font-weight:700;font-size:14px">Dr. Hair · Operações</div>
+    <a href="Main.dc.html" style="color:#DADAE6;padding:10px 18px;text-decoration:none">Início</a>
+    <a href="#" style="color:#FFFFFF;background:#16163D;padding:10px 18px;text-decoration:none;font-weight:600">Pedidos</a>
+    <a href="#" style="color:#DADAE6;padding:10px 18px;text-decoration:none">Pagamentos</a>
+    <a href="#" style="color:#DADAE6;padding:10px 18px;text-decoration:none">Receitas</a>
+    <a href="#" style="color:#DADAE6;padding:10px 18px;text-decoration:none">Termos</a>
+    <a href="#" style="color:#DADAE6;padding:10px 18px;text-decoration:none">Cadastros</a>
+  </nav>
+  <main style="flex:999 1 560px;min-width:0;padding:24px 32px 40px;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
+      <div>
+        <h1 style="margin:0;font-size:20px;font-weight:600">Pedidos</h1>
+        <p style="margin:2px 0 0;color:#55636F">573 pedidos · R$ 7.978.087,26 · todas as unidades</p>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        <button type="button" style="padding:8px 12px;border:1px solid #8A96A3;border-radius:6px;background:#FFFFFF;font:inherit">Consultas do laboratório</button>
+        <button type="button" style="padding:8px 12px;border:1px solid #040421;border-radius:6px;background:#040421;color:#FFFFFF;font:inherit;font-weight:600">Novo pedido</button>
+      </div>
+    </div>
+
+    <div style="background:#FFFFFF;border:1px solid #DCE2E8;border-radius:8px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+      <label style="flex:1 1 260px;display:flex"><span style="position:absolute;left:-9999px">Buscar</span>
+        <input type="search" placeholder="Buscar por nº DH, nº do laboratório, NF, unidade ou produto" style="flex:1;font:inherit;padding:7px 10px;border:1px solid #8A96A3;border-radius:6px">
+      </label>
+      <button type="button" style="padding:7px 10px;border:1px solid #1D5A85;border-radius:6px;background:#E2EDF6;color:#1D5A85;font:inherit;font-weight:600">Só o que é meu: 6</button>
+      <button type="button" style="padding:7px 10px;border:1px solid #8A96A3;border-radius:6px;background:#FFFFFF;font:inherit">Atrasados: 85</button>
+      <button type="button" style="padding:7px 10px;border:1px solid #8A96A3;border-radius:6px;background:#FFFFFF;font:inherit">Pagamento vencido: 9</button>
+      <button type="button" style="padding:7px 10px;border:1px solid #8A96A3;border-radius:6px;background:#FFFFFF;font:inherit">Não bate: 47</button>
+      <button type="button" style="padding:7px 10px;border:1px solid #8A96A3;border-radius:6px;background:#FFFFFF;font:inherit">Mais filtros</button>
+      <span style="color:#55636F">Filtro ligado aparece aqui, com X para tirar. O filtro de cada coluna continua no título dela.</span>
+    </div>
+
+    <div style="background:#FFFFFF;border:1px solid #DCE2E8;border-radius:8px;overflow-x:auto">
+      <table style="border-collapse:collapse;width:100%;font-size:12px">
+        <thead><tr>
+          <th>Nº DH</th><th>Unidade</th><th>Nº lab.</th><th>NF</th><th style="text-align:right">Valor total</th><th>Parcelas</th><th style="text-align:right">Valor pago</th><th style="text-align:right">Falta pagar</th><th>Pagamento</th><th>Próx. venc.</th><th>Forma</th><th>Enviado em</th><th>Prazo</th><th>Previsão do lab.</th><th>Saída</th><th>Atraso</th><th>Situação</th><th>Etapa no lab.</th><th>Obs. do lab.</th><th>O que fazer</th>
+        </tr></thead>
+        <tbody>
+          <sc-for list="{{linhas}}" as="l" hint-placeholder-count="8">
+            <tr>
+              <td><a href="Ficha.dc.html" style="font-weight:600;text-decoration:none">{{l.dh}}</a></td><td style="color:#1D5A85">{{l.un}}</td><td>{{l.lab}}</td><td>{{l.nf}}</td>
+              <td style="text-align:right">{{l.tot}}</td><td>{{l.parc}}</td><td style="text-align:right">{{l.pago}}</td><td style="text-align:right">{{l.falta}}</td>
+              <td><span style="{{l.pgEstilo}}">{{l.pg}}</span></td><td>{{l.prox}}</td><td>{{l.forma}}</td><td>{{l.env}}</td><td>{{l.prazo}}</td><td>{{l.prev}}</td><td>{{l.saida}}</td>
+              <td style="{{l.atrEstilo}}">{{l.atr}}</td><td><span style="{{l.sitEstilo}}">{{l.sit}}</span></td><td>{{l.etapa}}</td><td style="color:#55636F">{{l.obs}}</td>
+              <td><span style="{{l.acEstilo}}">{{l.ac}}</span></td>
+            </tr>
+          </sc-for>
+        </tbody>
+      </table>
+    </div>
+    <p style="margin:0;color:#55636F">Todos os pedidos continuam numa lista só, sem "mostrar mais". O computador passa a desenhar só as linhas que estão na tela; a lista fica com a mesma aparência e para de travar.</p>
+    <p style="margin:0;color:#55636F;font-size:11px">Protótipo com dados fictícios.</p>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1060}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const selo = (bg, fg) => 'display:inline-block;padding:2px 8px;border-radius:10px;background:' + bg + ';color:' + fg + ';font-weight:600;font-size:11px';
+    const PG = { 'Pago': selo('#E0F1E6','#1B6E41'), 'Em dia': selo('#E9EDF1','#4F5C69'), 'Vencido': selo('#FBE7E5','#A8231A'), 'Confirmar': selo('#FBEFD6','#855400'), 'Sem parcela': selo('#E9EDF1','#4F5C69') };
+    const SIT = { 'No laboratório': selo('#E2EDF6','#1D5A85'), 'A caminho': selo('#E2EDF6','#1D5A85'), 'Recebido': selo('#E0F1E6','#1B6E41') };
+    const AC = { i: selo('#FBE7E5','#A8231A'), d: selo('#FBEFD6','#855400'), a: selo('#E2EDF6','#1D5A85'), n: 'color:#55636F' };
+    const L = [
+      ['DH-0000-0412','Unidade Norte','131001','—','R$ 14.230,00','1','R$ 0,00','R$ 14.230,00','Em dia','28/12/2026','Boleto','01/11/2026','01/12/2026','—','—','12 dias','No laboratório','ENVIADO','—','i','Cobrar o laboratório'],
+      ['DH-0000-0405','Unidade Leste','130988','70120','R$ 8.910,00','2','R$ 4.455,00','R$ 4.455,00','Em dia','15/01/2027','Cartão','20/10/2026','19/11/2026','—','03/12/2026','—','A caminho','ENVIADO','—','i','Confirmar recebimento'],
+      ['DH-0000-0398','Unidade Sul','130900','70001, 70002','R$ 22.160,00','3','R$ 22.160,00','R$ 0,00','Pago','—','PIX','12/10/2026','11/11/2026','—','05/11/2026','—','Recebido','ENVIADO','—','d','Decidir diferença: frete em duas notas'],
+      ['DH-0000-0377','Unidade Norte','130870','76908','R$ 14.650,00','1','R$ 0,00','R$ 14.650,00','Vencido','30/11/2026','Cartão','05/10/2026','04/11/2026','—','02/11/2026','—','Recebido','ENVIADO','—','i','Pedir pagamento ao sócio'],
+      ['DH-0000-0360','Unidade Sul','130500','68081','R$ 10.991,00','1','R$ 10.991,00','R$ 0,00','Confirmar','—','Boleto','10/05/2026','09/06/2026','—','18/05/2026','—','Recebido','ENVIADO','—','d','Financeiro: bonificação paga'],
+      ['DH-0000-0420','Unidade Oeste','131210','—','R$ 11.600,00','—','R$ 0,00','—','Sem parcela','—','PIX','28/11/2026','28/12/2026','22/12/2026','—','—','No laboratório','FINALIZAÇÃO','Aguardando pagamento','a','Aguardando o financeiro pagar'],
+      ['DH-0000-0388','Unidade Centro','130777','69990','R$ 9.430,00','2','R$ 9.430,00','R$ 0,00','Pago','—','Boleto','01/10/2026','31/10/2026','—','20/10/2026','—','Recebido','ENVIADO','—','n','—'],
+      ['DH-0000-0301','Unidade Leste','129001','67700','R$ 6.340,00','1','R$ 6.340,00','R$ 0,00','Pago','—','PIX','02/08/2026','01/09/2026','—','25/08/2026','—','Recebido','ENVIADO','—','a','Cobrar baixa na Omie']
+    ];
+    return {
+      linhas: L.map(x => ({ dh: x[0], un: x[1], lab: x[2], nf: x[3], tot: x[4], parc: x[5], pago: x[6], falta: x[7], pg: x[8], pgEstilo: PG[x[8]], prox: x[9], forma: x[10], env: x[11], prazo: x[12], prev: x[13], saida: x[14], atr: x[15], atrEstilo: x[15] === '—' ? '' : 'color:#A8231A;font-weight:600', sit: x[16], sitEstilo: SIT[x[16]], etapa: x[17], obs: x[18], ac: x[20], acEstilo: AC[x[19]] }))
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+-- DESCARTADO em 06/12/2026: não se copia mais a senha do sistema antigo.
+-- Cada pessoa cria a própria senha no primeiro acesso (senha temporária gerada pela tela de usuários).

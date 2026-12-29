@@ -1,0 +1,2 @@
+-- R125: o robô de rastreio só mexe em pedido do Centro Paulista (CP), enviado e não cancelado antes da consulta.
+select distinct p.num_interno from pedidos_novo.evento e join pedidos_novo.pedido p on p.id::text = e.registro_id where e.tabela = 'pedido' and e.acao = 'update' and e.por like 'robo-rastreio%' and (p.laboratorio_id <> 'CP' or p.enviado_em is null or (p.cancelado_em is not null and p.cancelado_em < e.em)) and not coalesce(p.teste, false);

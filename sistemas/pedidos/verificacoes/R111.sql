@@ -1,0 +1,2 @@
+-- R111: a etapa atual vem só da planilha; pedido cuja etapa mais recente em etapa_lab é de origem 'migracao' (a tela e o robô a ignoram, mas o dado existe).
+select p.num_interno from (select distinct on (e.pedido_id) e.pedido_id, e.origem from pedidos_novo.etapa_lab e order by e.pedido_id, e.em desc, e.id desc) l join pedidos_novo.pedido p on p.id = l.pedido_id where l.origem = 'migracao' and not coalesce(p.teste, false);

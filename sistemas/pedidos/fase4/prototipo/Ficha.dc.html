@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Ficha do pedido</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#F3F5F7}
+a{color:#1D5A85}a:hover{color:#040421}
+td,th{padding:7px 8px;text-align:left;border-bottom:1px solid #EEF1F4}
+th{font-size:11px;color:#55636F;font-weight:600;background:#F8FAFB}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:100%;font-family:Roboto,'Segoe UI',system-ui,Arial,sans-serif;color:#1F2A33;font-size:13px;line-height:1.45;background:#F3F5F7">
+  <nav aria-label="Menu" style="flex:0 0 200px;background:#040421;color:#DADAE6;padding:18px 0;display:flex;flex-direction:column;gap:2px">
+    <div style="padding:0 18px 16px;color:#DEC87D;font-weight:700;font-size:14px">Dr. Hair · Operações</div>
+    <a href="Main.dc.html" style="color:#DADAE6;padding:10px 18px;text-decoration:none">Início</a>
+    <a href="Lista.dc.html" style="color:#FFFFFF;background:#16163D;padding:10px 18px;text-decoration:none;font-weight:600">Pedidos</a>
+    <a href="#" style="color:#DADAE6;padding:10px 18px;text-decoration:none">Pagamentos</a>
+    <a href="#" style="color:#DADAE6;padding:10px 18px;text-decoration:none">Receitas</a>
+  </nav>
+  <main style="flex:999 1 560px;min-width:0;padding:24px 32px 40px;display:flex;flex-direction:column;gap:14px">
+    <a href="Lista.dc.html" style="color:#55636F;text-decoration:none;font-size:12px">Pedidos / DH-0000-0398</a>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+      <h1 style="margin:0;font-size:20px;font-weight:600">DH-0000-0398</h1>
+      <span style="padding:2px 8px;border-radius:10px;background:#E0F1E6;color:#1B6E41;font-weight:600;font-size:12px">Recebido</span>
+      <span style="padding:2px 8px;border-radius:10px;background:#E0F1E6;color:#1B6E41;font-weight:600;font-size:12px">Pago</span>
+      <span style="color:#55636F">Unidade Sul · Centro Paulista · nº do laboratório 130900 · R$ 22.160,00</span>
+    </div>
+
+    <section aria-label="Pendências deste pedido" style="background:#FFFFFF;border:1px solid #E8CF97;border-radius:8px;padding:12px 16px;display:flex;flex-direction:column;gap:8px">
+      <h2 style="margin:0;font-size:14px;font-weight:600">O que falta neste pedido</h2>
+      <div style="display:grid;grid-template-columns:96px minmax(0,1fr) 160px 130px auto;gap:12px;align-items:center">
+        <span style="padding:2px 8px;border-radius:10px;background:#FBEFD6;color:#855400;font-weight:600;font-size:12px;justify-self:start">Decidir</span>
+        <span>Frete cobrado nas duas notas (NF 70001 e NF 70002): R$ 160,00 a mais.</span>
+        <span style="color:#55636F">Nota fiscal × pedido</span>
+        <span style="color:#55636F">Compras ou Operações</span>
+        <a href="#nota" style="padding:7px 12px;border:1px solid #040421;border-radius:6px;text-decoration:none;color:#040421;font-weight:600">Decidir</a>
+      </div>
+    </section>
+
+    <section aria-label="Linha do tempo" style="background:#FFFFFF;border:1px solid #DCE2E8;border-radius:8px;padding:14px 16px">
+      <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px">
+        <div><div style="color:#55636F;font-size:12px">Enviado ao laboratório</div><b>12/10/2026</b></div>
+        <div><div style="color:#55636F;font-size:12px">Prazo do laboratório</div><b>11/11/2026</b></div>
+        <div><div style="color:#55636F;font-size:12px">Saiu (transportadora)</div><b>05/11/2026</b><div style="color:#55636F;font-size:12px">dentro do prazo</div></div>
+        <div><div style="color:#55636F;font-size:12px">Recebido na unidade</div><b>07/11/2026</b><div style="color:#55636F;font-size:12px">pelo rastreio</div></div>
+        <div><div style="color:#55636F;font-size:12px">Pago</div><b>05/12/2026</b><div style="color:#55636F;font-size:12px">baixa na Omie</div></div>
+      </div>
+    </section>
+
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
+      <section style="background:#FFFFFF;border:1px solid #DCE2E8;border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;justify-content:space-between;gap:8px"><h2 style="margin:0;font-size:14px;font-weight:600">1. Receita</h2><span style="color:#1B6E41;font-weight:600">bate com o pedido</span></div>
+        <div style="color:#55636F">Receita do mês de outubro · REC-0028 · assinada pelo RT do termo · aprovada pelo Compras em 10/10/2026</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" style="padding:7px 12px;border:1px solid #8A96A3;border-radius:6px;background:#FFFFFF;font:inherit">Abrir receita assinada</button></div>
+      </section>
+      <section style="background:#FFFFFF;border:1px solid #DCE2E8;border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;justify-content:space-between;gap:8px"><h2 style="margin:0;font-size:14px;font-weight:600">2. Pedido</h2><span style="color:#1B6E41;font-weight:600">bate com a planilha</span></div>
+        <table style="border-collapse:collapse;width:100%;font-size:12px">
+          <thead><tr><th>Produto</th><th style="text-align:right">Qtd.</th><th style="text-align:right">Preço</th><th style="text-align:right">Total</th></tr></thead>
+          <tbody>
+            <tr><td>Fatores de crescimento 2 ml</td><td style="text-align:right">500</td><td style="text-align:right">R$ 15,75</td><td style="text-align:right">R$ 7.875,00</td></tr>
+            <tr><td>Dutasterida 0,1% 1 ml</td><td style="text-align:right">500</td><td style="text-align:right">R$ 10,13</td><td style="text-align:right">R$ 5.065,00</td></tr>
+            <tr><td>Minoxidil 0,5% 2 ml</td><td style="text-align:right">500</td><td style="text-align:right">R$ 4,80</td><td style="text-align:right">R$ 2.400,00</td></tr>
+            <tr><td>Frete</td><td></td><td></td><td style="text-align:right">R$ 160,00</td></tr>
+          </tbody>
+        </table>
+        <div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" style="padding:7px 12px;border:1px solid #8A96A3;border-radius:6px;background:#FFFFFF;font:inherit">Editar itens</button><button type="button" style="padding:7px 12px;border:1px solid #8A96A3;border-radius:6px;background:#FFFFFF;font:inherit">Editar dados</button></div>
+      </section>
+      <section id="nota" style="background:#FFFFFF;border:1px solid #E8CF97;border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;justify-content:space-between;gap:8px"><h2 style="margin:0;font-size:14px;font-weight:600">3. Nota fiscal</h2><span style="color:#855400;font-weight:600">não bate: frete</span></div>
+        <div>NF 70001 · 30/10/2026 · R$ 11.080,00 · frete R$ 160,00</div>
+        <div>NF 70002 · 30/10/2026 · R$ 11.080,00 · frete R$ 160,00</div>
+        <div style="color:#55636F">Rastreio: as duas entregues em 07/11/2026 · canhoto anexado</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" style="padding:7px 12px;border:1px solid #040421;border-radius:6px;background:#040421;color:#FFFFFF;font:inherit;font-weight:600">Decidir diferença</button><button type="button" style="padding:7px 12px;border:1px solid #8A96A3;border-radius:6px;background:#FFFFFF;font:inherit">Ver DANFE</button></div>
+      </section>
+      <section style="background:#FFFFFF;border:1px solid #DCE2E8;border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;justify-content:space-between;gap:8px"><h2 style="margin:0;font-size:14px;font-weight:600">4. Pagamento</h2><span style="color:#1B6E41;font-weight:600">pago</span></div>
+        <table style="border-collapse:collapse;width:100%;font-size:12px">
+          <thead><tr><th>Parcela</th><th>Vence</th><th style="text-align:right">Valor</th><th>Situação</th></tr></thead>
+          <tbody>
+            <tr><td>1/3 · NF 70001</td><td>15/11/2026</td><td style="text-align:right">R$ 7.386,67</td><td style="color:#1B6E41">Pago · baixa na Omie</td></tr>
+            <tr><td>2/3 · NF 70001</td><td>15/12/2026</td><td style="text-align:right">R$ 7.386,67</td><td style="color:#1B6E41">Pago · baixa na Omie</td></tr>
+            <tr><td>3/3 · NF 70002</td><td>15/01/2027</td><td style="text-align:right">R$ 7.386,66</td><td style="color:#1B6E41">Pago · comprovante</td></tr>
+          </tbody>
+        </table>
+        <div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" style="padding:7px 12px;border:1px solid #8A96A3;border-radius:6px;background:#FFFFFF;font:inherit">Informar pagamento</button><button type="button" style="padding:7px 12px;border:1px solid #8A96A3;border-radius:6px;background:#FFFFFF;font:inherit">Mensagem ao laboratório</button></div>
+      </section>
+    </div>
+    <details style="background:#FFFFFF;border:1px solid #DCE2E8;border-radius:8px;padding:12px 16px"><summary style="font-weight:600;cursor:pointer">Histórico e documentos</summary><p style="margin:8px 0 0;color:#55636F">Fechado até ser aberto, como hoje.</p></details>
+    <p style="margin:0;color:#55636F;font-size:11px">Protótipo com dados fictícios.</p>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1380}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

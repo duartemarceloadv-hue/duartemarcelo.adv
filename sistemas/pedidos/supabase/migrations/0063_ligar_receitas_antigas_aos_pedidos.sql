@@ -1,0 +1,1 @@
+-- 0063: liga as receitas antigas aos pedidos pelo receitaId do pedido antigo (aplicada: ligar_receitas_antigas_aos_pedidos).

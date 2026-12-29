@@ -1,0 +1,4 @@
+-- R119: a Omie é lida a cada 4 h; devolve linha se a conexão não foi usada há mais de 4 h, ou se algum token aparece no resumo/erro/rodadas.
+select 'conta sem uso há mais de 4 h' as problema, 1 as qtd from pedidos_novo.omie_conexao where coalesce(usado_em, 'epoch') < now() - interval '4 hours'
+union all select 'token no resumo/erro da conexão', count(*) from pedidos_novo.omie_conexao c where (length(c.token) > 20 and c.ultimo_resumo::text like '%' || c.token || '%') or (length(c.refresh_token) > 20 and c.ultimo_resumo::text like '%' || c.refresh_token || '%') or coalesce(c.ultimo_erro, '') ~ 'eyJ[A-Za-z0-9_-]{20,}' having count(*) > 0
+union all select 'token no resumo das rodadas', count(*) from pedidos_novo.execucao_conector e join pedidos_novo.omie_conexao c on length(c.token) > 20 and (e.resumo::text like '%' || c.token || '%' or e.resumo::text like '%' || c.refresh_token || '%') having count(*) > 0;
