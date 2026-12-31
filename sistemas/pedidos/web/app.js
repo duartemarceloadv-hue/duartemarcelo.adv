@@ -108,7 +108,7 @@ function montaUnidades(){
   s.innerHTML=opt('','Todas as unidades',estado.unidade)+UNIDADES.map(function(u){return opt(u.id,u.nome,estado.unidade)}).join('');
   box.hidden=false; box.classList.toggle('rest',!!estado.unidade);
 }
-var GRUPO_TELA={'doc-certificados':'doc','doc-acessos':'doc','doc-vigilancia':'doc','doc-conselhos':'doc','doc-processo':'doc',inicio:'lab',planilha:'lab',pedidos:'lab',pagamentos:'lab',notas:'lab',solicitacoes:'lab',solicitacao:'lab',rec:'lab','termo-ped':'lab',receitas:'lab',termos:'lab',unidades:'cad',pessoas:'cad',pendencias:'cad',usuarios:'cad',usuario:'cad',precos:'cad',fornecedores:'cad',fornecedor:'cad',perfis:'cad',pessoa_nova:'cad',compras:'comp','compras-novo':'comp','compras-pedidos':'comp','compras-aprov':'comp','compras-pag':'comp','compras-cad':'cad',compra:'comp','compras-mes':'comp','compra-mes':'comp','compras-inv':'comp','compras-estoque':'comp','compras-transf':'comp',inventario:'comp','doc-inicio':'doc','doc-painel':'doc','doc-item':'doc','doc-conferencia':'doc','doc-vencimentos':'doc','doc-cobrancas':'doc','doc-consulta':'doc','doc-ficha':'doc'};
+var GRUPO_TELA={'doc-locacao':'doc','doc-locacao-u':'doc','doc-certificados':'doc','doc-acessos':'doc','doc-vigilancia':'doc','doc-conselhos':'doc','doc-processo':'doc',inicio:'lab',planilha:'lab',pedidos:'lab',pagamentos:'lab',notas:'lab',solicitacoes:'lab',solicitacao:'lab',rec:'lab','termo-ped':'lab',receitas:'lab',termos:'lab',unidades:'cad',pessoas:'cad',pendencias:'cad',usuarios:'cad',usuario:'cad',precos:'cad',fornecedores:'cad',fornecedor:'cad',perfis:'cad',pessoa_nova:'cad',compras:'comp','compras-novo':'comp','compras-pedidos':'comp','compras-aprov':'comp','compras-pag':'comp','compras-cad':'cad',compra:'comp','compras-mes':'comp','compra-mes':'comp','compras-inv':'comp','compras-estoque':'comp','compras-transf':'comp',inventario:'comp','doc-inicio':'doc','doc-painel':'doc','doc-item':'doc','doc-conferencia':'doc','doc-vencimentos':'doc','doc-cobrancas':'doc','doc-consulta':'doc','doc-ficha':'doc'};
 function marcaMenu(){
   var t=estado.menu||(estado.tela==='pedido'?estado.voltar:estado.tela), g=GRUPO_TELA[t]||'lab';
   var vis=[].some.call(document.querySelectorAll('.barinf a[data-ir="'+t+'"]'),function(x){return !!x.offsetParent});
@@ -133,7 +133,10 @@ function menuPorAcesso(){
   document.querySelectorAll('[data-acesso=laboratorios]').forEach(function(e){e.hidden=!!EU&&!lab});
   document.querySelectorAll('[data-acesso=doc-ver]').forEach(function(e){e.hidden=!dPainel});
   var dVer=pm.indexOf('doc_ver')>=0||pm.indexOf('doc_consulta')>=0||(teste&&gere), dConf=pm.indexOf('doc_conferir')>=0||(teste&&gere), dCons=pm.indexOf('doc_consulta')>=0||dConf;
-  document.querySelectorAll('[data-acesso=documentos]').forEach(function(e){e.hidden=!dVer});
+  // Locação (31/12/2026): permissões próprias; quem só tem a Locação (financeiro) vê o módulo com essa aba
+  var loc=temLoc();
+  document.querySelectorAll('[data-acesso=locacao]').forEach(function(e){e.hidden=!loc});
+  document.querySelectorAll('[data-acesso=documentos]').forEach(function(e){e.hidden=!dVer&&!loc});
   document.querySelectorAll('[data-acesso=doc-conferir]').forEach(function(e){e.hidden=!dConf});
   document.querySelectorAll('[data-acesso=doc-processos]').forEach(function(e){e.hidden=!!VC||pm.indexOf('doc_processos')<0||!ehAdmin()});
   document.querySelectorAll('[data-acesso=doc-consulta]').forEach(function(e){e.hidden=!dCons});
@@ -142,7 +145,7 @@ function menuPorAcesso(){
   document.querySelectorAll('[data-acesso=comp_modulo]').forEach(function(e){e.hidden=!cMod});
   [['comp-pedir',['comp_pedir','comp_conferir']],['comp-aprov',['comp_aprovar','comp_conferir']],['comp-pag',['comp_pagar','comp_conferir']]].forEach(function(x){var ok=cTem(x[1]);document.querySelectorAll('[data-acesso='+x[0]+']').forEach(function(e){e.hidden=!ok})});
   // celular: com mais de um módulo, a barra de baixo mostra um botão por módulo (as telas viram atalhos no início de cada um)
-  var bi=$('#barinf'); if(bi) bi.classList.toggle('modulos',!!(EU&&(EU.cadastros||cMod||dVer)));
+  var bi=$('#barinf'); if(bi) bi.classList.toggle('modulos',!!(EU&&(EU.cadastros||cMod||dVer||loc)));
   ['pagamentos','valores','notas','comp_ver','comp_cadastrar'].forEach(function(p){var ok=!!(EU&&(EU.permissoes||[]).indexOf(p)>=0);document.querySelectorAll('[data-acesso='+p+']').forEach(function(e){e.hidden=!ok})});
 }
 // nesta fase quem cria pedido é a central (Operações); o servidor continua decidindo
@@ -293,7 +296,9 @@ setInterval(function(){if(EU&&ociosoDemais())sair(AVISO_OCIO)},60000);
 
 var preInicio=null;
 // quem entra só pelo Documentos não tem Início dos Laboratórios: a tela de abertura é a do módulo
-function soDoc(){return !!(EU&&EU.permissoes&&EU.permissoes.indexOf('ped_ver')<0&&EU.permissoes.some(function(p){return /^doc_/.test(p)}))}
+function temLoc(){var pm=(EU&&EU.permissoes)||[];return !VC&&pm.some(function(p){return /^loc_/.test(p)||(window.LOC_TESTE&&p==='doc_conferir')})}
+function soLoc(){var pm=(EU&&EU.permissoes)||[];return temLoc()&&pm.indexOf('doc_ver')<0&&pm.indexOf('doc_consulta')<0}
+function soDoc(){return !!(EU&&EU.permissoes&&EU.permissoes.indexOf('ped_ver')<0&&EU.permissoes.some(function(p){return /^(doc|loc)_/.test(p)}))}
 function soDocGuardado(){try{return sessionStorage.getItem('dh_so_doc')==='1'}catch(e){return false}}
 async function iniciar(){
   var s=(await sb.auth.getSession()).data.session;
@@ -2137,6 +2142,7 @@ async function ir(t,recarregar){
   // tela que o menu não mostra para este acesso também não abre pelo endereço
   var itens=[].slice.call(document.querySelectorAll('a[data-ir="'+t+'"][data-acesso]'));
   if(EU&&itens.length&&itens.every(function(a){return a.hidden})) t=soDoc()?'doc-inicio':'inicio';
+  if(t==='doc-inicio'&&soLoc()) t='doc-locacao';
   if(EU&&!EU.cadastros&&['unidades','pessoas','fornecedores','precos','pendencias'].indexOf(t)>=0) t='inicio';
   estado.menu=''; estado.tela=t; fichaAtual=null; navega('#'+t);
   if(t!=='inicio') $('#tela').removeAttribute('aria-busy'); // o aviso de "carregando" é só do Início

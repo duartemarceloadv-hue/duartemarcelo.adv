@@ -1,4 +1,5 @@
 /* prévia de teste (Locação, 31/12/2026): abre na aba Locação, com o menu aberto e a faixa roxa */
+window.LOC_TESTE=true; /* usa a área de teste (locacao-teste-api) */
 if(!location.hash||location.hash==='#inicio'){try{history.replaceState(null,'','#doc-locacao')}catch(e){location.hash='#doc-locacao'}}
 try{if(!localStorage.getItem('dh-previa-menu')){localStorage.setItem('dh-menu','amp');localStorage.setItem('dh-previa-menu','1')}}catch(e){}
 document.addEventListener('DOMContentLoaded',function(){

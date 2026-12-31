@@ -14,7 +14,7 @@ contabilidade consultando e informando IR retido, DARF e EFD-Reinf, para calcula
 - **Tela:** `locacao.js`, com as telas `doc-locacao` (lista) e `doc-locacao-u` (ficha da unidade).
 - **Prévia:** no ar em https://locacao.operacoes-drhair.pages.dev desde 31/12/2026 (Cloudflare Pages, só o ramo `locacao`; o principal não é tocado).
   Publicada como `_worker.js` único, com os arquivos dentro (o envio comum de arquivos não funciona com o proxy desta sessão). `inventario.html` e `inventario.js` ficam de fora.
-  Para montar a pasta: copiar `sistemas/pedidos/web`, acrescentar `locacao.js`, `previa-loc.js` e `previa-trava.js` e aplicar `mudancas-nos-arquivos-do-sistema.diff`.
+  Para montar a pasta: copiar `sistemas/pedidos/web`, acrescentar `previa-trava.js` e `previa-loc.js` e chamá-los no `index.html`, nessa ordem, antes do `supabase.js`.
   A prévia é uma cópia de `sistemas/pedidos/web` com:
   - `locacao.js`;
   - `previa-loc.js`: faixa roxa e abertura na aba Locação;
@@ -36,12 +36,16 @@ unidades: sócio, gestor, RT e Compras não entram.
 
 Nada é apagado. Toda alteração de algo já gravado pede justificativa e vai para o histórico da unidade.
 
-## Antes de ir para o sistema oficial (só com aprovação do dono)
+## Versão oficial (pronta em 31/12/2026; só publicar com o "sim" do dono)
 
-- Criar permissões próprias, como "Locação – lançar pagamentos" e "Locação – fiscal", em vez de reaproveitar `pagamentos` e `doc_consulta`.
-- Liberar o menu para o financeiro, que hoje não vê o módulo Documentos.
-- Exportação no padrão Dr. Hair (xlsx, Arial 8). Na prévia ela sai em CSV.
-- O aviso "aluguel abaixo do reajustado" compara todos os meses com o valor reajustado de hoje. Ele precisa passar a considerar a data de cada reajuste.
+- Tela: `sistemas/pedidos/web/locacao.js`, uma só para a prévia e o oficial (`LOC_TESTE`, definido em `previa-loc.js`, aponta para a área de teste).
+- Servidor: `../supabase/functions/locacao-api/index.ts`, com as permissões `loc_gerir`, `loc_pagar`, `loc_contab` e `loc_fiscal`.
+- Banco: `../supabase/migrations/0010_locacao_oficial.sql` cria a área oficial com os dados conferidos no teste.
+- Ordem: 0010, função `locacao-api` (verify_jwt), site. Sem a 0010 ninguém tem as permissões, e o menu Locação não aparece.
+- Menu: o financeiro vê Documentos regulatórios só com a Locação.
+- Planilha exportada em .xlsx, Arial 8.
+- "Pago abaixo do previsto" compara cada mês pago com o valor previsto para aquele mês.
+- "O que corrigir": um erro por linha, `dado | como está | como deve ficar`.
 
 ## Para desfazer
 
