@@ -26,9 +26,13 @@ contabilidade consultando e informando IR retido, DARF e EFD-Reinf, para calcula
 
 | Papel | Permissão usada na prévia | Pode |
 |---|---|---|
-| Operações | `doc_conferir` | tudo: corrigir dados do contrato (com justificativa), cadastrar locadores, lançar pagamentos, informar IR |
-| Financeiro | `pagamentos` | lançar pagamentos mês a mês, dados de pagamento, anexar comprovante e boleto |
-| Contabilidade | `doc_consulta` (Consultor externo) | ver tudo, informar IR retido, data do DARF e EFD-Reinf, anexar DARF |
+| Operações | `doc_conferir` | tudo: corrigir dados do contrato (com justificativa), lançar pagamentos, informar IR, abrir e concluir solicitações |
+| Financeiro | `pagamentos` sem `ped_criar` | lançar pagamentos mês a mês, dados de pagamento, anexar comprovante e boleto |
+| Contabilidade | `doc_consulta` (Consultor externo) | informar IR retido, DARF e EFD-Reinf; abrir análises e solicitações e escrever a análise final |
+| Fiscal | `doc_acrescentar` | informar IR retido, DARF e EFD-Reinf |
+
+Todos os quatro veem tudo, respondem solicitações e anexam guia, comprovante ou documento. Só entra quem tem acesso a todas as
+unidades: sócio, gestor, RT e Compras não entram.
 
 Nada é apagado. Toda alteração de algo já gravado pede justificativa e vai para o histórico da unidade.
 
@@ -38,7 +42,6 @@ Nada é apagado. Toda alteração de algo já gravado pede justificativa e vai p
 - Liberar o menu para o financeiro, que hoje não vê o módulo Documentos.
 - Exportação no padrão Dr. Hair (xlsx, Arial 8). Na prévia ela sai em CSV.
 - O aviso "aluguel abaixo do reajustado" compara todos os meses com o valor reajustado de hoje. Ele precisa passar a considerar a data de cada reajuste.
-- Levantar nos contratos o CPF/CNPJ e a parte de cada locador.
 
 ## Para desfazer
 
@@ -48,3 +51,7 @@ Nada é apagado. Toda alteração de algo já gravado pede justificativa e vai p
 - Lista com 6 colunas e um só assunto a resolver por unidade; os cartões são o filtro.
 - Ficha em três blocos: o que resolver, Contrato (essencial à vista, resto em "Mais detalhes") e Pagamentos (uma parte só: conta e quem pagou ficam em cada pagamento, repetidos do último; a comunicação ao locador fica em Contrato).
 - Cadastro de locador retirado: o locador vem do contrato (campo `Locador`). A ação `locador_salvar` e a tabela `locador` ficaram na função, sem uso na tela.
+- No celular, cada contrato é um cartão separado, sem linhas entre os campos.
+- CPF/CNPJ de cada locador lido do contrato (só no banco). Vale na tela enquanto o nome estiver no campo Locador.
+- Conferência do endereço: contrato comparado com o cartão CNPJ (`dados._endereco`: ok, comp, dif, scn sem cartão, sct sem contrato).
+- Análises e solicitações entre as áreas, com destino, prazo, respostas, análise final e anexos (`0007_locacao_teste_solicitacoes.sql`).

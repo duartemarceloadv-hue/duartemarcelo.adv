@@ -6,7 +6,10 @@
 // Mesmo login e permissões do sistema (nucleo.acesso):
 //   Operações  = doc_conferir  -> vê tudo, corrige dados do contrato e locadores, lança pagamentos
 //   Financeiro = pagamentos    -> vê tudo, lança pagamentos e dados de pagamento, anexa comprovantes
-//   Contabilidade = doc_consulta -> vê tudo, preenche IR retido / DARF / EFD-Reinf, anexa DARF
+//   Contabilidade = doc_consulta -> vê tudo, preenche IR retido / DARF / EFD-Reinf, anexa DARF, abre e conclui análises e solicitações
+//   Fiscal = doc_acrescentar   -> vê tudo, preenche IR retido / DARF / EFD-Reinf, anexa DARF
+// As quatro áreas respondem e anexam nas solicitações. Só entra quem é da central (acesso a todas as unidades): sócio, gestor,
+// RT e Compras não entram, mesmo tendo a permissão "pagamentos" ou "doc_ver" em outro módulo.
 // Nada é apagado; toda alteração de algo já gravado pede justificativa e vai para o histórico.
 import postgres from "npm:postgres@3.4.4";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -31,7 +34,8 @@ const competencia = (v: unknown) => { const m = /^(\d{4})-(\d{2})/.exec(String(v
 const nomeSeguro = (n: string) => n.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9._-]+/g, "_").slice(-120);
 const justif = (v: unknown) => { const j = String(v ?? "").trim(); if (j.length < 5) throw new Erro(400, "Escreva a justificativa (pelo menos 5 letras)."); return j.slice(0, 500); };
 
-type Ctx = { email: string; quem: string; oper: boolean; fin: boolean; cont: boolean };
+const AREAS: Record<string, string> = { operacoes: "Operações", financeiro: "Financeiro", fiscal: "Fiscal", contabilidade: "Contabilidade" };
+type Ctx = { email: string; quem: string; oper: boolean; fin: boolean; cont: boolean; fisc: boolean; area: string };
 async function sessao(req: Request): Promise<Ctx> {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token) throw new Erro(401, "Entre com seu e-mail e senha.");
@@ -42,10 +46,12 @@ async function sessao(req: Request): Promise<Ctx> {
   if (!u) throw new Erro(403, "Este e-mail não tem acesso ao sistema.");
   if (req.headers.get("x-ver-como")) throw new Erro(403, "No modo Ver como esta prévia não abre.");
   const p: string[] = u.a.permissoes || [];
-  const oper = p.includes("doc_conferir"), fin = !oper && p.includes("pagamentos"), cont = !oper && !fin && p.includes("doc_consulta");
-  if (!oper && !fin && !cont) throw new Erro(403, "Seu acesso não inclui a aba Locação.");
-  const papel = oper ? "Operações" : fin ? "Financeiro" : "Contabilidade";
-  return { email, quem: `${papel} (${email})`, oper, fin, cont };
+  const central = u.a.unidades === null; // quem tem lista de unidades (sócio, gestor, RT) não entra
+  const oper = central && p.includes("doc_conferir"), fin = central && !oper && p.includes("pagamentos") && !p.includes("ped_criar"),
+    cont = central && !oper && !fin && p.includes("doc_consulta"), fisc = central && !oper && !fin && !cont && p.includes("doc_acrescentar");
+  if (!oper && !fin && !cont && !fisc) throw new Erro(403, "Seu acesso não inclui a aba Locação.");
+  const area = oper ? "operacoes" : fin ? "financeiro" : cont ? "contabilidade" : "fiscal";
+  return { email, quem: `${AREAS[area]} (${email})`, oper, fin, cont, fisc, area };
 }
 async function hist(q: any, unidade: string | null, c: Ctx, acao: string, detalhe: string) {
   await q`insert into locacao_teste.historico (unidade_id, quem, acao, detalhe) values (${unidade}, ${c.quem}, ${acao}, ${detalhe.slice(0, 2000)})`;
@@ -65,7 +71,7 @@ function difs(antes: any, depois: any, campos: string[]) {
 }
 
 const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
-  async eu(c) { return { papel: c.oper ? "operacoes" : c.fin ? "financeiro" : "contabilidade", email: c.email }; },
+  async eu(c) { return { papel: c.area, email: c.email }; },
 
   // lista de todas as unidades com o resumo
   async painel(c) {
@@ -75,9 +81,10 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
         count(*) filter (where p.ir_retido is not null or p.reinf_enviado is not null)::int com_fiscal,
         (array_agg(p.valor_aluguel order by p.competencia desc))[1] ultimo_aluguel, (array_agg(p.valor_total order by p.competencia desc))[1] ultimo_total
       from locacao_teste.pagamento p group by p.unidade_id`;
-    const loc = await sql`select unidade_id, count(*)::int n from locacao_teste.locador group by unidade_id`;
+    const loc = await sql`select unidade_id, nome, documento from locacao_teste.locador order by criado_em`;
+    const sol = await sql`select id, unidade_id, para from locacao_teste.solicitacao where situacao = 'aberta'`;
     const arq = await sql`select a.id, a.unidade_id, a.nome from public.arquivos a where a.item_key = 'contrato' and a.unidade_id in (select unidade_id from locacao_teste.contrato) order by a.created_at`;
-    return { papel: c.oper ? "operacoes" : c.fin ? "financeiro" : "contabilidade", contratos, financeiro: fin, pagamentos: pags, locadores: loc, arquivos: arq, hoje: new Date().toISOString().slice(0, 10) };
+    return { papel: c.area, contratos, financeiro: fin, pagamentos: pags, locadores: loc, solicitacoes: sol, arquivos: arq, hoje: new Date().toISOString().slice(0, 10) };
   },
 
   // ficha de uma unidade
@@ -91,7 +98,11 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     const comprovantes = await sql`select x.id, x.pagamento_id, x.tipo, x.nome, x.tamanho, x.enviado_por, x.enviado_em from locacao_teste.comprovante x join locacao_teste.pagamento p on p.id = x.pagamento_id where p.unidade_id = ${id} order by x.enviado_em`;
     const historico = await sql`select quem, acao, detalhe, em from locacao_teste.historico where unidade_id = ${id} order by em desc limit 200`;
     const arquivos = await sql`select id, nome, created_at from public.arquivos where unidade_id = ${id} and item_key = 'contrato' order by created_at`;
-    return { contrato, financeiro: fin || null, locadores, pagamentos, comprovantes, historico, arquivos, papel: c.oper ? "operacoes" : c.fin ? "financeiro" : "contabilidade" };
+    const solicitacoes = await sql`select s.id, s.tipo, s.assunto, s.texto, s.para, s.prazo, s.situacao, s.analise_final, s.final_por, s.final_em, s.criado_por, s.criado_em,
+        coalesce((select jsonb_agg(jsonb_build_object('texto', r.texto, 'quem', r.quem, 'em', r.em) order by r.em) from locacao_teste.solicitacao_resposta r where r.solicitacao_id = s.id), '[]') respostas,
+        coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'tipo', a.tipo, 'nome', a.nome, 'quem', a.enviado_por, 'em', a.enviado_em) order by a.enviado_em) from locacao_teste.solicitacao_anexo a where a.solicitacao_id = s.id), '[]') anexos
+      from locacao_teste.solicitacao s where s.unidade_id = ${id} order by (s.situacao = 'aberta') desc, s.criado_em desc`;
+    return { contrato, financeiro: fin || null, locadores, solicitacoes, pagamentos, comprovantes, historico, arquivos, papel: c.area };
   },
 
   // dados de pagamento fixos da unidade (financeiro / Operações)
@@ -144,7 +155,7 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
 
   // IR retido / DARF / EFD-Reinf de um pagamento (contabilidade / Operações)
   async pag_fiscal(c, b) {
-    if (!c.cont && !c.oper) throw new Erro(403, "Só a contabilidade ou Operações preenchem IR e EFD-Reinf.");
+    if (c.fin) throw new Erro(403, "Só a contabilidade, o fiscal ou Operações preenchem IR e EFD-Reinf.");
     const pid = uuid(b.pagamento_id);
     const novo: any = { ir_retido: num(b.ir_retido), ir_darf_data: data(b.ir_darf_data), reinf_enviado: bool(b.reinf_enviado), fiscal_obs: txt(b.fiscal_obs, 1000) };
     await sql.begin(async (q: any) => {
@@ -162,7 +173,7 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
   // anexar comprovante, boleto ou DARF de um pagamento: prepara o envio
   async comp_url(c, b) {
     const tipo = ["comprovante", "boleto", "darf", "outro"].includes(b.tipo) ? b.tipo : "comprovante";
-    if (tipo === "darf" ? !(c.cont || c.oper) : !(c.fin || c.oper)) throw new Erro(403, "Seu acesso não anexa este tipo de arquivo.");
+    if (tipo === "darf" ? c.fin : !(c.fin || c.oper)) throw new Erro(403, "Seu acesso não anexa este tipo de arquivo.");
     const pid = uuid(b.pagamento_id);
     const [p] = await sql`select unidade_id from locacao_teste.pagamento where id = ${pid}`;
     if (!p) throw new Erro(404, "Pagamento não encontrado.");
@@ -173,7 +184,7 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
   },
   async comp_confirmar(c, b) {
     const tipo = ["comprovante", "boleto", "darf", "outro"].includes(b.tipo) ? b.tipo : "comprovante";
-    if (tipo === "darf" ? !(c.cont || c.oper) : !(c.fin || c.oper)) throw new Erro(403, "Seu acesso não anexa este tipo de arquivo.");
+    if (tipo === "darf" ? c.fin : !(c.fin || c.oper)) throw new Erro(403, "Seu acesso não anexa este tipo de arquivo.");
     const pid = uuid(b.pagamento_id);
     const [p] = await sql`select unidade_id, competencia from locacao_teste.pagamento where id = ${pid}`;
     if (!p) throw new Erro(404, "Pagamento não encontrado.");
@@ -190,10 +201,84 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     return { ok: true, mensagem: "Arquivo anexado." };
   },
 
+  // ---------- análises e solicitações ----------
+  // abrir (Contabilidade ou Operações)
+  async sol_criar(c, b) {
+    if (!c.cont && !c.oper) throw new Erro(403, "Só a Contabilidade ou Operações abrem análises e solicitações.");
+    const id = uuid(b.unidade_id); await existeUnidade(id);
+    const tipo = b.tipo === "analise" ? "analise" : "solicitacao", assunto = txt(b.assunto, 150), texto = txt(b.texto, 4000);
+    if (!assunto) throw new Erro(400, "Informe o assunto."); if (!texto) throw new Erro(400, "Escreva a análise ou a solicitação.");
+    const para = Object.keys(AREAS).filter((a) => Array.isArray(b.para) && b.para.includes(a));
+    if (!para.length) throw new Erro(400, "Escolha para quem vai.");
+    const prazo = data(b.prazo); let sid = "";
+    await sql.begin(async (q: any) => {
+      const [r] = await q`insert into locacao_teste.solicitacao (unidade_id, tipo, assunto, texto, para, prazo, criado_por) values (${id}, ${tipo}, ${assunto}, ${texto}, ${para}, ${prazo}, ${c.quem}) returning id`;
+      sid = r.id;
+      await hist(q, id, c, tipo === "analise" ? "Registrou análise" : "Abriu solicitação", `${assunto} – para ${para.map((a) => AREAS[a]).join(", ")}`);
+    });
+    return { ok: true, id: sid, mensagem: tipo === "analise" ? "Análise registrada." : "Solicitação aberta." };
+  },
+  // responder (qualquer uma das quatro áreas)
+  async sol_responder(c, b) {
+    const sid = uuid(b.solicitacao_id), texto = txt(b.texto, 4000); if (!texto) throw new Erro(400, "Escreva a resposta.");
+    await sql.begin(async (q: any) => {
+      const [s] = await q`select unidade_id, assunto, situacao from locacao_teste.solicitacao where id = ${sid} for update`;
+      if (!s) throw new Erro(404, "Solicitação não encontrada."); if (s.situacao !== "aberta") throw new Erro(400, "Esta solicitação já foi concluída.");
+      await q`insert into locacao_teste.solicitacao_resposta (solicitacao_id, texto, quem) values (${sid}, ${texto}, ${c.quem})`;
+      await hist(q, s.unidade_id, c, "Respondeu solicitação", s.assunto);
+    });
+    return { ok: true, mensagem: "Resposta salva." };
+  },
+  // análise final: conclui; alterar depois pede justificativa (Contabilidade ou Operações)
+  async sol_final(c, b) {
+    if (!c.cont && !c.oper) throw new Erro(403, "Só a Contabilidade ou Operações escrevem a análise final.");
+    const sid = uuid(b.solicitacao_id), texto = txt(b.texto, 4000); if (!texto) throw new Erro(400, "Escreva a análise final.");
+    await sql.begin(async (q: any) => {
+      const [s] = await q`select * from locacao_teste.solicitacao where id = ${sid} for update`;
+      if (!s) throw new Erro(404, "Solicitação não encontrada."); if (s.situacao === "concluida" && s.analise_final === texto) return;
+      const j = s.analise_final ? justif(b.justificativa) : null;
+      await q`update locacao_teste.solicitacao set analise_final = ${texto}, final_por = ${c.quem}, final_em = now(), situacao = 'concluida' where id = ${sid}`;
+      await hist(q, s.unidade_id, c, j ? "Alterou análise final" : "Concluiu com análise final", j ? `${s.assunto}: antes "${s.analise_final.slice(0, 800)}" | Justificativa: ${j}` : s.assunto);
+    });
+    return { ok: true, mensagem: "Análise final salva." };
+  },
+  async sol_reabrir(c, b) {
+    if (!c.cont && !c.oper) throw new Erro(403, "Só a Contabilidade ou Operações reabrem.");
+    const sid = uuid(b.solicitacao_id), j = justif(b.justificativa);
+    await sql.begin(async (q: any) => {
+      const [s] = await q`update locacao_teste.solicitacao set situacao = 'aberta' where id = ${sid} and situacao = 'concluida' returning unidade_id, assunto`;
+      if (!s) throw new Erro(400, "Esta solicitação já está aberta.");
+      await hist(q, s.unidade_id, c, "Reabriu solicitação", `${s.assunto} | Justificativa: ${j}`);
+    });
+    return { ok: true, mensagem: "Solicitação reaberta." };
+  },
+  async sol_url(_c, b) {
+    const sid = uuid(b.solicitacao_id);
+    const [s] = await sql`select unidade_id from locacao_teste.solicitacao where id = ${sid}`; if (!s) throw new Erro(404, "Solicitação não encontrada.");
+    const path = `${s.unidade_id}/sol_${sid}/${Date.now()}_${nomeSeguro(String(b.nome || "arquivo"))}`;
+    const { data: u, error } = await admin.storage.from(BUCKET).createSignedUploadUrl(path);
+    if (error || !u) throw new Erro(500, "Não foi possível preparar o envio.");
+    return { url: u.signedUrl, path };
+  },
+  async sol_anexo(c, b) {
+    const sid = uuid(b.solicitacao_id), tipo = ["guia", "comprovante", "documento"].includes(b.tipo) ? b.tipo : "documento";
+    const [s] = await sql`select unidade_id, assunto from locacao_teste.solicitacao where id = ${sid}`; if (!s) throw new Erro(404, "Solicitação não encontrada.");
+    const path = String(b.path || ""), pasta = `${s.unidade_id}/sol_${sid}`;
+    if (!path.startsWith(pasta + "/") || path.includes("..")) throw new Erro(400, "Caminho inválido.");
+    const arq = path.slice(pasta.length + 1), { data: l } = await admin.storage.from(BUCKET).list(pasta, { search: arq });
+    if (!l?.some((f: any) => f.name === arq)) throw new Erro(400, "O arquivo não chegou. Tente de novo.");
+    const nome = String(b.nome || arq).slice(0, 200);
+    await sql.begin(async (q: any) => {
+      await q`insert into locacao_teste.solicitacao_anexo (solicitacao_id, tipo, path, nome, tamanho, enviado_por) values (${sid}, ${tipo}, ${path}, ${nome}, ${Number(b.tamanho) || null}, ${c.quem})`;
+      await hist(q, s.unidade_id, c, "Anexou " + tipo + " na solicitação", `${s.assunto}: ${nome}`);
+    });
+    return { ok: true, mensagem: "Arquivo anexado." };
+  },
+
   // abrir arquivo: comprovante (pasta de teste) ou contrato da unidade (pasta real "documentos", só leitura)
   async arquivo(_c, b) {
-    if (b.comprovante_id) {
-      const [f] = await sql`select path, nome from locacao_teste.comprovante where id = ${uuid(b.comprovante_id)}`;
+    if (b.comprovante_id || b.anexo_id) {
+      const [f] = b.anexo_id ? await sql`select path, nome from locacao_teste.solicitacao_anexo where id = ${uuid(b.anexo_id)}` : await sql`select path, nome from locacao_teste.comprovante where id = ${uuid(b.comprovante_id)}`;
       if (!f) throw new Erro(404, "Arquivo não encontrado.");
       const { data: s, error } = await admin.storage.from(BUCKET).createSignedUrl(f.path, 300, { download: f.nome });
       if (error || !s) throw new Erro(500, "Não foi possível abrir o arquivo."); return { url: s.signedUrl, nome: f.nome };
@@ -215,7 +300,7 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
       if (!ant) throw new Erro(404, "Unidade não encontrada.");
       const velho = ant.dados?.[campo] ?? "";
       if (String(velho) === valor) return;
-      await q`update locacao_teste.contrato set dados = jsonb_set(dados, ${[campo]}::text[], ${JSON.stringify(valor)}::jsonb, true), atualizado_por = ${c.quem}, atualizado_em = now() where unidade_id = ${id}`;
+      await q`update locacao_teste.contrato set dados = jsonb_set(dados, ${[campo]}::text[], to_jsonb(${valor}::text), true), atualizado_por = ${c.quem}, atualizado_em = now() where unidade_id = ${id}`;
       await hist(q, id, c, "Corrigiu dado do contrato", `${campo}: ${String(velho).slice(0, 300) || "—"} → ${valor.slice(0, 300) || "—"} | Justificativa: ${j}`);
     });
     return { ok: true, mensagem: "Dado corrigido." };
