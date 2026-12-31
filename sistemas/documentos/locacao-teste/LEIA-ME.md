@@ -46,5 +46,5 @@ Nada é apagado. Toda alteração de algo já gravado pede justificativa e vai p
 
 ## Mudanças a pedido do dono (31/12/2026)
 - Lista com 6 colunas e um só assunto a resolver por unidade; os cartões são o filtro.
-- Ficha em três blocos: o que resolver, Contrato (essencial à vista, resto em "Mais detalhes") e Pagamentos (com os dados fixos do financeiro).
+- Ficha em três blocos: o que resolver, Contrato (essencial à vista, resto em "Mais detalhes") e Pagamentos (uma parte só: conta e quem pagou ficam em cada pagamento, repetidos do último; a comunicação ao locador fica em Contrato).
 - Cadastro de locador retirado: o locador vem do contrato (campo `Locador`). A ação `locador_salvar` e a tabela `locador` ficaram na função, sem uso na tela.
