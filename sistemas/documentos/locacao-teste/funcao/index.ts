@@ -14,7 +14,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3, idle_timeout: 20 });
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
 const BUCKET = "locacao-teste";
-const ORIGENS = [/^https:\/\/[a-z0-9-]+\.operacoes-drhair\.pages\.dev$/, /^https:\/\/operacoes-drhair\.pages\.dev$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
+const ORIGENS = [/^https:\/\/[a-z0-9-]+--pedidos-novo-drhair\.netlify\.app$/, /^https:\/\/[a-z0-9-]+\.operacoes-drhair\.pages\.dev$/, /^https:\/\/operacoes-drhair\.pages\.dev$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 class Erro extends Error { constructor(public status: number, msg: string) { super(msg); } }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const uuid = (v: unknown) => { if (typeof v !== "string" || !UUID.test(v)) throw new Erro(400, "Identificação inválida."); return v.toLowerCase(); };
