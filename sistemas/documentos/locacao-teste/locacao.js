@@ -153,6 +153,12 @@ function telaFicha(){
   var d=U.contrato.dados||{},pap=U.papel,op=pap==='operacoes',fi=pap==='financeiro'||op,ct=pap==='contabilidade'||pap==='fiscal'||op,f=U.financeiro,res=resolver(d),al=aluguel(d),sem=res[0]==='semcont';
   var h=D.titulo(U.contrato.unidade_nome,'<button type="button" class="botao sec" data-loc-voltar="1">Voltar à lista</button>',esc(d['Razão social']||'')+(d['CNPJ']?' · '+esc(d['CNPJ']):''));
 
+  // arquivos do contrato, sempre no início: o contrato que vale hoje primeiro
+  var PE=(d._historico||{}).periodos||[],ulP=PE[PE.length-1]||{},EV=(d._historico||{}).eventos||[],tpA=function(n){if(/VISTORIA/i.test(n))return 3;var q=EV.filter(function(y){return y.documento===n}).map(function(y){return y.tipo});return q.indexOf('contrato')>=0?0:q.indexOf('aditivo')>=0||/ADITIVO/i.test(n)?1:/^CONTRATO/i.test(n)?0:2};
+  var vale=function(n){return n===(ulP.documento||ulP.base)?1:0};
+  var AR=U.arquivos.slice().sort(function(a,b){return vale(b.nome)-vale(a.nome)||tpA(a.nome)-tpA(b.nome)});
+  if(AR.length||!sem)h+='<section class="sec" id="loc-arqs"><div class="sh"><h2>'+(AR.length>1?'Arquivos do contrato':'Arquivo do contrato')+'</h2></div>'+(AR.length?AR.map(function(a){return '<div class="loc-fl"><span>'+esc(a.nome.replace(/\.pdf$/i,''))+'</span><span class="loc-flb"><button type="button" class="botao mini" data-loc-arqk="'+esc(a.id)+'">Ver</button><button type="button" class="botao sec mini" data-loc-baixa="'+esc(a.id)+'">Baixar</button></span></div>'}).join(''):'<p class="vazio">O arquivo do contrato não está no sistema.</p>')+'</section>';
+
   // 1. o que falta resolver (só aparece quando há algo)
   var pedir=pedido(d),falta=util(d['Assinaturas que faltam']),anda=util(d['Andamento']);
   if(res[0]||pedir||falta){
@@ -162,9 +168,7 @@ function telaFicha(){
   // 2. contrato: o essencial à vista; o restante recolhido
   var li=function(k,v,sub,cls){return v?'<div'+(cls?' class="'+cls+'"':'')+'><dt>'+k+'</dt><dd>'+v+(sub?'<span class="fraco doc-sub">'+sub+'</span>':'')+'</dd></div>':''};
   var bloco=function(tt,x){return x?'<section class="loc-b" style="order:'+({'Identificação':1,'Aluguel e pagamento':2,'Reajuste':3,'Multas':5}[tt]||4)+'"><h3>'+tt+'</h3><dl>'+x+'</dl></section>':''},maius=function(x){return x?x.charAt(0).toUpperCase()+x.slice(1):''};
-  var HI=d._historico,naLinha={};if(!sem&&HI&&(HI.periodos||[]).length){HI.periodos.forEach(function(x){naLinha[x.documento||x.base]=1});(HI.eventos||[]).forEach(function(y){if(y.tipo==='aditivo'&&!/todos/i.test(y.assinatura||''))naLinha[y.documento]=1})}
-  var AQ=U.arquivos.filter(function(a){return !naLinha[a.nome]}),temL=AQ.length<U.arquivos.length;
-  var arq=AQ.length?'<div class="loc-arq"><span class="fraco">'+(temL?'Outros arquivos':AQ.length===1?'Arquivo':'Arquivos')+'</span>'+AQ.map(function(a){return '<button type="button" class="link" data-loc-arqk="'+esc(a.id)+'">'+esc(a.nome)+'</button>'}).join('')+'</div>':'';
+  var HI=d._historico;
   function blocos(){
     var vg=vigencia(d),en=endereco(d),lt=locatario(d),lo=util(d['Locador']),ag=agora(d,al),tv=util(d['Vencimento e forma de pagamento']),pr=proximo(d),RJ=reajustes(d),DG=degraus(d),m=hoje().slice(0,7);
     var cn=/^[^(]*\(CNPJ ([\d.\/-]+)\)/.exec(lo),rp=/representad[ao]s? (?:pel[ao]s?|por) (.*)$/i.exec(lo),adm=administra(d),lcn=/Ltda \(CNPJ ([\d.\/-]+)\)/.exec(d['Como está no contrato']||'');
@@ -185,11 +189,11 @@ function telaFicha(){
     var h4=DG.filter(function(g){return g.v!=='A confirmar'}).length>1?bloco('Valores previstos pelo contrato',DG.map(function(g,i){var at=g.de<=m&&g.ate>=m;return li(i===DG.length-1?mes(g.de)+' em diante':g.de===g.ate?mes(g.de):mes(g.de)+' a '+mes(g.ate),at?'<b>'+esc(g.v)+'</b>':esc(g.v),at?'agora':'')}).join('')):'';
     var mu=util(d['Multa']),h5=/^não consta/i.test(mu)?'':bloco('Multas',partesTexto(mu).map(function(x){return li(esc(x[0]||'Regra'),esc(maius(x[1])))}).join(''));
     return '<div class="loc-bs"><div>'+h1+h4+h5+'</div><div>'+h2+h3+'</div></div>'}
-  var corpo=sem?'<p class="vazio">O contrato desta unidade ainda não está no sistema.'+(confEnd(d).cartao?'<br>Endereço no cartão CNPJ: '+esc(confEnd(d).cartao):'')+'</p>'+arq:
-    blocos()+(arq?'<div class="loc-cx">'+arq+'</div>':'')+'<details class="recolhe loc-mais"><summary><h2>Texto completo do contrato</h2></summary><dl class="loc-det">'+TEXTOS.map(function(k){var v=util(d[k]);return v?'<dt>'+esc(k.replace(/ \(IPTU.*| \(até 30.*/,''))+'</dt><dd>'+esc(v)+'</dd>':''}).join('')+(!pedir&&util(d['O que pedir']).length>16?'<dt>Observação</dt><dd>'+esc(util(d['O que pedir']))+'</dd>':'')+'</dl></details>';
+  var corpo=sem?'<p class="vazio">O contrato desta unidade ainda não está no sistema.'+(confEnd(d).cartao?'<br>Endereço no cartão CNPJ: '+esc(confEnd(d).cartao):'')+'</p>':
+    blocos()+'<details class="recolhe loc-mais"><summary><h2>Texto completo do contrato</h2></summary><dl class="loc-det">'+TEXTOS.map(function(k){var v=util(d[k]);return v?'<dt>'+esc(k.replace(/ \(IPTU.*| \(até 30.*/,''))+'</dt><dd>'+esc(v)+'</dd>':''}).join('')+(!pedir&&util(d['O que pedir']).length>16?'<dt>Observação</dt><dd>'+esc(util(d['O que pedir']))+'</dd>':'')+'</dl></details>';
   // linha do tempo do contrato, dentro do bloco Contrato: quem foi locatário em cada período, o que mudou e o arquivo
   if(!sem&&HI&&(HI.periodos||[]).length){
-    var ev=HI.eventos||[],arqPor=function(n){var a=U.arquivos.filter(function(x){return x.nome===n})[0];return a?'<button type="button" class="link" data-loc-arqk="'+esc(a.id)+'">'+esc(n)+'</button>':esc(n||'não consta')};
+    var ev=HI.eventos||[],arqPor=function(n){var a=U.arquivos.filter(function(x){return x.nome===n})[0];return a?'<button type="button" class="link" data-loc-arqk="'+esc(a.id)+'" title="'+esc(n)+'">Ver arquivo</button>':esc(n||'não consta')};
     var limpaQ=function(q){return String(q||'').replace(/\s*[—–-]\s*AINDA NÃO VALE.*$/i,'')},variosL=HI.periodos.some(function(x){return x.locador!==HI.periodos[0].locador});
     var linhas=HI.periodos.map(function(x){var doc=x.documento||x.base,e=ev.filter(function(y){return y.documento===doc})[0],oq=x.o_que||(e&&e.o_que);
         return '<tr><td class="c1 num">'+esc(x.de||'não consta')+' a '+esc(x.ate||'não consta')+'</td><td class="cl">'+esc(x.locatario||'não consta')+(variosL&&x.locador?'<span class="fraco doc-sub">locador: '+esc(x.locador)+'</span>':'')+'</td><td class="cl">'+(e&&e.tipo==='contrato'?'Contrato'+(e.data?' assinado em '+esc(e.data):''):esc(limpaQ(oq)||'não consta'))+'</td><td class="cl">'+arqPor(doc)+'</td></tr>'})
@@ -212,7 +216,7 @@ function telaFicha(){
       x.respostas.map(function(r){return '<div class="loc-resp"><p class="fraco">'+esc(r.quem)+' em '+D.dtHora(r.em)+'</p><p class="loc-txt">'+esc(r.texto)+'</p></div>'}).join('')+
       (x.anexos.length?'<p>'+x.anexos.map(function(a){return '<button type="button" class="link" data-loc-arqs="'+esc(a.id)+'">'+esc(TIPO_SOL[a.tipo]+': '+a.nome)+'</button>'}).join('<br>')+'</p>':'')+
       (x.analise_final?'<div class="loc-final"><b>Análise final</b><p class="loc-txt">'+esc(x.analise_final)+'</p><p class="fraco">'+esc(x.final_por)+' em '+D.dtHora(x.final_em)+'</p></div>':'')+
-      '<div class="loc-solb">'+(on?'<button type="button" class="botao sec mini" data-loc-solr="'+esc(x.id)+'">Responder</button>':'')+'<button type="button" class="botao sec mini" data-loc-solx="'+esc(x.id)+'">Anexar guia ou documento</button>'+
+      '<div class="loc-solb">'+(on?'<button type="button" class="botao sec mini" data-loc-solr="'+esc(x.id)+'">Responder</button>':'')+'<button type="button" class="botao sec mini" data-loc-solx="'+esc(x.id)+'">Anexar arquivo</button>'+
       (ab?'<button type="button" class="botao'+(on?'':' sec')+' mini" data-loc-solf="'+esc(x.id)+'">'+(x.analise_final?'Alterar análise final':'Escrever análise final')+'</button>'+(on?'':'<button type="button" class="link" data-loc-solo="'+esc(x.id)+'">Reabrir</button>'):'')+'</div></article>'};
   var fe=SL.filter(function(x){return x.situacao!=='aberta'});
   h+=D.secao('loc-sol','Análises e solicitações',nAb?D.plural(nAb,'aberta','abertas'):'',ab?'<button type="button" class="botao mini" data-loc-soln="1">Nova análise ou solicitação</button>':'',
@@ -227,13 +231,13 @@ function telaFicha(){
   if(ME.length){var RW=ME.map(function(m){var p=porMes[m];
       var pv=previstoDe(U,m),pvTxt=pv?(pv.situacao==='carencia'?'<span class="selo n">Carência</span>':[pv.valor_previsto?'previsto '+esc(pv.valor_previsto):(pv.situacao==='parcial'?'valor proporcional a conferir':''),pv.vencimento?'vence '+esc(pv.vencimento):''].filter(Boolean).join(' · ')):'',pvDica=pv&&pv.base?' title="'+esc(pv.base)+'"':'';if(pv&&!pvTxt)pvTxt='valor e vencimento a confirmar';
       if(!p){if(pv&&pv.situacao==='carencia')return '<tr><td class="c1"><b>'+mes(m)+'</b></td><td class="cl" colspan="4"'+pvDica+'>'+pvTxt+'</td><td class="cl r"></td></tr>';
-        return '<tr><td class="c1"><b>'+mes(m)+'</b></td><td class="cl" colspan="4"'+pvDica+'>'+(pvTxt||'<span class="fraco">não lançado</span>')+'</td><td class="cl r">'+(fi?'<button type="button" class="botao mini" data-loc-anxm="'+m+'">Anexar comprovante</button> <button type="button" class="link" data-loc-pag="'+m+'">Lançar com valores</button>':'')+'</td></tr>'}
-      var cs=comp[p.id]||[],temC=cs.some(function(c){return c.tipo==='comprovante'}),abaixo=al.reaj&&!al.desc&&p.valor_aluguel!=null&&Number(p.valor_aluguel)+1<al.reaj;
+        return '<tr><td class="c1"><b>'+mes(m)+'</b></td><td class="cl" colspan="4"'+pvDica+'>'+(pvTxt||'<span class="fraco">não lançado</span>')+'</td><td class="cl r">'+(fi?'<button type="button" class="botao mini" data-loc-anxm="'+m+'">Anexar boleto ou comprovante</button> <button type="button" class="link" data-loc-pag="'+m+'">Lançar com valores</button>':'')+'</td></tr>'}
+      var cs=comp[p.id]||[],temC=cs.some(function(c){return c.tipo==='comprovante'}),aPagar=!p.data_pagamento&&!temC,abaixo=al.reaj&&!al.desc&&p.valor_aluguel!=null&&Number(p.valor_aluguel)+1<al.reaj;
       var partes=[['aluguel',p.valor_aluguel],['IPTU',p.valor_iptu],['condomínio',p.valor_condominio],['taxa',p.valor_taxa_adm],['outros',p.valor_outros]].filter(function(x){return x[1]!=null&&Number(x[1])!==0});
-      return '<tr><td class="c1"><b>'+mes(m)+'</b>'+(pvTxt?'<span class="fraco doc-sub">'+pvTxt+'</span>':'')+'</td><td class="cl num"><span class="rot-m">Pago em: </span>'+(p.data_pagamento?dt(p.data_pagamento):'<span class="selo a">A conferir</span>')+(p.pago_por?'<span class="fraco doc-sub">por '+esc(p.pago_por)+'</span>':'')+(p.conta_destino?'<span class="fraco doc-sub">para '+esc(p.conta_destino)+'</span>':'')+'</td>'+
-        '<td class="cl r num"><b>'+brl(p.valor_total)+'</b>'+(function(){var vp=pv&&pv.valor_previsto?D.numBR(String(pv.valor_previsto).replace(/[^\d.,]/g,'')):NaN;if(!p.data_pagamento||isNaN(vp)||p.valor_total==null)return p.data_pagamento?'':'<span class="fraco doc-sub">valor previsto; conferir</span>';var df=Math.round((Number(p.valor_aluguel!=null?p.valor_aluguel:p.valor_total)-vp)*100)/100; // compara só o aluguel, sem IPTU e condomínio
+      return '<tr><td class="c1"><b>'+mes(m)+'</b>'+(pvTxt?'<span class="fraco doc-sub">'+pvTxt+'</span>':'')+'</td><td class="cl num"><span class="rot-m">Pago em: </span>'+(p.data_pagamento?dt(p.data_pagamento):'<span class="selo '+(aPagar?'i">A pagar':'a">A conferir')+'</span>')+(p.pago_por?'<span class="fraco doc-sub">por '+esc(p.pago_por)+'</span>':'')+(p.conta_destino?'<span class="fraco doc-sub">para '+esc(p.conta_destino)+'</span>':'')+'</td>'+
+        '<td class="cl r num"><b>'+brl(p.valor_total)+'</b>'+(function(){var vp=pv&&pv.valor_previsto?D.numBR(String(pv.valor_previsto).replace(/[^\d.,]/g,'')):NaN;if(!p.data_pagamento||isNaN(vp)||p.valor_total==null)return p.data_pagamento?'':'<span class="fraco doc-sub">valor previsto'+(aPagar?'':'; conferir')+'</span>';var df=Math.round((Number(p.valor_aluguel!=null?p.valor_aluguel:p.valor_total)-vp)*100)/100; // compara só o aluguel, sem IPTU e condomínio
           return Math.abs(df)<1?'<span class="doc-sub"><span class="selo s">Aluguel igual ao previsto</span></span>':'<span class="doc-sub"><span class="selo '+(df<0?'d':'a')+'">'+brl(Math.abs(df))+(df<0?' abaixo':' acima')+' do aluguel previsto</span></span>'})()+(partes.length>1?'<span class="fraco doc-sub">'+partes.map(function(x){return x[0]+' '+brl(x[1])}).join(' · ')+'</span>':'')+(abaixo&&!(pv&&pv.valor_previsto)?'<span class="doc-sub"><span class="selo d">Abaixo do reajustado</span></span>':'')+'</td>'+
-        '<td class="cl">'+cs.map(function(c){return '<button type="button" class="link" data-loc-arqc="'+esc(c.id)+'" title="'+esc(c.nome)+'">'+esc(TIPO_ARQ[c.tipo]||'Arquivo')+'</button>'}).join(' · ')+(temC?'':(cs.length?' ':'')+'<span class="selo a">Sem comprovante</span>')+' <button type="button" class="link" data-loc-anx="'+esc(p.id)+'">Anexar</button></td>'+
+        '<td class="cl">'+cs.map(function(c){return '<button type="button" class="link" data-loc-arqc="'+esc(c.id)+'" title="'+esc(c.nome)+'">'+esc(TIPO_ARQ[c.tipo]||'Arquivo')+'</button>'}).join(' · ')+(temC||aPagar?'':(cs.length?' ':'')+'<span class="selo a">Sem comprovante</span>')+' <button type="button" class="link" data-loc-anx="'+esc(p.id)+'">Anexar</button></td>'+
         '<td class="cl">'+(p.ir_retido!=null||p.reinf_enviado!=null?'IR '+brl(p.ir_retido)+(p.ir_darf_data||p.reinf_enviado!=null?'<span class="fraco doc-sub">'+[p.ir_darf_data?'DARF '+dt(p.ir_darf_data):'',p.reinf_enviado!=null?'Reinf '+(p.reinf_enviado?'informada':'não informada'):''].filter(Boolean).join(' · ')+'</span>':''):'<span class="fraco">não informado</span>')+(ct?' <button type="button" class="link" data-loc-fis="'+esc(p.id)+'">'+(p.ir_retido!=null||p.reinf_enviado!=null?'Alterar':'Informar')+'</button>':'')+'</td>'+
         '<td class="cl r">'+(fi?'<button type="button" class="botao sec mini" data-loc-pag="'+m+'">'+(p.data_pagamento?'Corrigir':'Conferir')+'</button>':'')+'</td></tr>'});
     pg+=THEAD+RW.slice(0,6).join('')+'</tbody></table></div>'+(RW.length>6?'<details class="recolhe loc-mais"><summary><h2>Meses anteriores ('+(RW.length-6)+')</h2></summary>'+THEAD+RW.slice(6).join('')+'</tbody></table></div></details>':'')}
@@ -275,7 +279,7 @@ function dlgAnx(pid){var pap=est.U.papel;var tipos=pap==='contabilidade'||pap===
     D.campo('Arquivo (PDF ou imagem)','<input class="ent" type="file" id="la-arq" accept=".pdf,image/*">')+'<p class="fraco">Nada é apagado: um arquivo novo fica junto dos anteriores.</p>'+D.rodapeDlg('Anexar'))}
 // anexar o comprovante de um mês ainda não lançado: o mês nasce com o valor previsto e a data fica "a conferir"
 function dlgAnxMes(m){var pv=previstoDe(est.U,m);
-  D.abrirDlg('Anexar comprovante – '+mes(m),'<form id="f-loc-anxm" data-m="'+esc(m)+'" novalidate><div class="dlg-corpo">'+
+  D.abrirDlg('Anexar boleto ou comprovante – '+mes(m),'<form id="f-loc-anxm" data-m="'+esc(m)+'" novalidate><div class="dlg-corpo">'+
     (pv&&pv.valor_previsto?'<p class="fraco">Previsto pelo contrato: '+esc(pv.valor_previsto)+(pv.vencimento?', vencimento '+esc(pv.vencimento):'')+'. A data e o valor pagos ficam "a conferir" e podem ser corrigidos depois.</p>':'<p class="fraco">A data e o valor pagos ficam "a conferir" e podem ser corrigidos depois.</p>')+
     D.campo('Tipo','<select class="ent" id="lm-tipo">'+D.opt('comprovante','Comprovante de pagamento','comprovante')+D.opt('boleto','Boleto','comprovante')+'</select>')+
     D.campo('Arquivo (PDF ou imagem)','<input class="ent" type="file" id="lm-arq" accept=".pdf,image/*">')+D.rodapeDlg('Anexar'))}
@@ -284,7 +288,7 @@ function dlgCor(){var d=est.U.contrato.dados||{},ks=GRUPOS[0][1].concat(GRUPOS[1
     D.campo('Valor novo','<textarea class="ent" id="lc-valor" maxlength="4000">'+esc(d[ks[0]]||'')+'</textarea>')+D.campo('Justificativa','<textarea class="ent" id="lc-just" maxlength="500" placeholder="Por que está corrigindo? Vai para o histórico."></textarea>')+D.rodapeDlg('Salvar'))}
 
 // ---------- análises e solicitações ----------
-var TIPO_SOL={guia:'Guia',comprovante:'Comprovante',documento:'Documento'};
+var TIPO_SOL={guia:'Guia',boleto:'Boleto',comprovante:'Comprovante',documento:'Documento'};
 function paraTxt(p){p=p||[];var o=Object.keys(PAPEL).filter(function(k){return k!=='contabilidade'});return o.every(function(k){return p.indexOf(k)>=0})?'todos':p.map(function(k){return PAPEL[k]||k}).join(', ')}
 var acharSol=function(id){return (est.U.solicitacoes||[]).filter(function(x){return x.id===id})[0]||{}};
 function dlgSolNova(){var A=['operacoes','financeiro','fiscal','contabilidade'].filter(function(k){return k!==est.U.papel});
@@ -304,7 +308,11 @@ function dlgSolAnx(id){D.abrirDlg('Anexar – '+(acharSol(id).assunto||''),'<for
 function enviaSol(id,f,tipo){return D.api('sol_url',{solicitacao_id:id,nome:f.name},LAPI).then(function(u){return fetch(u.url,{method:'PUT',headers:{'Content-Type':f.type||'application/octet-stream'},body:f}).then(function(r){if(!r.ok)throw new Error('Falha no envio do arquivo.');return u})})
   .then(function(u){return D.api('sol_anexo',{solicitacao_id:id,tipo:tipo,path:u.path,nome:f.name,tamanho:f.size},LAPI)})}
 
-function abrir(id){D.api('arquivo',id,LAPI).then(function(r){var a=document.createElement('a');a.href=r.url;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove()}).catch(function(x){D.avisar(x.message)})}
+// ver na tela (com botão Baixar). No celular o PDF abre em outra aba, porque dentro da página só aparece a 1ª folha
+function abrir(id){
+  if(!/iPhone|iPad|iPod|Android/.test(navigator.userAgent)&&!(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1)){D.abrirArquivo('',function(){return D.api('arquivo',id,LAPI)});return}
+  var w=window.open('','_blank');D.api('arquivo',Object.assign({ver:true},id),LAPI).then(function(r){if(w)w.location.href=r.url;else location.href=r.url}).catch(function(x){if(w)w.close();D.avisar(x.message)})}
+function baixar(id){D.api('arquivo',id,LAPI).then(function(r){var a=document.createElement('a');a.href=r.url;a.setAttribute('download',r.nome||'');document.body.appendChild(a);a.click();a.remove()}).catch(function(x){D.avisar(x.message)})}
 function exportar(){var V=est.vis||[],q=function(s){s=String(s==null?'':s);return /[;"\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
   var K=[];GRUPOS.forEach(function(g){g[1].forEach(function(k){if(K.indexOf(k)<0)K.push(k)})});
   var head=['Unidade','CPF/CNPJ dos locadores','Endereço no contrato','Endereço no cartão CNPJ','Conferência do endereço'].concat(K).concat(['Último pagamento (competência)','Último total pago','Meses lançados','Meses com comprovante','Comunicação ao locador','A resolver']);
@@ -321,6 +329,10 @@ function exportar(){var V=est.vis||[],q=function(s){s=String(s==null?'':s);retur
   '.loc-cx{padding:10px 14px}.loc-cx p{margin:0 0 6px;max-width:110ch}.loc-cx p:last-child{margin-bottom:0}.loc-res{border-left:4px solid var(--c)}'+
   '.loc-v{font-size:var(--f1)}.loc-bs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 36px;padding:4px 14px 6px}.loc-b{margin:10px 0 14px}.loc-b h3{margin:0;padding:0 0 6px;font-size:var(--f3);border-bottom:1px solid var(--line)}.loc-b dl{margin:0}'+
   '.loc-b dl>div{display:grid;grid-template-columns:150px minmax(0,1fr);gap:4px 14px;padding:4px 0}.loc-b dl{padding-top:6px}.loc-b dt{color:var(--muted)}.loc-b dd{margin:0;overflow-wrap:anywhere}.loc-b .doc-sub{display:block}'+
+  '.dlg .campo input[type=date].ent,.dlg .campo input[type=month].ent{-webkit-appearance:none;appearance:none;display:block;box-sizing:border-box;min-width:0;max-width:100%;text-align:left}.dlg .campo input::-webkit-date-and-time-value{text-align:left}'+
+  '@media(min-width:761px){#dlg [id^=f-loc] .campo input[type=month].ent{max-width:11em}#dlg [id^=f-loc] .campo:has(input[type=file]){display:grid!important;grid-template-columns:12em minmax(0,1fr)!important;gap:0 16px!important;align-items:center!important}#dlg #ls-ass{max-width:none}#dlg .loc-para{position:relative;padding-left:calc(12em + 16px);min-height:32px}#dlg .loc-para legend{position:absolute;left:0;top:8px;padding:0}}'+
+  '@media(max-width:760px){.dlg .campo,.dlg .campo .ent{min-width:0;width:100%!important;max-width:100%!important;box-sizing:border-box}#dlg .loc-para{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}}'+
+  '.loc-fl{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;padding:8px 14px}.loc-fl>span:first-child{overflow-wrap:anywhere;min-width:0}.loc-flb{display:flex;gap:8px;flex:0 0 auto}@media(max-width:760px){.loc-fl{display:block;padding:10px 14px}.loc-flb{margin-top:8px}.loc-flb .botao{flex:1}}'+
   '#loc-sol .sh .botao{width:auto;max-width:none;flex:0 0 auto;padding-left:14px;padding-right:14px;white-space:nowrap}.loc-dono{display:block}.loc-dono+.loc-dono{margin-top:6px}.loc-sol{padding:12px 14px}.loc-sol+.loc-sol{border-top:1px solid var(--line)}.loc-sol p{margin:0 0 6px;max-width:110ch}.loc-txt{white-space:pre-wrap;overflow-wrap:anywhere}.loc-solt,.loc-solb{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.loc-solt{margin-bottom:4px}.loc-solb{margin-top:8px}.loc-resp{margin:0 0 8px;padding-left:14px}.loc-final{margin:8px 0;padding:10px 12px;border-radius:8px;background:var(--surface-2)}.loc-sol .link{text-align:left}.loc-para{border:0;padding:0;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:6px 18px}.loc-para legend{padding:0 0 4px}.loc-para label{display:inline-flex;gap:6px;align-items:center;min-height:32px}'+
   '.loc-val{display:block}.loc-nq{white-space:nowrap}.loc-l td .doc-sub{max-width:24ch}'+
   '.loc-arq{display:flex;flex-wrap:wrap;gap:4px 16px;}.loc-arq .link{text-align:left}'+
@@ -350,6 +362,7 @@ M.cliques.push(function(b){
   if(b.dataset.locSolf){dlgSolTxt(b.dataset.locSolf,'final');return true}
   if(b.dataset.locSolo){dlgSolTxt(b.dataset.locSolo,'reabrir');return true}
   if(b.dataset.locSolx){dlgSolAnx(b.dataset.locSolx);return true}
+  if(b.dataset.locBaixa){baixar({arquivo_id:b.dataset.locBaixa});return true}
   if(b.dataset.locArqs){abrir({anexo_id:b.dataset.locArqs});return true}
   if(b.dataset.locArqc){abrir({comprovante_id:b.dataset.locArqc});return true}
   if(b.dataset.locArqk){abrir({arquivo_id:b.dataset.locArqk});return true}
@@ -383,7 +396,7 @@ M.envios.push(function(e){var id=e.target.id,v=function(x){var el=document.getEl
     D.api('pag_salvar',{unidade_id:U.contrato.unidade_id,competencia:m,previsto:true,valor_total:isNaN(vp)?null:vp,valor_aluguel:isNaN(vp)?null:vp},LAPI)
       .then(function(r){return D.api('comp_url',{pagamento_id:r.id,tipo:tpm,nome:fm.name},LAPI).then(function(u){u.pid=r.id;return u})})
       .then(function(u){return fetch(u.url,{method:'PUT',headers:{'Content-Type':fm.type||'application/octet-stream'},body:fm}).then(function(x){if(!x.ok)throw new Error('Falha no envio do arquivo.');return u})})
-      .then(function(u){return D.api('comp_confirmar',{pagamento_id:u.pid,tipo:tpm,path:u.path,nome:fm.name,tamanho:fm.size},LAPI)}).then(function(r){D.fecharDlg();D.avisar('Comprovante anexado. Data e valor ficam a conferir.');recarrega()})
+      .then(function(u){return D.api('comp_confirmar',{pagamento_id:u.pid,tipo:tpm,path:u.path,nome:fm.name,tamanho:fm.size},LAPI)}).then(function(r){D.fecharDlg();D.avisar(tpm==='boleto'?'Boleto anexado. O mês fica como a pagar.':'Comprovante anexado. Data e valor ficam a conferir.');recarrega()})
       .catch(function(x){if(bm){bm.disabled=false;bm.textContent='Anexar'}D.erroDlg(x.message)});return true}
   if(id==='f-loc-anx'){e.preventDefault();var f=(document.getElementById('la-arq').files||[])[0],pid=e.target.dataset.id,tp=v('la-tipo');if(!f){D.erroDlg('Escolha o arquivo.');return true}
     var bt=e.target.querySelector('button[type=submit]');if(bt){bt.disabled=true;bt.textContent='Enviando…'}

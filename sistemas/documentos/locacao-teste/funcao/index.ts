@@ -80,7 +80,9 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     const pags = await sql`select p.unidade_id, count(*)::int n, max(p.competencia) ultima, count(*) filter (where exists (select 1 from locacao_teste.comprovante x where x.pagamento_id = p.id and x.tipo = 'comprovante'))::int com_comp,
         count(*) filter (where p.ir_retido is not null or p.reinf_enviado is not null)::int com_fiscal,
         (array_agg(p.valor_aluguel order by p.competencia desc))[1] ultimo_aluguel, (array_agg(p.valor_total order by p.competencia desc))[1] ultimo_total
-      from locacao_teste.pagamento p group by p.unidade_id`;
+      from locacao_teste.pagamento p
+      where p.data_pagamento is not null or exists (select 1 from locacao_teste.comprovante x where x.pagamento_id = p.id and x.tipo = 'comprovante') -- mês só com boleto ainda não está pago
+      group by p.unidade_id`;
     const loc = await sql`select unidade_id, nome, documento from locacao_teste.locador order by criado_em`;
     const sol = await sql`select id, unidade_id, para from locacao_teste.solicitacao where situacao = 'aberta'`;
     const arq = await sql`select a.id, a.unidade_id, a.nome from public.arquivos a where a.item_key = 'contrato' and a.unidade_id in (select unidade_id from locacao_teste.contrato) order by a.created_at`;
@@ -261,7 +263,7 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     return { url: u.signedUrl, path };
   },
   async sol_anexo(c, b) {
-    const sid = uuid(b.solicitacao_id), tipo = ["guia", "comprovante", "documento"].includes(b.tipo) ? b.tipo : "documento";
+    const sid = uuid(b.solicitacao_id), tipo = ["guia", "boleto", "comprovante", "documento"].includes(b.tipo) ? b.tipo : "documento";
     const [s] = await sql`select unidade_id, assunto from locacao_teste.solicitacao where id = ${sid}`; if (!s) throw new Erro(404, "Solicitação não encontrada.");
     const path = String(b.path || ""), pasta = `${s.unidade_id}/sol_${sid}`;
     if (!path.startsWith(pasta + "/") || path.includes("..")) throw new Erro(400, "Caminho inválido.");
@@ -280,12 +282,12 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     if (b.comprovante_id || b.anexo_id) {
       const [f] = b.anexo_id ? await sql`select path, nome from locacao_teste.solicitacao_anexo where id = ${uuid(b.anexo_id)}` : await sql`select path, nome from locacao_teste.comprovante where id = ${uuid(b.comprovante_id)}`;
       if (!f) throw new Erro(404, "Arquivo não encontrado.");
-      const { data: s, error } = await admin.storage.from(BUCKET).createSignedUrl(f.path, 300, { download: f.nome });
+      const { data: s, error } = await admin.storage.from(BUCKET).createSignedUrl(f.path, 300, b.ver === true ? undefined : { download: f.nome });
       if (error || !s) throw new Erro(500, "Não foi possível abrir o arquivo."); return { url: s.signedUrl, nome: f.nome };
     }
     const [f] = await sql`select a.path, a.nome from public.arquivos a where a.id = ${uuid(b.arquivo_id)} and a.item_key = 'contrato' and a.unidade_id in (select unidade_id from locacao_teste.contrato)`;
     if (!f) throw new Erro(404, "Arquivo não encontrado.");
-    const { data: s, error } = await admin.storage.from("documentos").createSignedUrl(f.path, 300, { download: f.nome });
+    const { data: s, error } = await admin.storage.from("documentos").createSignedUrl(f.path, 300, b.ver === true ? undefined : { download: f.nome });
     if (error || !s) throw new Erro(500, "Não foi possível abrir o arquivo."); return { url: s.signedUrl, nome: f.nome };
   },
 
