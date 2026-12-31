@@ -12,8 +12,11 @@ contabilidade consultando e informando IR retido, DARF e EFD-Reinf, para calcula
 - **Pasta privada:** `locacao-teste`, para comprovantes, boletos e DARF.
 - **Função:** `locacao-teste-api` (código em `funcao/index.ts`), com `verify_jwt = true`. Grava só na área de teste. Das tabelas reais, só lê a lista e os arquivos do item "contrato".
 - **Tela:** `locacao.js`, com as telas `doc-locacao` (lista) e `doc-locacao-u` (ficha da unidade).
-- **Prévia:** https://locacao.operacoes-drhair.pages.dev (Cloudflare Pages, ramo `locacao`; o ramo principal não foi tocado).
-  É uma cópia de `sistemas/pedidos/web` com:
+- **Prévia:** ainda não está no ar. O endereço previsto é https://locacao.operacoes-drhair.pages.dev (Cloudflare Pages, ramo `locacao`; o ramo principal não é tocado).
+  Em 31/12/2026 a sessão que montou a prévia não conseguiu publicar os arquivos: o proxy de rede dela troca a credencial de envio do Cloudflare, e a publicação ficou sem arquivos (erro 500).
+  Essa publicação quebrada foi apagada. Falta a sessão principal publicar, do mesmo jeito que publicou as prévias `documentos` e `certificados`.
+  Para montar a pasta: copiar `sistemas/pedidos/web`, acrescentar `locacao.js`, `previa-loc.js` e `previa-trava.js` e aplicar `mudancas-nos-arquivos-do-sistema.diff`.
+  A prévia é uma cópia de `sistemas/pedidos/web` com:
   - `locacao.js`;
   - `previa-loc.js`: faixa roxa e abertura na aba Locação;
   - `previa-trava.js`: fora da Locação, nada grava;
