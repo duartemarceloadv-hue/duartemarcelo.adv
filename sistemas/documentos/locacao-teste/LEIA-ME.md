@@ -12,14 +12,13 @@ contabilidade consultando e informando IR retido, DARF e EFD-Reinf, para calcula
 - **Pasta privada:** `locacao-teste`, para comprovantes, boletos e DARF.
 - **Função:** `locacao-teste-api` (código em `funcao/index.ts`), com `verify_jwt = true`. Grava só na área de teste. Das tabelas reais, só lê a lista e os arquivos do item "contrato".
 - **Tela:** `locacao.js`, com as telas `doc-locacao` (lista) e `doc-locacao-u` (ficha da unidade).
-- **Prévia:** ainda não está no ar. O endereço previsto é https://locacao.operacoes-drhair.pages.dev (Cloudflare Pages, ramo `locacao`; o ramo principal não é tocado).
-  Em 31/12/2026 a sessão que montou a prévia não conseguiu publicar os arquivos: o proxy de rede dela troca a credencial de envio do Cloudflare, e a publicação ficou sem arquivos (erro 500).
-  Essa publicação quebrada foi apagada. Falta a sessão principal publicar, do mesmo jeito que publicou as prévias `documentos` e `certificados`.
+- **Prévia:** no ar em https://locacao.operacoes-drhair.pages.dev desde 31/12/2026 (Cloudflare Pages, só o ramo `locacao`; o principal não é tocado).
+  Publicada como `_worker.js` único, com os arquivos dentro (o envio comum de arquivos não funciona com o proxy desta sessão). `inventario.html` e `inventario.js` ficam de fora.
   Para montar a pasta: copiar `sistemas/pedidos/web`, acrescentar `locacao.js`, `previa-loc.js` e `previa-trava.js` e aplicar `mudancas-nos-arquivos-do-sistema.diff`.
   A prévia é uma cópia de `sistemas/pedidos/web` com:
   - `locacao.js`;
   - `previa-loc.js`: faixa roxa e abertura na aba Locação;
-  - `previa-trava.js`: fora da Locação, nada grava;
+  - `previa-trava.js`: trava no `fetch`, carregada antes de tudo; só passam leituras, login e a área de teste da Locação;
   - o link "Locação" no menu do Documentos;
   - `'doc-locacao'` e `'doc-locacao-u'` no `GRUPO_TELA` do `app.js`.
 
