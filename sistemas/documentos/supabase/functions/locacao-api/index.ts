@@ -4,7 +4,7 @@
 //   loc_pagar  = Financeiro     -> pagamentos, forma de pagamento, boleto e comprovante
 //   loc_contab = Contabilidade  -> imposto retido, DARF, EFD-Reinf; abre e conclui análises e solicitações
 //   loc_fiscal = Fiscal         -> imposto retido, DARF, EFD-Reinf
-// As quatro áreas veem tudo, respondem e anexam nas solicitações. Só entra quem tem acesso a todas as unidades (sócio, gestor e RT não entram).
+// As áreas respondem e anexam nas solicitações. A contabilidade é externa: só vê as solicitações dirigidas a ela ou abertas por ela, sem o andamento interno dos aditivos. Só entra quem tem acesso a todas as unidades (sócio, gestor e RT não entram).
 // Nada é apagado; toda alteração de algo já gravado pede justificativa e vai para o histórico.
 import postgres from "npm:postgres@3.4.4";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -65,6 +65,15 @@ function difs(antes: any, depois: any, campos: string[]) {
   return campos.filter((k) => fmt(antes?.[k]) !== fmt(depois[k])).map((k) => `${k}: ${fmt(antes?.[k])} → ${fmt(depois[k])}`);
 }
 
+// contabilidade (externa): só as solicitações dirigidas a ela ou abertas por ela
+const visivel = (c: Ctx, s: any) => !c.cont || (s.para || []).includes("contabilidade") || String(s.criado_por || "").startsWith(AREAS.contabilidade + " (");
+async function exigeSol(c: Ctx, sid: string) {
+  if (!c.cont) return;
+  const [s] = await sql`select para, criado_por from locacao.solicitacao where id = ${sid}`;
+  if (!s || !visivel(c, s)) throw new Erro(404, "Solicitação não encontrada.");
+}
+const semInterno = (c: Ctx, x: any) => { if (c.cont && x?.dados) { x.dados = { ...x.dados }; delete x.dados["O que pedir"]; } return x; };
+
 const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
   async eu(c) { return { papel: c.area, email: c.email }; },
 
@@ -79,9 +88,9 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
         (array_agg(valor_aluguel order by competencia desc) filter (where pago))[1] ultimo_aluguel, (array_agg(valor_total order by competencia desc) filter (where pago))[1] ultimo_total
       from (select p.*, exists (select 1 from locacao.comprovante x where x.pagamento_id = p.id and x.tipo = 'comprovante') pago from locacao.pagamento p) t group by unidade_id`;
     const loc = await sql`select unidade_id, nome, documento from locacao.locador order by criado_em`;
-    const sol = await sql`select id, unidade_id, para from locacao.solicitacao where situacao = 'aberta'`;
+    const sol = await sql`select id, unidade_id, para, criado_por from locacao.solicitacao where situacao = 'aberta'`;
     const arq = await sql`select a.id, a.unidade_id, a.nome from public.arquivos a where a.item_key = 'contrato' and a.unidade_id in (select unidade_id from locacao.contrato) order by a.created_at`;
-    return { papel: c.area, contratos, financeiro: fin, pagamentos: pags, locadores: loc, solicitacoes: sol, arquivos: arq, hoje: new Date().toISOString().slice(0, 10) };
+    return { papel: c.area, contratos: contratos.map((x: any) => semInterno(c, x)), financeiro: fin, pagamentos: pags, locadores: loc, solicitacoes: sol.filter((s: any) => visivel(c, s)).map((s: any) => ({ id: s.id, unidade_id: s.unidade_id, para: s.para })), arquivos: arq, hoje: new Date().toISOString().slice(0, 10) };
   },
 
   // ficha de uma unidade
@@ -99,7 +108,9 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
         coalesce((select jsonb_agg(jsonb_build_object('texto', r.texto, 'quem', r.quem, 'em', r.em) order by r.em) from locacao.solicitacao_resposta r where r.solicitacao_id = s.id), '[]') respostas,
         coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'tipo', a.tipo, 'nome', a.nome, 'quem', a.enviado_por, 'em', a.enviado_em) order by a.enviado_em) from locacao.solicitacao_anexo a where a.solicitacao_id = s.id), '[]') anexos
       from locacao.solicitacao s where s.unidade_id = ${id} order by (s.situacao = 'aberta') desc, s.criado_em desc`;
-    return { contrato, financeiro: fin || null, locadores, solicitacoes, pagamentos, comprovantes, historico, arquivos, papel: c.area };
+    const ocultas = solicitacoes.filter((s: any) => !visivel(c, s)).map((s: any) => String(s.assunto));
+    const hv = c.cont ? historico.filter((h: any) => { const d = String(h.detalhe || ""); return !d.startsWith("O que pedir:") && !(/solicitação|análise/i.test(h.acao) && ocultas.some((a: string) => d.startsWith(a))); }) : historico;
+    return { contrato: semInterno(c, contrato), financeiro: fin || null, locadores, solicitacoes: solicitacoes.filter((s: any) => visivel(c, s)), pagamentos, comprovantes, historico: hv, arquivos, papel: c.area };
   },
 
   // dados de pagamento fixos da unidade (financeiro / Operações)
@@ -232,6 +243,7 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
   // responder (qualquer uma das quatro áreas)
   async sol_responder(c, b) {
     const sid = uuid(b.solicitacao_id), texto = txt(b.texto, 4000); if (!texto) throw new Erro(400, "Escreva a resposta.");
+    await exigeSol(c, sid);
     await sql.begin(async (q: any) => {
       const [s] = await q`select unidade_id, assunto, situacao from locacao.solicitacao where id = ${sid} for update`;
       if (!s) throw new Erro(404, "Solicitação não encontrada."); if (s.situacao !== "aberta") throw new Erro(400, "Esta solicitação já foi concluída.");
@@ -244,6 +256,7 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
   async sol_final(c, b) {
     if (!c.cont && !c.oper) throw new Erro(403, "Só a Contabilidade ou Operações escrevem a análise final.");
     const sid = uuid(b.solicitacao_id), texto = txt(b.texto, 4000); if (!texto) throw new Erro(400, "Escreva a análise final.");
+    await exigeSol(c, sid);
     await sql.begin(async (q: any) => {
       const [s] = await q`select * from locacao.solicitacao where id = ${sid} for update`;
       if (!s) throw new Erro(404, "Solicitação não encontrada."); if (s.situacao === "concluida" && s.analise_final === texto) return;
@@ -256,6 +269,7 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
   async sol_reabrir(c, b) {
     if (!c.cont && !c.oper) throw new Erro(403, "Só a Contabilidade ou Operações reabrem.");
     const sid = uuid(b.solicitacao_id), j = justif(b.justificativa);
+    await exigeSol(c, sid);
     await sql.begin(async (q: any) => {
       const [s] = await q`update locacao.solicitacao set situacao = 'aberta' where id = ${sid} and situacao = 'concluida' returning unidade_id, assunto`;
       if (!s) throw new Erro(400, "Esta solicitação já está aberta.");
@@ -263,8 +277,8 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     });
     return { ok: true, mensagem: "Solicitação reaberta." };
   },
-  async sol_url(_c, b) {
-    const sid = uuid(b.solicitacao_id);
+  async sol_url(c, b) {
+    const sid = uuid(b.solicitacao_id); await exigeSol(c, sid);
     const [s] = await sql`select unidade_id from locacao.solicitacao where id = ${sid}`; if (!s) throw new Erro(404, "Solicitação não encontrada.");
     const path = `${s.unidade_id}/sol_${sid}/${Date.now()}_${nomeSeguro(String(b.nome || "arquivo"))}`;
     const { data: u, error } = await admin.storage.from(BUCKET).createSignedUploadUrl(path);
@@ -272,7 +286,7 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     return { url: u.signedUrl, path };
   },
   async sol_anexo(c, b) {
-    const sid = uuid(b.solicitacao_id), tipo = ["guia", "boleto", "comprovante", "documento"].includes(b.tipo) ? b.tipo : "documento";
+    const sid = uuid(b.solicitacao_id), tipo = ["guia", "boleto", "comprovante", "documento"].includes(b.tipo) ? b.tipo : "documento"; await exigeSol(c, sid);
     const [s] = await sql`select unidade_id, assunto from locacao.solicitacao where id = ${sid}`; if (!s) throw new Erro(404, "Solicitação não encontrada.");
     const path = String(b.path || ""), pasta = `${s.unidade_id}/sol_${sid}`;
     if (!path.startsWith(pasta + "/") || path.includes("..")) throw new Erro(400, "Caminho inválido.");
@@ -287,8 +301,9 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
   },
 
   // abrir arquivo: comprovante (pasta locacao) ou contrato da unidade (pasta real "documentos", só leitura)
-  async arquivo(_c, b) {
+  async arquivo(c, b) {
     if (b.comprovante_id || b.anexo_id) {
+      if (b.anexo_id && c.cont) { const [x] = await sql`select solicitacao_id from locacao.solicitacao_anexo where id = ${uuid(b.anexo_id)}`; if (!x) throw new Erro(404, "Arquivo não encontrado."); await exigeSol(c, x.solicitacao_id); }
       const [f] = b.anexo_id ? await sql`select path, nome from locacao.solicitacao_anexo where id = ${uuid(b.anexo_id)}` : await sql`select path, nome from locacao.comprovante where id = ${uuid(b.comprovante_id)}`;
       if (!f) throw new Erro(404, "Arquivo não encontrado.");
       const { data: s, error } = await admin.storage.from(BUCKET).createSignedUrl(f.path, 300, b.ver === true ? undefined : { download: f.nome });
