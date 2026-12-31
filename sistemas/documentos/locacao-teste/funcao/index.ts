@@ -117,11 +117,15 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     if (!c.fin && !c.oper) throw new Erro(403, "Só o financeiro ou Operações lançam pagamentos.");
     const id = uuid(b.unidade_id); await existeUnidade(id);
     const comp = competencia(b.competencia), novo: any = limpaPag(b);
-    if (novo.valor_total === null) throw new Erro(400, "Informe o valor total pago.");
-    if (!novo.data_pagamento) throw new Erro(400, "Informe a data do pagamento.");
+    // "previsto": o financeiro só anexa o comprovante; o mês nasce com o valor previsto pelo contrato e a data fica a conferir
+    const previsto = b.previsto === true;
+    if (previsto && !novo.obs) novo.obs = "Valor previsto pelo contrato; data e valor pagos a conferir com o comprovante.";
+    if (novo.valor_total === null && !previsto) throw new Erro(400, "Informe o valor total pago.");
+    if (!novo.data_pagamento && !previsto) throw new Erro(400, "Informe a data do pagamento.");
     let pid = "";
     await sql.begin(async (q: any) => {
       const [ant] = await q`select * from locacao_teste.pagamento where unidade_id = ${id} and competencia = ${comp} for update`;
+      if (ant && previsto) { pid = ant.id; return; }
       if (ant) {
         const d = difs(ant, novo, CAMPOS_PAG); pid = ant.id;
         if (!d.length) return;
@@ -131,7 +135,7 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
       } else {
         const [r] = await q`insert into locacao_teste.pagamento ${q({ unidade_id: id, competencia: comp, ...novo, criado_por: c.quem, atualizado_por: c.quem })} returning id`;
         pid = r.id;
-        await hist(q, id, c, "Lançou pagamento", `${comp.slice(0, 7)}: R$ ${novo.valor_total} pago em ${novo.data_pagamento}`);
+        await hist(q, id, c, previsto ? "Registrou mês para anexar comprovante" : "Lançou pagamento", previsto ? `${comp.slice(0, 7)}: valor previsto R$ ${novo.valor_total ?? "—"}; data a conferir` : `${comp.slice(0, 7)}: R$ ${novo.valor_total} pago em ${novo.data_pagamento}`);
       }
     });
     return { ok: true, id: pid, mensagem: "Pagamento salvo." };

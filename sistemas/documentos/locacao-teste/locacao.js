@@ -67,7 +67,12 @@ function telaLista(){
 }
 
 // meses esperados: do 1º pagamento (informado pelo financeiro ou o 1º lançado) até o mês atual
+// cronograma previsto pelo contrato (levantado dos contratos e aditivos): carência, vencimento e valor de cada mês
+function cronograma(U){var h=(U.contrato.dados||{})._historico;return h&&Array.isArray(h.cronograma)?h.cronograma:[]}
+function previstoDe(U,m){return cronograma(U).filter(function(c){return c.competencia===m})[0]||null}
 function mesesEsperados(U){
+  var cr=cronograma(U).filter(function(c){return c.situacao!=='antes_do_inicio'&&c.competencia<=hoje().slice(0,7)}).map(function(c){return c.competencia});
+  if(cr.length){U.pagamentos.forEach(function(p){var x=String(p.competencia).slice(0,7);if(cr.indexOf(x)<0)cr.push(x)});return cr.sort().reverse()}
   var ini=(U.financeiro&&U.financeiro.primeiro_pagamento)||null,lanc=U.pagamentos.map(function(p){return String(p.competencia).slice(0,7)});
   if(!ini&&lanc.length)ini=lanc[lanc.length-1]+'-01'; if(!ini)return lanc;
   var out=[],y=+String(ini).slice(0,4),m=+String(ini).slice(5,7),h=hoje(),fy=+h.slice(0,4),fm=+h.slice(5,7);
@@ -105,22 +110,38 @@ function telaFicha(){
       item('Próximo reajuste',esc(util(d['Próximo reajuste'])||'—'),esc(curto(d['Reajuste'])))+
       item('Comunicação ao locador',(f&&f.comunicacao_feita!=null?(f.comunicacao_feita?'Feita'+(f.comunicacao_data?' em '+dt(f.comunicacao_data):''):'Ainda não feita'):'<span class="fraco">não informada</span>')+(fi?' <button type="button" class="link" data-loc-fin="1">'+(f&&f.comunicacao_feita!=null?'Alterar':'Informar')+'</button>':''),f&&f.comunicacao_por?'por '+esc(f.comunicacao_por):'')+
     '</dl>'+arq+'</div><details class="recolhe loc-mais"><summary><h2>Mais detalhes do contrato</h2></summary><dl class="loc-det">'+DETALHES.map(function(k){var v=util(d[k]);return v?'<dt>'+esc(k.replace(/ \(IPTU.*/,''))+'</dt><dd>'+esc(v)+'</dd>':''}).join('')+(!pedir&&util(d['O que pedir']).length>16?'<dt>Observação</dt><dd>'+esc(util(d['O que pedir']))+'</dd>':'')+'</dl></details>';
+  // linha do tempo do contrato, dentro do bloco Contrato: quem foi locatário em cada período, o que mudou e o arquivo
+  var HI=d._historico;
+  if(!sem&&HI&&(HI.periodos||[]).length){
+    var ev=HI.eventos||[],arqPor=function(n){var a=U.arquivos.filter(function(x){return x.nome===n})[0];return a?'<button type="button" class="link" data-loc-arqk="'+esc(a.id)+'">'+esc(n)+'</button>':esc(n||'não consta')};
+    var linhas=HI.periodos.map(function(x){var doc=x.documento||x.base,e=ev.filter(function(y){return y.documento===doc})[0],oq=x.o_que||(e&&e.o_que);
+        return '<tr><td class="c1 num">'+esc(x.de||'não consta')+' a '+esc(x.ate||'não consta')+'</td><td class="cl">'+esc(x.locatario||'não consta')+(x.locador?'<span class="fraco doc-sub">locador: '+esc(x.locador)+'</span>':'')+'</td><td class="cl">'+esc(oq||'não consta')+'</td><td class="cl">'+arqPor(doc)+'</td></tr>'})
+      .concat(ev.filter(function(y){return y.tipo==='aditivo'&&!/todos/i.test(y.assinatura||'')&&!HI.periodos.some(function(x){return (x.documento||x.base)===y.documento})}).map(function(y){
+        return '<tr><td class="c1 num">'+esc(y.data||'sem data')+'</td><td class="cl"><span class="selo a">Ainda não vale</span></td><td class="cl">'+esc(y.o_que||'')+'<span class="fraco doc-sub">'+esc(y.assinatura||'')+'</span></td><td class="cl">'+arqPor(y.documento)+'</td></tr>'}));
+    corpo=corpo.replace('<details class="recolhe loc-mais">','<div class="loc-cx"><h3 class="doc-h3">Linha do tempo do contrato</h3></div><div class="tabela sem-borda cartoes"><table class="loc-t" data-funil="nao"><thead><tr><th>Período</th><th>Locatário</th><th>O que mudou</th><th>Arquivo</th></tr></thead><tbody>'+linhas.join('')+'</tbody></table></div>'+
+      (HI.obs?'<div class="loc-cx"><p class="fraco">'+esc(HI.obs)+'</p></div>':'')+'<details class="recolhe loc-mais">');
+  }
   h+=D.secao('loc-contrato','Contrato','',op?'<button type="button" class="botao sec mini" data-loc-cor="1">Corrigir um dado</button>':'',corpo);
 
   // 3. pagamentos (uma parte só: a conta e quem pagou ficam em cada pagamento)
   var porMes={},comp={};U.pagamentos.forEach(function(p){porMes[String(p.competencia).slice(0,7)]=p});U.comprovantes.forEach(function(c){(comp[c.pagamento_id]=comp[c.pagamento_id]||[]).push(c)});
-  var ME=mesesEsperados(U),semL=ME.filter(function(m){return !porMes[m]}).length;
+  var ME=mesesEsperados(U),semL=ME.filter(function(m){var x=previstoDe(U,m);return !porMes[m]&&!(x&&x.situacao==='carencia')}).length;
   var pg='';
-  if(ME.length)pg+='<div class="tabela sem-borda cartoes"><table class="loc-t" data-funil="nao"><thead><tr><th>Mês</th><th>Pago em</th><th class="r">Valor</th><th>Arquivos</th><th>IR retido e EFD-Reinf</th><th></th></tr></thead><tbody>'+
-    ME.map(function(m){var p=porMes[m];
-      if(!p)return '<tr><td class="c1"><b>'+mes(m)+'</b></td><td class="cl" colspan="4"><span class="fraco">não lançado</span></td><td class="cl r">'+(fi?'<button type="button" class="botao mini" data-loc-pag="'+m+'">Lançar</button>':'')+'</td></tr>';
+  var THEAD='<div class="tabela sem-borda cartoes"><table class="loc-t" data-funil="nao"><thead><tr><th>Mês</th><th>Pago em</th><th class="r">Valor</th><th>Arquivos</th><th>IR retido e EFD-Reinf</th><th></th></tr></thead><tbody>';
+  // os 6 meses mais recentes à vista; os anteriores recolhidos
+  if(ME.length){var RW=ME.map(function(m){var p=porMes[m];
+      var pv=previstoDe(U,m),pvTxt=pv?(pv.situacao==='carencia'?'<span class="selo n">Carência</span>':[pv.valor_previsto?'previsto '+esc(pv.valor_previsto):(pv.situacao==='parcial'?'valor proporcional a conferir':''),pv.vencimento?'vence '+esc(pv.vencimento):''].filter(Boolean).join(' · ')):'',pvBase=pv&&pv.base?'<span class="fraco doc-sub">'+esc(pv.base)+'</span>':'';
+      if(!p){if(pv&&pv.situacao==='carencia')return '<tr><td class="c1"><b>'+mes(m)+'</b></td><td class="cl" colspan="4">'+pvTxt+pvBase+'</td><td class="cl r"></td></tr>';
+        return '<tr><td class="c1"><b>'+mes(m)+'</b></td><td class="cl" colspan="4"><span class="fraco">sem comprovante</span>'+(pvTxt?'<span class="doc-sub">'+pvTxt+'</span>':'')+pvBase+'</td><td class="cl r">'+(fi?'<button type="button" class="botao mini" data-loc-anxm="'+m+'">Anexar comprovante</button> <button type="button" class="link" data-loc-pag="'+m+'">Lançar com valores</button>':'')+'</td></tr>'}
       var cs=comp[p.id]||[],temC=cs.some(function(c){return c.tipo==='comprovante'}),abaixo=al.reaj&&!al.desc&&p.valor_aluguel!=null&&Number(p.valor_aluguel)+1<al.reaj;
       var partes=[['aluguel',p.valor_aluguel],['IPTU',p.valor_iptu],['condomínio',p.valor_condominio],['taxa',p.valor_taxa_adm],['outros',p.valor_outros]].filter(function(x){return x[1]!=null&&Number(x[1])!==0});
-      return '<tr><td class="c1"><b>'+mes(m)+'</b></td><td class="cl num"><span class="rot-m">Pago em: </span>'+dt(p.data_pagamento)+(p.pago_por?'<span class="fraco doc-sub">por '+esc(p.pago_por)+'</span>':'')+(p.conta_destino?'<span class="fraco doc-sub">para '+esc(p.conta_destino)+'</span>':'')+'</td>'+
-        '<td class="cl r num"><b>'+brl(p.valor_total)+'</b>'+(partes.length>1?'<span class="fraco doc-sub">'+partes.map(function(x){return x[0]+' '+brl(x[1])}).join(' · ')+'</span>':'')+(abaixo?'<span class="doc-sub"><span class="selo d">Abaixo do reajustado</span></span>':'')+'</td>'+
+      return '<tr><td class="c1"><b>'+mes(m)+'</b>'+(pvTxt?'<span class="fraco doc-sub">'+pvTxt+'</span>':'')+'</td><td class="cl num"><span class="rot-m">Pago em: </span>'+(p.data_pagamento?dt(p.data_pagamento):'<span class="selo a">A conferir</span>')+(p.pago_por?'<span class="fraco doc-sub">por '+esc(p.pago_por)+'</span>':'')+(p.conta_destino?'<span class="fraco doc-sub">para '+esc(p.conta_destino)+'</span>':'')+'</td>'+
+        '<td class="cl r num"><b>'+brl(p.valor_total)+'</b>'+(function(){var vp=pv&&pv.valor_previsto?D.numBR(String(pv.valor_previsto).replace(/[^\d.,]/g,'')):NaN;if(!p.data_pagamento||isNaN(vp)||p.valor_total==null)return p.data_pagamento?'':'<span class="fraco doc-sub">valor previsto; conferir</span>';var df=Math.round((Number(p.valor_total)-vp)*100)/100;
+          return Math.abs(df)<1?'<span class="doc-sub"><span class="selo s">Igual ao previsto</span></span>':'<span class="doc-sub"><span class="selo '+(df<0?'d':'a')+'">'+brl(Math.abs(df))+(df<0?' abaixo':' acima')+' do previsto</span></span>'})()+(partes.length>1?'<span class="fraco doc-sub">'+partes.map(function(x){return x[0]+' '+brl(x[1])}).join(' · ')+'</span>':'')+(abaixo?'<span class="doc-sub"><span class="selo d">Abaixo do reajustado</span></span>':'')+'</td>'+
         '<td class="cl">'+cs.map(function(c){return '<button type="button" class="link" data-loc-arqc="'+esc(c.id)+'" title="'+esc(c.nome)+'">'+esc(TIPO_ARQ[c.tipo]||'Arquivo')+'</button>'}).join(' · ')+(temC?'':(cs.length?' ':'')+'<span class="selo a">Sem comprovante</span>')+' <button type="button" class="link" data-loc-anx="'+esc(p.id)+'">Anexar</button></td>'+
         '<td class="cl">'+(p.ir_retido!=null||p.reinf_enviado!=null?'IR '+brl(p.ir_retido)+(p.ir_darf_data||p.reinf_enviado!=null?'<span class="fraco doc-sub">'+[p.ir_darf_data?'DARF '+dt(p.ir_darf_data):'',p.reinf_enviado!=null?'Reinf '+(p.reinf_enviado?'informada':'não informada'):''].filter(Boolean).join(' · ')+'</span>':''):'<span class="fraco">não informado</span>')+(ct?' <button type="button" class="link" data-loc-fis="'+esc(p.id)+'">'+(p.ir_retido!=null||p.reinf_enviado!=null?'Alterar':'Informar')+'</button>':'')+'</td>'+
-        '<td class="cl r">'+(fi?'<button type="button" class="botao sec mini" data-loc-pag="'+m+'">Corrigir</button>':'')+'</td></tr>'}).join('')+'</tbody></table></div>';
+        '<td class="cl r">'+(fi?'<button type="button" class="botao sec mini" data-loc-pag="'+m+'">Corrigir</button>':'')+'</td></tr>'});
+    pg+=THEAD+RW.slice(0,6).join('')+'</tbody></table></div>'+(RW.length>6?'<details class="recolhe loc-mais"><summary><h2>Meses anteriores ('+(RW.length-6)+')</h2></summary>'+THEAD+RW.slice(6).join('')+'</tbody></table></div></details>':'')}
   else pg+='<p class="vazio">Nenhum pagamento lançado.</p>';
   h+=D.secao('loc-pag','Pagamentos',U.pagamentos.length?D.plural(U.pagamentos.length,'lançado','lançados')+(semL?' · '+semL+' por lançar':''):'',fi?'<button type="button" class="botao mini" data-loc-pag="novo">Lançar pagamento</button>':'',pg);
 
@@ -157,6 +178,12 @@ function dlgFis(pid){var p=est.U.pagamentos.filter(function(x){return x.id===pid
 function dlgAnx(pid){var pap=est.U.papel;var tipos=pap==='contabilidade'?[['darf','DARF']]:pap==='financeiro'?[['comprovante','Comprovante de pagamento'],['boleto','Boleto'],['outro','Outro']]:[['comprovante','Comprovante de pagamento'],['boleto','Boleto'],['darf','DARF'],['outro','Outro']];
   D.abrirDlg('Anexar arquivo ao pagamento','<form id="f-loc-anx" data-id="'+esc(pid)+'" novalidate><div class="dlg-corpo">'+D.campo('Tipo','<select class="ent" id="la-tipo">'+tipos.map(function(t){return D.opt(t[0],t[1],tipos[0][0])}).join('')+'</select>')+
     D.campo('Arquivo (PDF ou imagem)','<input class="ent" type="file" id="la-arq" accept=".pdf,image/*">')+'<p class="fraco">Nada é apagado: um arquivo novo fica junto dos anteriores.</p>'+D.rodapeDlg('Anexar'))}
+// anexar o comprovante de um mês ainda não lançado: o mês nasce com o valor previsto e a data fica "a conferir"
+function dlgAnxMes(m){var pv=previstoDe(est.U,m);
+  D.abrirDlg('Anexar comprovante – '+mes(m),'<form id="f-loc-anxm" data-m="'+esc(m)+'" novalidate><div class="dlg-corpo">'+
+    (pv&&pv.valor_previsto?'<p class="fraco">Previsto pelo contrato: '+esc(pv.valor_previsto)+(pv.vencimento?', vencimento '+esc(pv.vencimento):'')+'. A data e o valor pagos ficam "a conferir" e podem ser corrigidos depois.</p>':'<p class="fraco">A data e o valor pagos ficam "a conferir" e podem ser corrigidos depois.</p>')+
+    D.campo('Tipo','<select class="ent" id="lm-tipo">'+D.opt('comprovante','Comprovante de pagamento','comprovante')+D.opt('boleto','Boleto','comprovante')+'</select>')+
+    D.campo('Arquivo (PDF ou imagem)','<input class="ent" type="file" id="lm-arq" accept=".pdf,image/*">')+D.rodapeDlg('Anexar'))}
 function dlgCor(){var d=est.U.contrato.dados||{},ks=GRUPOS[0][1].concat(GRUPOS[1][1]);
   D.abrirDlg('Corrigir dado do contrato – '+est.U.contrato.unidade_nome,'<form id="f-loc-cor" novalidate><div class="dlg-corpo">'+D.campo('Campo','<select class="ent" id="lc-campo">'+ks.map(function(k){return D.opt(k,k,ks[0])}).join('')+'</select>')+
     D.campo('Valor novo','<textarea class="ent" id="lc-valor" maxlength="4000">'+esc(d[ks[0]]||'')+'</textarea>')+D.campo('Justificativa','<textarea class="ent" id="lc-just" maxlength="500" placeholder="Por que está corrigindo? Vai para o histórico."></textarea>')+D.rodapeDlg('Salvar'))}
@@ -174,7 +201,7 @@ function exportar(){var V=est.vis||[],q=function(s){s=String(s==null?'':s);retur
   '.loc-cards>.card{flex:1 1 150px}.loc-cards .loc-on{outline:2px solid var(--c);outline-offset:1px}'+
   '.loc-1{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:46ch}'+
   '.tabela table.loc-t tbody td .c2l{display:block!important;-webkit-line-clamp:unset!important;overflow:visible!important}.loc-t .doc-sub{display:block;white-space:normal!important}.loc-t .link{margin-right:8px}'+
-  '.loc-mais>summary h2{font-size:var(--f3)!important}'+
+  '.loc-mais>summary h2{font-size:var(--f3)!important}.tabela table.loc-t tbody td.c1,.tabela table.loc-t tbody td.c1 b{white-space:nowrap!important;min-width:64px}'+
   '.loc-cx{padding:10px 14px}.loc-cx p{margin:0 0 6px;max-width:110ch}.loc-cx p:last-child{margin-bottom:0}.loc-res{border-left:4px solid var(--c)}'+
   '.loc-kv{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 28px}.loc-kv dd{margin-top:2px}.loc-v{font-size:var(--f1)}'+
   '.loc-arq{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}.loc-arq .link{text-align:left}'+
@@ -197,6 +224,7 @@ M.cliques.push(function(b){
   if(b.dataset.locFin){dlgFin();return true}
   if(b.dataset.locFis){dlgFis(b.dataset.locFis);return true}
   if(b.dataset.locAnx){dlgAnx(b.dataset.locAnx);return true}
+  if(b.dataset.locAnxm){dlgAnxMes(b.dataset.locAnxm);return true}
   if(b.dataset.locCor){dlgCor();return true}
   if(b.dataset.locArqc){abrir({comprovante_id:b.dataset.locArqc});return true}
   if(b.dataset.locArqk){abrir({arquivo_id:b.dataset.locArqk});return true}
@@ -214,6 +242,14 @@ M.envios.push(function(e){var id=e.target.id,v=function(x){var el=document.getEl
   if(id==='f-loc-fin'){e.preventDefault();var F=U.financeiro||{};grava('fin_salvar',{unidade_id:U.contrato.unidade_id,comunicacao_feita:v('lf-com'),comunicacao_data:v('lf-comd'),comunicacao_por:v('lf-comp'),primeiro_pagamento:F.primeiro_pagamento?String(F.primeiro_pagamento).slice(0,10):'',boleto_em_nome:F.boleto_em_nome||'',conta_destino:F.conta_destino||'',obs:F.obs||'',justificativa:v('lf-just')});return true}
   if(id==='f-loc-fis'){e.preventDefault();grava('pag_fiscal',{pagamento_id:e.target.dataset.id,ir_retido:v('lx-ir'),ir_darf_data:v('lx-darf'),reinf_enviado:v('lx-reinf'),fiscal_obs:v('lx-obs'),justificativa:v('lx-just')});return true}
   if(id==='f-loc-cor'){e.preventDefault();grava('dados_salvar',{unidade_id:U.contrato.unidade_id,campo:v('lc-campo'),valor:v('lc-valor'),justificativa:v('lc-just')});return true}
+  if(id==='f-loc-anxm'){e.preventDefault();var fm=(document.getElementById('lm-arq').files||[])[0],m=e.target.dataset.m,tpm=v('lm-tipo'),pv=previstoDe(U,m),vp=pv&&pv.valor_previsto?D.numBR(String(pv.valor_previsto).replace(/[^\d.,]/g,'')):null;
+    if(!fm){D.erroDlg('Escolha o arquivo.');return true}
+    var bm=e.target.querySelector('button[type=submit]');if(bm){bm.disabled=true;bm.textContent='Enviando…'}
+    D.api('pag_salvar',{unidade_id:U.contrato.unidade_id,competencia:m,previsto:true,valor_total:isNaN(vp)?null:vp,valor_aluguel:isNaN(vp)?null:vp},LAPI)
+      .then(function(r){return D.api('comp_url',{pagamento_id:r.id,tipo:tpm,nome:fm.name},LAPI).then(function(u){u.pid=r.id;return u})})
+      .then(function(u){return fetch(u.url,{method:'PUT',headers:{'Content-Type':fm.type||'application/octet-stream'},body:fm}).then(function(x){if(!x.ok)throw new Error('Falha no envio do arquivo.');return u})})
+      .then(function(u){return D.api('comp_confirmar',{pagamento_id:u.pid,tipo:tpm,path:u.path,nome:fm.name,tamanho:fm.size},LAPI)}).then(function(r){D.fecharDlg();D.avisar('Comprovante anexado. Data e valor ficam a conferir.');recarrega()})
+      .catch(function(x){if(bm){bm.disabled=false;bm.textContent='Anexar'}D.erroDlg(x.message)});return true}
   if(id==='f-loc-anx'){e.preventDefault();var f=(document.getElementById('la-arq').files||[])[0],pid=e.target.dataset.id,tp=v('la-tipo');if(!f){D.erroDlg('Escolha o arquivo.');return true}
     var bt=e.target.querySelector('button[type=submit]');if(bt){bt.disabled=true;bt.textContent='Enviando…'}
     D.api('comp_url',{pagamento_id:pid,tipo:tp,nome:f.name},LAPI).then(function(u){return fetch(u.url,{method:'PUT',headers:{'Content-Type':f.type||'application/octet-stream'},body:f}).then(function(r){if(!r.ok)throw new Error('Falha no envio do arquivo.');return u})})
