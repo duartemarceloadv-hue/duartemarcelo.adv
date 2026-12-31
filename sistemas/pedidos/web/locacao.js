@@ -188,7 +188,7 @@ function telaFicha(){
   var PE=(d._historico||{}).periodos||[],ulP=PE[PE.length-1]||{},EV=(d._historico||{}).eventos||[],tpA=function(n){if(/VISTORIA/i.test(n))return 3;var q=EV.filter(function(y){return y.documento===n}).map(function(y){return y.tipo});return q.indexOf('contrato')>=0?0:q.indexOf('aditivo')>=0||/ADITIVO/i.test(n)?1:/^CONTRATO/i.test(n)?0:2};
   var vale=function(n){return n===(ulP.documento||ulP.base)?1:0};
   var AR=U.arquivos.slice().sort(function(a,b){return vale(b.nome)-vale(a.nome)||tpA(a.nome)-tpA(b.nome)});
-  var arqs=AR.length||!sem?'<div class="loc-arqs">'+(AR.length?AR.map(function(a){return '<div class="loc-fl"><span>'+esc(a.nome.replace(/\.pdf$/i,''))+'</span><span class="loc-flb"><button type="button" class="botao sec mini" data-loc-arqk="'+esc(a.id)+'">Ver</button><button type="button" class="botao sec mini" data-loc-baixa="'+esc(a.id)+'">Baixar</button></span></div>'}).join(''):'<div class="loc-fl"><span class="fraco">O arquivo do contrato não está no sistema.</span></div>')+(AR.length>1?'<div class="loc-zip"><button type="button" class="botao sec mini" data-loc-zip="1">Baixar todos em ZIP</button></div>':'')+'</div>':'';
+  var arqs=AR.length||!sem?'<div class="loc-arqs">'+(AR.length?AR.map(function(a){return '<div class="loc-fl"><span>'+esc(a.nome.replace(/\.pdf$/i,''))+'</span><span class="loc-flb"><button type="button" class="botao sec mini" data-loc-arqk="'+esc(a.id)+'">Ver</button><button type="button" class="botao sec mini" data-loc-baixa="'+esc(a.id)+'">Baixar</button></span></div>'}).join(''):'<div class="loc-fl"><span class="fraco">O arquivo do contrato não está no sistema.</span></div>')+'</div>':'';
 
   // 1. o que falta resolver (só aparece quando há algo)
   var pedir=pedido(d),falta=util(d['Assinaturas que faltam']),anda=util(d['Andamento']),andam=andamento(d);if(andam&&/aditivo|alteração/i.test(falta)&&!/contratos/i.test(falta))falta='';if(andam&&/aditivo de|pedido de troca/i.test(anda))anda='';
@@ -238,7 +238,7 @@ function telaFicha(){
       (temCar&&!DG.some(function(g){return g.v==='Carência'})?li('Carência',esc(maius(tc.split(/[;(]/)[0].trim())),DG.length&&!((d._historico||{}).cronograma||[]).some(function(c){return c.situacao==='parcial'})?'a conferir: os valores previstos não consideram a carência':''):'')+'</dl>';
     return topo+pares}
   var corpo=sem?'<p class="vazio">O contrato desta unidade ainda não está no sistema.'+(confEnd(d).cartao?'<br>Endereço no cartão CNPJ: '+esc(confEnd(d).cartao):'')+'</p>'+arqs:
-    arqs+blocos()+'<details class="recolhe loc-mais"><summary><h2>Texto completo do contrato</h2></summary><dl class="loc-det">'+TEXTOS.map(function(k){var v=util(d[k]);return v?'<dt>'+esc(k.replace(/ \(IPTU.*| \(até 30.*/,''))+'</dt><dd>'+esc(v)+'</dd>':''}).join('')+(!pedir&&util(d['O que pedir']).length>16?'<dt>Observação</dt><dd>'+esc(util(d['O que pedir']))+'</dd>':'')+'</dl></details>';
+    blocos()+'<details class="recolhe loc-mais"><summary><h2>Texto completo do contrato</h2></summary><dl class="loc-det">'+TEXTOS.map(function(k){var v=util(d[k]);return v?'<dt>'+esc(k.replace(/ \(IPTU.*| \(até 30.*/,''))+'</dt><dd>'+esc(v)+'</dd>':''}).join('')+(!pedir&&util(d['O que pedir']).length>16?'<dt>Observação</dt><dd>'+esc(util(d['O que pedir']))+'</dd>':'')+'</dl></details>';
   // linha do tempo do contrato, dentro do bloco Contrato: quem foi locatário em cada período, o que mudou e o arquivo
   if(!sem&&HI&&(HI.periodos||[]).length){
     var ev=HI.eventos||[],limpaQ=function(q){return String(q||'').replace(/\s*[—–-]\s*AINDA NÃO VALE.*$/i,'')};
@@ -258,7 +258,9 @@ function telaFicha(){
     // primeiro quem aluga e quem é locador, cada um com suas datas; depois os outros dados do contrato
     corpo=corpo.replace('<dl class="loc-d">',function(m){return m+li('Locador',hLo||'Não consta')+li('Locatário',hLt||'Não consta')+hAd});
   }
-  h+=D.secao('loc-contrato','Contrato','',op?'<button type="button" class="botao sec mini" data-loc-cor="1">Corrigir um dado</button>':'',corpo);
+  // dois quadros: os arquivos do contrato e, embaixo, os dados lidos dele
+  var bCor=op?'<button type="button" class="botao sec mini" data-loc-cor="1">Corrigir um dado</button>':'',bZip=AR.length>1?'<button type="button" class="botao sec mini" data-loc-zip="1">Baixar todos em ZIP</button>':'';
+  h+=sem?D.secao('loc-contrato','Contrato','',bZip+bCor,corpo):D.secao('loc-contrato','Contrato','',bZip,arqs)+D.secao('loc-dados','Dados contratuais','',bCor,corpo);
 
   // análises e solicitações entre as áreas
   var ab=pap==='contabilidade'||op,SL=U.solicitacoes||[],nAb=SL.filter(function(x){return x.situacao==='aberta'}).length;
@@ -432,10 +434,10 @@ function planilha(aba,head,rows){return comZip().then(function(Z){
   '.loc-fl{display:flex;align-items:center;gap:8px 16px;padding:5px 14px}.loc-fl>span:first-child{overflow-wrap:anywhere;min-width:0}.loc-flb{display:flex;gap:8px;flex:0 0 auto}@media(max-width:760px){.loc-fl{display:block;padding:10px 14px}.loc-flb{margin-top:8px}.loc-flb .botao{flex:1}}'+
   '#loc-pag td.r .botao{white-space:nowrap}@media(max-width:760px){.loc-tr{display:none}}'+
   // computador: colunas com largura fixa e tudo alinhado pelo topo da linha
-  '.loc-arqs{padding:4px 0;border-bottom:1px solid var(--line)}'+
+  '.loc-arqs{padding:4px 0}'+
   '.loc-k{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;padding:14px;gap:12px 24px;border-bottom:1px solid var(--line)}.loc-k dt,.loc-d dt{color:var(--muted)}.loc-k dd,.loc-d dd{margin:0;overflow-wrap:anywhere}.loc-k dd b{font-size:var(--f2);display:block;margin-top:2px}'+
   '.loc-d{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;padding:6px 14px 10px;gap:0 32px}.loc-d>div{display:grid;grid-template-columns:150px minmax(0,1fr);gap:4px 14px;padding:7px 0;align-content:start}.loc-d .selo{margin-left:4px}.loc-d .botao{margin:-7px 0 -1px 8px;vertical-align:middle}.loc-d .botao+.doc-sub{margin-top:5px}@media(max-width:760px){#tela .loc-pg td .botao{margin:4px 8px 4px 0}#tela .loc-d .botao{display:block;margin:6px 0 2px}}.loc-solarq .botao{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.loc-d .doc-sub,.loc-k .doc-sub,.loc-lin{display:block}'+
-  '.loc-res .loc-cx p{max-width:none}@media(min-width:761px){.loc-arqs{display:grid;grid-template-columns:minmax(0,max-content) max-content;gap:8px 16px;padding:10px 14px;align-items:center}.loc-arqs .loc-fl{display:contents}}.loc-h{margin:0;padding:12px 14px 8px;font-size:var(--f3);border-top:1px solid var(--line)}.loc-todo{grid-column:1/-1}.loc-d .loc-todo .selo{margin:0 6px 0 0}.loc-zip{padding:6px 14px 12px}@media(min-width:761px){.loc-zip{grid-column:1/-1;padding:0}}.loc-sb{margin:0 0 5px}.loc-dif{display:block;color:var(--red)}'+
+  '.loc-res .loc-cx p{max-width:none}@media(min-width:761px){.loc-arqs{display:grid;grid-template-columns:minmax(0,max-content) max-content;gap:8px 16px;padding:10px 14px;align-items:center}.loc-arqs .loc-fl{display:contents}}.loc-h{margin:0;padding:12px 14px 8px;font-size:var(--f3);border-top:1px solid var(--line)}.loc-todo{grid-column:1/-1}.loc-d .loc-todo .selo{margin:0 6px 0 0}.loc-sb{margin:0 0 5px}.loc-dif{display:block;color:var(--red)}'+
   '#tela .sec[id^=loc-]>.sh h2{margin-right:auto}#tela .sec[id^=loc-]>.sh .q{order:1;margin-left:0}#tela .sec[id^=loc-]>.sh .botao{order:3;width:auto;max-width:none;flex:0 0 auto;padding-left:14px;padding-right:14px;white-space:nowrap}'+
   '@media(max-width:760px){.loc-k{grid-template-columns:repeat(2,minmax(0,1fr))}.loc-d{grid-template-columns:minmax(0,1fr)}.loc-d>div{grid-template-columns:118px minmax(0,1fr)}}'+
   '@media(min-width:761px){.loc-t{table-layout:fixed;width:100%}#tela .tabela table.loc-t th,#tela .tabela table.loc-t tbody td{padding-left:14px;padding-right:0;text-align:left;vertical-align:top!important}#tela .tabela table.loc-t th:last-child,#tela .tabela table.loc-t tbody td:last-child{padding-right:14px}#tela .tabela table.loc-t tbody td{padding-top:9px!important;padding-bottom:9px!important;overflow-wrap:break-word}#tela .tabela table.loc-t tbody td.r{text-align:right}'+
