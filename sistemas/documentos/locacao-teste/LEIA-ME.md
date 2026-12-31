@@ -56,4 +56,5 @@ Nada é apagado. Toda alteração de algo já gravado pede justificativa e vai p
 - Conferência do endereço: contrato comparado com o cartão CNPJ (`dados._endereco`: ok, comp, dif, scn sem cartão, sct sem contrato).
 - Análises e solicitações entre as áreas, com destino, prazo, respostas, análise final e anexos (`0007_locacao_teste_solicitacoes.sql`).
 - Arquivos do contrato no início da ficha, com Ver e Baixar. No celular, Ver abre em outra aba (dentro da página só aparece a 1ª folha do PDF).
-- Boleto e comprovante pelo financeiro em Pagamentos. Mês só com boleto aparece como "A pagar" e não conta como pago. Boleto também nas solicitações (`0008_locacao_teste_boleto.sql`).
+- Pagamentos: um botão por mês, "Anexar comprovante", só com o arquivo; o previsto nunca é gravado como pago e a data e os valores são preenchidos depois. O mês só conta como pago com o comprovante; o boleto é opcional (selo "Sem boleto" quando a forma é Boleto). Boleto também nas solicitações (`0008_locacao_teste_boleto.sql`).
+- Forma de pagamento em campo próprio: a do contrato (dados) e a confirmada pelo financeiro (`financeiro.forma_hoje`), em `0009_locacao_teste_forma.sql`, com cópia dos contratos antes da mudança.

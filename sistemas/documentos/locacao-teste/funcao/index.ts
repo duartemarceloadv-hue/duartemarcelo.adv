@@ -77,12 +77,11 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
   async painel(c) {
     const contratos = await sql`select unidade_id, unidade_nome, dados, atualizado_em from locacao_teste.contrato order by (dados->>'_ordem')::int nulls last, unidade_nome`;
     const fin = await sql`select * from locacao_teste.financeiro`;
-    const pags = await sql`select p.unidade_id, count(*)::int n, max(p.competencia) ultima, count(*) filter (where exists (select 1 from locacao_teste.comprovante x where x.pagamento_id = p.id and x.tipo = 'comprovante'))::int com_comp,
-        count(*) filter (where p.ir_retido is not null or p.reinf_enviado is not null)::int com_fiscal,
-        (array_agg(p.valor_aluguel order by p.competencia desc))[1] ultimo_aluguel, (array_agg(p.valor_total order by p.competencia desc))[1] ultimo_total
-      from locacao_teste.pagamento p
-      where p.data_pagamento is not null or exists (select 1 from locacao_teste.comprovante x where x.pagamento_id = p.id and x.tipo = 'comprovante') -- mês só com boleto ainda não está pago
-      group by p.unidade_id`;
+    // só conta como pago o mês com comprovante; "ultima" e valores vêm do último mês pago
+    const pags = await sql`select unidade_id, count(*)::int n, count(*) filter (where pago)::int com_comp, max(competencia) filter (where pago) ultima,
+        count(*) filter (where ir_retido is not null or reinf_enviado is not null)::int com_fiscal,
+        (array_agg(valor_aluguel order by competencia desc) filter (where pago))[1] ultimo_aluguel, (array_agg(valor_total order by competencia desc) filter (where pago))[1] ultimo_total
+      from (select p.*, exists (select 1 from locacao_teste.comprovante x where x.pagamento_id = p.id and x.tipo = 'comprovante') pago from locacao_teste.pagamento p) t group by unidade_id`;
     const loc = await sql`select unidade_id, nome, documento from locacao_teste.locador order by criado_em`;
     const sol = await sql`select id, unidade_id, para from locacao_teste.solicitacao where situacao = 'aberta'`;
     const arq = await sql`select a.id, a.unidade_id, a.nome from public.arquivos a where a.item_key = 'contrato' and a.unidade_id in (select unidade_id from locacao_teste.contrato) order by a.created_at`;
@@ -125,14 +124,28 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
     return { ok: true, mensagem: "Dados de pagamento salvos." };
   },
 
+  // como o aluguel é pago hoje (financeiro / Operações); a forma prevista no contrato fica em dados
+  async forma_salvar(c, b) {
+    if (!c.fin && !c.oper) throw new Erro(403, "Só o financeiro ou Operações confirmam a forma de pagamento.");
+    const id = uuid(b.unidade_id), forma = String(b.forma || ""); await existeUnidade(id);
+    if (!["Boleto", "PIX", "Transferência ou depósito"].includes(forma)) throw new Erro(400, "Escolha a forma de pagamento.");
+    await sql.begin(async (q: any) => {
+      const [ant] = await q`select forma_hoje from locacao_teste.financeiro where unidade_id = ${id} for update`;
+      if (ant?.forma_hoje === forma) return;
+      const j = ant?.forma_hoje ? justif(b.justificativa) : null, v = { forma_hoje: forma, forma_por: c.quem, forma_em: new Date() };
+      await q`insert into locacao_teste.financeiro ${q({ unidade_id: id, ...v })} on conflict (unidade_id) do update set ${q(v)}`;
+      await hist(q, id, c, j ? "Alterou forma de pagamento" : "Confirmou forma de pagamento", `${ant?.forma_hoje ? ant.forma_hoje + " → " : ""}${forma}${j ? ` | Justificativa: ${j}` : ""}`);
+    });
+    return { ok: true, mensagem: "Forma de pagamento salva." };
+  },
+
   // lançar ou corrigir o pagamento de um mês (financeiro / Operações)
   async pag_salvar(c, b) {
     if (!c.fin && !c.oper) throw new Erro(403, "Só o financeiro ou Operações lançam pagamentos.");
     const id = uuid(b.unidade_id); await existeUnidade(id);
-    const comp = competencia(b.competencia), novo: any = limpaPag(b);
-    // "previsto": o financeiro só anexa o comprovante; o mês nasce com o valor previsto pelo contrato e a data fica a conferir
-    const previsto = b.previsto === true;
-    if (previsto && !novo.obs) novo.obs = "Valor previsto pelo contrato; data e valor pagos a conferir com o comprovante.";
+    const comp = competencia(b.competencia);
+    // só anexar arquivo: o mês nasce em branco; o previsto nunca é gravado como pago. Data e valores são preenchidos depois
+    const previsto = b.so_anexo === true || b.previsto === true, novo: any = limpaPag(previsto ? {} : b);
     if (novo.valor_total === null && !previsto) throw new Erro(400, "Informe o valor total pago.");
     if (!novo.data_pagamento && !previsto) throw new Erro(400, "Informe a data do pagamento.");
     let pid = "";
@@ -142,14 +155,14 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
       if (ant) {
         const d = difs(ant, novo, CAMPOS_PAG); pid = ant.id;
         if (!d.length) return;
-        // mês que nasceu "a conferir" (sem data): completar pela primeira vez não é correção
+        // mês só com arquivo (sem data): preencher pela primeira vez não é correção
         const j = ant.data_pagamento ? justif(b.justificativa) : null;
         await q`update locacao_teste.pagamento set ${q({ ...novo, atualizado_por: c.quem, atualizado_em: new Date() })} where id = ${ant.id}`;
-        await hist(q, id, c, j ? "Corrigiu pagamento" : "Conferiu pagamento", `${comp.slice(0, 7)}: ${d.join("; ")}${j ? ` | Justificativa: ${j}` : ""}`);
+        await hist(q, id, c, j ? "Corrigiu pagamento" : "Preencheu pagamento", `${comp.slice(0, 7)}: ${d.join("; ")}${j ? ` | Justificativa: ${j}` : ""}`);
       } else {
         const [r] = await q`insert into locacao_teste.pagamento ${q({ unidade_id: id, competencia: comp, ...novo, criado_por: c.quem, atualizado_por: c.quem })} returning id`;
         pid = r.id;
-        await hist(q, id, c, previsto ? "Registrou mês para anexar comprovante" : "Lançou pagamento", previsto ? `${comp.slice(0, 7)}: valor previsto R$ ${novo.valor_total ?? "—"}; data a conferir` : `${comp.slice(0, 7)}: R$ ${novo.valor_total} pago em ${novo.data_pagamento}`);
+        await hist(q, id, c, previsto ? "Abriu mês para anexar arquivo" : "Lançou pagamento", previsto ? `${comp.slice(0, 7)}: data e valores a preencher` : `${comp.slice(0, 7)}: R$ ${novo.valor_total} pago em ${novo.data_pagamento}`);
       }
     });
     return { ok: true, id: pid, mensagem: "Pagamento salvo." };
