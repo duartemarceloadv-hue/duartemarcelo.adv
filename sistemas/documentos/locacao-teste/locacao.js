@@ -22,10 +22,60 @@ function util(t){t=String(t==null?'':t).trim();return !t||/^(—|-|nada|não se 
 // "Nada…" em O que pedir não é pendência: a observação, quando existe, vai para Mais detalhes
 function pedido(d){var t=util(d['O que pedir']);return /^nada\b/i.test(t)?'':t}
 // só o nome de quem aluga (CNPJ, representante e o resto ficam na ficha)
-function nomeLoc(t){t=util(t).replace(/\s*\((?:CNPJ|pessoas? físicas?|representante)[^)]*\)/gi,'');return /aditivo/i.test(t)?t:t.replace(/(,\s*representad|,?\s+por (sua|seu|meio|procura)|,\s*p(ela|or) |,\s*sóci[oa]|,\s*pessoas? físicas?).*$/i,'')}
+function nomeLoc(t){t=util(t).replace(/^No contrato:\s*/i,'').replace(/[;.]\s*(?:pelo|no) aditivo.*$/i,'').replace(/^Sublocadora:\s*([^(]*).*$/i,'$1').replace(/, por sua procuradora.*$/i,'').replace(/(Ltda|S\/A)\s*\((?!CNPJ)[^)]*\)$/,'$1').trim().replace(/\s*\((?:CNPJ|pessoas? físicas?|representante)[^)]*\)/gi,'');return /aditivo/i.test(t)?t:t.replace(/(,\s*representad|,?\s+por (sua|seu|meio|procura)|,\s*p(ela|or) |,\s*sóci[oa]|,\s*pessoas? físicas?).*$/i,'')}
 function curto(t){return util(t).split(';')[0]}
 var RE_DESC=/desconto|bonifica|bônus|a partir do \d/i;
 function aluguel(d){var t=util(d['Aluguel mensal']),v=valorTexto(t),r=valorTexto(d['Aluguel reajustado (cálculo)']);return {txt:t,v:v,reaj:r&&v&&Math.abs(r-v)>0.009?r:null,desc:!!v&&RE_DESC.test(t)}}
+// ---------- leitura curta do contrato: tira dos textos os dados que viram campo (o texto completo continua na ficha) ----------
+var RE_IDX=/IGP-M|IGP-DI|IPCA|INPC|INCC|IPC(?:\/FIPE|-Fipe)?\b|IGP\b/gi;
+function indices(t){var o=[];(String(t).match(RE_IDX)||[]).forEach(function(x){x=x.toUpperCase();if(o.indexOf(x)<0)o.push(x)});return o}
+function indice(d){var t=util(d['Reajuste']);if(!t||/^não consta/i.test(t))return '';
+  var p=t.split(/;\s*(?:na falta|na extinção|sem acordo|índice negativo)|, ou índice que|\((?:ou|menor)/i)[0],x=indices(p);
+  if(/^(anual )?(por )?livre negociação/i.test(t))return 'Negociação entre as partes; sem acordo, '+(indices(t)[0]||'outro índice');
+  if(/maior/i.test(p)&&x.length>1)return 'O maior entre '+x.slice(0,-1).join(', ')+' e '+x[x.length-1];
+  return x[0]||''}
+function negativo(d){var t=util(d['Reajuste']),m=/(?:deflação|negativo|≤ 0|inferior a zero)\s*,\s*(?:aplica-se o\s*)?(IPCA|INCC|IGP|INPC)/i.exec(t);
+  return m?'Usa o '+m[1].toUpperCase():/deflação|negativ|positiv/i.test(t)?'O aluguel não diminui':''}
+function proximo(d){var t=util(d['Próximo reajuste']),m=/^(\d{2}\/\d{4})/.exec(t),n=/ – (.*)$/.exec(t);return {em:m?m[1]:'',nota:n?n[1]:m||/^não consta/i.test(t)?'':t}}
+function vigencia(d){var ev=((d._historico||{}).eventos||[]).filter(function(e){return e.tipo==='contrato'&&/\d{4}/.test(e.vigencia||'')});if(!ev.length)return null;
+  var e=ev[ev.length-1],v=e.vigencia,m=/(\d{2}\/\d{2}\/\d{4}) a (\d{2}\/\d{2}\/\d{4})/.exec(v),x=v.match(/\d{2}\/\d{2}\/\d{4}/g)||[];
+  if(!m&&x.length<2)return null;return {de:m?m[1]:x[0],ate:m?m[2]:x[x.length-1],prev:!m,assinado:e.data||'',texto:e.o_que||''}}
+function faltam(ate){var h=hoje(),a=ate.split('/'),n=(+a[2]-+h.slice(0,4))*12+(+a[1]-+h.slice(5,7))-(+a[0]<+h.slice(8,10)?1:0);
+  if(a[2]+a[1]+a[0]<h.replace(/-/g,''))return 'prazo terminado';if(n<1)return 'termina em menos de 1 mês';var y=Math.floor(n/12),m=n%12;
+  return (y===1&&!m||!y&&m===1?'falta ':'faltam ')+[y?D.plural(y,'ano','anos'):'',m?D.plural(m,'mês','meses'):''].filter(Boolean).join(' e ')}
+function endereco(d){var o=[],vg=vigencia(d);((d._historico||{}).eventos||[]).filter(function(e){return e.tipo==='contrato'&&(!vg||String(e.vigencia||'').indexOf(vg.de)>=0)}).forEach(function(e){
+    var m=/((?:lojas?|salas?|unidade|sala comercial)[^,;:()]{0,25},?\s*(?:da |das |\d)?[^,;:()]{0,12})?\b((?:Rua|Av\.|Avenida|Alameda|Praça)\s(?:T-\d+, qd\. \d+, lt\. \d+|[^,;:()\d]+\d[\d\/]{5,}|[^,;:()]+,\s*(?:nº\s*)?[\d][\d.\-A-Z\/]*))/.exec(e.o_que||'');if(m&&o.indexOf(m[2])<0)o.push(m[2])});return o}
+function formaPg(t0){var t=t0;t=t.replace(/\([^)]*\)/g,' ').split(';').filter(function(x){return !/^\s*(vedad|proibid)|só se o boleto|parte do 1º|1º aluguel \(/i.test(x)}).join(';').replace(/(vedad|proibid|não aceita)[^;]*/gi,'');
+  var o=[];[['Boleto',/boleto|cobrança bancária/i],['PIX',/\bPIX\b/i],['Transferência',/transfer|TED/i],['Depósito',/depósito/i]].forEach(function(k){if(k[1].test(t))o.push(k[0])});if(!o.length&&/diretamente à locadora/i.test(t0))return 'Direto ao locador';if(!o.length&&/\(/.test(t0)&&t0.indexOf('§')<0)return formaPg(t0.replace(/[()]/g,' ')+' ');return o.join(', ').replace(/, ([^,]*)$/,' ou $1')}
+function diaVenc(d){var n={},c=((d._historico||{}).cronograma||[]),t=util(d['Vencimento e forma de pagamento']);
+  if(/^não consta/i.test(t))return '';
+  if(/5º dia útil/i.test(t))return 'Até o 5º dia útil';var ds=/último dia de cada mês de vigência, pago até o (\d+)º dia subsequente/.exec(t);if(ds)return 'Até '+ds[1]+' dias após o mês de vigência';
+  c.forEach(function(x){if(x.vencimento){var k=x.vencimento.slice(0,2);n[k]=(n[k]||0)+1}});
+  var ks=Object.keys(n).sort(function(a,b){return n[b]-n[a]}),m=/\b(?:dia|até o dia)\s+(\d{1,2})\b/i.exec(t)||/^(\d{1,2})º dia/.exec(t);
+  if(ks.length&&!(ks[0]>'27'&&ks.length>1))return 'Dia '+ks[0];return /último dia/i.test(t)&&!m?'Último dia do mês':m?'Dia '+m[1].padStart(2,'0'):''}
+function refere(t){return /vencido\/antecipado não|não (especifica|diz) se/i.test(t)?'Não consta no contrato':/antecipad/i.test(t)&&!/antecipada (só|vedada)|cobrança antecipada/i.test(t)?'Mês a vencer (antecipado)':/mês vencido|subsequente|mês seguinte|mês anterior/i.test(t)?'Mês vencido':''}
+function administra(d){var v=util(d['Vencimento e forma de pagamento']),k=/representad[ao]s? pel[ao]s?\s+(.*)$|, pela\s+(.*)$|procuradora\s+(.*)$/i.exec(util(d['Locador'])),q=k?(k[1]||k[2]||k[3]):'';
+  var a=/(?:administradora|administração|imobiliária|pago à|pela|por)\s+([A-ZÀ-Ú][^;,()]*?(?:Ltda\.?(?:\s*-?\s*ME)?|S\.A\.))/.exec(v)||/(?:administradora|administração|pago à|pela|por)\s+((?:URBS |Imobiliária )?[A-ZÀ-Ú][^;,()]*?(?:Imóveis|Imobiliários|Imobiliária))(?=[\s;,.()]|$)/.exec(v);
+  if(a&&!/locadora\s*$/i.test(v.slice(0,a.index)+a[0].replace(a[1],'')))return a[1].trim();
+  return /Imob|Imóveis|Corretora/i.test(q)&&!/advogad|Distribuidora/i.test(q)?q.replace(/\s*\(CNPJ[^)]*\)/g,'').trim():''}
+function reajustes(d){var t=util(d['Reajustes que já deveriam ter sido aplicados (até 30/12/2026)']),o=[],re=/(\d{2}\/\d{4}): (.*?)(-?\d+,\d{2})%\s*\(([^()]*\d{4}[–-][^()]*)\)/g,m;
+  while((m=re.exec(t)))o.push({em:m[1],idx:indices(m[2])[0]||'',pct:m[3],per:m[4],neg:/negativo/i.test(m[2])});return o}
+function partesTexto(t){var o=[];util(t).split(/;\s*/).forEach(function(p){var m=/^([^:]{3,60}):\s+(.*)$/.exec(p);if(m)o.push([m[1].charAt(0).toUpperCase()+m[1].slice(1),m[2]]);else if(o.length)o[o.length-1][1]+='; '+p;else o.push(['',p])});return o}
+// valores previstos agrupados: meses seguidos com o mesmo valor viram uma linha
+function degraus(d){var o=[];((d._historico||{}).cronograma||[]).forEach(function(c){if(c.situacao==='antes_do_inicio'||!c.competencia)return;var v=c.situacao==='carencia'?'Carência':c.valor_previsto||'A confirmar',u=o[o.length-1];if(u&&u.v===v)u.ate=c.competencia;else o.push({de:c.competencia,ate:c.competencia,v:v})});return o}
+// quem aluga hoje: nome e tipo
+function locatario(d){var pe=((d._historico||{}).periodos||[]),x=pe.length?String(pe[pe.length-1].locatario||''):util(d['Como está no contrato']);if(!x||/^(Sem contrato|Contrato da clínica)/i.test(x))return {nome:'',tipo:''};
+  var pf=/pessoas? físicas?/i.test(x),pj=/Ltda/i.test(x),ou=/outra unidade|Vila Velha Ltda \+/i.test(x);
+  return {nome:x.replace(/\s*\+\s*/g,' e ').replace(/(?:sócios? )?pessoas? físicas? \(([^)]*)\)/gi,'$1').replace(/outra unidade:\s*/gi,'').replace(/\s*\((?:solidários|Locatário \d|co-locatária[^)]*|sublocatária)\)/gi,'').replace(/, (?:solidários|nos dois contratos|Locatário \d)/g,'').trim(),
+    tipo:pf&&pj?'Sócio e clínica':pf?(/sócio/i.test(x)?(/sócios/i.test(x)?'Sócios (pessoas físicas)':'Sócio (pessoa física)'):'Pessoa física'):ou?'Outra unidade':'A própria clínica'}}
+// quanto se paga neste mês pelo contrato: carência, valor com desconto ou valor com reajuste
+function agora(d,al){var D1=degraus(d),m=hoje().slice(0,7),i=-1;D1.forEach(function(g,k){if(g.de<=m&&g.ate>=m)i=k});
+  var g=D1[i],px=D1.slice(i+1).filter(function(x){return valorTexto(x.v)})[0],v=g?valorTexto(g.v):null,base=al.reaj||al.v;
+  if(g&&g.v==='Carência')return {car:true,ate:g.ate,v:null,sub:'até '+mes(g.ate)+(px?', depois '+px.v:'')};
+  if(!g&&D1.length&&D1[0].de>m)return {v:base,sub:'começa em '+mes(D1[0].de)};
+  if(v&&base&&Math.abs(v-base)<1)v=base;
+  if(!v)return {v:base,sub:al.reaj?'com o reajuste calculado':al.desc?'tem desconto ou aumento previsto':''};
+  return {v:v,sub:al.reaj&&Math.abs(v-base)<1?'com o reajuste calculado':base&&v<base-1?'com desconto; cheio '+brl(base):px&&Math.abs(valorTexto(px.v)-v)>1?'passa a '+px.v+' em '+mes(px.de):''}}
 // a única coisa a resolver no contrato, em poucas palavras: [chave do filtro, texto, cor]
 function resolver(d){var c=String(d['Temos o contrato?']||''),a=String(d['Precisa de aditivo?']||'');
   if(/^Não temos|^Não –/.test(c))return ['semcont','Pedir o contrato','d'];
@@ -50,19 +100,22 @@ function telaLista(){
   var L=linhas(),q=est.busca.toLowerCase(),passa=function(l,f){return f==='reaj'?l.abaixo:l.res[0]===f};
   h+='<div class="cards loc-cards">'+FILTROS.map(function(k){var n=L.filter(function(l){return passa(l,k[0])}).length;if(!n&&est.pend!==k[0])return '';
     return '<button type="button" class="card'+(est.pend===k[0]?' loc-on':'')+'" aria-pressed="'+(est.pend===k[0])+'" style="--c:var('+k[2]+')" data-loc-f="'+k[0]+'"><span class="ac">'+esc(k[1])+'</span><span class="nums"><span class="v">'+n+'</span></span></button>'}).join('')+'</div>';
-  var V=L.filter(function(l){if(q&&[l.c.unidade_nome,l.d['Razão social'],l.d['CNPJ'],l.d['Locador']].join(' ').toLowerCase().indexOf(q)<0)return false;return !est.pend||passa(l,est.pend)});
+  var V=L.filter(function(l){if(q&&[l.c.unidade_nome,l.d['Razão social'],l.d['CNPJ'],l.d['Locador'],locatario(l.d).nome].join(' ').toLowerCase().indexOf(q)<0)return false;return !est.pend||passa(l,est.pend)});
   est.vis=V;
-  h+='<div class="filtros"><label class="campo c-busca"><span>Buscar</span><input class="busca" id="loc-busca" type="search" placeholder="Unidade, CNPJ ou locador" value="'+esc(est.busca)+'"></label>'+
+  h+='<div class="filtros"><label class="campo c-busca"><span>Buscar</span><input class="busca" id="loc-busca" type="search" placeholder="Unidade, CNPJ, locador ou locatário" value="'+esc(est.busca)+'"></label>'+
     '<span class="contagem">'+D.plural(V.length,'unidade','unidades')+'</span></div>';
-  h+='<div class="tabela cartoes"><table class="loc-t" data-funil="nao"><thead><tr><th>Unidade</th><th>Locador</th><th class="r">Aluguel</th><th>Próximo reajuste</th><th>Último pagamento</th><th>A resolver</th></tr></thead><tbody>'+
-    V.map(function(l){var p=l.p,a=l.al,pr=util(l.d['Próximo reajuste']).split(' –')[0].replace(/\s*\(.*$/,''),lo=util(l.d['Locador']);
-      return '<tr class="lp" data-loc-u="'+esc(l.c.unidade_id)+'" tabindex="0"><td class="c1"><b>'+esc(l.c.unidade_nome)+'</b></td>'+
-        '<td class="cl"><span class="loc-1" title="'+esc(lo)+'">'+esc(nomeLoc(lo)||'—')+'</span></td>'+
-        '<td class="cl r num"><span class="rot-m">Aluguel: </span>'+(a.v?brl(a.reaj||a.v)+(a.desc?'<span class="fraco doc-sub">tem desconto ou degrau</span>':a.reaj?'<span class="fraco doc-sub">reajuste calculado</span>':''):'<span class="fraco">'+(l.res[0]==='semcont'?'—':'não consta')+'</span>')+'</td>'+
-        '<td class="cl num"><span class="rot-m">Próximo reajuste: </span>'+(pr&&/^\d/.test(pr)&&!/meses/.test(pr)?esc(pr):'<span class="fraco">—</span>')+'</td>'+
-        '<td class="cl num"><span class="rot-m">Último pagamento: </span>'+(p?mes(p.ultima)+' · '+brl(p.ultimo_total)+(p.com_comp<p.n?'<span class="fraco doc-sub">'+(p.n-p.com_comp)+' sem comprovante</span>':''):'<span class="fraco">nenhum lançado</span>')+'</td>'+
-        '<td class="cl">'+D.tag([l.res[1],l.res[2]])+(l.abaixo?' <span class="selo d">Pago abaixo do reajustado</span>':'')+'</td></tr>'}).join('')+
-    (V.length?'':'<tr><td colspan="6" class="vazio">Nenhuma unidade encontrada.</td></tr>')+'</tbody></table></div>';
+  h+='<div class="tabela cartoes loc-l"><table class="loc-t" data-funil="nao"><thead><tr><th>Unidade</th><th>Locador</th><th>Locatário</th><th>Contrato</th><th>Aluguel atual</th><th>Reajuste</th><th>Último pagamento</th><th>A resolver</th></tr></thead><tbody>'+
+    V.map(function(l){var p=l.p,d=l.d,ag=agora(d,l.al),pr=proximo(d),lo=util(d['Locador']),lt=locatario(d),vg=vigencia(d),dv=diaVenc(d),sem=l.res[0]==='semcont',nao='<span class="fraco">'+(sem?'—':'não consta')+'</span>';
+      var cel=function(r,v,sub){return '<td class="cl'+(v?'':' vz')+'"><span class="rot-m">'+r+'</span><span class="loc-val">'+(v||nao)+(v&&sub?'<span class="fraco doc-sub">'+sub+'</span>':'')+'</span></td>'};
+      return '<tr class="lp" data-loc-u="'+esc(l.c.unidade_id)+'" tabindex="0"><td class="c1"><b>'+esc(l.c.unidade_nome)+'</b><span class="fraco doc-sub num">'+esc(/\d/.test(d['CNPJ']||'')?d['CNPJ']:/^Empresa/.test(d['Razão social']||'')?d['Razão social']:'')+'</span></td>'+
+        cel('Locador',lo&&!sem?'<span class="loc-1" title="'+esc(lo)+'">'+esc(nomeLoc(lo))+'</span>':'')+
+        cel('Locatário',lt.nome&&!sem?'<span class="loc-1">'+esc(lt.nome)+'</span>':'',esc(lt.tipo))+
+        cel('Contrato',vg?'<span class="num loc-nq">'+vg.de+' a '+vg.ate+'</span>':'',vg?(vg.prev?'datas previstas':esc(faltam(vg.ate))):'')+
+        cel('Aluguel atual',ag.car?'<b>Em carência</b>':ag.v?'<b class="num">'+brl(ag.v)+'</b>':'',[esc(ag.sub),dv?'vence '+esc(dv.charAt(0).toLowerCase()+dv.slice(1)):''].filter(Boolean).join('</span><span class="fraco doc-sub">'))+
+        cel('Reajuste',pr.em?'<span class="num">'+pr.em+'</span>':indice(d)?'<span class="fraco">data a confirmar</span>':'',esc(indice(d)))+
+        '<td class="cl'+(sem&&!p?' vz':'')+'"><span class="rot-m">Último pagamento</span><span class="loc-val num">'+(p?mes(p.ultima)+' · '+brl(p.ultimo_total)+(p.com_comp<p.n?'<span class="fraco doc-sub">'+(p.n-p.com_comp)+' sem comprovante</span>':''):'<span class="fraco">nenhum lançado</span>')+'</span></td>'+
+        '<td class="cl loc-sit">'+D.tag([l.res[1],l.res[2]])+(l.abaixo?' <span class="selo d">Pago abaixo do reajustado</span>':'')+'</td></tr>'}).join('')+
+    (V.length?'':'<tr><td colspan="8" class="vazio">Nenhuma unidade encontrada.</td></tr>')+'</tbody></table></div>';
   return h;
 }
 
@@ -82,8 +135,8 @@ function mesesEsperados(U){
 var GRUPOS=[['Contrato',['Temos o contrato?','Assinaturas que faltam','Precisa de aditivo?','O que pedir','Andamento','Locatário hoje','Como está no contrato','Locador','Locador PF ou PJ','Cláusula de cessão / transferência']],
   ['Valores e prazos',['Aluguel mensal','Aluguel reajustado (cálculo)','Reajuste','Próximo reajuste','Reajustes que já deveriam ter sido aplicados (até 30/12/2026)','Vencimento e forma de pagamento','Data do 1º pagamento','Carência','Garantia','Encargos (IPTU, condomínio, seguro, contas)','Multa','Observações sobre valores','Onde está no contrato']],
   ['Empresa',['Razão social','CNPJ','Nome fantasia']]];
-// o que fica recolhido em "Mais detalhes" (o resto já está à vista na ficha)
-var DETALHES=['Encargos (IPTU, condomínio, seguro, contas)','Carência','Data do 1º pagamento','Garantia','Multa','Cláusula de cessão / transferência','Observações sobre valores','Onde está no contrato'];
+// texto completo da leitura, recolhido: os blocos acima mostram só o resumo de cada um
+var TEXTOS=['Cláusula de cessão / transferência','Aluguel mensal','Reajuste','Vencimento e forma de pagamento','Data do 1º pagamento','Carência','Como está no contrato','Locador','Observações sobre valores','Onde está no contrato'];
 var TIPO_ARQ={comprovante:'Comprovante',boleto:'Boleto',darf:'DARF'};
 
 function telaFicha(){
@@ -99,28 +152,44 @@ function telaFicha(){
       (pedir?'<p>'+esc(pedir)+'</p>':res[0]&&!falta?'<p>'+esc(d['Precisa de aditivo?']||'')+'</p>':'')+(falta?'<p><b>Assinaturas:</b> '+esc(falta)+'</p>':'')+(anda?'<p class="fraco">'+esc(anda)+'</p>':'')+'</div></section>'}
 
   // 2. contrato: o essencial à vista; o restante recolhido
-  var item=function(k,v,sub){return v?'<div><dt>'+esc(k)+'</dt><dd>'+v+(sub?'<span class="fraco doc-sub">'+sub+'</span>':'')+'</dd></div>':''};
+  var li=function(k,v,sub,cls){return v?'<div'+(cls?' class="'+cls+'"':'')+'><dt>'+k+'</dt><dd>'+v+(sub?'<span class="fraco doc-sub">'+sub+'</span>':'')+'</dd></div>':''};
+  var bloco=function(tt,x){return x?'<section class="loc-b" style="order:'+({'Identificação':1,'Aluguel e pagamento':2,'Reajuste':3,'Multas':5}[tt]||4)+'"><h3>'+tt+'</h3><dl>'+x+'</dl></section>':''},maius=function(x){return x?x.charAt(0).toUpperCase()+x.slice(1):''};
   var HI=d._historico,naLinha={};if(!sem&&HI&&(HI.periodos||[]).length){HI.periodos.forEach(function(x){naLinha[x.documento||x.base]=1});(HI.eventos||[]).forEach(function(y){if(y.tipo==='aditivo'&&!/todos/i.test(y.assinatura||''))naLinha[y.documento]=1})}
   var AQ=U.arquivos.filter(function(a){return !naLinha[a.nome]}),temL=AQ.length<U.arquivos.length;
   var arq=AQ.length?'<div class="loc-arq"><span class="fraco">'+(temL?'Outros arquivos':AQ.length===1?'Arquivo':'Arquivos')+'</span>'+AQ.map(function(a){return '<button type="button" class="link" data-loc-arqk="'+esc(a.id)+'">'+esc(a.nome)+'</button>'}).join('')+'</div>':'';
+  function blocos(){
+    var vg=vigencia(d),en=endereco(d),lt=locatario(d),lo=util(d['Locador']),ag=agora(d,al),tv=util(d['Vencimento e forma de pagamento']),pr=proximo(d),RJ=reajustes(d),DG=degraus(d),m=hoje().slice(0,7);
+    var cn=/^[^(]*\(CNPJ ([\d.\/-]+)\)/.exec(lo),rp=/representad[ao]s? (?:pel[ao]s?|por) (.*)$/i.exec(lo),adm=administra(d),lcn=/Ltda \(CNPJ ([\d.\/-]+)\)/.exec(d['Como está no contrato']||'');
+    var pf=d['Locador PF ou PJ']||'',tipoL=pf==='PF'?'Pessoa física':pf==='PJ'?'Pessoa jurídica':'';
+    var repr=rp?rp[1].replace(/\s*\(CNPJ[^)]*\)/g,'').replace(/^(procuradora|administradora|diretora|sócia administradora|sócia) /,''):'';if(adm&&repr&&(repr.indexOf(adm.slice(0,12))>=0))repr='';
+    var novoL=/(?:pelo|no) aditivo[^:]*?(?::|passaria a ser)\s*(.*)$/i.exec(lo);
+    var h1=bloco('Identificação',li(en.length>1?'Imóveis':'Imóvel',esc(en.join(' e ')))+li('Locador',esc(nomeLoc(lo)||'—'),[tipoL,cn?'CNPJ '+cn[1]:''].filter(Boolean).join(' · '))+li('Novo locador pelo aditivo',esc(novoL?novoL[1].replace(/\s*\(CNPJ[^)]*\)/g,''):''),novoL?'ver a linha do tempo':'')+li('Representante',esc(novoL?'':repr))+
+      li('Locatário',esc(lt.nome||'—'),[esc(lt.tipo),lcn&&/Ltda/.test(lt.nome)&&lt.nome.indexOf(' e ')<0?'CNPJ '+lcn[1]:''].filter(Boolean).join(' · '))+
+      li('Assinado em',vg?esc(vg.assinado):'')+li('Vigência',vg?vg.de+' a '+vg.ate:'Não consta',vg?(vg.prev?'datas previstas; dependem da entrega do imóvel':faltam(vg.ate)):'')+li('Garantia',esc(maius(util(d['Garantia']))))+
+      li('Comunicação',(f&&f.comunicacao_feita!=null?(f.comunicacao_feita?'Feita'+(f.comunicacao_data?' em '+dt(f.comunicacao_data):''):'Ainda não feita'):'Não informada')+(fi?' <button type="button" class="link" data-loc-fin="1">'+(f&&f.comunicacao_feita!=null?'Alterar':'Informar')+'</button>':''),f&&f.comunicacao_por?'por '+esc(f.comunicacao_por):''));
+    var car=DG.filter(function(g){return g.v==='Carência'}).map(function(g){return g.de===g.ate?mes(g.de):mes(g.de)+' a '+mes(g.ate)}).join(' e '),tc=util(d['Carência']);
+    var h2=bloco('Aluguel e pagamento',li('Aluguel atual',ag.car?'<b class="loc-v">Em carência</b>':ag.v?'<b class="loc-v">'+brl(ag.v)+'</b>':'Não consta',esc(ag.sub))+(al.v&&(ag.car||Math.abs((ag.v||0)-al.v)>1)&&String(ag.sub).indexOf(brl(al.v))<0?li('No contrato',brl(al.v)):'')+(ag.v===al.v&&/pontual/i.test(al.txt)?li('Pagando em dia',brl(Math.min.apply(null,(al.txt.match(/R\$\s*[\d.]+,\d{2}/g)||[]).map(valorTexto))),'desconto de pontualidade'):'')+
+      li('Vencimento',esc(diaVenc(d)||'Não consta'))+li('Refere-se a',esc(refere(tv)))+li('Forma',esc(formaPg(tv)||(/^não consta/i.test(tv)?'':'Não consta no contrato')))+li('Administradora',esc(adm))+
+      li('Carência',car||(tc&&!/^não (consta|se aplica)/i.test(tc)?esc(maius(tc.split(/[;(]/)[0].trim())):'Não tem'),!car&&tc&&!/^não (consta|se aplica)/i.test(tc)&&DG.length&&!((d._historico||{}).cronograma||[]).some(function(c){return c.situacao==='parcial'})?'a conferir: os valores previstos não consideram a carência':'')+li('Encargos',esc(maius(util(d['Encargos (IPTU, condomínio, seguro, contas)']))) ));
+    var rt=util(d['Aluguel reajustado (cálculo)']),nota=(/ – (.*)$/.exec(rt)||[])[1]||'',bs=valorTexto((/Base R\$[^(]*/.exec(nota)||[''])[0])||al.v,rv=valorTexto(rt),ch=RJ.reduce(function(x,r){return x*(1+D.numBR(r.pct)/100)},bs||0),bate=rv&&bs&&Math.abs(ch-rv)<1;
+    var h3=bloco('Reajuste',li('Próximo',pr.em?'<b>'+pr.em+'</b>':indice(d)?'Data a confirmar':'Não consta',esc(pr.nota))+li('Índice',esc(indice(d)))+li('Se o índice for negativo',esc(negativo(d)))+
+      (RJ.length?(bate?li('Valor antes',brl(bs)):'')+RJ.map(function(r){return li(r.em,(r.neg?'sem aumento':'+ '+r.pct+'%'),esc(r.idx+' de '+r.per.replace(/[–-]/,' a ')+(r.neg?' foi negativo':'')))}).join('')+(rv?li('Valor com reajuste','<b>'+brl(rv)+'</b>',esc(nota.replace(/^Base.*$/,'')),'loc-tot'):''):indice(d)?(function(x){return li('Já devidos',/^Nenhum/i.test(x)||!x?'Nenhum até agora':esc(x))})(util(d['Reajustes que já deveriam ter sido aplicados (até 30/12/2026)'])):''));
+    var h4=DG.filter(function(g){return g.v!=='A confirmar'}).length>1?bloco('Valores previstos pelo contrato',DG.map(function(g,i){var at=g.de<=m&&g.ate>=m;return li(i===DG.length-1?mes(g.de)+' em diante':g.de===g.ate?mes(g.de):mes(g.de)+' a '+mes(g.ate),at?'<b>'+esc(g.v)+'</b>':esc(g.v),at?'agora':'')}).join('')):'';
+    var mu=util(d['Multa']),h5=/^não consta/i.test(mu)?'':bloco('Multas',partesTexto(mu).map(function(x){return li(esc(x[0]||'Regra'),esc(maius(x[1])))}).join(''));
+    return '<div class="loc-bs"><div>'+h1+h4+h5+'</div><div>'+h2+h3+'</div></div>'}
   var corpo=sem?'<p class="vazio">O contrato desta unidade ainda não está no sistema.</p>'+arq:
-    '<div class="loc-cx"><dl class="kv loc-kv">'+
-      item('Locador',esc(util(d['Locador'])||'—'),/^P[FJ]$/.test(d['Locador PF ou PJ']||'')?(d['Locador PF ou PJ']==='PF'?'Pessoa física':'Pessoa jurídica'):esc(util(d['Locador PF ou PJ'])))+
-      item('Locatário no contrato',esc(util(d['Como está no contrato'])||'—'))+
-      item('Aluguel',al.v?'<b class="loc-v">'+brl(al.reaj||al.v)+'</b>':'Não consta no contrato',(al.reaj?'com o reajuste calculado. No contrato: '+(al.desc?esc(al.txt):brl(al.v)):al.desc?esc(al.txt):''))+
-      item('Vencimento',esc(curto(d['Vencimento e forma de pagamento'])||'—'),esc(util(d['Vencimento e forma de pagamento']).split(';').slice(1).join(';').trim()))+
-      item('Próximo reajuste',esc(util(d['Próximo reajuste'])||'—'),esc(curto(d['Reajuste'])))+
-      item('Comunicação ao locador',(f&&f.comunicacao_feita!=null?(f.comunicacao_feita?'Feita'+(f.comunicacao_data?' em '+dt(f.comunicacao_data):''):'Ainda não feita'):'<span class="fraco">não informada</span>')+(fi?' <button type="button" class="link" data-loc-fin="1">'+(f&&f.comunicacao_feita!=null?'Alterar':'Informar')+'</button>':''),f&&f.comunicacao_por?'por '+esc(f.comunicacao_por):'')+
-    '</dl>'+arq+'</div><details class="recolhe loc-mais"><summary><h2>Mais detalhes do contrato</h2></summary><dl class="loc-det">'+DETALHES.map(function(k){var v=util(d[k]);return v?'<dt>'+esc(k.replace(/ \(IPTU.*/,''))+'</dt><dd>'+esc(v)+'</dd>':''}).join('')+(!pedir&&util(d['O que pedir']).length>16?'<dt>Observação</dt><dd>'+esc(util(d['O que pedir']))+'</dd>':'')+'</dl></details>';
+    blocos()+(arq?'<div class="loc-cx">'+arq+'</div>':'')+'<details class="recolhe loc-mais"><summary><h2>Texto completo do contrato</h2></summary><dl class="loc-det">'+TEXTOS.map(function(k){var v=util(d[k]);return v?'<dt>'+esc(k.replace(/ \(IPTU.*| \(até 30.*/,''))+'</dt><dd>'+esc(v)+'</dd>':''}).join('')+(!pedir&&util(d['O que pedir']).length>16?'<dt>Observação</dt><dd>'+esc(util(d['O que pedir']))+'</dd>':'')+'</dl></details>';
   // linha do tempo do contrato, dentro do bloco Contrato: quem foi locatário em cada período, o que mudou e o arquivo
   if(!sem&&HI&&(HI.periodos||[]).length){
     var ev=HI.eventos||[],arqPor=function(n){var a=U.arquivos.filter(function(x){return x.nome===n})[0];return a?'<button type="button" class="link" data-loc-arqk="'+esc(a.id)+'">'+esc(n)+'</button>':esc(n||'não consta')};
     var limpaQ=function(q){return String(q||'').replace(/\s*[—–-]\s*AINDA NÃO VALE.*$/i,'')},variosL=HI.periodos.some(function(x){return x.locador!==HI.periodos[0].locador});
     var linhas=HI.periodos.map(function(x){var doc=x.documento||x.base,e=ev.filter(function(y){return y.documento===doc})[0],oq=x.o_que||(e&&e.o_que);
-        return '<tr><td class="c1 num">'+esc(x.de||'não consta')+' a '+esc(x.ate||'não consta')+'</td><td class="cl">'+esc(x.locatario||'não consta')+(variosL&&x.locador?'<span class="fraco doc-sub">locador: '+esc(x.locador)+'</span>':'')+'</td><td class="cl">'+esc(limpaQ(oq)||'não consta')+'</td><td class="cl">'+arqPor(doc)+'</td></tr>'})
+        return '<tr><td class="c1 num">'+esc(x.de||'não consta')+' a '+esc(x.ate||'não consta')+'</td><td class="cl">'+esc(x.locatario||'não consta')+(variosL&&x.locador?'<span class="fraco doc-sub">locador: '+esc(x.locador)+'</span>':'')+'</td><td class="cl">'+(e&&e.tipo==='contrato'?'Contrato'+(e.data?' assinado em '+esc(e.data):''):esc(limpaQ(oq)||'não consta'))+'</td><td class="cl">'+arqPor(doc)+'</td></tr>'})
       .concat(ev.filter(function(y){return y.tipo==='aditivo'&&!/todos/i.test(y.assinatura||'')&&!HI.periodos.some(function(x){return (x.documento||x.base)===y.documento})}).map(function(y){
         return '<tr><td class="c1 num">'+esc(y.data||'sem data')+'</td><td class="cl"><span class="selo a">'+(y.depende_comunicacao?'Comprovar comunicação':'Falta assinatura')+'</span></td><td class="cl">'+esc(limpaQ(y.o_que))+'<span class="fraco doc-sub">'+esc(y.assinatura||'')+'</span></td><td class="cl">'+arqPor(y.documento)+'</td></tr>'}));
     var ob=String(HI.obs||'').split(/(?<=[.;])\s+(?=[A-ZÀ-Ú0-9])/).filter(function(f){return !/\bf\d{2,}\b|\.json/i.test(f)}).join(' ');
+    var rs=ev.filter(function(y){return y.tipo==='contrato'&&y.o_que}).map(function(y){return limpaQ(y.o_que)}).join(' | ');
+    if(rs)corpo=corpo.replace('<dl class="loc-det">',function(m){return m+'<dt>Resumo do contrato</dt><dd>'+esc(rs)+'</dd>'});
     if(ob)corpo=corpo.replace(/<\/dl><\/details>$/,function(m){return '<dt>Observações da leitura</dt><dd>'+esc(ob)+'</dd>'+m});
     corpo=corpo.replace('<details class="recolhe loc-mais">','<div class="loc-cx"><h3 class="doc-h3">Linha do tempo do contrato</h3></div><div class="tabela sem-borda cartoes"><table class="loc-t" data-funil="nao"><thead><tr><th>Período</th><th>Locatário</th><th>O que mudou</th><th>Arquivo</th></tr></thead><tbody>'+linhas.join('')+'</tbody></table></div>'+
       '<details class="recolhe loc-mais">');
@@ -207,11 +276,13 @@ function exportar(){var V=est.vis||[],q=function(s){s=String(s==null?'':s);retur
   '.tabela table.loc-t tbody td .c2l{display:block!important;-webkit-line-clamp:unset!important;overflow:visible!important}.loc-t .doc-sub{display:block;white-space:normal!important}.loc-t .link{margin-right:8px}'+
   '.loc-mais>summary h2{font-size:var(--f3)!important}.tabela table.loc-t tbody td.c1,.tabela table.loc-t tbody td.c1 b{white-space:nowrap!important;min-width:64px}'+
   '.loc-cx{padding:10px 14px}.loc-cx p{margin:0 0 6px;max-width:110ch}.loc-cx p:last-child{margin-bottom:0}.loc-res{border-left:4px solid var(--c)}'+
-  '.loc-kv{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 28px}.loc-kv dd{margin-top:2px}.loc-v{font-size:var(--f1)}'+
-  '.loc-arq{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}.loc-arq .link{text-align:left}'+
+  '.loc-v{font-size:var(--f1)}.loc-bs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 36px;padding:4px 14px 6px}.loc-b{margin:10px 0 14px}.loc-b h3{margin:0;padding:0 0 6px;font-size:var(--f3);border-bottom:2px solid var(--line)}.loc-b dl{margin:0}'+
+  '.loc-b dl>div{display:grid;grid-template-columns:150px minmax(0,1fr);gap:4px 14px;padding:7px 0;border-bottom:1px solid var(--line)}.loc-b dl>div:last-child{border-bottom:0}.loc-b dt{color:var(--muted)}.loc-b dd{margin:0;overflow-wrap:anywhere}.loc-b .doc-sub{display:block}.loc-b .loc-tot{border-top:2px solid var(--line)}'+
+  '.loc-val{display:block}.loc-nq{white-space:nowrap}.loc-l td .doc-sub{max-width:24ch}'+
+  '.loc-arq{display:flex;flex-wrap:wrap;gap:4px 16px;}.loc-arq .link{text-align:left}'+
   '.loc-mais{border-top:1px solid var(--line)}.loc-det{display:grid;grid-template-columns:200px minmax(0,1fr);gap:8px 20px;margin:0;padding:4px 14px 14px}.loc-det dt{color:var(--muted)}.loc-det dd{margin:0;overflow-wrap:anywhere;max-width:110ch}'+
   '.loc-of{margin:4px 0 8px}.loc-of>summary{cursor:pointer;padding:6px 0;font-weight:600}'+
-  '@media(max-width:760px){.loc-kv,.loc-det{grid-template-columns:1fr}.loc-det{gap:2px}.loc-det dd{margin-bottom:10px}.loc-cards>.card{flex:1 1 40%}}';document.head.appendChild(st)})();
+  '@media(max-width:760px){.loc-l td .doc-sub{max-width:none!important}.loc-bs{display:flex!important;flex-direction:column}.loc-bs>div{display:contents}.loc-bs,.loc-det{grid-template-columns:minmax(0,1fr)}.loc-b dl>div{grid-template-columns:118px minmax(0,1fr)}.tabela.cartoes.loc-l tr{gap:0;padding:14px}.tabela.cartoes.loc-l td.c1{grid-column:1/-1;padding-bottom:6px}.tabela.cartoes.loc-l td.c1 b{font-size:var(--f2)}.tabela.cartoes.loc-l td.cl{display:grid;grid-template-columns:118px minmax(0,1fr);gap:4px 12px;padding:6px 0;border-top:1px solid var(--line)}.tabela.cartoes.loc-l td.cl.vz{display:none}.tabela.cartoes.loc-l td.loc-sit{display:block;padding-top:10px}.loc-det{gap:2px}.loc-det dd{margin-bottom:10px}.loc-cards>.card{flex:1 1 40%}}';document.head.appendChild(st)})();
 
 // ---------- registro no sistema ----------
 var TELAS={'doc-locacao':telaLista,'doc-locacao-u':telaFicha};
