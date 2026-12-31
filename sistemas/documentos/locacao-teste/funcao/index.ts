@@ -129,9 +129,10 @@ const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
       if (ant) {
         const d = difs(ant, novo, CAMPOS_PAG); pid = ant.id;
         if (!d.length) return;
-        const j = justif(b.justificativa);
+        // mês que nasceu "a conferir" (sem data): completar pela primeira vez não é correção
+        const j = ant.data_pagamento ? justif(b.justificativa) : null;
         await q`update locacao_teste.pagamento set ${q({ ...novo, atualizado_por: c.quem, atualizado_em: new Date() })} where id = ${ant.id}`;
-        await hist(q, id, c, "Corrigiu pagamento", `${comp.slice(0, 7)}: ${d.join("; ")} | Justificativa: ${j}`);
+        await hist(q, id, c, j ? "Corrigiu pagamento" : "Conferiu pagamento", `${comp.slice(0, 7)}: ${d.join("; ")}${j ? ` | Justificativa: ${j}` : ""}`);
       } else {
         const [r] = await q`insert into locacao_teste.pagamento ${q({ unidade_id: id, competencia: comp, ...novo, criado_por: c.quem, atualizado_por: c.quem })} returning id`;
         pid = r.id;
