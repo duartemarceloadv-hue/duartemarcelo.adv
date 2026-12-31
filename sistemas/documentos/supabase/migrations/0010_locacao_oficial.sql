@@ -1,4 +1,4 @@
--- Locação: área oficial, com os dados conferidos na área de teste. PREPARADA em 31/12/2026; só aplicar com o "sim" do dono.
+-- Locação: área oficial, com os dados conferidos na área de teste. APLICADA em 31/12/2026, com o "sim" do dono.
 -- Os dados vêm de locacao_teste (não ficam neste repositório, que é público). Não altera nenhuma tabela que já existe:
 -- só acrescenta o schema, a pasta e quatro permissões. Desfazer: drop schema locacao cascade; apagar a pasta "locacao";
 -- delete from nucleo.perfil_permissao where permissao like 'loc\_%'; delete from nucleo.permissao where codigo like 'loc\_%'.

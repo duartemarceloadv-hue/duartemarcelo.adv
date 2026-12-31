@@ -36,7 +36,7 @@ unidades: sócio, gestor, RT e Compras não entram.
 
 Nada é apagado. Toda alteração de algo já gravado pede justificativa e vai para o histórico da unidade.
 
-## Versão oficial (pronta em 31/12/2026; só publicar com o "sim" do dono)
+## Versão oficial (publicada em 31/12/2026, com o "sim" do dono)
 
 - Tela: `sistemas/pedidos/web/locacao.js`, uma só para a prévia e o oficial (`LOC_TESTE`, definido em `previa-loc.js`, aponta para a área de teste).
 - Servidor: `../supabase/functions/locacao-api/index.ts`, com as permissões `loc_gerir`, `loc_pagar`, `loc_contab` e `loc_fiscal`.
