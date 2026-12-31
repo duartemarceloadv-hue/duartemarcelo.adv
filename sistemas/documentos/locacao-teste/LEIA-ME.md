@@ -43,3 +43,8 @@ Nada é apagado. Toda alteração de algo já gravado pede justificativa e vai p
 ## Para desfazer
 
 `drop schema locacao_teste cascade`; apagar a pasta `locacao-teste` e a função `locacao-teste-api`; apagar a prévia do ramo `locacao` no Cloudflare Pages.
+
+## Mudanças a pedido do dono (31/12/2026)
+- Lista com 6 colunas e um só assunto a resolver por unidade; os cartões são o filtro.
+- Ficha em três blocos: o que resolver, Contrato (essencial à vista, resto em "Mais detalhes") e Pagamentos (com os dados fixos do financeiro).
+- Cadastro de locador retirado: o locador vem do contrato (campo `Locador`). A ação `locador_salvar` e a tabela `locador` ficaram na função, sem uso na tela.
