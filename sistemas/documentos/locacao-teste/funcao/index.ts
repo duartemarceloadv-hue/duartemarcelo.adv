@@ -1,0 +1,259 @@
+// locacao-teste-api — função de TESTE da aba "Locação" do módulo Documentos regulatórios (31/12/2026).
+// Pedido do dono: planilha de acompanhamento contratual dentro do sistema; o financeiro lança os pagamentos mês a mês
+// com comprovante; a contabilidade consulta e informa IR retido e EFD-Reinf; Operações corrige os dados do contrato.
+// Só lê e grava a área de teste (schema locacao_teste e pasta privada locacao-teste). Das tabelas reais só LÊ a lista
+// de arquivos do item "contrato" (public.arquivos) para abrir o contrato de cada unidade.
+// Mesmo login e permissões do sistema (nucleo.acesso):
+//   Operações  = doc_conferir  -> vê tudo, corrige dados do contrato e locadores, lança pagamentos
+//   Financeiro = pagamentos    -> vê tudo, lança pagamentos e dados de pagamento, anexa comprovantes
+//   Contabilidade = doc_consulta -> vê tudo, preenche IR retido / DARF / EFD-Reinf, anexa DARF
+// Nada é apagado; toda alteração de algo já gravado pede justificativa e vai para o histórico.
+import postgres from "npm:postgres@3.4.4";
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+
+const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3, idle_timeout: 20 });
+const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
+const BUCKET = "locacao-teste";
+const ORIGENS = [/^https:\/\/[a-z0-9-]+\.operacoes-drhair\.pages\.dev$/, /^https:\/\/operacoes-drhair\.pages\.dev$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
+class Erro extends Error { constructor(public status: number, msg: string) { super(msg); } }
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuid = (v: unknown) => { if (typeof v !== "string" || !UUID.test(v)) throw new Erro(400, "Identificação inválida."); return v.toLowerCase(); };
+const data = (v: unknown) => { const t = String(v ?? "").slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : null; };
+const txt = (v: unknown, n = 500) => { const t = String(v ?? "").trim(); return t ? t.slice(0, n) : null; };
+const bool = (v: unknown) => v === true || v === "sim" ? true : v === false || v === "nao" ? false : null;
+function num(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  if (typeof v === "number") return isFinite(v) ? Math.round(v * 100) / 100 : null;
+  const s = String(v).replace(/[R$\s]/g, ""); const n = Number(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s);
+  if (!isFinite(n)) throw new Erro(400, "Valor inválido: " + String(v)); return Math.round(n * 100) / 100;
+}
+const competencia = (v: unknown) => { const m = /^(\d{4})-(\d{2})/.exec(String(v ?? "")); if (!m || +m[2] < 1 || +m[2] > 12) throw new Erro(400, "Informe o mês de competência."); return `${m[1]}-${m[2]}-01`; };
+const nomeSeguro = (n: string) => n.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9._-]+/g, "_").slice(-120);
+const justif = (v: unknown) => { const j = String(v ?? "").trim(); if (j.length < 5) throw new Erro(400, "Escreva a justificativa (pelo menos 5 letras)."); return j.slice(0, 500); };
+
+type Ctx = { email: string; quem: string; oper: boolean; fin: boolean; cont: boolean };
+async function sessao(req: Request): Promise<Ctx> {
+  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token) throw new Erro(401, "Entre com seu e-mail e senha.");
+  const { data: d, error } = await admin.auth.getUser(token);
+  if (error || !d?.user?.email) throw new Erro(401, "Sua sessão terminou. Entre de novo.");
+  const email = d.user.email.toLowerCase();
+  const [u] = await sql`select nucleo.acesso(u.email, 'laboratorios') a from nucleo.usuario u where u.email = ${email} and nucleo.usuario_ativo(u.email)`;
+  if (!u) throw new Erro(403, "Este e-mail não tem acesso ao sistema.");
+  if (req.headers.get("x-ver-como")) throw new Erro(403, "No modo Ver como esta prévia não abre.");
+  const p: string[] = u.a.permissoes || [];
+  const oper = p.includes("doc_conferir"), fin = !oper && p.includes("pagamentos"), cont = !oper && !fin && p.includes("doc_consulta");
+  if (!oper && !fin && !cont) throw new Erro(403, "Seu acesso não inclui a aba Locação.");
+  const papel = oper ? "Operações" : fin ? "Financeiro" : "Contabilidade";
+  return { email, quem: `${papel} (${email})`, oper, fin, cont };
+}
+async function hist(q: any, unidade: string | null, c: Ctx, acao: string, detalhe: string) {
+  await q`insert into locacao_teste.historico (unidade_id, quem, acao, detalhe) values (${unidade}, ${c.quem}, ${acao}, ${detalhe.slice(0, 2000)})`;
+}
+async function existeUnidade(id: string) { const [r] = await sql`select 1 from locacao_teste.contrato where unidade_id = ${id}`; if (!r) throw new Erro(404, "Unidade não encontrada."); }
+
+const CAMPOS_PAG = ["data_pagamento", "valor_total", "valor_aluguel", "valor_iptu", "valor_condominio", "valor_taxa_adm", "valor_outros", "pago_por", "conta_destino", "boleto_em_nome", "obs"];
+const CAMPOS_FISCAL = ["ir_retido", "ir_darf_data", "reinf_enviado", "fiscal_obs"];
+const CAMPOS_FIN = ["primeiro_pagamento", "comunicacao_feita", "comunicacao_data", "comunicacao_por", "boleto_em_nome", "conta_destino", "obs"];
+function limpaPag(b: any) {
+  return { data_pagamento: data(b.data_pagamento), valor_total: num(b.valor_total), valor_aluguel: num(b.valor_aluguel), valor_iptu: num(b.valor_iptu), valor_condominio: num(b.valor_condominio),
+    valor_taxa_adm: num(b.valor_taxa_adm), valor_outros: num(b.valor_outros), pago_por: txt(b.pago_por, 200), conta_destino: txt(b.conta_destino, 300), boleto_em_nome: txt(b.boleto_em_nome, 200), obs: txt(b.obs, 1000) };
+}
+const fmt = (v: unknown) => v === null || v === undefined || v === "" ? "—" : v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === "number" || /^-?\d+(\.\d+)?$/.test(String(v)) ? Number(v).toFixed(2) : String(v);
+function difs(antes: any, depois: any, campos: string[]) {
+  return campos.filter((k) => fmt(antes?.[k]) !== fmt(depois[k])).map((k) => `${k}: ${fmt(antes?.[k])} → ${fmt(depois[k])}`);
+}
+
+const ACOES: Record<string, (c: Ctx, b: any) => Promise<unknown>> = {
+  async eu(c) { return { papel: c.oper ? "operacoes" : c.fin ? "financeiro" : "contabilidade", email: c.email }; },
+
+  // lista de todas as unidades com o resumo
+  async painel(c) {
+    const contratos = await sql`select unidade_id, unidade_nome, dados, atualizado_em from locacao_teste.contrato order by (dados->>'_ordem')::int nulls last, unidade_nome`;
+    const fin = await sql`select * from locacao_teste.financeiro`;
+    const pags = await sql`select p.unidade_id, count(*)::int n, max(p.competencia) ultima, count(*) filter (where exists (select 1 from locacao_teste.comprovante x where x.pagamento_id = p.id and x.tipo = 'comprovante'))::int com_comp,
+        count(*) filter (where p.ir_retido is not null or p.reinf_enviado is not null)::int com_fiscal,
+        (array_agg(p.valor_aluguel order by p.competencia desc))[1] ultimo_aluguel, (array_agg(p.valor_total order by p.competencia desc))[1] ultimo_total
+      from locacao_teste.pagamento p group by p.unidade_id`;
+    const loc = await sql`select unidade_id, count(*)::int n from locacao_teste.locador group by unidade_id`;
+    const arq = await sql`select a.id, a.unidade_id, a.nome from public.arquivos a where a.item_key = 'contrato' and a.unidade_id in (select unidade_id from locacao_teste.contrato) order by a.created_at`;
+    return { papel: c.oper ? "operacoes" : c.fin ? "financeiro" : "contabilidade", contratos, financeiro: fin, pagamentos: pags, locadores: loc, arquivos: arq, hoje: new Date().toISOString().slice(0, 10) };
+  },
+
+  // ficha de uma unidade
+  async unidade(c, b) {
+    const id = uuid(b.unidade_id);
+    const [contrato] = await sql`select unidade_id, unidade_nome, dados, atualizado_em, atualizado_por from locacao_teste.contrato where unidade_id = ${id}`;
+    if (!contrato) throw new Erro(404, "Unidade não encontrada.");
+    const [fin] = await sql`select * from locacao_teste.financeiro where unidade_id = ${id}`;
+    const locadores = await sql`select * from locacao_teste.locador where unidade_id = ${id} order by criado_em`;
+    const pagamentos = await sql`select * from locacao_teste.pagamento where unidade_id = ${id} order by competencia desc`;
+    const comprovantes = await sql`select x.id, x.pagamento_id, x.tipo, x.nome, x.tamanho, x.enviado_por, x.enviado_em from locacao_teste.comprovante x join locacao_teste.pagamento p on p.id = x.pagamento_id where p.unidade_id = ${id} order by x.enviado_em`;
+    const historico = await sql`select quem, acao, detalhe, em from locacao_teste.historico where unidade_id = ${id} order by em desc limit 200`;
+    const arquivos = await sql`select id, nome, created_at from public.arquivos where unidade_id = ${id} and item_key = 'contrato' order by created_at`;
+    return { contrato, financeiro: fin || null, locadores, pagamentos, comprovantes, historico, arquivos, papel: c.oper ? "operacoes" : c.fin ? "financeiro" : "contabilidade" };
+  },
+
+  // dados de pagamento fixos da unidade (financeiro / Operações)
+  async fin_salvar(c, b) {
+    if (!c.fin && !c.oper) throw new Erro(403, "Só o financeiro ou Operações preenchem estes dados.");
+    const id = uuid(b.unidade_id); await existeUnidade(id);
+    const novo: any = { primeiro_pagamento: data(b.primeiro_pagamento), comunicacao_feita: bool(b.comunicacao_feita), comunicacao_data: data(b.comunicacao_data), comunicacao_por: txt(b.comunicacao_por, 200),
+      boleto_em_nome: txt(b.boleto_em_nome, 200), conta_destino: txt(b.conta_destino, 300), obs: txt(b.obs, 1000) };
+    await sql.begin(async (q: any) => {
+      const [ant] = await q`select * from locacao_teste.financeiro where unidade_id = ${id} for update`;
+      const d = difs(ant, novo, CAMPOS_FIN);
+      if (!d.length) return;
+      const j = ant && CAMPOS_FIN.some((k) => ant[k] !== null) ? justif(b.justificativa) : null;
+      await q`insert into locacao_teste.financeiro ${q({ unidade_id: id, ...novo, atualizado_por: c.quem, atualizado_em: new Date() })}
+        on conflict (unidade_id) do update set ${q({ ...novo, atualizado_por: c.quem, atualizado_em: new Date() })}`;
+      await hist(q, id, c, ant ? "Alterou dados de pagamento" : "Preencheu dados de pagamento", d.join("; ") + (j ? ` | Justificativa: ${j}` : ""));
+    });
+    return { ok: true, mensagem: "Dados de pagamento salvos." };
+  },
+
+  // lançar ou corrigir o pagamento de um mês (financeiro / Operações)
+  async pag_salvar(c, b) {
+    if (!c.fin && !c.oper) throw new Erro(403, "Só o financeiro ou Operações lançam pagamentos.");
+    const id = uuid(b.unidade_id); await existeUnidade(id);
+    const comp = competencia(b.competencia), novo: any = limpaPag(b);
+    if (novo.valor_total === null) throw new Erro(400, "Informe o valor total pago.");
+    if (!novo.data_pagamento) throw new Erro(400, "Informe a data do pagamento.");
+    let pid = "";
+    await sql.begin(async (q: any) => {
+      const [ant] = await q`select * from locacao_teste.pagamento where unidade_id = ${id} and competencia = ${comp} for update`;
+      if (ant) {
+        const d = difs(ant, novo, CAMPOS_PAG); pid = ant.id;
+        if (!d.length) return;
+        const j = justif(b.justificativa);
+        await q`update locacao_teste.pagamento set ${q({ ...novo, atualizado_por: c.quem, atualizado_em: new Date() })} where id = ${ant.id}`;
+        await hist(q, id, c, "Corrigiu pagamento", `${comp.slice(0, 7)}: ${d.join("; ")} | Justificativa: ${j}`);
+      } else {
+        const [r] = await q`insert into locacao_teste.pagamento ${q({ unidade_id: id, competencia: comp, ...novo, criado_por: c.quem, atualizado_por: c.quem })} returning id`;
+        pid = r.id;
+        await hist(q, id, c, "Lançou pagamento", `${comp.slice(0, 7)}: R$ ${novo.valor_total} pago em ${novo.data_pagamento}`);
+      }
+    });
+    return { ok: true, id: pid, mensagem: "Pagamento salvo." };
+  },
+
+  // IR retido / DARF / EFD-Reinf de um pagamento (contabilidade / Operações)
+  async pag_fiscal(c, b) {
+    if (!c.cont && !c.oper) throw new Erro(403, "Só a contabilidade ou Operações preenchem IR e EFD-Reinf.");
+    const pid = uuid(b.pagamento_id);
+    const novo: any = { ir_retido: num(b.ir_retido), ir_darf_data: data(b.ir_darf_data), reinf_enviado: bool(b.reinf_enviado), fiscal_obs: txt(b.fiscal_obs, 1000) };
+    await sql.begin(async (q: any) => {
+      const [ant] = await q`select * from locacao_teste.pagamento where id = ${pid} for update`;
+      if (!ant) throw new Erro(404, "Pagamento não encontrado.");
+      const d = difs(ant, novo, CAMPOS_FISCAL);
+      if (!d.length) return;
+      const j = CAMPOS_FISCAL.some((k) => ant[k] !== null) ? justif(b.justificativa) : null;
+      await q`update locacao_teste.pagamento set ${q({ ...novo, fiscal_por: c.quem, fiscal_em: new Date() })} where id = ${pid}`;
+      await hist(q, ant.unidade_id, c, j ? "Corrigiu IR/EFD-Reinf" : "Informou IR/EFD-Reinf", `${String(ant.competencia instanceof Date ? ant.competencia.toISOString() : ant.competencia).slice(0, 7)}: ${d.join("; ")}${j ? " | Justificativa: " + j : ""}`);
+    });
+    return { ok: true, mensagem: "IR e EFD-Reinf salvos." };
+  },
+
+  // anexar comprovante, boleto ou DARF de um pagamento: prepara o envio
+  async comp_url(c, b) {
+    const tipo = ["comprovante", "boleto", "darf", "outro"].includes(b.tipo) ? b.tipo : "comprovante";
+    if (tipo === "darf" ? !(c.cont || c.oper) : !(c.fin || c.oper)) throw new Erro(403, "Seu acesso não anexa este tipo de arquivo.");
+    const pid = uuid(b.pagamento_id);
+    const [p] = await sql`select unidade_id from locacao_teste.pagamento where id = ${pid}`;
+    if (!p) throw new Erro(404, "Pagamento não encontrado.");
+    const path = `${p.unidade_id}/${pid}/${Date.now()}_${tipo}_${nomeSeguro(String(b.nome || "arquivo"))}`;
+    const { data: s, error } = await admin.storage.from(BUCKET).createSignedUploadUrl(path);
+    if (error || !s) throw new Erro(500, "Não foi possível preparar o envio.");
+    return { url: s.signedUrl, path, tipo };
+  },
+  async comp_confirmar(c, b) {
+    const tipo = ["comprovante", "boleto", "darf", "outro"].includes(b.tipo) ? b.tipo : "comprovante";
+    if (tipo === "darf" ? !(c.cont || c.oper) : !(c.fin || c.oper)) throw new Erro(403, "Seu acesso não anexa este tipo de arquivo.");
+    const pid = uuid(b.pagamento_id);
+    const [p] = await sql`select unidade_id, competencia from locacao_teste.pagamento where id = ${pid}`;
+    if (!p) throw new Erro(404, "Pagamento não encontrado.");
+    const path = String(b.path || "");
+    if (!path.startsWith(`${p.unidade_id}/${pid}/`) || path.includes("..")) throw new Erro(400, "Caminho inválido.");
+    const pasta = path.slice(0, path.lastIndexOf("/")), arq = path.slice(path.lastIndexOf("/") + 1);
+    const { data: l } = await admin.storage.from(BUCKET).list(pasta, { search: arq });
+    if (!l?.some((f: any) => f.name === arq)) throw new Erro(400, "O arquivo não chegou. Tente de novo.");
+    const nome = String(b.nome || arq).slice(0, 200);
+    await sql.begin(async (q: any) => {
+      await q`insert into locacao_teste.comprovante (pagamento_id, tipo, path, nome, tamanho, enviado_por) values (${pid}, ${tipo}, ${path}, ${nome}, ${Number(b.tamanho) || null}, ${c.quem})`;
+      await hist(q, p.unidade_id, c, "Anexou " + tipo, `${String(p.competencia instanceof Date ? p.competencia.toISOString() : p.competencia).slice(0, 7)}: ${nome}`);
+    });
+    return { ok: true, mensagem: "Arquivo anexado." };
+  },
+
+  // abrir arquivo: comprovante (pasta de teste) ou contrato da unidade (pasta real "documentos", só leitura)
+  async arquivo(_c, b) {
+    if (b.comprovante_id) {
+      const [f] = await sql`select path, nome from locacao_teste.comprovante where id = ${uuid(b.comprovante_id)}`;
+      if (!f) throw new Erro(404, "Arquivo não encontrado.");
+      const { data: s, error } = await admin.storage.from(BUCKET).createSignedUrl(f.path, 300, { download: f.nome });
+      if (error || !s) throw new Erro(500, "Não foi possível abrir o arquivo."); return { url: s.signedUrl, nome: f.nome };
+    }
+    const [f] = await sql`select a.path, a.nome from public.arquivos a where a.id = ${uuid(b.arquivo_id)} and a.item_key = 'contrato' and a.unidade_id in (select unidade_id from locacao_teste.contrato)`;
+    if (!f) throw new Erro(404, "Arquivo não encontrado.");
+    const { data: s, error } = await admin.storage.from("documentos").createSignedUrl(f.path, 300, { download: f.nome });
+    if (error || !s) throw new Erro(500, "Não foi possível abrir o arquivo."); return { url: s.signedUrl, nome: f.nome };
+  },
+
+  // corrigir um dado do contrato (Operações)
+  async dados_salvar(c, b) {
+    if (!c.oper) throw new Erro(403, "Só o Departamento de Operações corrige os dados do contrato.");
+    const id = uuid(b.unidade_id), campo = String(b.campo || "").slice(0, 120), valor = String(b.valor ?? "").slice(0, 4000);
+    if (!campo || campo.startsWith("_")) throw new Erro(400, "Campo inválido.");
+    const j = justif(b.justificativa);
+    await sql.begin(async (q: any) => {
+      const [ant] = await q`select dados from locacao_teste.contrato where unidade_id = ${id} for update`;
+      if (!ant) throw new Erro(404, "Unidade não encontrada.");
+      const velho = ant.dados?.[campo] ?? "";
+      if (String(velho) === valor) return;
+      await q`update locacao_teste.contrato set dados = jsonb_set(dados, ${[campo]}::text[], ${JSON.stringify(valor)}::jsonb, true), atualizado_por = ${c.quem}, atualizado_em = now() where unidade_id = ${id}`;
+      await hist(q, id, c, "Corrigiu dado do contrato", `${campo}: ${String(velho).slice(0, 300) || "—"} → ${valor.slice(0, 300) || "—"} | Justificativa: ${j}`);
+    });
+    return { ok: true, mensagem: "Dado corrigido." };
+  },
+
+  // locadores (nome, CPF/CNPJ, PF/PJ, parte) — Operações
+  async locador_salvar(c, b) {
+    if (!c.oper) throw new Erro(403, "Só o Departamento de Operações cadastra locadores.");
+    const id = uuid(b.unidade_id); await existeUnidade(id);
+    const nome = txt(b.nome, 200); if (!nome) throw new Erro(400, "Informe o nome do locador.");
+    const novo: any = { nome, documento: txt(b.documento, 30), tipo: ["PF", "PJ"].includes(b.tipo) ? b.tipo : null, parte: num(b.parte), recebe_por: txt(b.recebe_por, 200) };
+    await sql.begin(async (q: any) => {
+      if (b.id) {
+        const [ant] = await q`select * from locacao_teste.locador where id = ${uuid(b.id)} and unidade_id = ${id} for update`;
+        if (!ant) throw new Erro(404, "Locador não encontrado.");
+        const d = difs(ant, novo, ["nome", "documento", "tipo", "parte", "recebe_por"]); if (!d.length) return;
+        const j = justif(b.justificativa);
+        await q`update locacao_teste.locador set ${q(novo)} where id = ${ant.id}`;
+        await hist(q, id, c, "Corrigiu locador", d.join("; ") + " | Justificativa: " + j);
+      } else {
+        await q`insert into locacao_teste.locador ${q({ unidade_id: id, ...novo, criado_por: c.quem })}`;
+        await hist(q, id, c, "Cadastrou locador", `${nome} (${novo.tipo || "—"})`);
+      }
+    });
+    return { ok: true, mensagem: "Locador salvo." };
+  },
+};
+
+Deno.serve(async (req) => {
+  const origem = req.headers.get("Origin") || "";
+  const cors: Record<string, string> = { Vary: "Origin" };
+  if (ORIGENS.some((r) => r.test(origem))) Object.assign(cors, { "Access-Control-Allow-Origin": origem, "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-ver-como", "Access-Control-Allow-Methods": "POST, OPTIONS" });
+  const resp = (s: number, d: unknown) => new Response(JSON.stringify(d), { status: s, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  if (origem && !cors["Access-Control-Allow-Origin"]) return resp(403, { erro: "Origem não autorizada." });
+  try {
+    const b = await req.json().catch(() => { throw new Erro(400, "Pedido inválido."); });
+    const c = await sessao(req);
+    const f = ACOES[String(b?.acao || "")];
+    if (!f) throw new Erro(400, "Ação desconhecida.");
+    return resp(200, await f(c, b));
+  } catch (e) {
+    if (e instanceof Erro) return resp(e.status, { erro: e.message });
+    console.error(e); return resp(500, { erro: "Erro inesperado no servidor." });
+  }
+});
